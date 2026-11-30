@@ -11,9 +11,9 @@ const description = "Race real roads with friends";
 export const metadata: Metadata = {
   title,
   description,
-  metadataBase: new URL("https://kalebkim.com"),
+  metadataBase: new URL("https://www.kalebkim.com"),
   alternates: { canonical: "/cars" },
-  openGraph: { type: "website", url: "https://kalebkim.com/cars", siteName: "Kaleb Kim", title, description },
+  openGraph: { type: "website", url: "https://www.kalebkim.com/cars", siteName: "Kaleb Kim", title, description },
   twitter: { card: "summary", title, description },
 };
 

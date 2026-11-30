@@ -8,9 +8,9 @@ const description = "A block game in the browser";
 export const metadata: Metadata = {
   title,
   description,
-  metadataBase: new URL("https://kalebkim.com"),
+  metadataBase: new URL("https://www.kalebkim.com"),
   alternates: { canonical: "/minecraft" },
-  openGraph: { type: "website", url: "https://kalebkim.com/minecraft", siteName: "Kaleb Kim", title, description },
+  openGraph: { type: "website", url: "https://www.kalebkim.com/minecraft", siteName: "Kaleb Kim", title, description },
   twitter: { card: "summary", title, description },
   applicationName: title,
   appleWebApp: { capable: true, title, statusBarStyle: "black-translucent" },

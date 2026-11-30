@@ -107,7 +107,7 @@ function Home({ onMode, onOnline, onSettings, onControls }: { onMode: (m: Mode) 
           <Tile icon={<Road />} label="Free" onClick={() => onMode("free")} />
           <Tile icon={<Globe />} label="Online" onClick={onOnline} />
         </div>
-        <a href="https://kalebkim.com" data-nonav tabIndex={-1} className="nav mb-1 shrink-0 rounded-[2px] [@media(max-height:500px)]:hidden border border-transparent px-1 text-xs text-dim hover:text-white">
+        <a href="https://www.kalebkim.com" data-nonav tabIndex={-1} className="nav mb-1 shrink-0 rounded-[2px] [@media(max-height:500px)]:hidden border border-transparent px-1 text-xs text-dim hover:text-white">
           kalebkim.com
         </a>
       </div>

@@ -7,11 +7,11 @@ const description = "swing through a snowy city at dusk";
 export const metadata: Metadata = {
   title,
   description,
-  metadataBase: new URL("https://kalebkim.com"),
+  metadataBase: new URL("https://www.kalebkim.com"),
   alternates: { canonical: "/spiderman" },
   openGraph: {
     type: "website",
-    url: "https://kalebkim.com/spiderman",
+    url: "https://www.kalebkim.com/spiderman",
     siteName: "Kaleb Kim",
     title,
     description,
