@@ -13,11 +13,11 @@ const description = "Fly with ODM gear and cut titan napes";
 export const metadata: Metadata = {
   title,
   description,
-  metadataBase: new URL("https://kalebkim.com"),
+  metadataBase: new URL("https://www.kalebkim.com"),
   alternates: { canonical: "/aot" },
   openGraph: {
     type: "website",
-    url: "https://kalebkim.com/aot",
+    url: "https://www.kalebkim.com/aot",
     siteName: "Kaleb Kim",
     title,
     description,

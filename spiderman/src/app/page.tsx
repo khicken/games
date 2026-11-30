@@ -225,7 +225,7 @@ export default function SpidermanPage() {
           {screen === "title" && (
             <div className="fixed bottom-4 left-4 right-4 flex items-center justify-between gap-4 text-xs text-white/50 sm:left-12 lg:left-16">
               <span>{touch ? "Best with a keyboard and mouse." : ""}</span>
-              <a href="https://kalebkim.com" className="cursor-pointer underline hover:text-white">
+              <a href="https://www.kalebkim.com" className="cursor-pointer underline hover:text-white">
                 home
               </a>
             </div>

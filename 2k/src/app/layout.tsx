@@ -11,9 +11,9 @@ const description = "Five on five basketball with real rosters, in your browser"
 export const metadata: Metadata = {
   title,
   description,
-  metadataBase: new URL("https://kalebkim.com"),
+  metadataBase: new URL("https://www.kalebkim.com"),
   alternates: { canonical: "/2k" },
-  openGraph: { type: "website", url: "https://kalebkim.com/2k", siteName: "Kaleb Kim", title, description },
+  openGraph: { type: "website", url: "https://www.kalebkim.com/2k", siteName: "Kaleb Kim", title, description },
   twitter: { card: "summary", title, description },
 };
 

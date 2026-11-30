@@ -508,7 +508,7 @@ export default function TitanPage() {
             <div className="fixed bottom-4 left-4 right-4 flex items-end justify-between gap-4 text-xs text-bone/50 sm:left-12 lg:left-16">
               <Disclaimer />
               <a
-                href="https://kalebkim.com"
+                href="https://www.kalebkim.com"
                 className="pointer-events-auto cursor-pointer underline hover:text-bone"
               >
                 home
