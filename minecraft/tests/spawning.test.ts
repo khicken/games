@@ -151,3 +151,11 @@ test("only despawnable categories despawn, named and persistent ones stay", () =
   assert.equal(despawns({ type: "zombie", data: { name: "Bob" } } as unknown as Entity, mobDef("zombie")!), false);
   assert.equal(despawns({ type: "cow", data: {} } as unknown as Entity, mobDef("cow")!), false);
 });
+
+test("night ocean: zombie nautilus jockeys stay rare, not the whole monster cap", () => {
+  const { spawned } = run("ocean", 600, { dayTime: 18000, floor: 30 });
+  const n = spawned.filter((e) => e.type === "zombie_nautilus").length;
+  const drowned = spawned.filter((e) => e.type === "drowned").length;
+  assert.ok(n <= 25, `zombie nautilus count ${n}`);
+  assert.ok(n <= drowned * 3 + 3, `zombie nautilus ${n} vs drowned ${drowned}`);
+});

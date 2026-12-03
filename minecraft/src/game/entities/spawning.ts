@@ -190,7 +190,9 @@ function waterSpawnOk(ctx: GameCtx, def: MobDef, x: number, y: number, z: number
       return Math.floor(ctx.random() * 40) === 0 && y < SEA_LEVEL - 5;
     }
     case "zombie_nautilus":
-      return waterAt(ctx, x, y - 1, z) && darkEnough(ctx, x, y, z, darken) && y < SEA_LEVEL - 5;
+      // Same 1-in-40 ocean throttle as drowned. Without it, jockeys filled the whole monster cap at night.
+      if (!waterAt(ctx, x, y - 1, z) || !darkEnough(ctx, x, y, z, darken) || y >= SEA_LEVEL - 5) return false;
+      return Math.floor(ctx.random() * 40) === 0;
     case "glow_squid":
       return y <= SEA_LEVEL - 33 && waterBlock(ctx, x, y, z) && w.getSkyLight(x, y, z) === 0 && w.getBlockLight(x, y, z) === 0;
     case "axolotl":
