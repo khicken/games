@@ -4,7 +4,7 @@
 
 import * as THREE from "three";
 import type { Area, CampusData } from "./contracts";
-import { addSnow, ENV } from "./render-env";
+import { addSnow, currentSeason, ENV } from "./render-env";
 import { asphaltTexture, brickPathTexture, dirtTexture, grassTexture, noiseTexture, plazaTexture, snowTexture } from "./textures";
 import { ringArea, type Terrain } from "./world-geom";
 
@@ -110,6 +110,7 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
   }
   const texA = new THREE.CanvasTexture(cA), texB = new THREE.CanvasTexture(cB);
   for (const t of [texA, texB]) {
+    t.flipY = false; // canvas row 0 is z = minZ, same as the CPU id map (flipped, the splat was mirrored in z)
     t.colorSpace = THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     t.magFilter = THREE.LinearFilter;
@@ -119,6 +120,10 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
 
   // ---- Material: MeshStandardMaterial with the splat blend injected.
   const grass = grassTexture(), plaza = plazaTexture(), asphalt = asphaltTexture(), dirt = dirtTexture(), brick = brickPathTexture(), snow = snowTexture(), noise = noiseTexture();
+  const season = currentSeason();
+  // lawn tint (rgb) and leaf litter under trees (a), per season
+  const seasonTint =
+    season === "summer" ? new THREE.Vector4(1.0, 1.04, 0.92, 0.12) : season === "spring" ? new THREE.Vector4(1.04, 1.08, 0.86, 0.1) : season === "fall" ? new THREE.Vector4(1.06, 1.0, 0.82, 0.45) : new THREE.Vector4(0.98, 0.98, 0.9, 0.3);
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
@@ -134,6 +139,8 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
       uBounds: { value: new THREE.Vector4(b.minX, b.minZ, W, H) },
       uSnow: ENV.snow,
       uWet: ENV.wet,
+      uCam: ENV.camPos,
+      uSeason: { value: seasonTint },
     });
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vGW;")
@@ -146,6 +153,8 @@ varying vec3 vGW;
 uniform sampler2D tSplatA, tSplatB, tGrass, tPlaza, tAsphalt, tDirt, tBrick, tSnow, tNoise;
 uniform vec4 uBounds;
 uniform float uSnow, uWet;
+uniform vec3 uCam;
+uniform vec4 uSeason; // rgb lawn tint, a = leaf litter amount under trees
 `,
       )
       .replace(
@@ -159,16 +168,19 @@ uniform float uSnow, uWet;
   sb = smoothstep(0.25, 0.75, sb);
   float macro = texture2D(tNoise, vGW.xz / 90.0).r;
   float macro2 = texture2D(tNoise, vGW.xz / 23.0 + 0.37).r;
-  // December lawn: dull green going straw-brown in patches
-  vec3 gr = texture2D(tGrass, vGW.xz / 8.0).rgb * 0.6 + texture2D(tGrass, vGW.xz / 2.7 + 0.5).rgb * 0.4;
-  gr *= mix(vec3(0.86, 0.92, 0.70), vec3(1.08, 1.0, 0.80), smoothstep(0.35, 0.7, macro));
-  gr = mix(gr, gr * vec3(1.08, 1.0, 0.8), smoothstep(0.6, 0.85, macro2) * 0.35);
-  // late-fall lawn: slightly muted, but it must still read as grass in shade (not mud)
-  gr = mix(vec3(dot(gr, vec3(0.3, 0.59, 0.11))), gr, 0.85) * vec3(1.0, 1.04, 0.9) * 1.08;
+  // Lawn: stylized, saturated green with soft large-scale tone patches (mowing / sun-and-shade variation).
+  vec3 gr = texture2D(tGrass, vGW.xz / 8.0).rgb * 0.55 + texture2D(tGrass, vGW.xz / 2.9 + 0.5).rgb * 0.45;
+  gr *= mix(vec3(0.9, 0.96, 0.86), vec3(1.07, 1.05, 0.9), smoothstep(0.3, 0.72, macro));
+  gr = mix(gr, gr * vec3(1.06, 1.03, 0.82), smoothstep(0.62, 0.88, macro2) * 0.3);
+  gr *= uSeason.rgb;
   vec3 col = gr;
   col = mix(col, texture2D(tPlaza, vGW.xz / 4.0).rgb, sa.r);
   col = mix(col, texture2D(tAsphalt, vGW.xz / 6.0).rgb * 0.95, sa.g);
-  col = mix(col, texture2D(tDirt, vGW.xz / 4.0).rgb * mix(0.9, 1.1, macro2), sa.b);
+  // under trees / planting beds: deeper, cooler grass with a little leaf litter or mulch, never bare mud
+  vec3 shadeGr = gr * vec3(0.8, 0.88, 0.84);
+  vec3 litter = texture2D(tDirt, vGW.xz / 4.0).rgb;
+  float lit = uSeason.a * smoothstep(0.45, 0.75, texture2D(tNoise, vGW.xz / 3.0).r);
+  col = mix(col, mix(shadeGr, litter, lit), sa.b);
   col = mix(col, vec3(0.62, 0.27, 0.20) * (0.85 + 0.3 * macro2), sb.r);
   col = mix(col, vec3(0.26, 0.45, 0.22) * (0.9 + 0.2 * macro), sb.g);
   vec3 bk = texture2D(tBrick, vGW.xz / 2.0).rgb;
@@ -176,12 +188,17 @@ uniform float uSnow, uWet;
   float paved = clamp(sa.r + sa.g + sb.b, 0.0, 1.0);
   // snow: thinner on paved areas (shovelled), broken up by macro noise
   float sn = uSnow * mix(1.0, 0.55, paved) * smoothstep(0.15, 0.45, uSnow * 0.9 + macro * 0.3);
-  vec3 snowCol = texture2D(tSnow, vGW.xz / 10.0).rgb * mix(0.94, 1.03, macro); // drifts: gentle large-scale variation
+  vec3 snowCol = texture2D(tSnow, vGW.xz / 10.0).rgb * mix(0.95, 1.03, macro); // drifts: gentle large-scale variation
   col = mix(col, snowCol, clamp(sn, 0.0, 1.0));
   col *= mix(1.0, 0.72, uWet * (1.0 - sn));
   diffuseColor.rgb *= col;
   float gPaved = paved;
-  float gSnow = sn;
+  float gSnow = clamp(sn, 0.0, 1.0);
+  // snow glints: sparse cells that twinkle as the camera moves
+  vec2 gq = vGW.xz * 24.0;
+  vec2 gc = floor(gq);
+  float gh = fract(sin(dot(gc + floor(uCam.xz * 0.6 + uCam.y), vec2(12.9898, 78.233))) * 43758.5453);
+  float glint = step(0.996, gh) * gSnow * smoothstep(22.0, 3.0, length(vGW - uCam)) * smoothstep(0.32, 0.05, length(fract(gq) - 0.5));
 `,
       )
       .replace(
@@ -190,6 +207,11 @@ uniform float uSnow, uWet;
   roughnessFactor = mix(roughnessFactor, 0.8, gPaved);
   roughnessFactor = mix(roughnessFactor, 0.35, uWet * gPaved);
   roughnessFactor = mix(roughnessFactor, 0.9, gSnow);`,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+  totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * glint * 2.5;`,
       );
   };
   mat.customProgramCacheKey = () => "cwru-ground";
@@ -233,7 +255,7 @@ uniform float uSnow, uWet;
   let edge = 0, ne = 0;
   for (let i = 0; i < cols; i++) { edge += TH[i] + TH[(rows - 1) * cols + i]; ne += 2; }
   edge /= ne;
-  const skirtMat = addSnow(new THREE.MeshStandardMaterial({ color: 0x5f6e48, roughness: 1 }), 1, "skirt");
+  const skirtMat = addSnow(new THREE.MeshStandardMaterial({ color: 0x5c7a3e, roughness: 1 }), 1, "skirt");
   const skirtGeo = new THREE.BufferGeometry();
   {
     const x0 = terrain.minX, z0 = terrain.minZ, x1 = terrain.maxX, z1 = terrain.maxZ, R = 6000;

@@ -1,8 +1,8 @@
 "use client";
 
-// Bottom control hint bar: shows the next few controls the player has not used yet. Each chip fades away after the
-// player uses that control once (seen flags in localStorage). Glyphs follow the active device. Plus the full
-// controls sheet (H / ? button).
+// Control hints: one quiet line at the bottom with the next few controls the player has not used yet. Each fades
+// after the player uses it once (seen flags in localStorage), and the whole line fades after the first minute of a
+// session. Glyphs follow the active device. Plus the full controls list (pause > settings, or H).
 
 import { useEffect, useState } from "react";
 import { Key, Sheet, cx, type Device } from "./kit";
@@ -28,10 +28,18 @@ export const HINTS: Hint[] = [
 ];
 
 const MAX_SHOWN = 4;
+const SESSION_MS = 60_000; // hints only for the first minute of a session
 
 export function HintBar({ device, hidden }: { device: Device; hidden?: boolean }) {
   const [, force] = useState(0);
   const [fading, setFading] = useState<Record<string, boolean>>({});
+  const [late, setLate] = useState(false);
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const a = setTimeout(() => setLate(true), SESSION_MS);
+    const b = setTimeout(() => setGone(true), SESSION_MS + 1500);
+    return () => (clearTimeout(a), clearTimeout(b));
+  }, []);
 
   useEffect(() => {
     const use = (id: string) => {
@@ -61,15 +69,15 @@ export function HintBar({ device, hidden }: { device: Device; hidden?: boolean }
     };
   }, []);
 
-  if (device === "touch" || hidden) return null;
+  if (device === "touch" || hidden || gone) return null;
   const list = HINTS.filter((h) => !seen(h.id)).slice(0, MAX_SHOWN);
   if (!list.length) return null;
   return (
-    <div className="pointer-events-none flex items-center gap-[.35rem] rounded-full border border-line bg-navy/62 p-[.3rem] pr-[.5rem] shadow-[0_.4rem_1.4rem_rgb(0_0_0/.25)] backdrop-blur-md">
+    <div className={cx("lbl on-world pointer-events-none flex items-center gap-[1.6rem] text-[.56rem] text-white/70 transition-opacity duration-[1500ms]", late ? "opacity-0" : "opacity-100")}>
       {list.map((h) => (
-        <div key={h.id} className={cx("flex items-center gap-[.4rem] rounded-full px-[.5rem] py-[.15rem] text-[.85rem] font-semibold whitespace-nowrap transition-all duration-700", fading[h.id] ? "scale-90 opacity-0" : "opacity-100")}>
+        <div key={h.id} className={cx("flex items-center gap-[.55rem] whitespace-nowrap transition-all duration-700", fading[h.id] ? "opacity-0" : "opacity-100")}>
           {h.keys.map((k) => (
-            <Key key={k} k={k} device={device} />
+            <Key key={k} k={k} device={device} className="text-[.82rem]" />
           ))}
           {h.label}
         </div>
@@ -96,35 +104,47 @@ const ROWS: { k: string[]; label: string }[] = [
   { k: ["Esc"], label: "Pause and settings" },
 ];
 
+export function ControlsList({ device, cols = 2 }: { device: Device; cols?: 1 | 2 }) {
+  return (
+    <div className={cx("grid gap-y-[.15rem]", cols === 2 && "sm:grid-cols-2 sm:gap-x-[1.4rem]")}>
+      {ROWS.map((r) => (
+        <div key={r.label} className="flex items-center gap-[.8rem] py-[.38rem] text-[.82rem] font-light">
+          <span className="flex min-w-[4rem] gap-[.25rem]">
+            {r.k.map((k) => (
+              <Key key={k} k={k} device={device} className="text-[.8rem]" />
+            ))}
+          </span>
+          <span className="text-white/80">{r.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ShowTipsAgain({ onDone }: { onDone?: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        resetSeen();
+        onDone?.();
+      }}
+      className="lbl cursor-pointer text-[.56rem] text-sky/80 hover:text-white"
+    >
+      Show tips again
+    </button>
+  );
+}
+
 export function ControlsSheet({ device, onClose }: { device: Device; onClose: () => void }) {
-  const [, force] = useState(0);
   return (
     <Sheet title="Controls" onClose={onClose}>
-      <div className="grid gap-[.15rem] p-[1rem] sm:grid-cols-2 sm:gap-x-[1.2rem]">
-        {ROWS.map((r) => (
-          <div key={r.label} className="flex items-center gap-[.7rem] rounded-[.6rem] px-[.4rem] py-[.45rem] text-[.92rem] font-semibold">
-            <span className="flex min-w-[4.2rem] gap-[.25rem]">
-              {r.k.map((k) => (
-                <Key key={k} k={k} device={device} className="text-[1rem]" />
-              ))}
-            </span>
-            <span className="text-white/85">{r.label}</span>
-          </div>
-        ))}
+      <div className="px-[1.5rem] py-[.6rem]">
+        <ControlsList device={device} />
       </div>
-      <div className="flex items-center justify-between border-t border-line px-[1.4rem] py-[.8rem] text-[.8rem] text-white/60">
-        Gamepad and touch work too.
-        <button
-          type="button"
-          onClick={() => {
-            resetSeen();
-            force((n) => n + 1);
-            onClose();
-          }}
-          className="cursor-pointer font-bold text-sky hover:underline"
-        >
-          Show tips again
-        </button>
+      <div className="lbl flex items-center justify-between border-t border-white/10 px-[1.5rem] py-[1rem] text-[.56rem] text-white/45">
+        Gamepad and touch work too
+        <ShowTipsAgain onDone={onClose} />
       </div>
     </Sheet>
   );

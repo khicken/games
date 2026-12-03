@@ -6,7 +6,7 @@ type P = SVGProps<SVGSVGElement> & { size?: number | string };
 
 function I({ size = "1em", children, ...p }: P & { children: ReactNode }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden {...p}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden {...p}>
       {children}
     </svg>
   );

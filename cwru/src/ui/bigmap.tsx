@@ -1,12 +1,14 @@
 "use client";
 
 // Full-screen campus map (M). North up, drag to pan, wheel / pinch to zoom, click a place to fast travel.
+// The sidebar also shows your level and current quest in full (the HUD keeps them quiet).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CampusData, HudState, Zone } from "@/game/contracts";
 import { playUi } from "@/game/audio";
 import { IClose, IPin, IBolt } from "./icons";
-import { Btn, Key, cx } from "./kit";
+import { Btn, Key, Lbl, cx } from "./kit";
+import { xpToNext } from "@/game/life-progress";
 import { campusImage, ZONE_COLOR } from "./map-draw";
 import { drawArrow } from "./minimap";
 
@@ -123,13 +125,15 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
   };
 
   return (
-    <div className="cwru-fade absolute inset-0 z-40 flex bg-navy/80 backdrop-blur-[6px]">
-      <aside className="cwru-scroll hidden w-[19rem] shrink-0 flex-col overflow-y-auto border-r border-line bg-navy/70 p-[1.2rem] md:flex">
-        <h2 className="font-display text-[1.9rem] leading-none font-black">Campus map</h2>
-        <p className="mt-[.4rem] text-[.85rem] text-white/60">Pick a place to fast travel.</p>
+    <div className="cwru-fade absolute inset-0 z-40 flex bg-navy/70 backdrop-blur-[6px]">
+      <aside className="glass cwru-scroll m-[1rem] mr-0 hidden w-[19rem] shrink-0 flex-col overflow-y-auto rounded-[1.2rem] p-[1.3rem] md:flex">
+        <Lbl className="text-white/55">Campus map</Lbl>
+        <div className="mt-[.6rem] font-display text-[1.5rem] leading-tight font-extralight tracking-[.12em] uppercase">{hud.zone || "University Circle"}</div>
+        <MapProgress hud={hud} />
+        <p className="lbl mt-[1.2rem] text-[.54rem] text-white/45">Pick a place to fast travel</p>
         {groups.map(([kind, list]) => (
           <div key={kind} className="mt-[1.1rem]">
-            <div className="mb-[.35rem] text-[.7rem] font-bold tracking-[.14em] text-sky/70 uppercase">{KIND_LABEL[kind]}</div>
+            <div className="lbl mb-[.35rem] text-[.54rem] text-sky/70">{KIND_LABEL[kind]}</div>
             {list.map((z) => (
               <button
                 key={z.id}
@@ -137,14 +141,14 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
                 onMouseEnter={() => playUi("hover")}
                 onClick={() => focus(z)}
                 className={cx(
-                  "flex w-full cursor-pointer items-center gap-[.6rem] rounded-[.6rem] px-[.6rem] py-[.42rem] text-left text-[.9rem] font-semibold transition",
-                  sel?.id === z.id ? "bg-force text-white" : "text-white/85 hover:bg-white/10",
+                  "flex w-full cursor-pointer items-center gap-[.6rem] rounded-full border px-[.7rem] py-[.36rem] text-left text-[.86rem] font-light transition",
+                  sel?.id === z.id ? "border-white/30 bg-white/12 text-white" : "border-transparent text-white/80 hover:bg-white/7",
                   hud.zone === z.name && sel?.id !== z.id && "text-sky",
                 )}
               >
-                <span className="h-[.55rem] w-[.55rem] shrink-0 rounded-full" style={{ background: ZONE_COLOR[z.kind] }} />
+                <span className="h-[.42rem] w-[.42rem] shrink-0 rounded-full" style={{ background: ZONE_COLOR[z.kind] }} />
                 <span className="truncate">{z.name}</span>
-                {hud.zone === z.name && <span className="ml-auto text-[.7rem] font-bold text-sky">You</span>}
+                {hud.zone === z.name && <span className="lbl ml-auto text-[.5rem] text-sky">You</span>}
               </button>
             ))}
           </div>
@@ -207,8 +211,8 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => focus(z)}
               className={cx(
-                "absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-[.35rem] rounded-full px-[.55rem] py-[.22rem] text-[.74rem] font-bold whitespace-nowrap shadow-[0_.2rem_.8rem_rgb(0_0_0/.35)] transition hover:scale-105",
-                sel?.id === z.id ? "z-10 bg-force text-white" : "bg-navy/85 text-white",
+                "absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-[.35rem] rounded-full px-[.55rem] py-[.2rem] font-display text-[.62rem] font-semibold tracking-[.16em] whitespace-nowrap uppercase transition hover:scale-105",
+                sel?.id === z.id ? "z-10 border border-white/40 bg-cwru/80 text-white backdrop-blur" : "bg-navy/55 text-white/90 backdrop-blur-[3px]",
               )}
               style={{ left: x, top: y }}
             >
@@ -219,8 +223,8 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
         })}
         {/* Header (phone + desktop) */}
         <div className="pointer-events-none absolute top-0 right-0 left-0 flex items-start justify-between p-[1rem]">
-          <div className="pointer-events-auto flex items-center gap-[.5rem] rounded-full bg-navy/85 px-[.9rem] py-[.45rem] text-[.85rem] font-semibold">
-            <IPin className="text-sky" /> {hud.zone}
+          <div className="glass-soft lbl pointer-events-auto flex items-center gap-[.5rem] rounded-full px-[1rem] py-[.55rem] text-[.58rem] md:invisible">
+            <IPin className="text-[.85rem] text-sky" /> {hud.zone}
           </div>
           <div className="pointer-events-auto flex gap-[.5rem]">
             <MapBtn label="Zoom in" onClick={() => zoomAt(1.4, size.w / 2, size.h / 2)}>
@@ -239,11 +243,11 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
         </div>
         {/* Selected place */}
         {sel && (
-          <div className="cwru-pop absolute bottom-[1rem] left-1/2 flex w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-[1rem] rounded-[1rem] border border-line bg-navy/95 p-[.8rem] pl-[1.1rem] shadow-2xl" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="glass cwru-pop absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 flex w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-[1rem] rounded-[1.2rem] p-[.9rem] pl-[1.3rem]" onPointerDown={(e) => e.stopPropagation()}>
             <div className="min-w-0 flex-1">
-              <div className="text-[.7rem] font-bold tracking-[.14em] text-sky/80 uppercase">{KIND_LABEL[sel.kind].replace(/s$/, "")}</div>
-              <div className="truncate font-display text-[1.25rem] font-black">{sel.name}</div>
-              <div className="text-[.8rem] text-white/60">{Math.round(Math.hypot(sel.x - hud.me.x, sel.z - hud.me.z))} m away</div>
+              <div className="lbl text-[.52rem] text-sky/80">{KIND_LABEL[sel.kind].replace(/s$/, "")}</div>
+              <div className="mt-[.2rem] truncate font-display text-[1.2rem] font-light tracking-[.06em]">{sel.name}</div>
+              <div className="lbl mt-[.2rem] text-[.5rem] text-white/50">{Math.round(Math.hypot(sel.x - hud.me.x, sel.z - hud.me.z))} m away</div>
             </div>
             <Btn variant="primary" onClick={() => travel(sel)}>
               <IBolt /> Fast travel
@@ -251,8 +255,8 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
           </div>
         )}
         {!sel && (
-          <div className="pointer-events-none absolute bottom-[1rem] left-1/2 flex -translate-x-1/2 items-center gap-[.5rem] rounded-full bg-navy/80 px-[1rem] py-[.45rem] text-[.8rem] font-semibold text-white/80">
-            Tap a place to fast travel · <Key k="M" device={hud.device} /> close
+          <div className="lbl on-world pointer-events-none absolute bottom-[max(1.4rem,env(safe-area-inset-bottom))] left-1/2 flex -translate-x-1/2 items-center gap-[.6rem] text-[.56rem] whitespace-nowrap text-white/80">
+            Tap a place to fast travel{hud.device === "keyboard" && <> · <Key k="M" device={hud.device} /> close</>}
           </div>
         )}
       </div>
@@ -271,9 +275,41 @@ function MapBtn({ label, onClick, children }: { label: string; onClick: () => vo
         playUi("click");
         onClick();
       }}
-      className="grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full bg-navy/85 font-display text-[1.3rem] leading-none font-bold text-white shadow-lg hover:bg-force"
+      className="glass grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full font-display text-[1.2rem] leading-none font-light text-white/85 transition hover:bg-white/15 hover:text-white"
     >
       {children}
     </button>
+  );
+}
+
+function MapProgress({ hud }: { hud: HudState }) {
+  const p = hud.progress;
+  const need = xpToNext(p.level);
+  const pct = Math.max(0, Math.min(1, p.xp / need));
+  const q = hud.quest;
+  return (
+    <div className="mt-[1.1rem] border-t border-white/10 pt-[1rem]">
+      <div className="lbl flex justify-between text-[.54rem] text-white/70">
+        <span>Level {p.level} · {p.title}</span>
+        <span className="text-white/45">{Math.floor(p.xp)}/{need}</span>
+      </div>
+      <div className="mt-[.5rem] h-[2px] overflow-hidden rounded-full bg-white/12">
+        <div className="h-full rounded-full bg-sky" style={{ width: `${pct * 100}%` }} />
+      </div>
+      {q && (
+        <div className="mt-[1rem] flex items-start gap-[.55rem]">
+          <span className="mt-[.45rem] h-[.36rem] w-[.36rem] shrink-0 rotate-45 bg-orange" />
+          <div className="min-w-0">
+            <div className="font-display text-[.95rem] leading-snug font-light tracking-[.04em]">{q.title}</div>
+            <div className="mt-[.2rem] text-[.78rem] leading-relaxed font-light text-white/60">{q.detail}</div>
+            <div className="lbl mt-[.4rem] flex gap-[.9rem] text-[.5rem] text-white/45">
+              <span className="text-sky/85">+{q.xp} XP</span>
+              {q.progress && <span>{q.progress.n} / {q.progress.of}</span>}
+              {q.dist != null && <span>{Math.round(q.dist)} m</span>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

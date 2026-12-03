@@ -1,5 +1,6 @@
 // Name tags and speech bubbles over heads. Pooled DOM elements, positioned every frame by writing styles directly
-// (no React). Fades and shrinks with distance; NPCs get a lighter "· NPC" style; a ring pulses while someone talks.
+// (no React). Thin letter-spaced names with no box that fade with distance; NPCs are smaller and dimmer; a small
+// green dot pulses while someone talks.
 
 import * as THREE from "three";
 import type { Labels } from "./contracts";
@@ -7,25 +8,23 @@ import type { Labels } from "./contracts";
 const CSS = `
 .cl-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5;contain:strict}
 .cl{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;will-change:transform,opacity;
-  font-family:var(--font-sans),"Open Sans",Arial,sans-serif;transform-origin:50% 100%}
-.cl-bub{position:relative;max-width:15rem;margin-bottom:.45rem;padding:.42rem .7rem;border-radius:.8rem;background:#fff;color:#09143a;
-  font-size:.82rem;font-weight:600;line-height:1.25;text-align:center;box-shadow:0 .3rem 1rem rgb(9 20 58/.28);
-  opacity:0;transform:translateY(.3rem) scale(.92);transition:opacity .18s,transform .22s cubic-bezier(.2,.8,.2,1)}
-.cl-bub::after{content:"";position:absolute;left:50%;bottom:-.34rem;width:.7rem;height:.7rem;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:.12rem}
+  font-family:var(--font-display),"Titillium Web",Arial,sans-serif;transform-origin:50% 100%}
+.cl-bub{position:relative;max-width:14rem;margin-bottom:.4rem;padding:.38rem .66rem;border-radius:.7rem;
+  background:rgb(255 255 255/.9);color:#09143a;font-family:var(--font-sans),"Open Sans",Arial,sans-serif;
+  font-size:.8rem;font-weight:500;line-height:1.3;text-align:center;box-shadow:0 .3rem 1.1rem rgb(9 20 58/.22);
+  opacity:0;transform:translateY(.3rem) scale(.94);transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
+.cl-bub::after{content:"";position:absolute;left:50%;bottom:-.28rem;width:.56rem;height:.56rem;background:rgb(255 255 255/.9);transform:translateX(-50%) rotate(45deg);border-radius:.1rem}
 .cl-bub.on{opacity:1;transform:none}
-.cl-tag{display:flex;align-items:center;gap:.32rem;padding:.2rem .55rem .2rem .3rem;border-radius:99rem;white-space:nowrap;
-  background:rgb(9 20 58/.72);color:#fff;font-size:.76rem;font-weight:700;letter-spacing:.01em;
-  box-shadow:0 .15rem .6rem rgb(0 0 0/.25);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgb(255 255 255/.14)}
-.cl-lv{display:grid;place-items:center;min-width:1.15rem;height:1.15rem;padding:0 .25rem;border-radius:99rem;background:#2359ef;font-size:.62rem;font-weight:800}
-.cl-npc .cl-tag{background:rgb(255 255 255/.82);color:#09143a;border-color:rgb(9 20 58/.1)}
-.cl-npc .cl-lv{display:none}
-.cl-role{opacity:.55;font-weight:600}
-.cl-npc .cl-tag{padding-left:.55rem}
-.cl-mic{display:none;width:.9rem;height:.9rem;border-radius:50%;background:#61a530;position:relative}
-.cl-mic::after{content:"";position:absolute;inset:-.25rem;border-radius:50%;border:2px solid #61a530;animation:clpulse 1s ease-out infinite}
+.cl-tag{display:flex;align-items:center;gap:.36rem;white-space:nowrap;color:#fff;
+  font-size:.7rem;font-weight:600;letter-spacing:.2em;text-transform:uppercase;
+  text-shadow:0 0 .5rem rgb(9 20 58/.75),0 .05rem .15rem rgb(9 20 58/.8)}
+.cl-lv{display:none!important}
+.cl-role{display:none}
+.cl-npc .cl-tag{font-weight:400;font-size:.62rem;letter-spacing:.22em;color:rgb(255 255 255/.78)}
+.cl-mic{display:none;width:.42rem;height:.42rem;border-radius:50%;background:#7fd34a;position:relative;box-shadow:0 0 .4rem #61a530}
+.cl-mic::after{content:"";position:absolute;inset:-.22rem;border-radius:50%;border:1px solid #7fd34a;animation:clpulse 1s ease-out infinite}
 .cl-talk .cl-mic{display:block}
-.cl-talk .cl-tag{border-color:#61a530}
-@keyframes clpulse{from{transform:scale(.6);opacity:1}to{transform:scale(1.4);opacity:0}}
+@keyframes clpulse{from{transform:scale(.6);opacity:1}to{transform:scale(1.5);opacity:0}}
 `;
 
 interface Item {
@@ -49,8 +48,8 @@ interface Item {
 const v = new THREE.Vector3();
 const camPos = new THREE.Vector3();
 
-const NEAR = 12; // full size and opacity inside this
-const FAR = 45; // gone beyond this
+const NEAR = 8; // full size and opacity inside this
+const FAR = 38; // gone beyond this
 const BUBBLE_FAR = 30;
 
 let styleRefs = 0;
@@ -167,8 +166,9 @@ export function createLabels(host: HTMLElement): Labels {
         const x = (v.x * 0.5 + 0.5) * w;
         const y = (-v.y * 0.5 + 0.5) * h;
         const k = d <= NEAR ? 1 : 1 - (d - NEAR) / (FAR - NEAR);
-        const s = 0.62 + 0.38 * k;
-        const o = Math.min(1, k * 1.6);
+        const s = 0.7 + 0.3 * k;
+        // Quiet: names peak at ~88% opacity and fade out well before they vanish.
+        const o = Math.min(0.88, k * 1.4);
         it.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%) scale(${s.toFixed(3)})`;
         it.el.style.opacity = o.toFixed(3);
         it.el.style.zIndex = String(1000 - Math.round(d));

@@ -21,6 +21,8 @@ export interface LifeExt extends Life {
   npcTags(maxD?: number): readonly NpcTag[];
   setSelfId(id: string): void;
   resetProgress(): void;
+  // XP (and a stat count) from activities outside life (Spartan Dash, tag). Returns the level/toast events.
+  award(xp: number, stat?: string): GameEvent[];
   // dev/test: where the life props are
   spots(): Record<string, { x: number; z: number }>;
 }
@@ -1019,6 +1021,13 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     resetProgress() {
       store.reset();
       store.save();
+    },
+    award(n, stat) {
+      const o: GameEvent[] = [];
+      if (stat) store.stat(stat, 1);
+      if (n > 0) store.addXp(n, o);
+      store.save();
+      return o;
     },
     dispose() {
       store.save();

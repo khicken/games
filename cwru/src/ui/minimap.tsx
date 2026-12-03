@@ -1,6 +1,6 @@
 "use client";
 
-// Round minimap, bottom-right. Rotates with the camera (heading up), smoothed every frame between 10 Hz HUD pushes.
+// Round minimap, top-left, with a thin XP progress ring around its rim. Rotates with the camera (heading up), smoothed every frame between 10 Hz HUD pushes.
 
 import { useEffect, useRef } from "react";
 import type { CampusData, HudState } from "@/game/contracts";
@@ -35,7 +35,7 @@ export function drawArrow(g: CanvasRenderingContext2D, x: number, y: number, rot
   g.restore();
 }
 
-export function Minimap({ hud, data, onOpen }: { hud: HudState; data: CampusData | null; onOpen: () => void }) {
+export function Minimap({ hud, data, onOpen, size = "9rem", xp }: { hud: HudState; data: CampusData | null; onOpen: () => void; size?: string; xp?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const north = useRef<HTMLDivElement>(null);
   const hudRef = useRef(hud);
@@ -74,7 +74,7 @@ export function Minimap({ hud, data, onOpen }: { hud: HudState; data: CampusData
       g.beginPath();
       g.arc(R, R, R, 0, Math.PI * 2);
       g.clip();
-      g.fillStyle = "#0b1942";
+      g.fillStyle = "#13244f";
       g.fillRect(0, 0, W, W);
       // World, rotated so the camera's forward points up.
       g.translate(R, R);
@@ -132,11 +132,11 @@ export function Minimap({ hud, data, onOpen }: { hud: HudState; data: CampusData
       }
       g.restore();
       // Me, at the center, pointing where the player faces relative to the camera.
-      drawArrow(g, R, R, s.cam - s.yaw, 8 * dpr, "#2359ef");
+      drawArrow(g, R, R, s.cam - s.yaw, 7 * dpr, "#ffffff");
       // Inner vignette ring
       const grad = g.createRadialGradient(R, R, R * 0.75, R, R, R);
       grad.addColorStop(0, "rgba(9,20,58,0)");
-      grad.addColorStop(1, "rgba(9,20,58,.55)");
+      grad.addColorStop(1, "rgba(9,20,58,.35)");
       g.fillStyle = grad;
       g.beginPath();
       g.arc(R, R, R, 0, Math.PI * 2);
@@ -152,17 +152,27 @@ export function Minimap({ hud, data, onOpen }: { hud: HudState; data: CampusData
     return () => cancelAnimationFrame(raf);
   }, [data]);
 
+  const ring = xp == null ? null : Math.max(0, Math.min(1, xp));
   return (
     <button
       type="button"
       aria-label="Open map"
+      title="Map (M)"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={onOpen}
-      className="group relative block h-[11.5rem] w-[11.5rem] cursor-pointer rounded-full border-[.2rem] border-white/85 bg-navy shadow-[0_.6rem_2rem_rgb(0_0_0/.35)] transition hover:scale-[1.03]"
+      className="group relative block cursor-pointer rounded-full transition duration-300 hover:scale-[1.03]"
+      style={{ width: size, height: size }}
     >
-      <canvas ref={ref} className="h-full w-full rounded-full" />
-      <div className="pointer-events-none absolute top-1/2 left-1/2 -mt-[.7rem] -ml-[.7rem]">
-        <div ref={north} className="grid h-[1.4rem] w-[1.4rem] place-items-center rounded-full bg-copper font-display text-[.7rem] font-black text-white shadow">
+      <canvas ref={ref} className="h-full w-full rounded-full opacity-90 shadow-[0_.6rem_2rem_rgb(9_20_58/.35)]" />
+      {/* Rim + XP ring */}
+      <svg className="pointer-events-none absolute -inset-[.32rem] h-[calc(100%+.64rem)] w-[calc(100%+.64rem)] -rotate-90" viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="46.6" fill="none" stroke="rgb(255 255 255 / .35)" strokeWidth=".7" />
+        {ring != null && (
+          <circle cx="50" cy="50" r="49" fill="none" stroke="#a6d2e6" strokeWidth="1.1" strokeLinecap="round" pathLength={100} strokeDasharray={`${(ring * 100).toFixed(2)} 100`} style={{ transition: "stroke-dasharray .8s cubic-bezier(.2,.8,.2,1)" }} />
+        )}
+      </svg>
+      <div className="pointer-events-none absolute top-1/2 left-1/2 -mt-[.5rem] -ml-[.5rem]">
+        <div ref={north} className="grid h-[1rem] w-[1rem] place-items-center rounded-full bg-navy/80 font-display text-[.55rem] leading-none font-semibold text-white">
           N
         </div>
       </div>

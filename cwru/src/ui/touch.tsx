@@ -105,25 +105,25 @@ export function TouchControls({ game, prompt, held, onEmote }: { game: Game; pro
     <div className="pointer-events-none absolute inset-0 z-20 select-none">
       {/* Joystick zone */}
       <div ref={zone} className="pointer-events-auto absolute bottom-0 left-0 h-[68%] w-[42%] touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-        <div ref={base} className="absolute top-0 left-0 rounded-full border-2 border-white/35 bg-navy/30 backdrop-blur-sm transition-opacity" style={{ width: R * 2, height: R * 2 }}>
+        <div ref={base} className="absolute top-0 left-0 rounded-full border border-white/25 bg-navy/25 backdrop-blur-sm transition-opacity" style={{ width: R * 2, height: R * 2 }}>
           <div
             ref={knob}
-            className="absolute rounded-full border-2 border-white/80 bg-white/85 shadow-lg data-[run=1]:border-sky data-[run=1]:bg-force"
+            className="absolute rounded-full border border-white/70 bg-white/80 shadow-lg data-[run=1]:border-sky data-[run=1]:bg-sky"
             style={{ width: R * 0.9, height: R * 0.9, left: R - R * 0.45 - 2, top: R - R * 0.45 - 2 }}
           />
-          <span className="absolute -top-[1.4rem] left-1/2 -translate-x-1/2 rounded-full bg-navy/55 px-[.55rem] py-[.1rem] text-[.7rem] font-bold whitespace-nowrap text-white/90 backdrop-blur-sm">Push to the edge to run</span>
+          <span className="absolute -top-[1.4rem] left-[.4rem] lbl on-world text-[.5rem] whitespace-nowrap text-white/80">Push to the edge to run</span>
         </div>
       </div>
 
       {/* Action buttons */}
       <div className="absolute right-[max(1rem,env(safe-area-inset-right))] bottom-[1rem] h-[13.5rem] w-[15rem]">
-        <TBtn game={game} b="jump" className="right-0 bottom-0 h-[5.2rem] w-[5.2rem] bg-force" label="Jump">
+        <TBtn game={game} b="jump" className="right-0 bottom-0 h-[5.2rem] w-[5.2rem] border-white/50 bg-cwru/60" label="Jump">
           <IJump />
         </TBtn>
         <TBtn game={game} b="primary" className="right-[5.9rem] bottom-[.2rem] h-[4.2rem] w-[4.2rem]" label={hitLabel}>
           <IFist />
         </TBtn>
-        <TBtn game={game} b="interact" className={cx("right-[.4rem] bottom-[6rem] h-[4.2rem] w-[4.2rem]", use && "border-orange bg-orange/80")} label={use ?? "Use"} glow={!!use}>
+        <TBtn game={game} b="interact" className={cx("right-[.4rem] bottom-[6rem] h-[4.2rem] w-[4.2rem]", use && "border-white/80 bg-white/20")} label={use ?? "Use"} glow={!!use}>
           <IHand />
         </TBtn>
         <TBtn game={game} b="grab" className={cx("right-[5.3rem] bottom-[5.2rem] h-[3.6rem] w-[3.6rem]", grab && "border-sky")} label={grab ?? "Grab"} glow={!!grab}>
@@ -136,11 +136,11 @@ export function TouchControls({ game, prompt, held, onEmote }: { game: Game; pro
 
       {/* Emotes */}
       <div className="pointer-events-auto absolute right-[max(1rem,env(safe-area-inset-right))] bottom-[15rem]">
-        <button type="button" aria-label="Emotes" onClick={() => setEmotes((v) => !v)} className="grid h-[2.6rem] w-[2.6rem] place-items-center rounded-full border border-line bg-glass text-[1.2rem] backdrop-blur-md">
+        <button type="button" aria-label="Emotes" onClick={() => setEmotes((v) => !v)} className="grid h-[2.6rem] w-[2.6rem] place-items-center glass-soft rounded-full text-[1.1rem]">
           <ISmile />
         </button>
         {emotes && (
-          <div className="cwru-pop absolute right-[3.1rem] bottom-0 grid grid-cols-4 gap-[.3rem] rounded-[1rem] bg-navy/85 p-[.4rem] backdrop-blur-md">
+          <div className="cwru-pop absolute right-[3.1rem] bottom-0 grid grid-cols-4 gap-[.3rem] glass rounded-[1rem] p-[.4rem]">
             {EMOTES.map(([id, label]) => (
               <button
                 key={id}
@@ -149,7 +149,7 @@ export function TouchControls({ game, prompt, held, onEmote }: { game: Game; pro
                   onEmote(id);
                   setEmotes(false);
                 }}
-                className="rounded-[.6rem] bg-white/10 px-[.5rem] py-[.45rem] text-[.75rem] font-bold whitespace-nowrap active:bg-force"
+                className="lbl rounded-full bg-white/8 px-[.6rem] py-[.5rem] text-[.52rem] whitespace-nowrap active:bg-white/25"
               >
                 {label}
               </button>
@@ -205,14 +205,14 @@ function TBtn({ game, b, className, label, children, glow, toggle }: { game: Gam
         game.touch.setTouchButton(b, false);
       }}
       className={cx(
-        "pointer-events-auto absolute flex touch-none flex-col items-center justify-center rounded-full border-2 border-white/40 bg-navy/55 text-[1.6rem] text-white shadow-[0_.3rem_1rem_rgb(0_0_0/.3)] backdrop-blur-md transition-transform",
+        "pointer-events-auto absolute flex touch-none flex-col items-center justify-center rounded-full border border-white/30 bg-[linear-gradient(180deg,rgb(20_40_96/.5),rgb(9_20_58/.6))] text-[1.4rem] text-white shadow-[inset_0_1px_0_rgb(255_255_255/.15)] backdrop-blur-md transition-transform",
         on && "scale-90 brightness-125",
         glow && "cwru-bob",
         className,
       )}
     >
       {children}
-      <span className="absolute -bottom-[1.15rem] max-w-[7rem] truncate text-[.68rem] font-bold whitespace-nowrap text-white cwru-shadow">{label}</span>
+      <span className="absolute -bottom-[1.15rem] max-w-[7rem] lbl on-world truncate text-[.48rem] whitespace-nowrap text-white/85">{label}</span>
     </button>
   );
 }

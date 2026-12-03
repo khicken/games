@@ -1,6 +1,6 @@
 "use client";
 
-// Toast stack + quest-complete card + level-up celebration.
+// Toast stack (under the clock), quest-complete card and a calm level-up moment.
 // Fed by GameEvents: game.ts calls hudEvent(ev) (or dispatches window "cwru:event" with the event as detail).
 // Level-ups are also caught from HudState, so the celebration shows even if no event is routed.
 
@@ -65,22 +65,18 @@ export function Toasts({ level, title }: { level: number; title: string }) {
 
   return (
     <>
-      <div className="pointer-events-none absolute top-[5.6rem] left-1/2 z-30 flex w-[min(30rem,calc(100%-2rem))] -translate-x-1/2 flex-col items-center gap-[.5rem]">
+      <div className="pointer-events-none absolute top-[max(5.4rem,calc(env(safe-area-inset-top)+4.6rem))] left-1/2 z-30 flex w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 flex-col items-center gap-[.5rem]">
         {list.map((t) =>
           t.kind === "quest" ? (
-            <div key={t.id} className="flex items-center gap-[.8rem] rounded-[1rem] border border-orange/50 bg-navy/90 py-[.6rem] pr-[1.2rem] pl-[.6rem] shadow-[0_.6rem_2rem_rgb(0_0_0/.35)]" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
-              <span className="grid h-[2.4rem] w-[2.4rem] place-items-center rounded-full bg-orange text-[1.3rem] text-navy">
-                <ICheck strokeWidth={3} />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[.68rem] font-bold tracking-[.16em] text-orange uppercase">Quest complete</div>
-                <div className="truncate font-display text-[1.1rem] leading-tight font-bold">{t.text}</div>
+            <div key={t.id} className="glass flex flex-col items-center rounded-[1rem] px-[1.6rem] py-[.8rem] text-center" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
+              <div className="lbl flex items-center gap-[.5rem] text-[.56rem] text-orange">
+                <ICheck className="text-[.8rem]" /> Quest complete · {t.sub}
               </div>
-              <span className="ml-[.4rem] font-display text-[1.1rem] font-black text-orange">{t.sub}</span>
+              <div className="mt-[.35rem] max-w-full truncate font-display text-[1.05rem] leading-tight font-light tracking-[.08em]">{t.text}</div>
             </div>
           ) : (
-            <div key={t.id} className="flex max-w-full items-center gap-[.55rem] rounded-full bg-navy/88 px-[1rem] py-[.5rem] text-[.92rem] font-semibold shadow-[0_.4rem_1.4rem_rgb(0_0_0/.3)]" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
-              {t.icon && isEmoji(t.icon) ? <span className="shrink-0 text-[1.1em] leading-none">{t.icon}</span> : t.icon === "coin" ? <ICoin className="shrink-0 text-orange" /> : <IStar className="shrink-0 text-sky" />}
+            <div key={t.id} className="glass-soft flex max-w-full items-center gap-[.6rem] rounded-full px-[1.1rem] py-[.45rem] text-[.8rem] font-light" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
+              {t.icon && isEmoji(t.icon) ? <span className="shrink-0 text-[1em] leading-none">{t.icon}</span> : t.icon === "coin" ? <ICoin className="shrink-0 text-orange" /> : <IStar className="shrink-0 text-sky" />}
               <span className="truncate">{t.text}</span>
             </div>
           ),
@@ -91,33 +87,20 @@ export function Toasts({ level, title }: { level: number; title: string }) {
   );
 }
 
-const CONFETTI = ["#2359ef", "#a6d2e6", "#ffffff", "#ff9239", "#61a530", "#007ab8"];
-
+// Level up: calm but unmistakable. A thin ring opens, the level number arrives in wide thin type, a line sweeps.
 function LevelUp({ level, title }: { level: number; title: string }) {
-  const bits = useRef(
-    Array.from({ length: 36 }, (_, i) => {
-      const a = (i / 36) * Math.PI * 2 + Math.random() * 0.3;
-      const d = 9 + Math.random() * 12;
-      return { c: CONFETTI[i % CONFETTI.length], dx: Math.cos(a) * d, dy: Math.sin(a) * d * 0.7 + 4, r: Math.random() * 720 - 360, w: 0.35 + Math.random() * 0.35, delay: Math.random() * 0.15 };
-    }),
-  ).current;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[34%] z-30 grid place-items-center">
-      <div className="relative grid place-items-center" style={{ animation: "cwru-burst 3.6s var(--ease-out) both" }}>
-        {/* rays */}
-        <div className="absolute h-[22rem] w-[22rem] opacity-40" style={{ background: "repeating-conic-gradient(from 0deg, rgb(166 210 230/.5) 0deg 6deg, transparent 6deg 18deg)", maskImage: "radial-gradient(circle, black 20%, transparent 65%)", WebkitMaskImage: "radial-gradient(circle, black 20%, transparent 65%)", animation: "cwru-ray 14s linear infinite" }} />
-        {bits.map((b, i) => (
-          <span
-            key={i}
-            className="absolute top-1/2 left-1/2 h-[.8rem] rounded-[.1rem]"
-            style={{ width: `${b.w}rem`, background: b.c, ["--dx" as string]: `${b.dx}rem`, ["--dy" as string]: `${b.dy}rem`, ["--r" as string]: `${b.r}deg`, animation: `cwru-confetti 1.6s ${b.delay}s cubic-bezier(.1,.7,.3,1) both` }}
-          />
-        ))}
-        <div className="relative flex flex-col items-center overflow-hidden rounded-[1.4rem] border border-sky/40 bg-[linear-gradient(160deg,#2359ef,#003071_60%,#09143a)] px-[2.6rem] pt-[1rem] pb-[1.2rem] shadow-[0_1rem_3rem_rgb(35_89_239/.5)]">
-          <span className="absolute inset-y-0 left-0 w-[30%] bg-white/25" style={{ animation: "cwru-shine 1.2s .3s ease-out both" }} />
-          <div className="text-[.8rem] font-bold tracking-[.3em] text-sky uppercase">Level up</div>
-          <div className="font-display text-[4rem] leading-[.95] font-black">Lv {level}</div>
-          <div className={cx("mt-[.2rem] rounded-full bg-white px-[.9rem] py-[.15rem] font-display text-[1rem] font-bold text-cwru")}>{title}</div>
+    <div className="pointer-events-none absolute inset-x-0 top-[30%] z-30 grid place-items-center">
+      <div className="relative grid place-items-center" style={{ animation: "cwru-burst 3.8s var(--ease-out) both" }}>
+        <div className="absolute h-[14rem] w-[14rem] rounded-full border border-sky/40" style={{ animation: "cwru-ring 1.6s var(--ease-out) both" }} />
+        <div className="absolute h-[14rem] w-[14rem] rounded-full bg-[radial-gradient(circle,rgb(35_89_239/.35),transparent_65%)]" />
+        <div className="on-world relative flex flex-col items-center">
+          <div className="lbl text-[.62rem] text-sky">Level up</div>
+          <div className="mt-[.4rem] font-display text-[4.2rem] leading-none font-extralight tracking-[.2em] text-white" style={{ marginRight: "-.2em" }}>
+            {level}
+          </div>
+          <div className="mt-[.7rem] h-px w-[10rem] origin-center bg-[linear-gradient(90deg,transparent,#fff,transparent)]" style={{ animation: "cwru-sweep 1s .3s var(--ease-out) both" }} />
+          <div className={cx("lbl mt-[.7rem] text-[.66rem] text-white/90")}>{title}</div>
         </div>
       </div>
     </div>

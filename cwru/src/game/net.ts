@@ -126,6 +126,8 @@ export interface NetPlus extends Net {
   // ms until another chat line may be sent (0 = now)
   chatWait(): number;
   link(id: string): { ping: number; direct: boolean } | null;
+  // Send an event to some peers only (nearby chat goes only to players in range). Chat lines share the chat limit.
+  sendTo(ids: readonly string[], ev: NetEvent): void;
   readonly voiceHearing: number;
 }
 
@@ -174,8 +176,8 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
   const sendView = new DataView(sendBuf.buffer);
   const preBuf = new Uint8Array(STATE_BYTES);
   const preView = new DataView(preBuf.buffer);
-  const last: NetPlayerSnap = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none" };
-  const cur: NetPlayerSnap = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none" };
+  const last: NetPlayerSnap = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", bike: false };
+  const cur: NetPlayerSnap = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", bike: false };
   let haveState = false;
   let lastSent = -1e9; // when a pose last went out
   let lastTick = -1e9; // when the throttle last let a pose through (sent or skipped as unchanged)
@@ -290,7 +292,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     if (!p) {
       p = {
         id: pid, name: h.name, look: h.look, joined, first: now, seen: now, buf: createInterp(), rtts: [],
-        rp: { id: pid, name: h.name, look: h.look, talking: false, ping: -1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none" },
+        rp: { id: pid, name: h.name, look: h.look, talking: false, ping: -1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", bike: false },
         chat: createLimiter(6, 5000),
         events: createLimiter(40, 1000),
       };
@@ -319,7 +321,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     if (!p.events.take(now)) return;
     const ev = cleanEvent(raw);
     if (!ev) return;
-    if (ev.t === "chat" && !p.chat.take(now)) return;
+    if ((ev.t === "chat" || ev.t === "near") && !p.chat.take(now)) return;
     if (ev.t === "look") setPeerProfile(p, ev.name, ev.look);
     emitEvent(p.id, p.name, ev);
   }
@@ -353,7 +355,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
       if (!(data instanceof Uint8Array || data instanceof ArrayBuffer)) return;
       if (!unpackState(toView(data), frame)) return;
       if (p.buf.push(frame, now) && !players.has(pid)) {
-        Object.assign(p.rp, { x: frame.x, y: frame.y, z: frame.z, yaw: frame.yaw, speed: frame.speed, anim: frame.anim, held: frame.held });
+        Object.assign(p.rp, { x: frame.x, y: frame.y, z: frame.z, yaw: frame.yaw, speed: frame.speed, anim: frame.anim, held: frame.held, bike: frame.bike });
         players.set(pid, p.rp);
       }
     } else if (k === K.event) onEventMsg(data, p);
@@ -528,7 +530,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
   function changed(a: NetPlayerSnap, b: NetPlayerSnap) {
     return (
       Math.abs(a.x - b.x) > 0.01 || Math.abs(a.y - b.y) > 0.01 || Math.abs(a.z - b.z) > 0.01 ||
-      Math.abs(a.yaw - b.yaw) > 0.004 || Math.abs(a.speed - b.speed) > 0.05 || a.anim !== b.anim || a.held !== b.held
+      Math.abs(a.yaw - b.yaw) > 0.004 || Math.abs(a.speed - b.speed) > 0.05 || a.anim !== b.anim || a.held !== b.held || !!a.bike !== !!b.bike
     );
   }
 
@@ -560,7 +562,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     },
     sendState(snap) {
       try {
-        cur.x = snap.x; cur.y = snap.y; cur.z = snap.z; cur.yaw = snap.yaw; cur.speed = snap.speed; cur.anim = snap.anim; cur.held = snap.held;
+        cur.x = snap.x; cur.y = snap.y; cur.z = snap.z; cur.yaw = snap.yaw; cur.speed = snap.speed; cur.anim = snap.anim; cur.held = snap.held; cur.bike = !!snap.bike;
         haveState = true;
         if (!session || peers.size === 0) return;
         const now = performance.now();
@@ -578,7 +580,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
           sendPose(preBuf, now);
         }
         packState(sendView, now, cur);
-        last.x = cur.x; last.y = cur.y; last.z = cur.z; last.yaw = cur.yaw; last.speed = cur.speed; last.anim = cur.anim; last.held = cur.held;
+        last.x = cur.x; last.y = cur.y; last.z = cur.z; last.yaw = cur.yaw; last.speed = cur.speed; last.anim = cur.anim; last.held = cur.held; last.bike = cur.bike;
         lastSent = lastTick = now;
         skipped = false;
         force = false;
@@ -627,6 +629,16 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
       };
     },
     chatWait() { return chatOut.wait(performance.now()); },
+    sendTo(ids, ev) {
+      try {
+        const clean = cleanEvent(ev);
+        if (!clean) return;
+        if (clean.t === "near" && !chatOut.take(performance.now())) return;
+        for (const pid of ids) if (peers.has(pid)) out(K.event, clean, pid);
+      } catch (e) {
+        console.warn("net sendTo:", e);
+      }
+    },
     link(pid) {
       const p = peers.get(pid);
       if (!p) return null;
