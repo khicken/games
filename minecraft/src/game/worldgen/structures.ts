@@ -25,7 +25,7 @@ const rng = createRng();
 
 type Gen = (ctx: ChunkCtx | null, w: Writer, s: Start) => void;
 
-const GENS: Record<string, Gen> = {
+export const GENS: Record<string, Gen> = {
   village: (c, w, s) => village(c!, w, s),
   desert_pyramid: (_c, w, s) => desertPyramid(w, s),
   jungle_temple: (_c, w, s) => jungleTemple(w, s),

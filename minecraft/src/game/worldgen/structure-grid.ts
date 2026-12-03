@@ -95,7 +95,7 @@ export const STRUCTS: StructDef[] = [
   { name: "buried_treasure", dim: "overworld", salt: 10387320, spacing: 1, sep: 0, reach: 0, chance: 0.01, check: (s, x, z, o) => land(s, x, z, o, BEACH, 58, 80) },
   { name: "ocean_monument", dim: "overworld", salt: 10387313, spacing: 32, sep: 5, tri: true, reach: 2, check: monumentSite },
   { name: "woodland_mansion", dim: "overworld", salt: 10387319, spacing: 80, sep: 20, tri: true, reach: 3, check: (s, x, z, o) => land(s, x, z, o, DARK, 60, 150) },
-  { name: "mineshaft", dim: "overworld", salt: 0x3a1e, spacing: 1, sep: 0, reach: 5, chance: 0.004, check: (s, x, z, o) => ((o.y = -20 + (hash32(s, x, z, 0x3a1f) % 40)), owBiome(s, x, z, o), true) },
+  { name: "mineshaft", dim: "overworld", salt: 0x3a1e, spacing: 1, sep: 0, reach: 6, chance: 0.004, check: (s, x, z, o) => ((o.y = -20 + (hash32(s, x, z, 0x3a1f) % 40)), owBiome(s, x, z, o), true) },
   {
     name: "ancient_city", dim: "overworld", salt: 20083232, spacing: 24, sep: 8, reach: 4,
     check: (s, x, z, o) => {
