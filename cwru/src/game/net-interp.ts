@@ -34,7 +34,7 @@ export function createInterp(): InterpBuffer {
     if (count && f.t <= at(0).t) return false;
     if (count) gap += (Math.min(1000, f.t - at(0).t) - gap) * 0.1;
     const d = ring[head];
-    d.t = f.t; d.x = f.x; d.y = f.y; d.z = f.z; d.yaw = f.yaw; d.speed = f.speed; d.anim = f.anim; d.held = f.held; d.bike = f.bike;
+    d.t = f.t; d.x = f.x; d.y = f.y; d.z = f.z; d.yaw = f.yaw; d.speed = f.speed; d.anim = f.anim; d.held = f.held; d.veh = f.veh;
     head = (head + 1) % N;
     count = Math.min(N, count + 1);
     const off = arrival - f.t;
@@ -86,7 +86,7 @@ export function createInterp(): InterpBuffer {
         const src = u < 0.5 ? a : b;
         out.anim = src.anim;
         out.held = src.held;
-        out.bike = src.bike;
+        out.veh = src.veh;
         return true;
       }
     }
@@ -105,5 +105,5 @@ export function createInterp(): InterpBuffer {
 }
 
 function copy(f: StateFrame, out: NetPlayerSnap) {
-  out.x = f.x; out.y = f.y; out.z = f.z; out.yaw = f.yaw; out.speed = f.speed; out.anim = f.anim; out.held = f.held; out.bike = f.bike;
+  out.x = f.x; out.y = f.y; out.z = f.z; out.yaw = f.yaw; out.speed = f.speed; out.anim = f.anim; out.held = f.held; out.veh = f.veh;
 }

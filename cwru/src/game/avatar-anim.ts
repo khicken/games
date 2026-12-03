@@ -59,6 +59,23 @@ export const RIDE = {
   crankPerM: 0.42 / 0.34,
 } as const;
 
+/** E-scooter geometry the scoot pose is solved for (avatar root space, root on the ground, -z forward). */
+export const SCOOT = {
+  deckY: 0.14, // deck top
+  frontZ: -0.12, // front (left) foot ankle z
+  backZ: 0.19, // back (right) foot ankle z
+  barY: 1.05, // T-bar grips
+  barZ: -0.4,
+  barHalfW: 0.25,
+} as const;
+/** Skateboard geometry: board long axis along root z (nose at -z), deck top at deckY, feet over the trucks. */
+export const SKATE_G = {
+  deckY: 0.12,
+  footZ: 0.21, // front (left) foot at -footZ, back foot at +footZ
+} as const;
+/** Skateboard push-kick: one kick lasts `period` s; the pushing foot is on the ground for the first `contact` share. */
+export const SKATE_PUSH = { period: 0.9, contact: 0.55 } as const;
+
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const smooth = (v: number) => {
@@ -168,6 +185,24 @@ function armIK(p: Pose, left: boolean, sy: number, sz: number, tx: number, ty: n
   p[left ? C.LSX : C.RSX] = phi - al - p[C.HX] - p[C.SX];
   p[left ? C.LE : C.RE] = e;
   p[left ? C.LSA : C.RSA] = Math.asin(clamp(dx / D, -1, 1));
+}
+
+const ANKLE = 0.085; // sole -> ankle
+/**
+ * Put a foot's ankle at a root-space point (hips may be yawed by HYAW and offset by HXP/HZ). Solves thigh abduction for
+ * the sideways offset, then the sagittal two-bone IK in the abducted plane. Needs absolute HY (GROUND = 0 poses).
+ */
+function footAt(p: Pose, left: boolean, rx: number, ry: number, rz: number, pitch = 0) {
+  const yaw = p[C.HYAW], cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const dx = rx - p[C.HXP], dz = rz - p[C.HZ];
+  const bx = cy * dx - sy * dz, bz = sy * dx + cy * dz;
+  const hx = p[C.HX];
+  const jy = HIP_Y + p[C.HY] + HIP_JOINT.y * Math.cos(hx), jz = HIP_JOINT.y * Math.sin(hx);
+  const ddx = bx - (left ? -HIP_JOINT.x : HIP_JOINT.x), ddy = ry - jy;
+  const r = Math.hypot(ddx, ddy);
+  if (left) p[C.LTA] = Math.atan2(-ddx, -ddy);
+  else p[C.RTA] = Math.atan2(ddx, -ddy);
+  legIK(p, left, jy, jz, jy - r, bz, pitch);
 }
 
 /** Keep the feet planted under pelvis sway / roll (adds to thigh abduction). */
@@ -657,6 +692,105 @@ function ride(p: Pose, c: PoseCtx) {
   p[C.TAIL] = 0.4 * clamp01(c.speed / 6);
 }
 
+/** E-scooter: standing tall, both hands on the T-bar, left foot forward on the deck, right foot behind it. Gliding. */
+function scoot(p: Pose, c: PoseCtx) {
+  rest(p, c);
+  p[C.GROUND] = 0;
+  const t = c.time + c.seed * 5;
+  const v = clamp01(c.speed / 7);
+  p[C.HY] = 1.05 - HIP_Y + 0.006 * Math.sin(t * 2.3);
+  p[C.HZ] = 0.07;
+  p[C.HX] = -0.06 - 0.04 * v;
+  p[C.SX] = -0.22 - 0.06 * v;
+  p[C.HYAW] = 0.12; // hips square-ish, a little open to the back foot
+  p[C.SY] = -0.1;
+  const ay = SCOOT.deckY + ANKLE;
+  footAt(p, true, -0.035, ay, SCOOT.frontZ, 0);
+  footAt(p, false, 0.055, ay, SCOOT.backZ, 0);
+  const [sy, sz] = shoulderPos(p);
+  armIK(p, true, sy, sz, -SCOOT.barHalfW, SCOOT.barY + 0.01, SCOOT.barZ);
+  armIK(p, false, sy, sz, SCOOT.barHalfW, SCOOT.barY + 0.01, SCOOT.barZ);
+  p[C.LW] = -0.2;
+  p[C.RW] = -0.2;
+  p[C.LFG] = p[C.RFG] = 1.25;
+  p[C.NX] = -(p[C.HX] + p[C.SX]) * 0.8 + 0.04;
+  p[C.NY] = -0.12 + 0.15 * Math.sin(t * 0.37) * Math.sin(t * 0.21);
+  p[C.SMILE] = 0.85;
+  p[C.TAIL] = 0.35 * v;
+}
+
+/** Skateboard, rolling: side stance (regular: left foot at the nose), knees bent, arms out, looking where it goes. */
+function skate(p: Pose, c: PoseCtx) {
+  rest(p, c);
+  p[C.GROUND] = 0;
+  const t = c.time + c.seed * 5;
+  const v = clamp01(c.speed / 7);
+  p[C.HYAW] = -Math.PI / 2 + 0.12; // facing the toe side (root +x), opened a touch toward the nose
+  p[C.HY] = 0.9 - HIP_Y - 0.03 * v + 0.008 * Math.sin(t * 1.9);
+  p[C.HXP] = 0.03;
+  p[C.HX] = -0.12;
+  p[C.SX] = -0.1;
+  p[C.SY] = 0.35;
+  const ay = SKATE_G.deckY + ANKLE;
+  footAt(p, true, 0.0, ay, -SKATE_G.footZ, 0);
+  footAt(p, false, 0.0, ay, SKATE_G.footZ, 0);
+  // arms loose and out for balance, front arm leading
+  const sw = 0.08 * Math.sin(t * 1.3);
+  p[C.LSX] = 0.25 + sw;
+  p[C.LSA] = 0.55 + c.armOut;
+  p[C.LE] = 0.45;
+  p[C.RSX] = -0.15 - sw;
+  p[C.RSA] = 0.5 + c.armOut;
+  p[C.RE] = 0.55;
+  p[C.LFG] = p[C.RFG] = 0.3;
+  // head turned to look down the board (body faces +x, travel is -z = body left)
+  p[C.NY] = Math.PI / 2 - 0.12 - p[C.SY] * 0.9 + 0.1 * Math.sin(t * 0.33) * Math.sin(t * 0.19);
+  p[C.NX] = 0.05;
+  p[C.SMILE] = 0.9;
+  p[C.TAIL] = 0.35 * v;
+}
+
+/** Skateboard push-kick: front foot on the board over the front truck, back foot pushes along the ground. */
+function push(p: Pose, c: PoseCtx) {
+  rest(p, c);
+  p[C.GROUND] = 0;
+  const u = frac(c.t / SKATE_PUSH.period);
+  const ct = SKATE_PUSH.contact;
+  p[C.HYAW] = -Math.PI / 2 + 1.05; // turned most of the way toward travel
+  // foot on the ground: slides back during contact, swings forward after it
+  let fz: number, lift: number;
+  if (u < ct) {
+    const s = u / ct;
+    fz = -0.12 + 0.6 * (s - Math.sin(TAU * s) / (TAU * 1.6));
+    lift = 0;
+  } else {
+    const s = (u - ct) / (1 - ct);
+    fz = 0.48 - 0.6 * smooth(s);
+    lift = 0.13 * Math.sin(Math.PI * s);
+  }
+  const reach = u < ct ? Math.sin((Math.PI * u) / ct) : 0; // bends deepest mid-kick
+  p[C.HY] = 0.86 - HIP_Y - 0.06 * reach;
+  p[C.HZ] = -0.06;
+  p[C.HXP] = 0.06;
+  p[C.HX] = -0.2;
+  p[C.SX] = -0.18;
+  p[C.SY] = -0.25;
+  footAt(p, true, 0.0, SKATE_G.deckY + ANKLE, -SKATE_G.footZ + 0.02, 0);
+  footAt(p, false, 0.21, ANKLE + lift, fz, u < ct ? 0.15 * smooth((u / ct - 0.6) / 0.4) : -0.2);
+  // arms counter-swing with the kicking leg
+  const a = Math.sin(TAU * u);
+  p[C.LSX] = 0.35 * a;
+  p[C.RSX] = -0.35 * a;
+  p[C.LSA] = 0.22 + c.armOut;
+  p[C.RSA] = 0.22 + c.armOut;
+  p[C.LE] = 0.5;
+  p[C.RE] = 0.5;
+  p[C.LFG] = p[C.RFG] = 0.3;
+  p[C.NY] = Math.PI / 2 - 1.05 - p[C.SY] * 0.9;
+  p[C.NX] = -(p[C.HX] + p[C.SX]) * 0.6;
+  p[C.SMILE] = 0.9;
+}
+
 function talk(p: Pose, c: PoseCtx) {
   locomotion(p, { ...c, speed: 0 });
   const t = c.t + c.seed * 3;
@@ -958,6 +1092,15 @@ export function computePose(anim: AnimState, p: Pose, c: PoseCtx) {
     case "ride":
       ride(p, c);
       break;
+    case "scoot":
+      scoot(p, c);
+      break;
+    case "skate":
+      skate(p, c);
+      break;
+    case "push":
+      push(p, c);
+      break;
     case "talk":
       talk(p, c);
       break;
@@ -1001,5 +1144,7 @@ export function fadeTime(from: AnimState, to: AnimState): number {
   if (to === "crawl" || from === "crawl") return 0.3;
   if (to === "sit" || from === "sit") return 0.35;
   if (to === "ride" || from === "ride") return 0.25;
+  if ((to === "skate" && from === "push") || (to === "push" && from === "skate")) return 0.16;
+  if (to === "scoot" || from === "scoot" || to === "skate" || from === "skate" || to === "push" || from === "push") return 0.22;
   return 0.2;
 }

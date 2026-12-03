@@ -2,7 +2,7 @@
 // with an MQTT relay fallback for peers WebRTC cannot reach. Adapted from ../cars and ../minecraft.
 //
 // Rooms: public shards "campus-1", "campus-2", ... of up to MAX_PER_SHARD players, or a private word code.
-// Channels: hello (profile, reliable), state (27-byte pose, unordered latest-wins), event (reliable),
+// Channels: hello (profile, reliable), state (28-byte pose, unordered latest-wins), event (reliable),
 // ping, bye. Everything received is validated in net-wire.ts.
 
 import {
@@ -176,8 +176,8 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
   const sendView = new DataView(sendBuf.buffer);
   const preBuf = new Uint8Array(STATE_BYTES);
   const preView = new DataView(preBuf.buffer);
-  const last: NetPlayerSnap = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", bike: false };
-  const cur: NetPlayerSnap = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", bike: false };
+  const last: NetPlayerSnap = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", veh: "none" };
+  const cur: NetPlayerSnap = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", veh: "none" };
   let haveState = false;
   let lastSent = -1e9; // when a pose last went out
   let lastTick = -1e9; // when the throttle last let a pose through (sent or skipped as unchanged)
@@ -292,7 +292,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     if (!p) {
       p = {
         id: pid, name: h.name, look: h.look, joined, first: now, seen: now, buf: createInterp(), rtts: [],
-        rp: { id: pid, name: h.name, look: h.look, talking: false, ping: -1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", bike: false },
+        rp: { id: pid, name: h.name, look: h.look, talking: false, ping: -1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", veh: "none" },
         chat: createLimiter(6, 5000),
         events: createLimiter(40, 1000),
       };
@@ -355,7 +355,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
       if (!(data instanceof Uint8Array || data instanceof ArrayBuffer)) return;
       if (!unpackState(toView(data), frame)) return;
       if (p.buf.push(frame, now) && !players.has(pid)) {
-        Object.assign(p.rp, { x: frame.x, y: frame.y, z: frame.z, yaw: frame.yaw, speed: frame.speed, anim: frame.anim, held: frame.held, bike: frame.bike });
+        Object.assign(p.rp, { x: frame.x, y: frame.y, z: frame.z, yaw: frame.yaw, speed: frame.speed, anim: frame.anim, held: frame.held, veh: frame.veh });
         players.set(pid, p.rp);
       }
     } else if (k === K.event) onEventMsg(data, p);
@@ -530,7 +530,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
   function changed(a: NetPlayerSnap, b: NetPlayerSnap) {
     return (
       Math.abs(a.x - b.x) > 0.01 || Math.abs(a.y - b.y) > 0.01 || Math.abs(a.z - b.z) > 0.01 ||
-      Math.abs(a.yaw - b.yaw) > 0.004 || Math.abs(a.speed - b.speed) > 0.05 || a.anim !== b.anim || a.held !== b.held || !!a.bike !== !!b.bike
+      Math.abs(a.yaw - b.yaw) > 0.004 || Math.abs(a.speed - b.speed) > 0.05 || a.anim !== b.anim || a.held !== b.held || (a.veh ?? "none") !== (b.veh ?? "none")
     );
   }
 
@@ -562,7 +562,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     },
     sendState(snap) {
       try {
-        cur.x = snap.x; cur.y = snap.y; cur.z = snap.z; cur.yaw = snap.yaw; cur.speed = snap.speed; cur.anim = snap.anim; cur.held = snap.held; cur.bike = !!snap.bike;
+        cur.x = snap.x; cur.y = snap.y; cur.z = snap.z; cur.yaw = snap.yaw; cur.speed = snap.speed; cur.anim = snap.anim; cur.held = snap.held; cur.veh = snap.veh ?? "none";
         haveState = true;
         if (!session || peers.size === 0) return;
         const now = performance.now();
@@ -580,7 +580,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
           sendPose(preBuf, now);
         }
         packState(sendView, now, cur);
-        last.x = cur.x; last.y = cur.y; last.z = cur.z; last.yaw = cur.yaw; last.speed = cur.speed; last.anim = cur.anim; last.held = cur.held; last.bike = cur.bike;
+        last.x = cur.x; last.y = cur.y; last.z = cur.z; last.yaw = cur.yaw; last.speed = cur.speed; last.anim = cur.anim; last.held = cur.held; last.veh = cur.veh;
         lastSent = lastTick = now;
         skipped = false;
         force = false;

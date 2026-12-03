@@ -11,6 +11,7 @@ import { createCameraRig } from "./camera";
 import type {
   ActivityCmd,
   ActivityHud,
+  DashMode,
   AvatarLook,
   ChatLine,
   EmoteId,
@@ -359,8 +360,10 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
   const tag = createTag(render.scene, () => net?.selfId ?? "", net ? (e) => net.send(e) : null, player);
   let chatMode: "campus" | "near" = "campus";
   let actBike = false; // Bike button in the UI: acts next frame
+  let actBoard = false; // Board button in the UI
   let actGiveUp = false; // hold-to-give-up button in the UI
-  const dashLine = (who: string, ms: number, bike: boolean) => `${who} finished the Spartan Dash in ${fmtTime(ms / 1000)}${bike ? " on a bike" : ""}`;
+  const ON: Record<DashMode, string> = { foot: "", skate: " on a skateboard", scooter: " on a scooter", bike: " on a bike" };
+  const dashLine = (who: string, ms: number, mode: DashMode) => `${who} finished the Spartan Dash in ${fmtTime(ms / 1000)}${ON[mode] ?? ""}`;
 
   // Sky
   const o = skyOverrides();
@@ -502,7 +505,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         return;
       }
       if (ev.t === "dash") {
-        pushChat("system", "System", dashLine(nm, ev.ms, ev.bike));
+        pushChat("system", "System", dashLine(nm, ev.ms, ev.mode ?? (ev.bike ? "bike" : "foot")));
         return;
       }
       if (ev.t === "tagInvite" || ev.t === "tagReply" || ev.t === "tagJoin" || ev.t === "tagState" || ev.t === "tagHit" || ev.t === "tagLeave" || ev.t === "tagEnd") {
@@ -608,6 +611,9 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         case "bike":
           actBike = true;
           break;
+        case "board":
+          actBoard = true;
+          break;
         case "tagAccept":
           tag.accept();
           break;
@@ -702,12 +708,16 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       if (!paused && !typing) st.bike = true;
       actBike = false;
     }
+    if (actBoard) {
+      if (!paused && !typing) st.board = true;
+      actBoard = false;
+    }
     input.setClaimH(dash.holdsH || tag.playing);
-    route(dash.update(dt, st, player.riding, actGiveUp));
+    route(dash.update(dt, st, player.vehicle, actGiveUp));
     const fin = dash.takeFinish();
     if (fin) {
-      net?.send({ t: "dash", ms: fin.ms, bike: fin.bike });
-      pushChat("system", "System", dashLine(name, fin.ms, fin.bike));
+      net?.send({ t: "dash", ms: fin.ms, bike: fin.bike, mode: fin.mode });
+      pushChat("system", "System", dashLine(name, fin.ms, fin.mode));
       route(life.award(dash.takeXp(), "dashes"));
     }
     if (dash.frozen) {
@@ -717,7 +727,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     }
     route(bikes.update(dt, st, false));
     if (player.riding) {
-      // on the bike: no jabs, grabs, emotes or talking (E got off already)
+      // riding: no jabs, grabs, emotes or talking (E got off already)
       st.grab = false;
       st.emote = null;
       st.interact = false;
@@ -738,11 +748,12 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     const ps = player.state;
     cam.setFocusHeight(player.crawling ? 0.7 : 1.45);
     cam.update(dt, player.position, st, ps.yaw, ps.speed > 0.3);
+    audio.ride?.(player.vehicle, player.riding ? Math.abs(player.bike.v) : 0, player.bike.grounded);
 
     // Network
     const rp: ReadonlyMap<string, RemotePlayer> = net ? net.players() : NO_PLAYERS;
     if (net) {
-      net.sendState({ x: ps.x, y: ps.y, z: ps.z, yaw: ps.yaw, speed: ps.speed, anim: ps.anim, held: ps.held, bike: player.riding });
+      net.sendState({ x: ps.x, y: ps.y, z: ps.z, yaw: ps.yaw, speed: ps.speed, anim: ps.anim, held: ps.held, veh: player.vehicle });
       net.voice.setListener(ps.x, ps.y + 1.6, ps.z, cam.yaw);
       for (const p of rp.values()) {
         let r = remotes.get(p.id);
@@ -816,6 +827,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       labels.set(p.id, tagPos, p.name, { bubble: r.bubble, talking: p.talking });
     }
     for (const t of life.npcTags(10)) labels.set(t.key, t.pos, t.name, { bubble: t.bubble, npc: true });
+    for (const t of bikes.racks.tags(ps.x, ps.z, 24)) labels.set(t.key, t.pos, t.name, { npc: true });
     labels.commit(render.camera, w, h);
 
     // Ambience
@@ -853,14 +865,19 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       }
       const K =
         st.device === "gamepad"
-          ? { bike: "R3", bell: "L3", tag: "D-pad ←", hold: "Hold D-pad ↓" }
+          ? { bike: "R3", board: "LB", bell: "L3", tag: "D-pad ←", hold: "Hold D-pad ↓" }
           : st.device === "touch"
-            ? { bike: "Bike", bell: "Bell", tag: "Tag", hold: "Hold" }
-            : { bike: "B", bell: "Q", tag: "T", hold: "Hold H" };
+            ? { bike: "Bike", board: "Board", bell: "Bell", tag: "Tag", hold: "Hold" }
+            : { bike: "B", board: "K", bell: "Q", tag: "T", hold: "Hold H" };
       const bh = bikes.hud();
       const chips: ActivityHud["chips"] = [];
-      if (bh.riding) chips.push({ key: K.bike, label: "Get off" }, { key: K.bell, label: "Bell" });
-      else chips.push({ key: K.bike, label: bh.parkedNear ? "Ride bike" : "Bike" });
+      if (bh.riding) {
+        if (bh.kind === "skate") chips.push({ key: K.board, label: "Pick up board" });
+        else chips.push({ key: K.bike, label: "Get off" }, { key: K.bell, label: "Bell" });
+      } else {
+        chips.push({ key: K.bike, label: bh.parkedNear && bh.kind === "bike" ? "Ride bike" : "Bike" });
+        chips.push({ key: K.board, label: bh.parkedNear && bh.kind === "skate" ? "Ride board" : "Board" });
+      }
       const ta = tag.action(rp);
       if (ta) chips.push({ key: K.tag, label: ta });
       if (dash.holdsH) chips.push({ key: K.hold, label: "Give up" });
@@ -875,7 +892,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
           bearing = Math.atan2(Math.sin(bearing), Math.cos(bearing));
           if (dh.phase === "run" || dh.phase === "count") dots.push({ id: "dash", x: dh.target.x, z: dh.target.z, name: dh.checks[dh.next]?.name ?? "Spartan Dash", kind: "quest" });
         }
-        dashHud = { phase: dh.phase, count: dh.count, t: dh.t, next: dh.next, dist: dh.dist, bearing, checks: dh.checks, best: dh.best, bike: dh.bike, giveUp: dh.giveUp, result: dh.result };
+        dashHud = { phase: dh.phase, count: dh.count, t: dh.t, next: dh.next, dist: dh.dist, bearing, checks: dh.checks, best: dh.best, bike: dh.bike, mode: dh.mode, giveUp: dh.giveUp, result: dh.result };
       }
       const th = tag.hud(rp);
       const act: ActivityHud = {
@@ -886,7 +903,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         chips,
         hold: dash.holdsH ? (dashHud?.giveUp ?? 0) : tag.leaving,
       };
-      const dp = dash.prompt();
+      const dp = dash.prompt() ?? bikes.prompt();
       const k = st.device === "gamepad" ? "X" : st.device === "touch" ? "Use" : "E";
       game.onHud({
         act,

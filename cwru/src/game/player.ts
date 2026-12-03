@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import type { AnimState, AvatarLook, EmoteId, GameEvent, Held, InputState, Player, PlayerState, Surface, World } from "./contracts";
+import type { AnimState, AvatarLook, EmoteId, GameEvent, Held, InputState, Player, PlayerState, Surface, Vehicle, World } from "./contracts";
 import { createAvatar, stepLength } from "./avatar";
+import { SKATE_PUSH } from "./avatar-anim";
 import type { AvatarX } from "./avatar";
 
 // Local player: camera-relative movement with eased acceleration, stamina run, coyote + buffered jump,
@@ -32,8 +33,28 @@ const THROW_T = 0.55;
 const HIT_T = 0.4;
 const GETUP_T = 0.55;
 
-// Bike (life-bike.ts owns the mesh, summon and mount rules; the riding physics live here with the collision code).
-export const BIKE = {
+// Riding (life-bike.ts owns the meshes, summon, rack and mount rules; the riding physics live here with the collision
+// code). One model for all three: speed along the heading, the heading turns toward the stick, lean into turns.
+export interface RideSpec {
+  readonly cruise: number; // m/s top speed
+  readonly sprint: number; // m/s with run held
+  readonly acc: number; // m/s^2
+  readonly sprintAcc: number;
+  readonly brake: number; // m/s^2
+  readonly drag: number; // m/s^2 rolling resistance while coasting
+  readonly air: number; // per (m/s)^2 air drag
+  readonly reverse: number; // m/s walking it backwards
+  readonly rMin: number; // m tightest turn radius at speed
+  readonly turnLow: number; // rad/s turn rate at walking pace
+  readonly turnMax: number;
+  readonly step: number; // m: curbs yes, stairs and ledges no
+  readonly radius: number;
+  readonly crash: number; // m/s head-on into a wall throws you off
+  readonly hop: number; // m/s hop / ollie
+  readonly leanK: number; // lean per (rad/s * m/s)
+  readonly leanMax: number;
+}
+export const BIKE: RideSpec = {
   cruise: 9, // m/s pedaling (run is 5)
   sprint: 12.5, // m/s with run held
   acc: 4.2, // m/s^2 pedaling
@@ -49,7 +70,21 @@ export const BIKE = {
   radius: 0.42,
   crash: 7.5, // m/s head-on into a wall throws you off
   hop: 4.2, // m/s bunny hop
-} as const;
+  leanK: 0.055,
+  leanMax: 0.42,
+};
+// E-scooter: quick to speed, capped near 7 m/s (faster than running, slower than a bike), tight turns, small wheels
+// that bump up kerbs.
+export const SCOOTER: RideSpec = {
+  cruise: 7, sprint: 7.6, acc: 7.5, sprintAcc: 8, brake: 9, drag: 0.45, air: 0.012, reverse: 1.2,
+  rMin: 2.2, turnLow: 2.4, turnMax: 3.3, step: 0.17, radius: 0.36, crash: 6.5, hop: 2.6, leanK: 0.05, leanMax: 0.3,
+};
+// Skateboard: speed only from push-kicks (acc is the average while pushing), long coasts, carve with lean, ollie.
+export const SKATE: RideSpec = {
+  cruise: 6.8, sprint: 8, acc: 3.4, sprintAcc: 4, brake: 5, drag: 0.2, air: 0.01, reverse: 1.0,
+  rMin: 2.6, turnLow: 2.2, turnMax: 3.0, step: 0.1, radius: 0.34, crash: 5.5, hop: 4.6, leanK: 0.07, leanMax: 0.34,
+};
+export const RIDE_SPECS: Record<Exclude<Vehicle, "none">, RideSpec> = { bike: BIKE, scooter: SCOOTER, skate: SKATE };
 
 const EMOTE_LEN: Partial<Record<AnimState, number>> = { wave: 2.6, cheer: 2.6, clap: 2.8, point: 2.2, laugh: 2.4, flex: 2.6 };
 
@@ -61,12 +96,14 @@ export interface PlayerX extends Player {
   readonly override: AnimState | null;
   /** World position of the feet (same object every call). */
   readonly position: THREE.Vector3;
-  /** On a bike: riding physics instead of walking. */
+  /** On a bike, scooter or skateboard: riding physics instead of walking. */
   readonly riding: boolean;
-  /** Bike: signed forward speed m/s, lean (rad, + = left), true while braking. */
-  readonly bike: { readonly v: number; readonly lean: number; readonly braking: boolean; readonly crashed: boolean };
-  /** Get on (at the current spot, facing yaw) or off the bike. Off steps to the left side. */
-  ride(on: boolean, yaw?: number): void;
+  /** What is ridden ("none" on foot). */
+  readonly vehicle: Vehicle;
+  /** Riding: signed forward speed m/s, lean (rad, + = left), true while braking, skateboard push-kicking, ollie pitch. */
+  readonly bike: { readonly v: number; readonly lean: number; readonly braking: boolean; readonly crashed: boolean; readonly pushing: boolean; readonly grounded: boolean; readonly airT: number };
+  /** Get on (at the current spot, facing yaw) or off. Off steps to the left side. */
+  ride(on: boolean, yaw?: number, kind?: Exclude<Vehicle, "none">): void;
   setLook(look: AvatarLook): void;
 }
 
@@ -101,12 +138,18 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
   let anim: AnimState = "idle";
   const events: GameEvent[] = [];
   let riding = false;
+  let veh: Vehicle = "none";
+  let S: RideSpec = BIKE;
   let bikeV = 0, lean = 0, braking = false, crashed = false;
+  let pushing = false, pushT = 0, bumpCd = 0;
   const bikeInfo = {
     get v() { return bikeV; },
     get lean() { return lean; },
     get braking() { return braking; },
     get crashed() { return crashed; },
+    get pushing() { return pushing; },
+    get grounded() { return grounded; },
+    get airT() { return airT; },
   };
 
   const state: PlayerState = {
@@ -138,7 +181,9 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
   const getOff = () => {
     if (!riding) return;
     riding = false;
+    veh = "none";
     braking = false;
+    pushing = false;
     // step off to the left of the bike
     const lx = -Math.cos(yaw), lz = Math.sin(yaw);
     pos.x += lx * 0.55;
@@ -170,6 +215,8 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     let yawRate = 0;
     braking = false;
     const spd = Math.abs(bikeV);
+    const skate = veh === "skate";
+    let wantPush = false;
     if (mag > 0.1) {
       const wish = Math.atan2(-wx, -wz);
       const d = angDiff(wish, yaw);
@@ -177,24 +224,48 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
         // pulling back: brake, then walk it backwards
         if (bikeV > 0.3) {
           braking = true;
-          bikeV = Math.max(0, bikeV - BIKE.brake * dt);
-        } else bikeV += (-BIKE.reverse * mag - bikeV) * Math.min(1, dt * 3);
+          bikeV = Math.max(0, bikeV - S.brake * dt);
+        } else bikeV += (-S.reverse * mag - bikeV) * Math.min(1, dt * 3);
       } else {
-        const maxRate = Math.min(BIKE.turnMax, Math.max(BIKE.turnLow, spd / BIKE.rMin));
+        const maxRate = Math.min(S.turnMax, Math.max(S.turnLow, spd / S.rMin));
         yawRate = Math.max(-maxRate, Math.min(maxRate, d * 4));
-        const top = (input.run ? BIKE.sprint : BIKE.cruise) * mag;
+        const top = (input.run ? S.sprint : S.cruise) * mag;
         const push = mag * Math.max(0.35, Math.cos(d));
-        if (bikeV < top) bikeV = Math.min(top, bikeV + (input.run ? BIKE.sprintAcc : BIKE.acc) * push * dt * (bikeV < 0 ? 3 : 1));
-        else bikeV -= (BIKE.drag + BIKE.air * bikeV * bikeV) * dt; // over the top (downhill): coast down to it
+        if (skate) {
+          // skateboard: speed only comes from push-kicks; start one below the top speed, finish each kick
+          wantPush = bikeV < top * 0.93 && grounded && Math.cos(d) > 0.2;
+          if (bikeV > top) bikeV -= (S.drag + S.air * bikeV * bikeV) * dt;
+        } else if (bikeV < top) bikeV = Math.min(top, bikeV + (input.run ? S.sprintAcc : S.acc) * push * dt * (bikeV < 0 ? 3 : 1));
+        else bikeV -= (S.drag + S.air * bikeV * bikeV) * dt; // over the top (downhill): coast down to it
       }
-    } else if (bikeV !== 0) {
-      // coasting
-      const dec = (BIKE.drag + BIKE.air * bikeV * bikeV) * dt;
-      bikeV = Math.abs(bikeV) <= dec ? 0 : bikeV - Math.sign(bikeV) * dec;
+    }
+    if (skate && (pushing || wantPush)) {
+      // one kick = SKATE_PUSH.period s: the foot is on the ground (driving) for the first `contact` share of it
+      if (!pushing) {
+        pushing = true;
+        pushT = 0;
+      }
+      const u = pushT / SKATE_PUSH.period;
+      if (u < SKATE_PUSH.contact && grounded) {
+        const k = Math.sin((Math.PI * u) / SKATE_PUSH.contact);
+        bikeV += (input.run ? S.sprintAcc : S.acc) * 2.2 * k * dt;
+      }
+      pushT += dt;
+      if (pushT >= SKATE_PUSH.period) {
+        pushT -= SKATE_PUSH.period;
+        if (!wantPush) pushing = false;
+      }
+    }
+    if (skate || mag <= 0.1) {
+      if (bikeV !== 0 && (mag <= 0.1 || !pushing || bikeV < 0)) {
+        // coasting
+        const dec = (S.drag + S.air * bikeV * bikeV) * dt;
+        bikeV = Math.abs(bikeV) <= dec ? 0 : bikeV - Math.sign(bikeV) * dec;
+      }
     }
     if (input.guard && bikeV > 0.3) {
       braking = true;
-      bikeV = Math.max(0, bikeV - BIKE.brake * dt);
+      bikeV = Math.max(0, bikeV - S.brake * dt);
     }
     // hills: roll faster downhill, slower uphill
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
@@ -206,15 +277,17 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     if (yaw > Math.PI) yaw -= Math.PI * 2;
     if (yaw < -Math.PI) yaw += Math.PI * 2;
     yawGoal = yaw;
-    const leanGoal = Math.max(-0.42, Math.min(0.42, yawRate * Math.max(0, bikeV) * 0.055));
-    lean += (leanGoal - lean) * (1 - Math.exp(-dt * 7));
+    const leanGoal = Math.max(-S.leanMax, Math.min(S.leanMax, yawRate * Math.max(0, bikeV) * S.leanK));
+    lean += (leanGoal - lean) * (1 - Math.exp(-dt * (skate ? 9 : 7)));
 
-    // hop
+    // hop (skateboard: ollie, the board pops up with you)
     if (input.jump && grounded) {
-      vy = BIKE.hop;
+      vy = S.hop;
       grounded = false;
-      events.push({ t: "jump" });
+      if (skate) events.push({ t: "ride", kind: "pop", veh, x: pos.x, z: pos.z });
+      else events.push({ t: "jump" });
     }
+    bumpCd -= dt;
 
     // integrate
     vx = -Math.sin(yaw) * bikeV;
@@ -228,14 +301,20 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       pos.x += vx * sdt;
       pos.z += vz * sdt;
       if (grounded) {
-        const f = world.floorAt(pos.x, pos.z, pos.y + BIKE.step, BIKE.radius + 0.03);
-        if (f > pos.y && f - pos.y <= BIKE.step) {
+        const f = world.floorAt(pos.x, pos.z, pos.y + S.step, S.radius + 0.03);
+        if (f > pos.y && f - pos.y <= S.step) {
+          if (veh !== "bike" && f - pos.y > 0.05 && bumpCd <= 0 && Math.abs(bikeV) > 1.5) {
+            // small wheels: a kerb is a jolt
+            bumpCd = 0.35;
+            events.push({ t: "ride", kind: "bump", veh, x: pos.x, z: pos.z });
+            pendingShake = Math.max(pendingShake, 0.08 + 0.02 * Math.abs(bikeV));
+          }
           visOff -= f - pos.y;
           pos.y = f;
         }
       }
       const py = pos.y;
-      if (world.collide(pos, BIKE.radius, HEIGHT)) {
+      if (world.collide(pos, S.radius, HEIGHT)) {
         pos.y = py;
         const nx = pos.x - (before.x + vx * sdt), nz = pos.z - (before.z + vz * sdt);
         const nl = Math.hypot(nx, nz);
@@ -243,7 +322,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
           const ux = nx / nl, uz = nz / nl;
           const vn = vx * ux + vz * uz;
           if (vn < 0) {
-            if (-vn > BIKE.crash) {
+            if (-vn > S.crash) {
               crashed = true;
               break;
             }
@@ -274,7 +353,10 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
         vy = 0;
       } else grounded = false;
     }
-    if (landed > 0) events.push({ t: "land", speed: landed * 0.6 });
+    if (landed > 0) {
+      if (skate) events.push({ t: "ride", kind: "clack", veh, x: pos.x, z: pos.z });
+      else events.push({ t: "land", speed: landed * 0.6 });
+    }
     if (grounded) {
       coyote = COYOTE;
       airT = 0;
@@ -284,9 +366,10 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     }
     if (crashed) {
       const sp = Math.abs(bikeV);
+      const was = veh;
       getOff();
       player.knock(pos.x + fx * 2, pos.z + fz * 2, Math.min(1.4, sp / 8));
-      events.push({ t: "bike", kind: "crash", x: pos.x, z: pos.z });
+      events.push({ t: "bike", kind: "crash", x: pos.x, z: pos.z, veh: was });
     }
     stamina = Math.min(1, stamina + STAMINA_REGEN * dt);
   };
@@ -297,11 +380,18 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     get riding() {
       return riding;
     },
+    get vehicle() {
+      return veh;
+    },
     bike: bikeInfo,
-    ride(on, yw) {
-      if (on === riding) return;
+    ride(on, yw, kind = "bike") {
+      if (on === riding && (!on || kind === veh)) return;
       if (!on) return getOff();
       riding = true;
+      veh = kind;
+      S = RIDE_SPECS[kind];
+      pushing = false;
+      pushT = 0;
       crawling = false;
       setOverride(null);
       oneShot = null;
@@ -341,7 +431,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       }
       if (riding) {
         const speed = Math.abs(bikeV);
-        anim = "ride";
+        anim = veh === "scooter" ? "scoot" : veh === "skate" ? (pushing ? "push" : "skate") : "ride";
         visOff *= Math.exp(-dt * 14);
         if (Math.abs(visOff) < 1e-3) visOff = 0;
         avatar.root.position.set(pos.x, pos.y + visOff, pos.z);

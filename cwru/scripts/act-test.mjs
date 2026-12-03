@@ -6,7 +6,9 @@ import { chromium } from "playwright-core";
 
 const BASE = process.argv[2] || "http://localhost:3204/cwru";
 const OUT = "shots/act";
+const RIDE = "shots/ride";
 mkdirSync(OUT, { recursive: true });
+mkdirSync(RIDE, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, info = "") => {
@@ -127,9 +129,9 @@ const remote = await W(B, (id) => {
   window.__cwru.bikes.group.traverse((o) => {
     if (o.parent === window.__cwru.bikes.group && o.visible) vis++;
   });
-  return { bike: p?.bike, anim: p?.anim, visibleBikes: vis };
+  return { veh: p?.veh, anim: p?.anim, visibleBikes: vis };
 }, aId);
-check("remote player sees the bike", remote.bike === true && remote.anim === "ride" && remote.visibleBikes >= 1, JSON.stringify(remote));
+check("remote player sees the bike", remote.veh === "bike" && remote.anim === "ride" && remote.visibleBikes >= 1, JSON.stringify(remote));
 await shot(B, "bike-4-remote-view");
 // speed, coasting, braking (ride along the open heading, 2 s of sprint pedalling)
 s0 = await state(A);
@@ -188,6 +190,161 @@ if (sa.riding) await key(A, "b");
 await sleep(400);
 sa = await state(A);
 check("B gets off", !sa.riding);
+
+// ---------------- 1b. Racks, e-scooter, skateboard ----------------
+const rshot = (p, n) => p.page.screenshot({ path: `${RIDE}/${n}.png` });
+// the rack of a kind nearest to spawn, and a spot 1.8 m out in front of its middle slot, facing it
+const rackNear = (kind) =>
+  W(A, ([kind, sx, sz]) => {
+    const list = window.__cwru.bikes.racks.list.filter((r) => r.kind === kind);
+    list.sort((a, b) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz));
+    const r = list[0];
+    const s = r.slots[Math.floor(r.slots.length / 2)];
+    return { i: r.i, n: r.slots.length, x: s.x + Math.sin(s.yaw) * 1.8, z: s.z + Math.cos(s.yaw) * 1.8, yaw: s.yaw, cx: r.x, cz: r.z, name: r.name };
+  }, [kind, sp.x, sp.z]);
+const filled = (i) => W(A, (i) => window.__cwru.bikes.racks.list[i].full.filter(Boolean).length, i);
+const remoteVeh = async () => {
+  const aNow = await state(A);
+  await tp(B, aNow.x + 4, aNow.z + 3, Math.atan2(4, 3));
+  await sleep(1300);
+  return W(B, (id) => {
+    const p = window.__cwru.net.players().get(id);
+    let vis = 0;
+    window.__cwru.bikes.group.traverse((o) => {
+      if (o.parent === window.__cwru.bikes.group && o.visible) vis++;
+    });
+    return { veh: p?.veh, anim: p?.anim, vis };
+  }, aId);
+};
+const promptText = () => A.page.evaluate(() => document.body.innerText);
+
+// bike rack: E takes one (slot empties), E docks it back (slot refills)
+const br = await rackNear("bike");
+console.log("bike rack", br);
+await tp(A, br.x, br.z, br.yaw);
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + 0.5, 0.3));
+await sleep(900);
+await rshot(A, "rack-1-bikes");
+const bikeFree0 = await filled(br.i);
+check("bike rack shows the E Take bike prompt", /Take bike/i.test(await promptText()), `free ${bikeFree0}/${br.n}`);
+await key(A, "e");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle }));
+const bikeFree1 = await filled(br.i);
+check("E takes a bike from the rack (slot empties)", sa.riding && sa.veh === "bike" && bikeFree1 === bikeFree0 - 1, `${JSON.stringify(sa)} rack ${bikeFree0} -> ${bikeFree1}`);
+await rshot(A, "rack-2-took-bike");
+check("riding a rack bike near the rack offers Dock bike", /Dock bike/i.test(await promptText()));
+await key(A, "e");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding }));
+check("E docks it back (slot refills)", !sa.riding && (await filled(br.i)) === bikeFree0, `rack now ${await filled(br.i)}`);
+
+// scooter dock
+const sr = await rackNear("scooter");
+console.log("scooter dock", sr);
+await tp(A, sr.x, sr.z, sr.yaw);
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw - 0.6, 0.3));
+await sleep(900);
+await rshot(A, "rack-3-scooters");
+const scFree0 = await filled(sr.i);
+await key(A, "e");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle, anim: window.__cwru.player.state.anim }));
+check("E takes a scooter from the dock (slot empties)", sa.riding && sa.veh === "scooter" && (await filled(sr.i)) === scFree0 - 1, JSON.stringify(sa));
+let rv = await remoteVeh();
+check("remote player sees the scooter", rv.veh === "scooter" && rv.anim === "scoot" && rv.vis >= 1, JSON.stringify(rv));
+await rshot(B, "scooter-0-remote");
+// stand still for portraits: side and back
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + Math.PI / 2, 0.12));
+await sleep(700);
+await rshot(A, "scooter-1-side");
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw, 0.2));
+await sleep(700);
+await rshot(A, "scooter-2-back");
+// speed on open ground
+await tp(A, sp.x, sp.z, open.yaw);
+await sleep(400);
+await A.page.keyboard.down("w");
+await A.page.keyboard.down("Shift");
+await sleep(2500);
+const scV = await W(A, () => window.__cwru.player.bike.v);
+await rshot(A, "scooter-3-riding");
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + 1.3, 0.15));
+await sleep(150);
+await rshot(A, "scooter-4-riding-side");
+await A.page.keyboard.up("Shift");
+await A.page.keyboard.up("w");
+check("scooter speed is between running and the bike", scV > runV + 0.8 && scV < rideV1 - 1, `run ${runV.toFixed(1)}, scooter ${scV.toFixed(1)}, bike ${rideV1.toFixed(1)} m/s`);
+await sleep(1500);
+// E off away from a rack: it stays parked; then K: the scooter goes home and the board comes out
+await key(A, "e");
+await sleep(400);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, hud: window.__cwru.bikes.hud() }));
+check("E gets off the scooter (it stays parked)", !sa.riding && sa.hud.kind === "scooter" && sa.hud.parkedNear, JSON.stringify(sa));
+
+// skateboard
+await tp(A, sp.x, sp.z, open.yaw);
+await sleep(300);
+await key(A, "k");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle, anim: window.__cwru.player.state.anim }));
+check("K summons the skateboard and you ride it", sa.riding && sa.veh === "skate", JSON.stringify(sa));
+check("the parked scooter went back to its dock", (await filled(sr.i)) === scFree0, `dock ${await filled(sr.i)}/${sr.n}`);
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + Math.PI / 2, 0.12));
+await sleep(700);
+await rshot(A, "skate-1-side");
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw - Math.PI / 2, 0.12));
+await sleep(500);
+await rshot(A, "skate-1b-side-front");
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw, 0.2));
+await sleep(500);
+await rshot(A, "skate-2-back");
+rv = await remoteVeh();
+check("remote player sees the skateboard", rv.veh === "skate" && (rv.anim === "skate" || rv.anim === "push") && rv.vis >= 1, JSON.stringify(rv));
+await rshot(B, "skate-0-remote");
+await tp(A, sp.x, sp.z, open.yaw);
+await sleep(300);
+let pushSeen = false;
+await A.page.keyboard.down("w");
+for (let i = 0; i < 10; i++) {
+  await sleep(200);
+  if ((await W(A, () => window.__cwru.player.state.anim)) === "push") pushSeen = true;
+  if (i === 3) {
+    await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + Math.PI / 2, 0.12));
+    await sleep(60);
+    await rshot(A, "skate-3-push-side");
+  }
+  if (i === 6) await rshot(A, "skate-4-push-back");
+}
+const skV = await W(A, () => window.__cwru.player.bike.v);
+check("push-kicks accelerate the board", pushSeen && skV > 3.5, `v ${skV.toFixed(1)} m/s, push anim ${pushSeen}`);
+// ollie
+const y0 = (await state(A)).y;
+await key(A, " ", 60);
+let maxUp = 0, boardUp = 0;
+for (let i = 0; i < 12; i++) {
+  await sleep(40);
+  const r = await W(A, () => {
+    const { player, bikes } = window.__cwru;
+    let by = -99;
+    bikes.group.children.forEach((c) => {
+      if (c.visible && c.name === "skateboard") by = c.position.y;
+    });
+    return { y: player.state.y, by };
+  });
+  if (r.y - y0 > maxUp) {
+    maxUp = r.y - y0;
+    boardUp = r.by - y0;
+  }
+  if (i === 4) await rshot(A, "skate-5-ollie");
+}
+await A.page.keyboard.up("w");
+check("Space ollies: you leave the ground and the board comes with you", maxUp > 0.2 && Math.abs(boardUp - maxUp) < 0.05, `peak ${maxUp.toFixed(2)} m, board ${boardUp.toFixed(2)} m`);
+await sleep(1200);
+await key(A, "k");
+await sleep(400);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, kind: window.__cwru.bikes.hud().kind }));
+check("K picks the board up", !sa.riding && sa.kind === "none", JSON.stringify(sa));
 
 // ---------------- 2. Spartan Dash ----------------
 const dashInfo = await W(A, () => ({ pad: window.__cwru.dash.pad, cps: window.__cwru.dash.checkpoints }));
