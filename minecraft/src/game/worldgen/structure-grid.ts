@@ -181,15 +181,17 @@ function floorY(seed: number, x: number, z: number, o: Start): boolean {
   return y < 62 && y > 20;
 }
 
-// The 58x58 footprint must be deep ocean all over, with a floor below the roof line (y0 39 + 23) that a prismarine plinth can reach.
+// Like vanilla: deep ocean at the center, any ocean or river across the 58x58 footprint. The floor must stay under the
+// base (y 39) (a little higher is cleared) and within reach of the 40-block prismarine plinth.
 function monumentSite(s: number, x: number, z: number, o: Start): boolean {
   if (!DEEP.has(owBiome(s, x, z, o)) || !floorY(s, x, z, o)) return false;
   const { ow } = overworldGen(s);
   for (let a = -29; a <= 29; a += 7) {
     for (let b = -29; b <= 29; b += 7) {
-      if (!DEEP.has(ow.biomeAt(x + a, z + b))) return false;
+      const bi = ow.biomeAt(x + a, z + b);
+      if (!isOcean(bi) && bi !== BI.river && bi !== BI.frozenRiver) return false;
       const y = ow.surfaceY(x + a, z + b);
-      if (y > 41 || y < 22) return false;
+      if (y > 48 || y < 0) return false;
     }
   }
   return true;

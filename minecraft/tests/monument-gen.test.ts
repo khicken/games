@@ -4,7 +4,7 @@ import { MIN_Y, idOf } from "../src/game/contracts";
 import { blockId } from "../src/game/blocks/registry";
 import { generateChunk } from "../src/game/worldgen/index";
 import { overworldGen } from "../src/game/worldgen/overworld";
-import { BI } from "../src/game/worldgen/surface";
+import { BI, isOcean } from "../src/game/worldgen/surface";
 import { STRUCT, startIn, type Start } from "../src/game/worldgen/structure-grid";
 
 const SEED = 1;
@@ -33,13 +33,15 @@ const AIR = blockId("air"), WATER = blockId("water");
 const PRIS = new Set(["prismarine", "prismarine_bricks", "dark_prismarine", "sea_lantern", "wet_sponge", "gold_block"].map(blockId));
 const solid = (id: number) => id !== AIR && id !== WATER;
 
-test("monument only starts where the whole footprint is deep ocean", () => {
+test("monument starts on deep ocean, with ocean or river across the footprint", () => {
   const { ow } = overworldGen(SEED);
   const deep = new Set([BI.deepOcean, BI.deepCold, BI.deepFrozen, BI.deepLukewarm]);
+  assert.ok(deep.has(ow.biomeAt(s.x, s.z)), "deep ocean at the center");
   for (let a = -29; a <= 29; a += 7) {
     for (let b = -29; b <= 29; b += 7) {
-      assert.ok(deep.has(ow.biomeAt(s.x + a, s.z + b)), `deep ocean at ${a},${b}`);
-      assert.ok(ow.surfaceY(s.x + a, s.z + b) <= Y0 + 2, `floor at ${a},${b} stays under the roof line`);
+      const bi = ow.biomeAt(s.x + a, s.z + b);
+      assert.ok(isOcean(bi) || bi === BI.river || bi === BI.frozenRiver, `ocean or river at ${a},${b}`);
+      assert.ok(ow.surfaceY(s.x + a, s.z + b) <= 48, `floor at ${a},${b} is low enough to clear`);
     }
   }
 });
