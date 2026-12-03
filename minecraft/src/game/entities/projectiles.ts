@@ -52,6 +52,9 @@ function ownerEntity(ctx: GameCtx, o: Owner): Entity | "player" | undefined {
   return undefined;
 }
 
+// Players a piercing arrow already went through; players are not entities, so _pierced cannot name them.
+const piercedPlayers = new WeakMap<Entity, PlayerApi[]>();
+
 // First block, mob or player hit along this tick's motion, or null.
 function trace(e: Entity, ctx: GameCtx, inflate: number, pvp = false): Hit | null {
   const b = e.body;
@@ -93,7 +96,8 @@ function trace(e: Entity, ctx: GameCtx, inflate: number, pvp = false): Hit | nul
   scratch.length = 0;
   const p = ctx.player;
   let hitPlayer = false;
-  if (!p.dead && p.gameMode !== "spectator" && !(early && owner === "player")) {
+  const through = piercedPlayers.get(e);
+  if (!p.dead && p.gameMode !== "spectator" && !(early && owner === "player") && !through?.includes(p)) {
     const t = segmentBody(origin.x, origin.y, origin.z, v.x, v.y, v.z, p.body, inflate);
     if (t >= 0 && t < et) {
       et = t;
@@ -104,6 +108,7 @@ function trace(e: Entity, ctx: GameCtx, inflate: number, pvp = false): Hit | nul
   let other: PlayerApi | undefined;
   if (pvp && owner === "player")
     for (const o of pvpHook(ctx)?.targets?.(ctx) ?? []) {
+      if (through?.includes(o)) continue;
       const t = segmentBody(origin.x, origin.y, origin.z, v.x, v.y, v.z, o.body, inflate);
       if (t >= 0 && t < et) {
         et = t;
@@ -216,6 +221,15 @@ function applyArrowEffects(e: Entity, list: Effect[], ctx: GameCtx, t: Entity | 
   }
 }
 
+// A piercing arrow flies on after a player while it has pierce level left; each entity or player counts once.
+function piercesOn(e: Entity, pl: PlayerApi): boolean {
+  const pierce = (e.data.pierce as number) ?? 0;
+  if (pierce <= 0) return false;
+  const list = (piercedPlayers.get(e) ?? []).concat(pl);
+  piercedPlayers.set(e, list);
+  return list.length + ((e.data._pierced as number[])?.length ?? 0) <= pierce;
+}
+
 function arrowHitsMob(e: Entity, ctx: GameCtx, h: Hit) {
   const b = e.body;
   const speed = b.vel.length();
@@ -235,6 +249,7 @@ function arrowHitsMob(e: Entity, ctx: GameCtx, h: Hit) {
       return;
     }
     // The PvP hook applies the arrow's effects itself, and only when the hit landed.
+    if (piercesOn(e, h.pl)) return;
   } else if (h.kind === "player") {
     const pf = ctx.player as typeof ctx.player & { fireTicks?: number };
     if (e.data.fire) pf.fireTicks = Math.max(pf.fireTicks ?? 0, 100);
@@ -256,6 +271,7 @@ function arrowHitsMob(e: Entity, ctx: GameCtx, h: Hit) {
       ctx.player.body.vel.y = Math.max(ctx.player.body.vel.y, 0.1);
     }
     applyArrowEffects(e, ctx.player.effects, ctx, "player");
+    if (piercesOn(e, ctx.player)) return;
   } else if (h.entity) {
     const t = h.entity;
     // Vanilla EnderMan.hurt: a projectile only makes it teleport (up to 64 tries). Once it is gone the arrow flies on;
@@ -276,7 +292,7 @@ function arrowHitsMob(e: Entity, ctx: GameCtx, h: Hit) {
     if (pierce > 0) {
       const list = ((e.data._pierced as number[]) ?? []).concat(t.id);
       e.data._pierced = list;
-      if (list.length <= pierce) return;
+      if (list.length + (piercedPlayers.get(e)?.length ?? 0) <= pierce) return;
     }
   }
   ctx.emit({ type: "sound", name: "entity.arrow.hit", x: b.pos.x, y: b.pos.y, z: b.pos.z, volume: 1, pitch: 1.2 / (ctx.random() * 0.2 + 0.9) });

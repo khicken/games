@@ -495,10 +495,16 @@ export function createHostPvp(d: HostPvpDeps) {
         if (arrow && (fresh || health(t) < hp)) arrowHit(a, t, arrow);
         if (!fresh) return;
         hurtSound(t);
-        if (push) {
-          const b = t.player.body;
-          b.vel.x += push.x;
-          b.vel.z += push.z;
+        // Java: every fresh hit knocks back 0.4 away from the projectile; Punch adds 0.6 per level along its flight.
+        knock(t, t.pos.x - from.x, t.pos.z - from.z, 0.4);
+        const punch = Number(arrow?.data?.punch ?? 0);
+        const vx = arrow?.body?.vel.x ?? push?.x ?? 0, vz = arrow?.body?.vel.z ?? push?.z ?? 0;
+        const hl = Math.hypot(vx, vz);
+        if (punch > 0 && hl > 1e-4) {
+          const b = t.remote ? t.remote.proxy.body : t.player.body;
+          const k = (punch * 0.6 * (1 - playerKbResist(t.remote ? ({ inventory: t.remote.inv } as unknown as GameCtx) : g.ctx))) / hl;
+          b.vel.x += vx * k;
+          b.vel.z += vz * k;
           b.vel.y = Math.max(b.vel.y, 0.1);
         }
       },

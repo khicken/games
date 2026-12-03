@@ -30,7 +30,7 @@ function elytraTexture(): THREE.DataTexture {
   return t;
 }
 
-function createWings(body: THREE.Object3D) {
+export function createWings(body: THREE.Object3D) {
   const tex = elytraTexture();
   const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
   const glint = glintMaterial(tex);
@@ -55,7 +55,7 @@ function createWings(body: THREE.Object3D) {
   return {
     root,
     mat,
-    update(p: PlayerState, enchanted: boolean) {
+    update(p: Pick<PlayerState, "fallFlying" | "pose" | "body">, enchanted: boolean) {
       let fx = 0.2617994, fz = -0.2617994, fy = 0, oy = 0;
       if (p.fallFlying) {
         let k = 1;

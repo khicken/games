@@ -14,7 +14,7 @@ import { makeBody } from "../player/physics";
 import { chooseRespawn, type Personal } from "../player/respawn";
 import { BLOCK_REACH, CREATIVE_ENTITY_BONUS, CREATIVE_REACH_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, STEW_EFFECTS } from "../player/stats";
 import { IMPLICIT_WATER } from "../blocks/waterlog";
-import { collectOrb, joinMode, containerGone, correction, nearestTargetable, type Candidate, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
+import { collectOrb, joinMode, containerGone, isNightTime, correction, nearestTargetable, type Candidate, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
 import { mobDef } from "../entities/registry";
 import { createGuard, type Guard, type RateKind } from "./host-guard";
 import { boxDistSq } from "../entities/geom";
@@ -29,6 +29,7 @@ import { createTracker, type EntityTracker } from "./host-sync";
 import type { GameInternals, Inventory, NetLink } from "./index";
 import { playerName } from "./profile";
 import { createMover, type Mover } from "./host-move";
+import { cleanGear, gearOf, useFlags } from "./avatar-gear";
 import { cleanChat, cleanName, F, MAX_PLAYERS, PROTOCOL, hostUse, int, isDim, newRoomCode, num, type ClientMsg, type Equip, type HostMsg, type PlayerListEntry, type PlayerRecord, type PlayerSnap } from "./protocol";
 import { createTransport, type Transport } from "./transport";
 import { createAvatars } from "./avatars";
@@ -155,6 +156,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
   let prevAnim = 0;
   let lastDay = g.ctx.time.day;
   let sleepSince = 0;
+  let wasNight = isNightTime(g.ctx.time.dayTime);
   let rulesSent = JSON.stringify({ ...g.ctx.rules, cheats: opts.cheats });
   let disposed = false;
   const blockQ = new Map<Dim, number[]>();
@@ -796,7 +798,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         return;
       }
       case "equip":
-        if (m.eq && Array.isArray(m.eq.armor)) r.eq = { held: itemName(m.eq.held), off: itemName(m.eq.off), armor: [0, 1, 2, 3].map((i) => itemName(m.eq.armor[i])) };
+        if (m.eq && Array.isArray(m.eq.armor)) r.eq = { held: itemName(m.eq.held), off: itemName(m.eq.off), armor: [0, 1, 2, 3].map((i) => itemName(m.eq.armor[i])), x: cleanGear(m.eq.x) };
         return;
       case "center": {
         const cx = int(m.cx, -2e6, 2e6), cz = int(m.cz, -2e6, 2e6);
@@ -1238,12 +1240,12 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
   function hostEquip(): Equip {
     const s = g.inventory.slots;
     const n = (i: number) => s[i]?.item ?? null;
-    return { held: g.inventory.held()?.item ?? null, off: n(40), armor: [n(36), n(37), n(38), n(39)] };
+    return { held: g.inventory.held()?.item ?? null, off: n(40), armor: [n(36), n(37), n(38), n(39)], x: gearOf(g.inventory.held(), s) };
   }
 
   function hostFlags(): number {
     const p = g.player as PlayerApi & { pose?: string; swimming?: boolean };
-    return (p.pose === "crouching" ? F.sneak : 0) | (p.sprinting ? F.sprint : 0) | (p.body.onGround ? F.ground : 0) | (p.sleeping ? F.sleep : 0) | (p.dead ? F.dead : 0) | (p.flying ? F.fly : 0) | (p.pose === "swimming" ? F.swim : 0) | ((p as unknown as { hurtTime: number }).hurtTime > 0 ? F.hurt : 0);
+    return (p.pose === "crouching" ? F.sneak : 0) | (p.sprinting ? F.sprint : 0) | (p.body.onGround ? F.ground : 0) | (p.sleeping ? F.sleep : 0) | (p.dead ? F.dead : 0) | (p.flying ? F.fly : 0) | (p.pose === "swimming" ? F.swim : 0) | ((p as unknown as { hurtTime: number }).hurtTime > 0 ? F.hurt : 0) | useFlags((p as unknown as { using: { hand: "main" | "off"; kind: string } | null }).using, !!(p as unknown as { fallFlying?: boolean }).fallFlying);
   }
 
   function snapshot(): PlayerSnap[] {
@@ -1305,6 +1307,10 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       lastDay = tm.day;
       if (tm.dayTime < 40) all({ t: "wake" });
     }
+    // /time set day or add, or the night passing on its own: night to day wakes the sleepers.
+    const night = isNightTime(tm.dayTime);
+    if (wasNight && !night) all({ t: "wake" });
+    wasNight = night;
     const players = [...remotes.values()].filter((r) => r.dim === "overworld");
     const total = players.length + (g.dim === "overworld" ? 1 : 0);
     const asleep = players.filter((r) => r.f & F.sleep).length + (g.dim === "overworld" && g.player.sleeping ? 1 : 0);

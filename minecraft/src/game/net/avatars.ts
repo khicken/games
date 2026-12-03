@@ -6,7 +6,10 @@ import { blockDef } from "../blocks/registry";
 import { createHand, createHeldSlot, type HandView } from "../player/hand";
 import { createItemMeshes, type ItemMeshes } from "../player/item-mesh";
 import { createPlayerModel, type PlayerModel } from "../player/model";
+import { createWings } from "../player/model-extras";
+import type { PlayerState } from "../player/state";
 import { rasterText } from "../ui/font";
+import { stackOf, useKindOf } from "./avatar-gear";
 import { createInterp, type Interp, type Pose } from "./interp";
 import { F, type PlayerSnap } from "./protocol";
 import { createCape, paintLook, type Cape, type Look } from "./skins";
@@ -17,6 +20,8 @@ interface Avatar {
   hand: HandView;
   off: ReturnType<typeof createHeldSlot>;
   armor: ArmorLayer;
+  wings: ReturnType<typeof createWings>;
+  useTicks: number;
   tag: NameTag;
   pos: THREE.Vector3;
   yaw: number;
@@ -120,6 +125,8 @@ function stepSound(ctx: GameCtx, a: Avatar, moved: number) {
   ctx.audio.play(`block.${blockDef(b).sound}.step`, a.pos.x, a.pos.y, a.pos.z, 0.15, 1);
 }
 
+const wingState = { fallFlying: false, pose: "standing", body: { vel: new THREE.Vector3() } } as unknown as Pick<PlayerState, "fallFlying" | "pose" | "body">;
+
 export function createAvatars(getCtx: () => GameCtx): Avatars {
   const all = new Map<number, Avatar>();
   const pose: Pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
@@ -136,14 +143,17 @@ export function createAvatars(getCtx: () => GameCtx): Avatars {
     const cape = painted.cape ? createCape(model.model.root, painted.cape, painted.ready) : null;
     const hand = createHand(model, meshes());
     const off = createHeldSlot(meshes(), -1);
+    for (const n of ["right_arm", "left_arm"]) model.model.parts[n].rotation.order = "ZYX";
     const armor = createArmorLayer(model.model.parts, true);
+    const wings = createWings(model.model.parts.body);
+    wings.root.visible = false;
     const tag = nameTag(s.name);
     tag.group.position.set(0, 2.1, 0);
     model.model.root.add(tag.group);
     getCtx().renderer.scene.add(model.model.root);
     model.model.root.userData.shadowRadius = 0.5;
     model.model.root.scale.setScalar(0.9375);
-    return { snap: s, model, hand, off, armor, tag, pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw, bodyYaw: s.yaw, pitch: s.pitch, walk: 0, walkSpeed: 0, swing: 0, lastSw: s.sw, hurt: 0, cape, interp: createInterp(), stepDist: 0 };
+    return { snap: s, model, hand, off, armor, wings, useTicks: 0, tag, pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw, bodyYaw: s.yaw, pitch: s.pitch, walk: 0, walkSpeed: 0, swing: 0, lastSw: s.sw, hurt: 0, cape, interp: createInterp(), stepDist: 0 };
   }
 
   function free(a: Avatar) {
@@ -155,6 +165,7 @@ export function createAvatars(getCtx: () => GameCtx): Avatars {
       m.dispose();
     }
     a.armor.dispose();
+    a.wings.dispose();
     a.cape?.dispose();
     a.hand.dispose();
     a.off.dispose();
@@ -212,7 +223,7 @@ export function createAvatars(getCtx: () => GameCtx): Avatars {
       for (const a of all.values()) {
         if (a.model.model.root.parent !== ctx.renderer.scene) ctx.renderer.scene.add(a.model.model.root);
         const s = a.snap;
-        const ox = a.pos.x, oz = a.pos.z;
+        const ox = a.pos.x, oy = a.pos.y, oz = a.pos.z;
         if (a.interp.sample(now, pose)) {
           a.pos.set(pose.x, pose.y, pose.z);
           a.yaw = pose.yaw;
@@ -230,6 +241,9 @@ export function createAvatars(getCtx: () => GameCtx): Avatars {
         a.swing = Math.max(0, a.swing - dt / 0.3);
         a.hurt = Math.max(0, a.hurt - dt);
         const sneak = (s.f & F.sneak) !== 0;
+        const glide = (s.f & F.glide) !== 0;
+        const use = useKindOf(s.f, s.eq.held, s.eq.off);
+        a.useTicks = use ? a.useTicks + dt * 20 : 0;
         const sleep = (s.f & F.sleep) !== 0;
         const dead = (s.f & F.dead) !== 0;
         const root = a.model.model.root;
@@ -243,26 +257,43 @@ export function createAvatars(getCtx: () => GameCtx): Avatars {
           limbAmount: a.walkSpeed,
           attack: a.swing > 0 ? 1 - a.swing : 0,
           sneaking: sneak,
-          usingRight: false,
+          usingRight: use?.kind === "bow" || use?.kind === "crossbow",
           flying: (s.f & F.fly) !== 0,
           holdRight: !!s.eq.held,
           holdLeft: !!s.eq.off,
         });
         root.rotation.order = "YXZ";
-        root.rotation.x = sleep ? -Math.PI / 2 : (s.f & F.swim) !== 0 ? Math.PI / 2 - a.pitch : 0;
+        root.rotation.x = sleep ? -Math.PI / 2 : (s.f & F.swim) !== 0 || glide ? Math.PI / 2 - a.pitch : 0;
+        const arms = a.model.model.parts;
+        if (use?.kind === "shield") {
+          const arm = arms[use.hand === "main" ? "right_arm" : "left_arm"];
+          arm.rotation.set(arm.rotation.x * 0.5 + 0.9424779, use.hand === "main" ? Math.PI / 6 : -Math.PI / 6, 0);
+        } else if (use?.kind === "trident") arms[use.hand === "main" ? "right_arm" : "left_arm"].rotation.set(Math.PI + a.pitch * 0.5, 0, 0);
+        else if (use?.kind === "spyglass") arms[use.hand === "main" ? "right_arm" : "left_arm"].rotation.set(1.9198622 + a.pitch, use.hand === "main" ? -0.26 : 0.26, 0);
+        if (glide) for (const n of ["right_leg", "left_leg", "right_arm", "left_arm"]) arms[n].rotation.x *= 0.1;
         a.tag.group.position.y = sleep ? 0.3 : sneak ? 1.95 : 2.1;
         sneakTag(a.tag, sneak);
         const light = brightnessAt(ctx, a.pos.x, a.pos.y + 1, a.pos.z);
         const hurt = a.hurt > 0;
         a.model.setLight(light, hurt);
         const eq = s.eq;
-        const st = (n: string | null | undefined) => (n ? { item: n, count: 1 } : null);
-        a.armor.set({ head: st(eq.armor[0]), chest: eq.armor[1] === "elytra" ? null : st(eq.armor[1]), legs: st(eq.armor[2]), feet: st(eq.armor[3]) });
+        const st = (n: string | null | undefined, i: number) => stackOf(n, eq.x?.[i]);
+        const wings = eq.armor[1] === "elytra";
+        a.armor.set({ head: st(eq.armor[0], 2), chest: wings ? null : st(eq.armor[1], 3), legs: st(eq.armor[2], 4), feet: st(eq.armor[3], 5) });
+        a.wings.root.visible = wings && !dead;
+        if (wings) {
+          wingState.fallFlying = glide;
+          wingState.pose = sneak ? "crouching" : "standing";
+          wingState.body.vel.set(0, dt > 0 ? (a.pos.y - oy) / dt / 20 : 0, 0);
+          a.wings.update(wingState, !!eq.x?.[3]?.g);
+          a.wings.mat.color.setScalar(light);
+        }
         a.cape?.update({ x: a.pos.x, y: a.pos.y, z: a.pos.z, bodyYaw: a.bodyYaw, onGround: (s.f & F.ground) !== 0, sneaking: sneak, hidden: dead || sleep || eq.armor[1] === "elytra" }, dt);
         a.cape?.setLight(light);
         a.armor.setLight(light, hurt);
-        a.hand.setThirdPerson(a.model.model.parts.right_arm, st(eq.held));
-        a.off.set(a.model.model.parts.left_arm, st(eq.off));
+        const used = (hand: "main" | "off") => (use?.hand === hand ? { item: hand === "main" ? eq.held! : eq.off!, hand, ticks: a.useTicks, total: 72000, kind: use.kind } : null);
+        a.hand.setThirdPerson(a.model.model.parts.right_arm, st(eq.held, 0), used("main"), a.useTicks);
+        a.off.set(a.model.model.parts.left_arm, st(eq.off, 1), used("off"), a.useTicks);
       }
     },
     dispose() {
