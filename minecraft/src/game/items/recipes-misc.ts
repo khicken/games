@@ -116,7 +116,14 @@ const materials: CraftRecipe[] = [
   shaped("lead", 2, ["~~ ", "~O ", "  ~"], { "~": "string", O: "slime_ball" }),
   shaped("shulker_box", 1, ["S", "C", "S"], { S: "shulker_shell", C: "chest" }),
   shaped("candle", 1, ["S", "H"], { S: "string", H: "honeycomb" }),
-  shaped("bundle", 1, ["~R~", "R R", "RRR"], { "~": "string", R: "rabbit_hide" }),
+  shaped("bundle", 1, ["~", "L"], { "~": "string", L: "leather" }),
+  shaped("spectral_arrow", 2, [" G ", "GAG", " G "], { G: "glowstone_dust", A: "arrow" }),
+  shapeless("music_disc_5", 1, Array(9).fill("disc_fragment_5")),
+  shapeless("flower_banner_pattern", 1, ["paper", "oxeye_daisy"]),
+  shapeless("creeper_banner_pattern", 1, ["paper", "creeper_head"]),
+  shapeless("skull_banner_pattern", 1, ["paper", "wither_skeleton_skull"]),
+  shapeless("mojang_banner_pattern", 1, ["paper", "enchanted_golden_apple"]),
+  shapeless("piglin_banner_pattern", 1, ["paper", "piglin_head"]),
   square2("string", "white_wool", 1),
 ];
 
