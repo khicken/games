@@ -36,7 +36,7 @@ test("a destroyed end crystal records 10 head damage on its linked dragon", () =
   const crystal = mk("end_crystal");
   const damaged: { id: number; n: number }[] = [];
   try {
-    mobDef("end_crystal")!.onDeath!(crystal, ctx([dragon, crystal], damaged), "player" as never);
+    mobDef("end_crystal")!.onDeath!(crystal, ctx([dragon, crystal], damaged));
   } catch {
     /* the explosion needs more of the world than this stub has */
   }

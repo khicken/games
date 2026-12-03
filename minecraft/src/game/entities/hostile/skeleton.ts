@@ -221,7 +221,7 @@ export const SKELETONS: MobDef[] = [
     speed: 0.25,
     attackDamage: 8,
     xp: [5, 5],
-    drops: [{ item: "coal", count: [-1, 1] }, { item: "bone", count: [0, 2] }, { item: "wither_skeleton_skull", count: [1, 1], chance: 0.025 }],
+    drops: [{ item: "coal", count: [-1, 1] }, { item: "bone", count: [0, 2] }, { item: "wither_skeleton_skull", count: [1, 1], chance: 0.025, player: true }],
     sounds: SOUNDS("entity.wither_skeleton"),
     spawn: { dims: ["nether"], biomes: ["nether_wastes", "soul_sand_valley", "crimson_forest", "warped_forest", "basalt_deltas"], light: "dark", group: [2, 5], weight: 8 },
     createModel: () => undeadModel({ key: "wither_skeleton", paint: paintWitherSkeleton, parts: "skeleton", arms: "sword", held: "stone_sword", scale: 1.2 }),

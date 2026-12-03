@@ -383,7 +383,7 @@ export function createEntities(getCtx: () => GameCtx): MirrorEntities {
     if (dropsLoot(e) && def.drops && ctx.rules.doMobLoot !== false) {
       const looting = attacker === "player" ? ctx.inventory.held()?.ench?.looting ?? 0 : 0;
       const smelts = attacker === "player" && (ctx.inventory.held()?.ench?.fire_aspect ?? 0) > 0;
-      for (const s of rollDrops(def.drops, ctx, looting, isBurning(e) || smelts)) dropItem(s, e.body.pos.x, e.body.pos.y + 0.3, e.body.pos.z);
+      for (const s of rollDrops(def.drops, ctx, looting, isBurning(e) || smelts, byPlayer)) dropItem(s, e.body.pos.x, e.body.pos.y + 0.3, e.body.pos.z);
     }
     if (e.data.saddle && ctx.rules.doEntityDrops !== false) dropItem({ item: "saddle", count: 1 }, e.body.pos.x, e.body.pos.y + 0.3, e.body.pos.z);
     if (attacker && attacker !== "player" && attacker.data.owner === "player" && e.data.owner !== "player") e.data._xpDrop = true;
