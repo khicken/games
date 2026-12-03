@@ -380,6 +380,7 @@ function sleepTick(e: Entity, ctx: GameCtx, bed: P3 | null, night: boolean): boo
     wake(e);
     return false;
   }
+  e.data._lastSlept = ctx.time.tick;
   const f = bedFoot(ctx, bed);
   clearPath(e);
   e.body.pos.set(f.x + 0.5 - f.dx * 0.4, bed[1] + 0.5625, f.z + 0.5 - f.dz * 0.4);
@@ -389,22 +390,30 @@ function sleepTick(e: Entity, ctx: GameCtx, bed: P3 | null, night: boolean): boo
   return true;
 }
 
-function golemTick(e: Entity, ctx: GameCtx) {
-  if ((e.data._panic as number) <= 0 || num(e, "_golemCd") > 0 || e.age % 20 !== 0) return;
+const SLEPT_WINDOW = 24000;
+const slept = (v: Entity, ctx: GameCtx) => v.data._lastSlept !== undefined && ctx.time.tick - num(v, "_lastSlept") < SLEPT_WINDOW;
+
+// Vanilla Villager.spawnGolemIfNeeded: at least 5 villagers within 10 blocks that slept in the last day, no golem seen lately.
+export function golemTick(e: Entity, ctx: GameCtx) {
+  if (num(e, "_golemCd") > 0 || e.age % 20 !== 0 || !slept(e, ctx)) return;
   const p = e.body.pos;
   ctx.entities.near(p.x, p.y, p.z, 16, near);
-  let scared = 0;
   let golem = false;
+  const group: Entity[] = [];
   for (const o of near) {
     if (o.type === "iron_golem" && !o.dead) golem = true;
-    if (o.type === "villager" && !o.dead && (o.data._panic as number) > 0 && o.body.pos.distanceToSquared(p) < 100) scared++;
+    const q = o.body.pos;
+    if (o.type === "villager" && !o.dead && Math.abs(q.x - p.x) <= 10 && Math.abs(q.y - p.y) <= 10 && Math.abs(q.z - p.z) <= 10 && slept(o, ctx)) group.push(o);
   }
-  const group = near.filter((o) => o.type === "villager");
   near.length = 0;
-  for (const v of group) v.data._golemCd = 600;
-  if (golem || scared < 3) return;
+  if (golem) {
+    e.data._golemCd = 600;
+    return;
+  }
+  if (group.length < 5) return;
   const spot = randomSpot(ctx, e, 8, 6);
   if (!spot) return;
+  for (const v of group) v.data._golemCd = 600;
   ctx.entities.spawn("iron_golem", spot.x, spot.y, spot.z, {});
 }
 
