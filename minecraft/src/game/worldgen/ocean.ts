@@ -155,11 +155,6 @@ export function monument(w: Writer, s: Start) {
     fill(f, a, 1, b, a + 1, 14, b + 1, S(PRIS));
     put(f, a, 7, b, S(LANTERN));
   }
-  for (let k = 0; k < 6; k++) {
-    const a = -20 + r.int(40), b = -20 + r.int(40);
-    if (Math.abs(a) < 14 && b > -13 && b < 21) mob(f, a, 1, b, "guardian");
-    else mob(f, a, 2, b, "guardian");
-  }
   const sp = r.int(3);
   if (sp > 0) fill(f, 16 + r.int(6), 1, -26 + r.int(10), 18 + r.int(6), 3, -22 + r.int(8), S(SPONGE));
 }
