@@ -156,10 +156,11 @@ export type HostMsg =
   | { t: "host" }
   | { t: "bye"; reason: string };
 
-// Room codes are four words like amber-river-stone-fox: 4 x 1024 words = 40 bits, easy to say and type.
+// Room codes are three words like amber-river-fox: 3 x 1024 words = 30 bits, short to say and type. Each guess still
+// costs a PBKDF2 run (room-crypto.ts). Four-word codes from the previous format still join.
 // The relay topic and key come from the letters only (see roomKeys), so dashes and case never matter.
 // Old codes (7KQX-M3ZP-A9TD, 60 bits) still join.
-export const ROOM_CODE_WORDS = 4;
+export const ROOM_CODE_WORDS = 3;
 export const ROOM_CODE_BITS = ROOM_CODE_WORDS * 10;
 const WORD_SET = new Set(ROOM_WORDS);
 const OLD_CODE = /^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
@@ -170,8 +171,8 @@ export function newRoomCode(): string {
   return Array.from(b, (x) => ROOM_WORDS[x & 1023]).join("-");
 }
 
-// Splits "amberriverstonefox" back into exactly four list words.
-function segment(letters: string, left = ROOM_CODE_WORDS): string[] | null {
+// Splits "amberriverfox" back into exactly `left` list words.
+function segment(letters: string, left: number): string[] | null {
   if (!left) return letters ? null : [];
   for (let n = Math.min(6, letters.length); n >= 3; n--) {
     const w = letters.slice(0, n);
@@ -199,7 +200,7 @@ export function cleanRoomCode(s: string): string {
   const raw = fromLink(s);
   const flat = raw.replace(/[\s_-]+/g, "");
   if (/^[a-z]+$/i.test(flat)) {
-    const w = segment(flat.toLowerCase());
+    const w = segment(flat.toLowerCase(), 3) ?? segment(flat.toLowerCase(), 4);
     if (w) return w.join("-");
   }
   if (/^[2-9A-HJ-NP-Z]{12}$/i.test(flat)) return flat.toUpperCase().replace(/(.{4})(?=.)/g, "$1-");
@@ -212,7 +213,7 @@ export function typeRoomCode(s: string): string {
   return t.includes("-") ? t : cleanRoomCode(t).toLowerCase();
 }
 
-export const validCode = (s: string) => OLD_CODE.test(s) || (/^[a-z]+(-[a-z]+){3}$/.test(s) && s.split("-").every((w) => WORD_SET.has(w)));
+export const validCode = (s: string) => OLD_CODE.test(s) || (/^[a-z]+(-[a-z]+){2,3}$/.test(s) && s.split("-").every((w) => WORD_SET.has(w)));
 
 export function cleanName(s: string): string {
   const n = s.replace(/[^A-Za-z0-9_]/g, "").slice(0, 16);
