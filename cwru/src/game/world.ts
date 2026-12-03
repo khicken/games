@@ -1,0 +1,314 @@
+// World: campus ground, paths, water, trees and props, plus collision and spatial queries.
+// Buildings are added separately by buildings.ts, which registers its boxes through addColliders().
+
+import * as THREE from "three";
+import type { CampusData, Collider, Quality, World, Zone } from "./contracts";
+import { CAMPUS, CAMPUS_EXTRA } from "./data/campus";
+import { ENV } from "./render-env";
+import { createGround, SURF } from "./world-ground";
+import { createPaths } from "./world-paths";
+import { createProps } from "./world-props";
+import { createTerrain, pointInPoly } from "./world-geom";
+import { createTrees } from "./world-trees";
+import { createWater } from "./world-water";
+
+const CELL = 8; // spatial hash cell (m)
+const STEP_UP = 0.45; // boxes whose top is within this of the feet are stepped onto, not pushed against
+const EDGE = 12; // soft boundary inset from the data bounds (m)
+
+export interface WorldExtra {
+  /** Water surface y at a point or NaN. */
+  waterAt(x: number, z: number): number;
+  /** Number of registered colliders (debug). */
+  colliderCount(): number;
+}
+
+export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quality): World & WorldExtra {
+  const group = new THREE.Group();
+  group.name = "world";
+  const terrain = createTerrain(data, quality === "low" ? 1 : 2);
+  const extra = data === CAMPUS ? CAMPUS_EXTRA : synthExtra(data);
+
+  const ground = createGround(data, terrain, quality);
+  const paths = createPaths(data, terrain, extra.pathFlags);
+  const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes));
+  const trees = createTrees(data.trees, terrain, quality);
+  const props = createProps(data.props, terrain, quality);
+  group.add(ground.group, paths.group, water.group, trees.group, props.group);
+  scene.add(group);
+
+  // ---------------------------------------------------------------------------------------------
+  // Colliders: spatial hash of AABB indices
+  const boxes: Collider[] = [];
+  const cells = new Map<number, number[]>();
+  const key = (i: number, j: number) => (i + 32768) * 65536 + (j + 32768);
+  let stamp = 1;
+  let seenCap = 1 << 16;
+  let seenArr = new Uint32Array(seenCap);
+  const addColliders = (list: Collider[]) => {
+    if (boxes.length + list.length > seenCap) {
+      seenCap = (boxes.length + list.length) * 2;
+      seenArr = new Uint32Array(seenCap);
+    }
+    for (const c of list) {
+      const id = boxes.length;
+      boxes.push(c);
+      const i0 = Math.floor(c.minX / CELL), i1 = Math.floor(c.maxX / CELL), j0 = Math.floor(c.minZ / CELL), j1 = Math.floor(c.maxZ / CELL);
+      for (let i = i0; i <= i1; i++)
+        for (let j = j0; j <= j1; j++) {
+          const k = key(i, j);
+          const a = cells.get(k);
+          if (a) a.push(id);
+          else cells.set(k, [id]);
+        }
+    }
+  };
+  // query scratch (no allocation per frame)
+  const found: number[] = [];
+  const query = (x0: number, z0: number, x1: number, z1: number): number[] => {
+    found.length = 0;
+    stamp++;
+    const i0 = Math.floor(x0 / CELL), i1 = Math.floor(x1 / CELL), j0 = Math.floor(z0 / CELL), j1 = Math.floor(z1 / CELL);
+    for (let i = i0; i <= i1; i++)
+      for (let j = j0; j <= j1; j++) {
+        const a = cells.get(key(i, j));
+        if (!a) continue;
+        for (const id of a) {
+          if (seenArr[id] === stamp) continue;
+          seenArr[id] = stamp;
+          found.push(id);
+        }
+      }
+    return found;
+  };
+
+  addColliders(props.colliders);
+  // tree trunks
+  addColliders(
+    data.trees.map((t) => {
+      const r = t.kind === "conifer" ? 0.35 : 0.3 + t.h * 0.012;
+      const y = terrain.at(t.x, t.z);
+      return { minX: t.x - r, minY: y - 0.5, minZ: t.z - r, maxX: t.x + r, maxY: y + Math.min(4, t.h * 0.45), maxZ: t.z + r };
+    }),
+  );
+  // soft world edge: tall thin walls just inside the mapped area
+  {
+    const b = data.bounds, Hh = 400;
+    addColliders([
+      { minX: b.minX, minY: -100, minZ: b.minZ, maxX: b.minX + EDGE, maxY: Hh, maxZ: b.maxZ },
+      { minX: b.maxX - EDGE, minY: -100, minZ: b.minZ, maxX: b.maxX, maxY: Hh, maxZ: b.maxZ },
+      { minX: b.minX, minY: -100, minZ: b.minZ, maxX: b.maxX, maxY: Hh, maxZ: b.minZ + EDGE },
+      { minX: b.minX, minY: -100, minZ: b.maxZ - EDGE, maxX: b.maxX, maxY: Hh, maxZ: b.maxZ },
+    ]);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  const heightAt = (x: number, z: number) => {
+    const g = terrain.at(x, z);
+    const w = water.levelAt(x, z);
+    // wading: the lagoon is shallow at the edges and frozen when the snow is deep
+    return Number.isNaN(w) ? g : Math.max(g, w - (ENV.snow.value > 0.6 ? 0 : 0.3));
+  };
+
+  const pathGrid = new Map<number, number[]>();
+  {
+    const PC = 12;
+    data.paths.forEach((p, idx) => {
+      for (let i = 1; i < p.pts.length; i++) {
+        const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], hw = p.width / 2;
+        const i0 = Math.floor((Math.min(ax, bx) - hw) / PC), i1 = Math.floor((Math.max(ax, bx) + hw) / PC);
+        const j0 = Math.floor((Math.min(az, bz) - hw) / PC), j1 = Math.floor((Math.max(az, bz) + hw) / PC);
+        for (let a = i0; a <= i1; a++)
+          for (let b = j0; b <= j1; b++) {
+            const k = key(a, b);
+            const l = pathGrid.get(k);
+            const v = idx * 4096 + i;
+            if (l) l.push(v);
+            else pathGrid.set(k, [v]);
+          }
+      }
+    });
+  }
+  const pathKindAt = (x: number, z: number): string | null => {
+    const l = pathGrid.get(key(Math.floor(x / 12), Math.floor(z / 12)));
+    if (!l) return null;
+    let best: string | null = null;
+    for (const v of l) {
+      const p = data.paths[Math.floor(v / 4096)], i = v % 4096;
+      const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i];
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+      const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0;
+      const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+      if (d <= p.width / 2) {
+        if (p.kind === "footway" || p.kind === "steps" || p.kind === "cycleway") return "path";
+        best = "road";
+      }
+    }
+    return best;
+  };
+
+  const zoneById = new Map(data.zones.map((z) => [z.id, z]));
+  const _ro = new THREE.Vector3();
+
+  const world: World & WorldExtra = {
+    data,
+    group,
+    heightAt,
+    surfaceAt(x, z) {
+      if (!Number.isNaN(water.levelAt(x, z))) return ENV.snow.value > 0.6 ? "snow" : "water";
+      const pk = pathKindAt(x, z);
+      if (ENV.snow.value > 0.5 && pk !== "road") return "snow";
+      if (pk) return pk as "path" | "road";
+      const s = ground.surf(x, z);
+      if (s === SURF.plaza || s === SURF.brick) return "stone";
+      if (s === SURF.parking) return "road";
+      if (s === SURF.track || s === SURF.dirt) return "path";
+      return "grass";
+    },
+    addColliders,
+    collide(pos, radius, height) {
+      const ids = query(pos.x - radius, pos.z - radius, pos.x + radius, pos.z + radius);
+      let hit = false;
+      for (let pass = 0; pass < 2; pass++) {
+        for (const id of ids) {
+          const c = boxes[id];
+          if (pos.y + height <= c.minY || pos.y >= c.maxY - STEP_UP) continue;
+          const cx = Math.max(c.minX, Math.min(pos.x, c.maxX)), cz = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
+          let dx = pos.x - cx, dz = pos.z - cz;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= radius * radius) continue;
+          hit = true;
+          if (d2 > 1e-10) {
+            const d = Math.sqrt(d2), push = radius - d;
+            pos.x += (dx / d) * push;
+            pos.z += (dz / d) * push;
+          } else {
+            // centre inside the box: leave along the shortest axis
+            const l = pos.x - c.minX, r = c.maxX - pos.x, n = pos.z - c.minZ, s = c.maxZ - pos.z;
+            const m = Math.min(l, r, n, s);
+            if (m === l) pos.x = c.minX - radius;
+            else if (m === r) pos.x = c.maxX + radius;
+            else if (m === n) pos.z = c.minZ - radius;
+            else pos.z = c.maxZ + radius;
+            dx = dz = 0;
+          }
+        }
+      }
+      return hit;
+    },
+    floorAt(x, z, y, radius) {
+      let f = heightAt(x, z);
+      const ids = query(x - radius, z - radius, x + radius, z + radius);
+      for (const id of ids) {
+        const c = boxes[id];
+        if (c.maxY > y + STEP_UP || c.maxY <= f) continue;
+        if (c.maxY - c.minY > 60) continue; // boundary walls are not floors
+        const cx = Math.max(c.minX, Math.min(x, c.maxX)), cz = Math.max(c.minZ, Math.min(z, c.maxZ));
+        if ((x - cx) ** 2 + (z - cz) ** 2 > radius * radius * 0.25) continue;
+        f = c.maxY;
+      }
+      return f;
+    },
+    raycast(o, d, maxDist) {
+      let best = maxDist + 1;
+      // boxes: walk the ray through hash cells in CELL/2 steps, slab test each new box
+      const steps = Math.ceil(maxDist / (CELL * 0.5));
+      stamp++;
+      for (let s = 0; s <= steps; s++) {
+        const t = Math.min(maxDist, s * CELL * 0.5);
+        if (t > best) break;
+        const px = o.x + d.x * t, pz = o.z + d.z * t;
+        const a = cells.get(key(Math.floor(px / CELL), Math.floor(pz / CELL)));
+        // also neighbours, because steps can skip a corner
+        for (let di = -1; di <= 1; di++)
+          for (let dj = -1; dj <= 1; dj++) {
+            const l = di || dj ? cells.get(key(Math.floor(px / CELL) + di, Math.floor(pz / CELL) + dj)) : a;
+            if (!l) continue;
+            for (const id of l) {
+              if (seenArr[id] === stamp) continue;
+              seenArr[id] = stamp;
+              const c = boxes[id];
+              let t0 = 0, t1 = maxDist;
+              let ok = true;
+              for (let ax = 0; ax < 3 && ok; ax++) {
+                const oo = ax === 0 ? o.x : ax === 1 ? o.y : o.z, dd = ax === 0 ? d.x : ax === 1 ? d.y : d.z;
+                const mn = ax === 0 ? c.minX : ax === 1 ? c.minY : c.minZ, mx = ax === 0 ? c.maxX : ax === 1 ? c.maxY : c.maxZ;
+                if (Math.abs(dd) < 1e-9) {
+                  if (oo < mn || oo > mx) ok = false;
+                } else {
+                  let ta = (mn - oo) / dd, tb = (mx - oo) / dd;
+                  if (ta > tb) { const q = ta; ta = tb; tb = q; }
+                  if (ta > t0) t0 = ta;
+                  if (tb < t1) t1 = tb;
+                  if (t0 > t1) ok = false;
+                }
+              }
+              if (ok && t0 < best && t1 >= 0) best = t0;
+            }
+          }
+      }
+      // ground: march then bisect
+      const gStep = 1.5;
+      let prevT = 0;
+      for (let t = 0; t <= Math.min(maxDist, best); t += gStep) {
+        _ro.copy(o).addScaledVector(d, t);
+        if (_ro.y < heightAt(_ro.x, _ro.z)) {
+          let lo = prevT, hi = t;
+          for (let k = 0; k < 8; k++) {
+            const m = (lo + hi) / 2;
+            _ro.copy(o).addScaledVector(d, m);
+            if (_ro.y < heightAt(_ro.x, _ro.z)) hi = m;
+            else lo = m;
+          }
+          if (lo < best) best = lo;
+          break;
+        }
+        prevT = t;
+      }
+      return best <= maxDist ? best : -1;
+    },
+    zoneAt(x, z) {
+      let best: Zone | null = null, bd = Infinity;
+      for (const zn of data.zones) {
+        const d = Math.hypot(zn.x - x, zn.z - z);
+        if (d > zn.r) continue;
+        // prefer the zone whose centre is nearest relative to its size, so buildings win inside quads
+        const score = d / zn.r + zn.r / 400;
+        if (score < bd) { bd = score; best = zn; }
+      }
+      return best;
+    },
+    zone(id) {
+      return zoneById.get(id);
+    },
+    update(_dt, focus) {
+      trees.update(focus);
+      props.update(focus);
+    },
+    dispose() {
+      scene.remove(group);
+      ground.dispose();
+      paths.dispose();
+      water.dispose();
+      trees.dispose();
+      props.dispose();
+    },
+    waterAt: (x, z) => water.levelAt(x, z),
+    colliderCount: () => boxes.length,
+  };
+  return world;
+}
+
+// The baked extras (path flags, water levels) belong to the CAMPUS export. Other data (tests, mocks) gets
+// neutral defaults: no flags, water level from the lowest terrain sample on each shore.
+function synthExtra(data: CampusData) {
+  const t = createTerrain(data, 1);
+  const waterY = new Float32Array(data.areas.length).fill(NaN);
+  data.areas.forEach((a, i) => {
+    if (a.kind !== "water") return;
+    let m = Infinity;
+    for (const [x, z] of a.poly) m = Math.min(m, t.at(x, z));
+    waterY[i] = m - 0.3;
+  });
+  return { pathFlags: new Uint8Array(data.paths.length), waterY };
+}

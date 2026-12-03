@@ -1,0 +1,816 @@
+// Builds src/game/data/campus.ts from OpenStreetMap (Overpass) + Terrarium DEM tiles.
+// Run: node scripts/build-campus.mjs   (network results are cached in scripts/.cache, gitignored)
+// Output: CampusData per src/game/contracts.ts, packed (decimeter ints, flat rings) and decoded at load.
+
+import { writeFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { overpass } from "./campus-net.mjs";
+import { areaOf, clipRect, createDem, simplify } from "./campus-geo.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
+
+// University Circle: Case Quad, Mather Quad, KSL, Severance, Wade Lagoon, CMA, Uptown, NRV, Cedar Hill up to SRV.
+const BOX = { s: 41.4962, n: 41.5168, w: -81.6165, e: -81.5958 };
+const FETCH = `${BOX.s - 0.001},${BOX.w - 0.001},${BOX.n + 0.001},${BOX.e + 0.001}`;
+const QUERY = `[out:json][timeout:180];(way(${FETCH});relation["type"="multipolygon"](${FETCH});node["natural"="tree"](${FETCH});node["amenity"~"bench|bicycle_parking|waste_basket|fountain|cafe|restaurant"](${FETCH});node["highway"~"street_lamp|bus_stop"](${FETCH});node["public_transport"](${FETCH});node["tourism"~"artwork|museum"](${FETCH});node["historic"](${FETCH}););out body;>;out skel qt;`;
+
+// ---------------------------------------------------------------------------------------------
+// Deterministic RNG + hashing
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const hash01 = (n) => mulberry(n * 2654435761)();
+const rand = mulberry(20261203);
+
+// ---------------------------------------------------------------------------------------------
+console.log("overpass...");
+const osm = await overpass(QUERY);
+const nodes = new Map(), ways = new Map(), rels = [];
+for (const e of osm.elements) {
+  // "out skel" repeats members without tags after the tagged copy: keep the tagged one.
+  const m = e.type === "node" ? nodes : e.type === "way" ? ways : null;
+  if (m) { if (!m.get(e.id)?.tags) m.set(e.id, e); }
+  else if (!rels.some((r) => r.id === e.id)) rels.push(e);
+}
+console.log(`  ${nodes.size} nodes, ${ways.size} ways, ${rels.length} relations`);
+
+const wayLL = (w) => w.nodes.map((id) => nodes.get(id)).filter(Boolean).map((n) => [n.lat, n.lon]);
+const closed = (w) => w.nodes.length > 3 && w.nodes[0] === w.nodes[w.nodes.length - 1];
+
+function joinRings(parts) {
+  const rings = [], same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  parts = parts.slice();
+  while (parts.length) {
+    let r = parts.shift();
+    for (let grew = true; grew && !same(r[0], r.at(-1)); ) {
+      grew = false;
+      for (let i = 0; i < parts.length; i++) {
+        const q = parts[i];
+        if (same(r.at(-1), q[0])) r = [...r, ...q.slice(1)];
+        else if (same(r.at(-1), q.at(-1))) r = [...r, ...q.slice(0, -1).reverse()];
+        else continue;
+        parts.splice(i, 1);
+        grew = true;
+        break;
+      }
+    }
+    if (r.length > 3 && same(r[0], r.at(-1))) rings.push(r);
+  }
+  return rings;
+}
+function relRings(rel) {
+  const outer = [], inner = [];
+  for (const m of rel.members || []) {
+    if (m.type !== "way") continue;
+    const w = ways.get(m.ref);
+    if (!w) continue;
+    (m.role === "inner" ? inner : outer).push(wayLL(w));
+  }
+  return { outer: joinRings(outer), inner: joinRings(inner) };
+}
+function centroidLL(ring) {
+  let a = 0, b = 0;
+  for (const p of ring) { a += p[0]; b += p[1]; }
+  return [a / ring.length, b / ring.length];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Origin = centre of the Case Quad lawn (between Adelbert Hall, Strosacker, Nord and the Michelson-Morley fountain).
+const ORIGIN = { lat: 41.50402, lon: -81.60813 };
+console.log("origin", ORIGIN);
+const MX = 111320 * Math.cos((ORIGIN.lat * Math.PI) / 180), MZ = 110540;
+const xz = (lat, lon) => [(lon - ORIGIN.lon) * MX, -(lat - ORIGIN.lat) * MZ];
+const ll = (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX];
+const [bx0, bz1] = xz(BOX.s, BOX.w), [bx1, bz0] = xz(BOX.n, BOX.e);
+const BOUNDS = { minX: Math.round(bx0), maxX: Math.round(bx1), minZ: Math.round(bz0), maxZ: Math.round(bz1) };
+console.log("bounds", BOUNDS, `${BOUNDS.maxX - BOUNDS.minX} x ${BOUNDS.maxZ - BOUNDS.minZ} m`);
+const inB = (x, z, m = 0) => x >= BOUNDS.minX - m && x <= BOUNDS.maxX + m && z >= BOUNDS.minZ - m && z <= BOUNDS.maxZ + m;
+const toXZ = (ring) => ring.map(([la, lo]) => xz(la, lo));
+
+// Polygon helpers in x/z
+function openRing(r) {
+  const o = r.slice();
+  if (o.length > 1 && o[0][0] === o.at(-1)[0] && o[0][1] === o.at(-1)[1]) o.pop();
+  return o;
+}
+function orient(r, ccw) { // ccw = negative signed area (counter-clockwise seen from above, north up)
+  const a = areaOf(r);
+  return (a < 0) === ccw ? r : r.slice().reverse();
+}
+function pip(x, z, r) {
+  let ins = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, zi] = r[i], [xj, zj] = r[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) ins = !ins;
+  }
+  return ins;
+}
+function bbox(r) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const [x, z] of r) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); }
+  return [a, b, c, d];
+}
+function segDist(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+  let t = L ? ((px - ax) * dx + (pz - az) * dz) / L : 0;
+  t = Math.max(0, Math.min(1, t));
+  const qx = ax + dx * t, qz = az + dz * t;
+  return [Math.hypot(px - qx, pz - qz), qx, qz];
+}
+function ringDist(x, z, r) {
+  let d = Infinity;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) d = Math.min(d, segDist(x, z, r[j][0], r[j][1], r[i][0], r[i][1])[0]);
+  return d;
+}
+function clipLine(pts) { // split polyline at the bounds rectangle (Liang-Barsky per segment)
+  const out = [];
+  let cur = [];
+  const x0 = BOUNDS.minX, x1 = BOUNDS.maxX, z0 = BOUNDS.minZ, z1 = BOUNDS.maxZ;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], dx = bx - ax, dz = bz - az;
+    let t0 = 0, t1 = 1, ok = true;
+    for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dz, az - z0], [dz, z1 - az]]) {
+      if (p === 0) { if (q < 0) { ok = false; break; } continue; }
+      const t = q / p;
+      if (p < 0) { if (t > t1) { ok = false; break; } if (t > t0) t0 = t; }
+      else { if (t < t0) { ok = false; break; } if (t < t1) t1 = t; }
+    }
+    if (!ok) { if (cur.length > 1) out.push(cur); cur = []; continue; }
+    const A = [ax + dx * t0, az + dz * t0], B = [ax + dx * t1, az + dz * t1];
+    if (!cur.length) cur.push(A);
+    cur.push(B);
+    if (t1 < 1) { if (cur.length > 1) out.push(cur); cur = []; }
+  }
+  if (cur.length > 1) out.push(cur);
+  return out;
+}
+function polyLen(p) { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; }
+
+// Uniform grid index of arbitrary items by bbox
+function grid(cell) {
+  const m = new Map(), key = (i, j) => i * 73856093 ^ j * 19349663;
+  return {
+    add(it, b) {
+      for (let i = Math.floor(b[0] / cell); i <= Math.floor(b[2] / cell); i++)
+        for (let j = Math.floor(b[1] / cell); j <= Math.floor(b[3] / cell); j++) {
+          const k = key(i, j);
+          (m.get(k) || m.set(k, []).get(k)).push(it);
+        }
+    },
+    near(x, z, r = 0) {
+      const res = new Set();
+      for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++)
+        for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) for (const it of m.get(key(i, j)) || []) res.add(it);
+      return res;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tag parsing
+function meters(v) {
+  if (v == null) return NaN;
+  const s = String(v).trim();
+  const ft = s.match(/^(\d+(?:\.\d+)?)\s*'\s*(?:(\d+(?:\.\d+)?)\s*")?$/);
+  if (ft) return (+ft[1] + (+ft[2] || 0) / 12) * 0.3048;
+  const m = s.match(/^(-?\d+(?:\.\d+)?)\s*(m|ft|feet)?$/);
+  if (!m) return NaN;
+  return m[2] === "ft" || m[2] === "feet" ? +m[1] * 0.3048 : +m[1];
+}
+
+const LANDMARKS = [
+  ["ksl", /^Kelvin Smith Library/],
+  ["tink", /^Tinkham Veale/],
+  ["adelbert", /^Adelbert Hall/],
+  ["pbl", /^Peter B\. Lewis/],
+  ["severance", /^Severance/],
+  ["amasa", /^Amasa Stone Chapel/],
+  ["thwing", /^Thwing/],
+  ["strosacker", /^Strosacker/],
+  ["nord", /^Nord Hall/],
+  ["glennan", /^Glennan/],
+  ["sears", /^Sears think/],
+  ["veale", /^Veale Convocation/],
+  ["harcourt", /^Harcourt House/],
+  ["guilford", /^Guilford/],
+  ["clark", /^Clark Hall/],
+  ["mather", /^Mather Memorial/],
+  ["wade", /^Wade Commons/],
+  ["leutner", /^Leutner Dining/],
+  ["fribley", /^Fribley/],
+  ["cma", /^Cleveland Museum of Art$/],
+  ["allen", /^Allen Memorial/],
+  ["uptown", /^Uptown (Apartments|- North)/],
+];
+const LM_IDS = ["ksl", "tink", "adelbert", "pbl", "severance", "amasa", "thwing", "strosacker", "nord", "glennan", "sears", "veale", "harcourt", "guilford", "clark", "mather", "wade", "leutner", "fribley", "cma", "allen", "uptown", "other"];
+const KINDS = ["brick", "stone", "modern", "glass", "dorm", "house", "church", "garage", "other"];
+const ROOFS = ["flat", "gable", "hip", "dome", "spire"];
+
+function buildingOf(tags, ring, holes, id) {
+  const b = tags.building || "yes";
+  if (/^(construction|no|ruins|demolished|proposed)$/.test(b)) return null;
+  const name = tags.name;
+  const area = Math.abs(areaOf(ring));
+  if (area < 6) return null;
+  const lm = name ? LANDMARKS.find(([, re]) => re.test(name))?.[0] : undefined;
+  const levels = Number.parseFloat(tags["building:levels"]) || undefined;
+  const mat = (tags["building:material"] || tags["building:facade:material"] || "").toLowerCase();
+  // height
+  let h = meters(tags.height);
+  if (!(h > 0) && levels) h = levels * 3.6 + 1;
+  if (!(h > 0)) {
+    const D = { house: 8.5, detached: 8.5, semidetached_house: 8.5, residential: 10, apartments: 13, dormitory: 14, university: 15, college: 15, school: 11, hospital: 24, office: 14, commercial: 9, retail: 8, church: 14, chapel: 12, public: 14, garage: area > 500 ? 12 : 3, garages: 3, parking: 12, shed: 3, kiosk: 3.5, roof: 4.5, hut: 3, greenhouse: 4, service: 4, industrial: 8 };
+    h = D[b] ?? (area < 60 ? 4 : area < 250 ? 8 : area < 1500 ? 11 : 15);
+  }
+  let minH = meters(tags.min_height);
+  if (!(minH > 0) && tags["building:min_level"]) minH = +tags["building:min_level"] * 3.6;
+  if (b === "roof") minH = Math.max(minH || 0, 3);
+  if (b === "bridge" || /sky ?(way|walk)/i.test(name || "")) { minH = Math.max(minH || 0, 6); h = Math.max(h, minH + 4); }
+  // kind
+  let kind = "brick";
+  const isChurch = /^(church|chapel|cathedral|temple|mosque|synagogue)$/.test(b) || tags.amenity === "place_of_worship" || /\b(Chapel|Church)\b/.test(name || "");
+  if (isChurch) kind = "church";
+  else if (/^(garage|garages|parking|carport)$/.test(b) || tags.amenity === "parking") kind = "garage";
+  else if (b === "dormitory") kind = "dorm";
+  else if (/^(house|detached|semidetached_house|terrace|bungalow)$/.test(b) || (b === "residential" && area < 400)) kind = "house";
+  else if (/glass/.test(mat)) kind = "glass";
+  else if (/lime|stone|sand|marble|granite/.test(mat)) kind = "stone";
+  else if (/^(hospital)$/.test(b) || (levels && levels >= 10 && /^(apartments|office|commercial|yes|hospital)$/.test(b))) kind = "modern";
+  else if (/^(shed|kiosk|roof|hut|greenhouse|service|industrial|bridge)$/.test(b)) kind = "other";
+  else if (/^(apartments|residential)$/.test(b) && /House$/.test(name || "")) kind = "dorm";
+  const LK = { ksl: "brick", tink: "modern", adelbert: "stone", pbl: "modern", severance: "stone", amasa: "church", thwing: "brick", sears: "glass", cma: "stone", mather: "stone", allen: "stone", guilford: "brick", clark: "brick", harcourt: "brick", veale: "modern", leutner: "modern", wade: "brick", fribley: "brick", glennan: "brick", nord: "brick", strosacker: "brick", uptown: "modern" };
+  if (lm && LK[lm]) kind = LK[lm];
+  if (/^(Crawford Hall|Wolstein|Research Tower|The Artisan|Wade Park Main)/.test(name || "")) kind = /Crawford/.test(name) ? "modern" : "glass";
+  // roof
+  const RS = { flat: "flat", gabled: "gable", gambrel: "gable", saltbox: "gable", hipped: "hip", half_hipped: "hip", pyramidal: "hip", mansard: "hip", quadruple_saltbox: "hip", dome: "dome", onion: "dome", round: "dome", cone: "spire", skillion: "flat" };
+  let roof = RS[tags["roof:shape"]] || (kind === "house" ? (hash01(id) < 0.35 ? "hip" : "gable") : kind === "church" ? "gable" : "flat");
+  const LR = { amasa: "spire", adelbert: "hip", mather: "gable", guilford: "hip", clark: "hip", harcourt: "gable" };
+  if (lm && LR[lm]) roof = LR[lm];
+  if (/^Harkness Chapel/.test(name || "")) roof = "gable";
+  if (lm === "severance") h = Math.max(h, 24);
+  if (lm === "amasa") h = Math.max(h, 14);
+  if (lm === "adelbert") h = Math.max(h, 15);
+  if (lm === "pbl") h = Math.max(h, 20);
+  if (lm === "ksl") h = Math.max(h, 15);
+  if (lm === "cma") h = Math.max(h, 18);
+  let roofH;
+  if (roof !== "flat") {
+    const [a, c, d, e] = bbox(ring), short = Math.min(d - a, e - c);
+    roofH = roof === "spire" ? 22 : roof === "dome" ? Math.min(8, short * 0.3) : Math.min(7, Math.max(1.5, short * 0.32));
+  }
+  return { id, name, poly: ring, holes, height: h, minHeight: minH > 0 ? minH : undefined, levels, kind, roof, roofHeight: roofH, landmark: lm, color: tags["building:colour"] };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Collect features
+const buildings = [], areas = [], paths = [], trees = [], props = [];
+const tagged = []; // [tags, outerRings(xz), innerRings(xz), id]
+for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([w.tags, [toXZ(wayLL(w))], [], "w" + w.id]);
+for (const r of rels) if (r.tags && r.tags.type === "multipolygon") {
+  const { outer, inner } = relRings(r);
+  tagged.push([r.tags, outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
+}
+
+function areaKind(t) {
+  if (t.natural === "water" || /^(reservoir|basin|pond)$/.test(t.landuse) || t.water || t.leisure === "swimming_pool" && t.indoor !== "yes" && !t.building) return t.leisure === "swimming_pool" ? null : "water";
+  if (t.building) return null;
+  if ((t.highway === "pedestrian" && (t.area === "yes" || true)) || t.man_made === "courtyard" || t.place === "square" || t["area:highway"] === "pedestrian" || t.amenity === "marketplace") return "plaza";
+  if (t.amenity === "parking" && t.parking !== "underground" && t.parking !== "multi-storey") return "parking";
+  if (t.natural === "wood" || t.landuse === "forest") return "wood";
+  if (/^(pitch|track|stadium)$/.test(t.leisure)) return "sports";
+  if (t.landuse === "flowerbed" || t.leisure === "garden") return "garden";
+  if (/^(grass|meadow|village_green|recreation_ground|cemetery)$/.test(t.landuse) || /^(park|common|recreation_ground|dog_park|playground)$/.test(t.leisure) || /^(grassland|scrub|heath)$/.test(t.natural)) return "grass";
+  return null;
+}
+
+for (const [t, outers, inners, id] of tagged) {
+  for (const raw of outers) {
+    if (raw.length < 4) continue;
+    if (t.building && !t["building:part"]) {
+      let ring = openRing(raw);
+      const [a, b, c, d] = bbox(ring);
+      const cx = (a + c) / 2, cz = (b + d) / 2;
+      if (!inB(cx, cz)) continue;
+      ring = orient(simplify(ring, 0.3, true), true);
+      if (ring.length < 3) continue;
+      const holes = inners.map(openRing).filter((h) => h.length > 2 && pip(h[0][0], h[0][1], ring)).map((h) => orient(simplify(h, 0.3, true), false));
+      const bl = buildingOf(t, ring, holes.length ? holes : undefined, id);
+      if (bl) buildings.push(bl);
+    }
+    const ak = areaKind(t);
+    if (ak) {
+      let ring = clipRect(openRing(raw), BOUNDS.minX, BOUNDS.minZ, BOUNDS.maxX, BOUNDS.maxZ);
+      if (ring.length < 3 || Math.abs(areaOf(ring)) < 8) continue;
+      ring = orient(simplify(ring, 0.4, true), true);
+      if (ring.length < 3) continue;
+      const holes = inners.map(openRing).filter((h) => h.length > 2 && pip(h[0][0], h[0][1], ring)).map((h) => orient(simplify(h, 0.4, true), false));
+      areas.push({ poly: ring, holes: holes.length ? holes : undefined, kind: ak, name: t.name, _t: t });
+    }
+  }
+}
+console.log(`  ${buildings.length} buildings, ${areas.length} areas`);
+
+// Paths
+const BRICK = /^(brick|bricks|paving_stones|sett|cobblestone)$/;
+for (const w of ways.values()) {
+  const t = w.tags;
+  if (!t) continue;
+  const hw = t.highway, rw = t.railway;
+  if (!hw && !/^(rail|subway|light_rail|tram)$/.test(rw || "")) continue;
+  if (t.area === "yes" || t.tunnel === "yes" || t.tunnel === "building_passage" && false || t.indoor === "yes" || (+t.layer || 0) < 0 && t.tunnel) continue;
+  if (/^(construction|proposed|corridor|platform|elevator|bus_stop|services|raceway|abandoned)$/.test(hw || "")) continue;
+  if (hw === "pedestrian" && closed(w)) continue; // plaza outline
+  let kind, width;
+  const lanes = +t.lanes || 0;
+  if (rw) { kind = "rail"; width = 3.2; }
+  else if (/^(motorway|trunk|primary|secondary)(_link)?$/.test(hw)) { kind = "major"; width = lanes ? lanes * 3.3 + 1 : hw.startsWith("primary") ? 15 : 11; if (hw.endsWith("_link")) width = 6; }
+  else if (/^(tertiary|tertiary_link|residential|unclassified|living_street|busway|road)$/.test(hw)) { kind = "road"; width = lanes ? lanes * 3.2 + 1 : hw === "busway" ? 7.5 : 7.5; }
+  else if (hw === "service") { kind = "service"; width = t.service === "parking_aisle" ? 5.5 : t.service === "driveway" ? 3.5 : t.service === "alley" ? 4 : 5; }
+  else if (hw === "steps") { kind = "steps"; width = 2.6; }
+  else if (hw === "cycleway") { kind = "cycleway"; width = 2.4; }
+  else if (/^(footway|path|pedestrian|track|bridleway)$/.test(hw)) { kind = "footway"; width = hw === "pedestrian" ? 4.5 : t.footway === "sidewalk" ? 1.9 : t.footway === "crossing" ? 3 : hw === "path" ? 1.6 : 2.4; }
+  else continue;
+  const wt = meters(t.width);
+  if (wt > 0.8 && wt < 40) width = kind === "major" || kind === "road" ? Math.max(wt, width * 0.7) : wt;
+  let flags = 0;
+  if (BRICK.test(t.surface || "")) flags |= 1;
+  if (t.footway === "crossing" || t.crossing) flags |= 2;
+  if (t.bridge === "yes") flags |= 4;
+  if (hw === "busway" || /HealthLine/i.test(t.name || "")) flags |= 8;
+  const pts = toXZ(wayLL(w));
+  for (const part of clipLine(pts)) {
+    const s = simplify(part, kind === "footway" ? 0.2 : 0.3, false);
+    if (s.length < 2 || polyLen(s) < 0.8) continue;
+    paths.push({ pts: s, width: Math.round(width * 10) / 10, kind, name: t.name, _f: flags, _t: t });
+  }
+}
+console.log(`  ${paths.length} paths`);
+
+// ---------------------------------------------------------------------------------------------
+// Spatial indexes for placement checks
+const pathSegs = grid(16);
+for (const p of paths) for (let i = 1; i < p.pts.length; i++) {
+  const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], hw = p.width / 2;
+  pathSegs.add({ ax, az, bx, bz, hw, p }, [Math.min(ax, bx) - hw, Math.min(az, bz) - hw, Math.max(ax, bx) + hw, Math.max(az, bz) + hw]);
+}
+function pathClear(x, z, margin, skip) {
+  for (const s of pathSegs.near(x, z, margin + 15)) {
+    if (s.p === skip) continue;
+    if (segDist(x, z, s.ax, s.az, s.bx, s.bz)[0] < s.hw + margin) return false;
+  }
+  return true;
+}
+function nearestPath(x, z, maxR, filter) {
+  let best = null, bd = maxR;
+  for (const s of pathSegs.near(x, z, maxR)) {
+    if (filter && !filter(s.p)) continue;
+    const [d, qx, qz] = segDist(x, z, s.ax, s.az, s.bx, s.bz);
+    if (d < bd) { bd = d; best = { d, qx, qz, p: s.p, dx: s.bx - s.ax, dz: s.bz - s.az }; }
+  }
+  return best;
+}
+const bGrid = grid(24);
+for (const b of buildings) if (!b.minHeight) bGrid.add(b, bbox(b.poly));
+function inBuilding(x, z, margin) {
+  for (const b of bGrid.near(x, z, margin + 2)) {
+    if (pip(x, z, b.poly)) return true;
+    if (margin > 0 && ringDist(x, z, b.poly) < margin) return true;
+  }
+  return false;
+}
+const aGrid = grid(32);
+for (const a of areas) aGrid.add(a, bbox(a.poly));
+function areaAt(x, z, kinds) {
+  for (const a of aGrid.near(x, z)) if (kinds.includes(a.kind) && pip(x, z, a.poly) && !(a.holes || []).some((h) => pip(x, z, h))) return a;
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Terrain
+console.log("terrain...");
+const STEP = 10;
+const cols = Math.floor((BOUNDS.maxX - BOUNDS.minX) / STEP) + 2, rows = Math.floor((BOUNDS.maxZ - BOUNDS.minZ) / STEP) + 2;
+const dem = createDem(15);
+await dem.load(BOX.s - 0.003, BOX.w - 0.003, BOX.n + 0.003, BOX.e + 0.003);
+let H = new Float64Array(cols * rows);
+for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) H[j * cols + i] = dem.at(...ll(BOUNDS.minX + i * STEP, BOUNDS.minZ + j * STEP));
+// Two passes of a 3x3 blur: DEM stair-steps read as bumps on a walkable lawn.
+for (let pass = 0; pass < 2; pass++) {
+  const src = H.slice();
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    let s = 0, n = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const ii = i + a, jj = j + b;
+      if (ii < 0 || jj < 0 || ii >= cols || jj >= rows) continue;
+      s += src[jj * cols + ii]; n++;
+    }
+    H[j * cols + i] = s / n;
+  }
+}
+const gridH = (x, z) => {
+  const fx = Math.min(cols - 1.001, Math.max(0, (x - BOUNDS.minX) / STEP)), fz = Math.min(rows - 1.001, Math.max(0, (z - BOUNDS.minZ) / STEP));
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  return (H[j * cols + i] * (1 - u) + H[j * cols + i + 1] * u) * (1 - v) + (H[(j + 1) * cols + i] * (1 - u) + H[(j + 1) * cols + i + 1] * u) * v;
+};
+const base = gridH(0, 0);
+for (let k = 0; k < H.length; k++) H[k] -= base;
+// Water: a flat level just under the lowest bank, and a basin carved under it.
+for (const a of areas) {
+  if (a.kind !== "water") continue;
+  const bank = [];
+  for (const [x, z] of a.poly) bank.push(gridH(x, z));
+  bank.sort((p, q) => p - q);
+  const level = bank[Math.floor(bank.length * 0.15)] - 0.35;
+  a._y = Math.round(level * 10) / 10;
+  const [x0, z0, x1, z1] = bbox(a.poly);
+  for (let j = Math.max(0, Math.floor((z0 - BOUNDS.minZ) / STEP)); j <= Math.min(rows - 1, Math.ceil((z1 - BOUNDS.minZ) / STEP)); j++)
+    for (let i = Math.max(0, Math.floor((x0 - BOUNDS.minX) / STEP)); i <= Math.min(cols - 1, Math.ceil((x1 - BOUNDS.minX) / STEP)); i++) {
+      const x = BOUNDS.minX + i * STEP, z = BOUNDS.minZ + j * STEP;
+      if (pip(x, z, a.poly)) {
+        const d = ringDist(x, z, a.poly);
+        H[j * cols + i] = Math.min(H[j * cols + i], level - Math.min(1.6, 0.4 + d * 0.12));
+      }
+    }
+}
+let hmin = Infinity, hmax = -Infinity;
+for (const v of H) { hmin = Math.min(hmin, v); hmax = Math.max(hmax, v); }
+console.log(`  grid ${cols}x${rows} step ${STEP}, base ${base.toFixed(1)} m, range ${hmin.toFixed(1)}..${hmax.toFixed(1)}`);
+const hAt = gridH; // after normalisation (shares H)
+
+// ---------------------------------------------------------------------------------------------
+// Trees
+console.log("trees...");
+const tGrid = new Map(), TC = 4;
+const tk = (x, z) => Math.floor(x / TC) * 100003 + Math.floor(z / TC);
+function treeNear(x, z, r) {
+  const ci = Math.floor(x / TC), cj = Math.floor(z / TC), n = Math.ceil(r / TC);
+  for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) for (const t of tGrid.get(i * 100003 + j) || []) if ((t.x - x) ** 2 + (t.z - z) ** 2 < r * r) return true;
+  return false;
+}
+function addTree(x, z, kind, h) {
+  const t = { x, z, kind, h };
+  trees.push(t);
+  const k = tk(x, z);
+  (tGrid.get(k) || tGrid.set(k, []).get(k)).push(t);
+}
+const CONIFER = /pinus|picea|abies|thuja|taxus|juniper|tsuga|pine|spruce|fir|cedar|hemlock|yew|arborvitae/i;
+for (const n of nodes.values()) {
+  if (n.tags?.natural !== "tree") continue;
+  const [x, z] = xz(n.lat, n.lon);
+  if (!inB(x, z) || inBuilding(x, z, 0.5)) continue;
+  const sp = `${n.tags.genus || ""} ${n.tags.species || ""} ${n.tags.taxon || ""} ${n.tags["species:en"] || ""}`;
+  const r = hash01(n.id % 1e9);
+  const kind = n.tags.leaf_type === "needleleaved" || CONIFER.test(sp) ? "conifer" : n.tags.leaf_type === "broadleaved" || sp.trim() ? "deciduous" : r < 0.14 ? "conifer" : "deciduous";
+  let h = meters(n.tags.height);
+  if (!(h > 2 && h < 40)) h = 7 + hash01((n.id % 1e9) + 7) * 9;
+  addTree(x, z, kind, h);
+}
+const osmTrees = trees.length;
+// tree rows
+for (const w of ways.values()) {
+  if (w.tags?.natural !== "tree_row") continue;
+  for (const part of clipLine(toXZ(wayLL(w)))) {
+    let carry = 0;
+    for (let i = 1; i < part.length; i++) {
+      const [ax, az] = part[i - 1], [bx, bz] = part[i], L = Math.hypot(bx - ax, bz - az);
+      for (let s = carry; s < L; s += 8) {
+        const x = ax + ((bx - ax) * s) / L, z = az + ((bz - az) * s) / L;
+        if (!treeNear(x, z, 4) && !inBuilding(x, z, 1.5) && pathClear(x, z, 0.8)) addTree(x, z, rand() < 0.1 ? "conifer" : "deciduous", 7 + rand() * 7);
+      }
+      carry = (carry - L) % 8;
+      if (carry < 0) carry += 8;
+    }
+  }
+}
+const noTree = ["water", "parking", "sports", "plaza"];
+function treeOk(x, z, spacing) {
+  return inB(x, z, -4) && !treeNear(x, z, spacing) && !inBuilding(x, z, 3) && pathClear(x, z, 1.6) && !areaAt(x, z, noTree);
+}
+// Scatter in woods, parks and lawns (jittered grid, seeded).
+let scattered = 0;
+for (const a of areas) {
+  const dens = a.kind === "wood" ? 6 : a.kind === "grass" ? (/^(park)$/.test(a._t.leisure) ? 20 : 26) : a.kind === "garden" ? 14 : 0;
+  if (!dens) continue;
+  const prob = a.kind === "wood" ? 0.85 : a.kind === "grass" ? (a._t.leisure === "park" ? 0.42 : 0.22) : 0.3;
+  const [x0, z0, x1, z1] = bbox(a.poly);
+  for (let x = Math.floor(x0 / dens) * dens; x < x1; x += dens)
+    for (let z = Math.floor(z0 / dens) * dens; z < z1; z += dens) {
+      if (rand() > prob) continue;
+      const px = x + rand() * dens, pz = z + rand() * dens;
+      if (!pip(px, pz, a.poly) || (a.holes || []).some((h) => pip(px, pz, h))) continue;
+      if (ringDist(px, pz, a.poly) < 1.5) continue;
+      if (!treeOk(px, pz, a.kind === "wood" ? 3.5 : 7)) continue;
+      const con = rand() < (a.kind === "wood" ? 0.35 : 0.18);
+      addTree(px, pz, con ? "conifer" : "deciduous", con ? 6 + rand() * 9 : 7 + rand() * 9);
+      scattered++;
+    }
+}
+// Street trees along residential and campus roads (tree lawns between sidewalk and curb).
+let street = 0;
+for (const p of paths) {
+  if (p.kind !== "road" && p.kind !== "major") continue;
+  if (p._f & 4) continue;
+  const off = p.width / 2 + 2.2;
+  for (let i = 1; i < p.pts.length; i++) {
+    const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], L = Math.hypot(bx - ax, bz - az);
+    if (L < 6) continue;
+    const nx = -(bz - az) / L, nz = (bx - ax) / L;
+    for (let s = 6 + rand() * 6; s < L - 4; s += 11 + rand() * 6)
+      for (const side of [-1, 1]) {
+        if (rand() > 0.6) continue;
+        const x = ax + ((bx - ax) * s) / L + nx * off * side, z = az + ((bz - az) * s) / L + nz * off * side;
+        if (!treeOk(x, z, 7)) continue;
+        if (!pathClear(x, z, 0.9)) continue;
+        addTree(x, z, rand() < 0.06 ? "conifer" : "deciduous", 7 + rand() * 7);
+        street++;
+      }
+  }
+}
+console.log(`  ${trees.length} trees (${osmTrees} OSM, ${scattered} scattered, ${street} street)`);
+
+// ---------------------------------------------------------------------------------------------
+// Props
+const faceYaw = (dx, dz) => Math.atan2(-dx, -dz); // yaw so local -z points along (dx, dz)
+function propFacingPath(kind, x, z, name, filter) {
+  const np = nearestPath(x, z, 25, filter);
+  const yaw = np && np.d > 0.05 ? faceYaw(np.qx - x, np.qz - z) : 0;
+  props.push({ kind, x, z, yaw, name });
+}
+for (const n of nodes.values()) {
+  const t = n.tags;
+  if (!t) continue;
+  const [x, z] = xz(n.lat, n.lon);
+  if (!inB(x, z)) continue;
+  if (t.amenity === "bench") propFacingPath("bench", x, z, undefined, (p) => p.kind !== "rail");
+  else if (t.highway === "street_lamp") props.push({ kind: "lamp", x, z });
+  else if (t.amenity === "bicycle_parking") propFacingPath("bikerack", x, z);
+  else if (t.amenity === "waste_basket") props.push({ kind: "bin", x, z });
+  else if (t.highway === "bus_stop" || (t.public_transport === "platform" && t.bus === "yes")) propFacingPath("busstop", x, z, t.name, (p) => p.kind === "major" || p.kind === "road");
+  else if (t.amenity === "fountain") props.push({ kind: "fountain", x, z, name: t.name });
+  else if ((t.tourism === "artwork" && t.artwork_type !== "mural") || t.historic === "memorial" || t.historic === "monument") props.push({ kind: "statue", x, z, name: t.name });
+}
+for (const a of areas) {
+  const t = a._t;
+  if (t.amenity === "fountain") {
+    const [x0, z0, x1, z1] = bbox(a.poly);
+    props.push({ kind: "fountain", x: (x0 + x1) / 2, z: (z0 + z1) / 2, name: t.name });
+  }
+}
+for (const w of ways.values()) {
+  const t = w.tags;
+  if (t?.amenity === "fountain" && closed(w)) {
+    const r = toXZ(wayLL(w)), [x0, z0, x1, z1] = bbox(r);
+    if (!props.some((p) => p.kind === "fountain" && Math.hypot(p.x - (x0 + x1) / 2, p.z - (z0 + z1) / 2) < 8)) props.push({ kind: "fountain", x: (x0 + x1) / 2, z: (z0 + z1) / 2, name: t.name });
+  }
+}
+// HealthLine stations on Euclid: OSM has them as platform ways/nodes; make sure each has a shelter.
+for (const w of ways.values()) {
+  const t = w.tags;
+  if (!t || !(t.public_transport === "platform" || t.railway === "platform" || t.highway === "platform")) continue;
+  const r = toXZ(wayLL(w));
+  let sx = 0, sz = 0;
+  for (const [x, z] of r) { sx += x; sz += z; }
+  const x = sx / r.length, z = sz / r.length;
+  if (!inB(x, z)) continue;
+  if (props.some((p) => p.kind === "busstop" && Math.hypot(p.x - x, p.z - z) < 20)) continue;
+  propFacingPath("busstop", x, z, t.name, (p) => p.kind === "major" || p.kind === "road");
+}
+const osmLamps = props.filter((p) => p.kind === "lamp").length;
+// Victorian lamp posts along campus walks; OSM maps only a few of them.
+const lampGrid = new Map(), LC = 10;
+const lk = (x, z) => Math.floor(x / LC) * 100003 + Math.floor(z / LC);
+const lampNear = (x, z, r) => {
+  const ci = Math.floor(x / LC), cj = Math.floor(z / LC), n = Math.ceil(r / LC);
+  for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) for (const p of lampGrid.get(i * 100003 + j) || []) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return true;
+  return false;
+};
+const addLamp = (x, z) => {
+  const p = { kind: "lamp", x, z };
+  props.push(p);
+  const k = lk(x, z);
+  (lampGrid.get(k) || lampGrid.set(k, []).get(k)).push(p);
+};
+for (const p of props.filter((q) => q.kind === "lamp")) { const k = lk(p.x, p.z); (lampGrid.get(k) || lampGrid.set(k, []).get(k)).push(p); }
+const campusCore = (x, z) => x > -480 && x < 420 && z > -1080 && z < 520; // Case + Mather quads, NRV, SRV, Uptown (meters from origin)
+let lampsAdded = 0;
+for (const p of paths) {
+  const foot = p.kind === "footway" && !(p._f & 2);
+  const road = p.kind === "major" || p.kind === "road";
+  if (!foot && !road) continue;
+  const spacing = foot ? 24 : 32, off = p.width / 2 + (foot ? 0.7 : 1.2);
+  let acc = spacing * 0.5, side = 1;
+  for (let i = 1; i < p.pts.length; i++) {
+    const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], L = Math.hypot(bx - ax, bz - az);
+    if (L < 0.01) continue;
+    const nx = -(bz - az) / L, nz = (bx - ax) / L;
+    for (let s = acc; s < L; s += spacing) {
+      side = road ? side : -side;
+      const x = ax + ((bx - ax) * s) / L + nx * off * side, z = az + ((bz - az) * s) / L + nz * off * side;
+      if (foot && !campusCore(x, z)) continue;
+      if (!inB(x, z, -2) || lampNear(x, z, foot ? 14 : 18) || inBuilding(x, z, 0.8) || !pathClear(x, z, 0.3) || areaAt(x, z, ["water"]) || treeNear(x, z, 1.2)) continue;
+      addLamp(x, z);
+      lampsAdded++;
+    }
+    acc = ((acc - L) % spacing + spacing) % spacing;
+  }
+}
+// Bins next to some benches
+for (const b of props.filter((q) => q.kind === "bench")) {
+  if (hash01(Math.round(b.x * 13 + b.z * 7)) > 0.35) continue;
+  const x = b.x + Math.cos(b.yaw) * 1.4, z = b.z - Math.sin(b.yaw) * 1.4;
+  if (!inBuilding(x, z, 0.3) && pathClear(x, z, 0.1)) props.push({ kind: "bin", x, z });
+}
+const pc = {};
+for (const p of props) pc[p.kind] = (pc[p.kind] || 0) + 1;
+console.log("  props", pc, `(${osmLamps} OSM lamps + ${lampsAdded} placed)`);
+
+// ---------------------------------------------------------------------------------------------
+// Zones
+const lmCenter = (id) => {
+  const bs = buildings.filter((b) => b.landmark === id);
+  if (!bs.length) return null;
+  let best = bs[0];
+  for (const b of bs) if (Math.abs(areaOf(b.poly)) > Math.abs(areaOf(best.poly))) best = b;
+  let a = 0, sx = 0, sz = 0;
+  const r = best.poly;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const f = r[j][0] * r[i][1] - r[i][0] * r[j][1]; a += f; sx += (r[j][0] + r[i][0]) * f; sz += (r[j][1] + r[i][1]) * f; }
+  return [sx / (3 * a), sz / (3 * a)];
+};
+const byName = (re) => {
+  const a = areas.find((q) => re.test(q.name || ""));
+  if (!a) return null;
+  const [x0, z0, x1, z1] = bbox(a.poly);
+  return [(x0 + x1) / 2, (z0 + z1) / 2];
+};
+const LL = (la, lo) => xz(la, lo);
+const avg = (...ps) => { const q = ps.filter(Boolean); return [q.reduce((s, p) => s + p[0], 0) / q.length, q.reduce((s, p) => s + p[1], 0) / q.length]; };
+const ZDEF = [
+  ["case-quad", "Case Quad", "quad", 85, [0, 0]],
+  ["mather-quad", "Mather Quad", "quad", 65, avg(lmCenter("guilford"), lmCenter("mather"), lmCenter("clark"), LL(41.50925, -81.6075))],
+  ["ksl", "Kelvin Smith Library", "building", 40, lmCenter("ksl")],
+  ["tink", "Tinkham Veale University Center", "building", 40, lmCenter("tink")],
+  ["thwing", "Thwing Center", "building", 28, lmCenter("thwing")],
+  ["adelbert", "Adelbert Hall", "building", 30, lmCenter("adelbert")],
+  ["pbl", "Peter B. Lewis Building", "building", 45, lmCenter("pbl")],
+  ["severance", "Severance Hall", "landmark", 50, lmCenter("severance")],
+  ["amasa", "Amasa Stone Chapel", "landmark", 25, lmCenter("amasa")],
+  ["michelson-morley", "Michelson-Morley Fountain", "landmark", 14, LL(41.50383, -81.60875)],
+  ["wade-lagoon", "Wade Lagoon", "park", 90, byName(/^Wade Lagoon/)],
+  ["cma", "Cleveland Museum of Art", "landmark", 85, lmCenter("cma")],
+  ["wade-park", "Wade Park", "park", 110, LL(41.5100, -81.6118)],
+  ["botanical", "Cleveland Botanical Garden", "landmark", 55, LL(41.51094, -81.60964)],
+  ["natural-history", "Natural History Museum", "landmark", 60, LL(41.51171, -81.61325)],
+  ["freiberger", "Freiberger Field", "sports", 45, byName(/^Freiberger/)],
+  ["euclid", "Euclid Avenue", "street", 60, LL(41.50665, -81.60800)],
+  ["uptown", "Uptown", "street", 95, LL(41.50975, -81.60420)],
+  ["hessler", "Bellflower & Hessler", "street", 70, LL(41.51040, -81.60620)],
+  ["nrv", "North Residential Village", "dorm", 130, LL(41.51354, -81.60620)],
+  ["leutner", "Leutner Commons", "dining", 30, lmCenter("leutner")],
+  ["wade-commons", "Wade Commons", "dining", 28, lmCenter("wade")],
+  ["strosacker", "Strosacker Auditorium", "building", 25, lmCenter("strosacker")],
+  ["nord", "Nord Hall", "building", 28, lmCenter("nord")],
+  ["glennan", "Glennan Building", "building", 28, lmCenter("glennan")],
+  ["sears-thinkbox", "Sears think[box]", "building", 32, lmCenter("sears")],
+  ["veale", "Veale Center", "sports", 60, lmCenter("veale")],
+  ["srv", "South Residential Village", "dorm", 140, LL(41.50045, -81.60050)],
+  ["fribley", "Fribley Commons", "dining", 30, lmCenter("fribley")],
+  ["harcourt", "Harcourt House", "building", 25, lmCenter("harcourt")],
+];
+const zones = [];
+for (const [id, name, kind, r, at] of ZDEF) {
+  if (!at) { console.warn("  zone missing", id); continue; }
+  zones.push({ id, name, x: Math.round(at[0] * 10) / 10, z: Math.round(at[1] * 10) / 10, r, kind });
+}
+const adel = zones.find((z) => z.id === "adelbert");
+const spawn = { x: 0, z: 12, yaw: adel ? +faceYaw(adel.x - 0, adel.z - 12).toFixed(3) : 0 };
+console.log(`  ${zones.length} zones`, zones.map((z) => `${z.id}(${z.x.toFixed(0)},${z.z.toFixed(0)})`).join(" "));
+
+// ---------------------------------------------------------------------------------------------
+// Pack + write
+const q = (v) => Math.round(v * 10); // decimeters
+const flat = (r) => r.flatMap(([x, z]) => [q(x), q(z)]);
+const AK = ["grass", "water", "parking", "plaza", "wood", "sports", "garden"];
+const PK = ["footway", "road", "major", "service", "steps", "cycleway", "rail"];
+const PRK = ["bench", "lamp", "bikerack", "bin", "statue", "busstop", "fountain", "sign", "table"];
+const strip = (o) => { for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]; return o; };
+// terrain: decimeter ints, delta-coded along each row
+const hd = [];
+for (let j = 0; j < rows; j++) { let prev = 0; for (let i = 0; i < cols; i++) { const v = q(H[j * cols + i]); hd.push(v - prev); prev = v; } }
+const RAW = {
+  origin: ORIGIN,
+  bounds: BOUNDS,
+  terrain: { step: STEP, cols, rows, d: hd },
+  b: buildings.map((b) => strip({ i: b.id, n: b.name, k: KINDS.indexOf(b.kind), r: ROOFS.indexOf(b.roof), h: q(b.height), m: b.minHeight ? q(b.minHeight) : undefined, l: b.levels, rh: b.roofHeight ? q(b.roofHeight) : undefined, lm: b.landmark ? LM_IDS.indexOf(b.landmark) : undefined, c: b.color, p: flat(b.poly), o: b.holes?.map(flat) })),
+  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, p: flat(p.pts) })),
+  a: areas.map((a) => strip({ k: AK.indexOf(a.kind), n: a.name, y: a._y !== undefined ? q(a._y) : undefined, p: flat(a.poly), o: a.holes?.map(flat) })),
+  t: trees.flatMap((t) => [q(t.x), q(t.z), q(t.h) * (t.kind === "conifer" ? -1 : 1)]),
+  pr: props.map((p) => strip({ k: PRK.indexOf(p.kind), x: q(p.x), z: q(p.z), y: p.yaw ? Math.round((p.yaw * 180) / Math.PI) : undefined, n: p.name })),
+  zones,
+  spawn,
+};
+const json = JSON.stringify(RAW);
+const src = `// GENERATED by scripts/build-campus.mjs from OpenStreetMap (© OpenStreetMap contributors, ODbL)
+// and Mapzen Terrain Tiles (USGS 3DEP and others). Do not edit by hand: rerun \`node scripts/build-campus.mjs\`.
+// Packed: coordinates in decimeters, rings flat [x0, z0, x1, z1, ...]. Decoded once at import.
+
+import type { Area, AreaKind, Building, BuildingKind, CampusData, LandmarkId, Path, PathKind, Prop, RoofKind, Tree, XZ } from "../contracts";
+
+/* eslint-disable */
+const RAW = ${JSON.stringify(json)};
+
+const KINDS: BuildingKind[] = ${JSON.stringify(KINDS)};
+const ROOFS: RoofKind[] = ${JSON.stringify(ROOFS)};
+const LMS: LandmarkId[] = ${JSON.stringify(LM_IDS)};
+const AKS: AreaKind[] = ${JSON.stringify(AK)};
+const PKS: PathKind[] = ${JSON.stringify(PK)};
+const PRKS: Prop["kind"][] = ${JSON.stringify(PRK)};
+
+/** Extra per-item data not in the contracts. Index-aligned with CAMPUS.paths / CAMPUS.areas. */
+export interface CampusExtra {
+  /** Path flags: 1 = brick/pavers surface, 2 = crosswalk, 4 = bridge, 8 = HealthLine busway. */
+  pathFlags: Uint8Array;
+  /** Water surface height (m) for water areas, NaN for other areas. */
+  waterY: Float32Array;
+}
+
+type RawB = { i: string; n?: string; k: number; r: number; h: number; m?: number; l?: number; rh?: number; lm?: number; c?: string; p: number[]; o?: number[][] };
+type RawP = { k: number; w: number; n?: string; f?: number; p: number[] };
+type RawA = { k: number; n?: string; y?: number; p: number[]; o?: number[][] };
+type RawPr = { k: number; x: number; z: number; y?: number; n?: string };
+
+function ring(f: number[]): XZ[] {
+  const r: XZ[] = [];
+  for (let i = 0; i < f.length; i += 2) r.push([f[i] / 10, f[i + 1] / 10]);
+  return r;
+}
+
+function decode(): { data: CampusData; extra: CampusExtra } {
+  const j = JSON.parse(RAW);
+  const t = j.terrain;
+  const h: number[] = new Array(t.cols * t.rows);
+  for (let r = 0; r < t.rows; r++) {
+    let v = 0;
+    for (let c = 0; c < t.cols; c++) {
+      v += t.d[r * t.cols + c];
+      h[r * t.cols + c] = v / 10;
+    }
+  }
+  const buildings: Building[] = (j.b as RawB[]).map((b) => {
+    const o: Building = { id: b.i, poly: ring(b.p), height: b.h / 10, kind: KINDS[b.k], roof: ROOFS[b.r] };
+    if (b.n) o.name = b.n;
+    if (b.o) o.holes = b.o.map(ring);
+    if (b.m) o.minHeight = b.m / 10;
+    if (b.l) o.levels = b.l;
+    if (b.rh) o.roofHeight = b.rh / 10;
+    if (b.lm !== undefined) o.landmark = LMS[b.lm];
+    if (b.c) o.color = b.c;
+    return o;
+  });
+  const rp = j.p as RawP[];
+  const paths: Path[] = rp.map((p) => {
+    const o: Path = { pts: ring(p.p), width: p.w / 10, kind: PKS[p.k] };
+    if (p.n) o.name = p.n;
+    return o;
+  });
+  const pathFlags = new Uint8Array(rp.length);
+  rp.forEach((p, i) => (pathFlags[i] = p.f || 0));
+  const ra = j.a as RawA[];
+  const areas: Area[] = ra.map((a) => {
+    const o: Area = { poly: ring(a.p), kind: AKS[a.k] };
+    if (a.n) o.name = a.n;
+    if (a.o) o.holes = a.o.map(ring);
+    return o;
+  });
+  const waterY = new Float32Array(ra.length);
+  ra.forEach((a, i) => (waterY[i] = a.y !== undefined ? a.y / 10 : NaN));
+  const tr = j.t as number[];
+  const trees: Tree[] = [];
+  for (let i = 0; i < tr.length; i += 3) trees.push({ x: tr[i] / 10, z: tr[i + 1] / 10, kind: tr[i + 2] < 0 ? "conifer" : "deciduous", h: Math.abs(tr[i + 2]) / 10 });
+  const props: Prop[] = (j.pr as RawPr[]).map((p) => {
+    const o: Prop = { kind: PRKS[p.k], x: p.x / 10, z: p.z / 10 };
+    if (p.y !== undefined) o.yaw = (p.y * Math.PI) / 180;
+    if (p.n) o.name = p.n;
+    return o;
+  });
+  return {
+    data: { origin: j.origin, bounds: j.bounds, terrain: { step: t.step, cols: t.cols, rows: t.rows, h }, buildings, paths, areas, trees, props, zones: j.zones, spawn: j.spawn },
+    extra: { pathFlags, waterY },
+  };
+}
+
+const decoded = decode();
+export const CAMPUS: CampusData = decoded.data;
+export const CAMPUS_EXTRA: CampusExtra = decoded.extra;
+`;
+mkdirSync(dirname(OUT), { recursive: true });
+writeFileSync(OUT, src);
+console.log(`wrote ${OUT} (${(src.length / 1024).toFixed(0)} KB)`);

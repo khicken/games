@@ -1,6 +1,11 @@
 "use client";
 
-// Placeholder. The ui agent owns this file.
+import * as G from "@/game/game";
+import { App, type StartBackdrop } from "@/ui/app";
+
+// The game module may also export startBackdrop(host) for the title-screen fly-over; it is optional.
+const backdrop = (G as unknown as { startBackdrop?: StartBackdrop }).startBackdrop;
+
 export default function Page() {
-  return <main className="grid h-dvh place-items-center font-display text-4xl font-bold">CWRU Simulator</main>;
+  return <App start={G.startGame} backdrop={backdrop} />;
 }
