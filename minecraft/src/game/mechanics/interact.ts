@@ -84,8 +84,26 @@ const useContainer: UseFn = (ctx, x, y, z, s) => {
   return true;
 };
 
-const useCake: UseFn = (ctx, x, y, z, s) => {
+// Vanilla: an empty hand snuffs a lit candle. On a candle cake only a click on the candle itself (top, central quarter) counts.
+function snuff(ctx: GameCtx, x: number, y: number, z: number, s: BlockState, bit: number): boolean {
+  ctx.world.setBlock(x, y, z, withMeta(s, metaOf(s) & ~bit), SET_NOTIFY);
+  sound(ctx, "block.candle.extinguish", x, y, z);
+  ctx.emit({ type: "particles", kind: "smoke", x: x + 0.5, y: y + 0.6, z: z + 0.5, count: 6 });
+  return true;
+}
+
+const candleHit = (ctx: GameCtx, x: number, y: number, z: number) => {
+  const pt = ctx.player.target?.point;
+  if (!pt) return false;
+  const fx = pt.x - x, fy = pt.y - y, fz = pt.z - z;
+  return fy > 0.5 && fx >= 0.375 && fx <= 0.625 && fz >= 0.375 && fz <= 0.625;
+};
+
+const useCandle: UseFn = (ctx, x, y, z, s, held) => (!held && metaOf(s) & 4 ? snuff(ctx, x, y, z, s, 4) : false);
+
+const useCake: UseFn = (ctx, x, y, z, s, held) => {
   const p = ctx.player;
+  if (!held && blockDef(s).name !== "cake" && metaOf(s) & 1 && candleHit(ctx, x, y, z)) return snuff(ctx, x, y, z, s, 1);
   if (!creative(ctx) && p.food >= 20) return false;
   const name = blockDef(s).name;
   if (name !== "cake") {
@@ -357,6 +375,7 @@ export function blockUseFor(name: string, shape: string, tags: string[]): UseFn 
   if (shape === "slab") return useSlab;
   if (name === "snow") return useSnow;
   if (name === "cake" || tags.includes("candle_cakes")) return useCake;
+  if (tags.includes("candles")) return useCandle;
   if (name === "composter") return useComposter;
   if (shape === "flower_pot") return useFlowerPot;
   if (name === "sweet_berry_bush") return useBerryBush;

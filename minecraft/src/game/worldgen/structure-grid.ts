@@ -272,16 +272,25 @@ export function forStarts(seed: number, d: StructDef, cx: number, cz: number, fn
 
 let shCache: { seed: number; list: Start[] } | null = null;
 
-// First vanilla ring: 3 strongholds 1408 to 2688 blocks from the origin at even angles.
+// Vanilla layout: 128 strongholds in 8 rings (3, 6, 10, 15, 21, 28, 36, 9), ring n at 4+6n times 32 chunks plus jitter.
+export const STRONGHOLD_COUNT = 128;
 export function strongholds(seed: number): Start[] {
   if (shCache && shCache.seed === seed) return shCache.list;
   const list: Start[] = [];
-  const a0 = (hash32(seed, 0x57c0) / 4294967296) * Math.PI * 2;
-  for (let i = 0; i < 3; i++) {
-    const dist = 128 + ((hash32(seed, i, 0x57c1) / 4294967296) - 0.5) * 80;
-    const ang = a0 + (i * Math.PI * 2) / 3;
+  const rnd = (k: number, j: number) => hash32(seed, k, j, 0x57c1) / 4294967296;
+  let ang = rnd(0, 0) * Math.PI * 2;
+  let ring = 0, inRing = 0, spread = 3;
+  for (let i = 0; i < STRONGHOLD_COUNT; i++) {
+    const dist = 4 * 32 + 32 * ring * 6 + (rnd(i, 1) - 0.5) * 32 * 2.5;
     const cx = Math.round(Math.cos(ang) * dist), cz = Math.round(Math.sin(ang) * dist);
     list.push({ name: "stronghold", cx, cz, x: cx * 16 + 8, y: -10 + (hash32(seed, i, 0x57c2) % 30), z: cz * 16 + 8, seed: hash32(seed, cx, cz, 0x57c3), ws: seed, biome: 0 });
+    ang += (Math.PI * 2) / spread;
+    if (++inRing === spread) {
+      ring++;
+      inRing = 0;
+      spread = Math.min(spread + Math.floor((2 * spread) / (ring + 1)), STRONGHOLD_COUNT - i - 1);
+      ang += rnd(i, 2) * Math.PI * 2;
+    }
   }
   shCache = { seed, list };
   return list;

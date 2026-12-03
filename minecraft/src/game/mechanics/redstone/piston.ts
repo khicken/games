@@ -26,17 +26,18 @@ const enum Reaction { Normal, Destroy, Block, PushOnly }
 const BLOCK_NAMES = new Set(["obsidian", "crying_obsidian", "respawn_anchor", "reinforced_deepslate", "barrier", "light", "grindstone",
   "enchanting_table", "end_portal", "end_gateway", "nether_portal", "piston_head", "sticky_piston_head", "moving_piston", "jigsaw",
   "structure_block", "command_block", "chain_command_block", "repeating_command_block", "structure_void"]);
-const DESTROY_SHAPES = new Set(["door", "bed", "cactus", "cake", "sign", "lantern", "flower_pot", "campfire", "carpet", "vine", "ladder", "snow_layer"]);
+const DESTROY_SHAPES = new Set(["door", "bed", "cactus", "cake", "sign", "lantern", "flower_pot", "vine", "ladder", "snow_layer"]);
 const DESTROY_NAMES = new Set(["dragon_egg", "bamboo", "pointed_dripstone", "cocoa", "sea_pickle", "turtle_egg", "sniffer_egg", "big_dripleaf",
-  "big_dripleaf_stem", "small_dripleaf", "chorus_plant", "chorus_flower", "conduit", "bell", "scaffolding", "frogspawn", "decorated_pot"]);
+  "big_dripleaf_stem", "small_dripleaf", "chorus_plant", "chorus_flower", "conduit", "bell", "scaffolding", "frogspawn", "decorated_pot", "moss_carpet", "pale_moss_carpet"]);
 const BE_NAMES = new Set(["ender_chest", "beacon", "jukebox", "lectern", "spawner", "beehive", "bee_nest", "daylight_detector",
-  "inverted_daylight_detector", "sculk_sensor", "calibrated_sculk_sensor", "sculk_shrieker", "sculk_catalyst", "trial_spawner", "vault",
+  "inverted_daylight_detector", "campfire", "soul_campfire", "sculk_sensor", "calibrated_sculk_sensor", "sculk_shrieker", "sculk_catalyst", "trial_spawner", "vault",
   "chiseled_bookshelf", "enchanting_table", "brewing_stand", "comparator", "powered_comparator"]);
 
 const REACTION = new Uint8Array(4096);
 for (const b of BLOCKS) {
   let r = Reaction.Normal;
   if (BLOCK_NAMES.has(b.name)) r = Reaction.Block;
+  else if (b.shape === "carpet" && b.name.endsWith("_carpet") && !b.name.endsWith("moss_carpet")) r = Reaction.Normal;
   else if (b.tags?.includes("glazed_terracotta")) r = Reaction.PushOnly;
   else if (DESTROY_NAMES.has(b.name) || DESTROY_SHAPES.has(b.shape) || b.name.includes("banner") || b.tags?.includes("skulls") || b.name.includes("candle")) r = Reaction.Destroy;
   else if (!b.solid && b.shape !== "rail" && b.shape !== "air") r = Reaction.Destroy;
