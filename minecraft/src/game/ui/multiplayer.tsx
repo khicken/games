@@ -106,7 +106,7 @@ export function DirectConnectScreen({ initial = "", onJoin, onCancel }: { initia
     <Screen background="menu">
       <Text text="Direct Connection" x={width / 2} y={20} align="center" />
       <Text text="Room Code" color={0xa0a0a0} x={width / 2 - 100} y={100} />
-      <TextField x={width / 2 - 100} y={116} width={200} value={code} onChange={(v) => setCode(typeRoomCode(v))} onEnter={() => ok && onJoin(cleanRoomCode(code))} maxLength={200} hint="amber-river-stone-fox" autoFocus />
+      <TextField x={width / 2 - 100} y={116} width={200} value={code} onChange={(v) => setCode(typeRoomCode(v))} onEnter={() => ok && onJoin(cleanRoomCode(code))} maxLength={200} hint="amber-river-fox" autoFocus />
       <Button x={width / 2 - 100} y={Math.floor(height / 4 + 96 + 12)} label="Join Server" disabled={!ok} onClick={() => onJoin(cleanRoomCode(code))} />
       <Button x={width / 2 - 100} y={Math.floor(height / 4 + 120 + 12)} label="Cancel" onClick={onCancel} />
     </Screen>
