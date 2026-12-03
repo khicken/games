@@ -86,7 +86,7 @@ export function loomMenu(d: MenuDeps, pos: Pos | undefined): Menu {
     ],
     quickMove(i) {
       if (i === 3) return shiftOutput(menu, 3, [[4, 40, true]]);
-      if (i < 3) return void shiftTo(menu, i, [[4, 40, true]]);
+      if (i < 3) return void shiftTo(menu, i, [[4, 40]]);
       if (!shiftTo(menu, i, [[0, 3]])) moveWithinPlayer(menu, i, 4);
     },
     changed() {
@@ -149,7 +149,7 @@ export function cartographyMenu(d: MenuDeps, pos: Pos | undefined): Menu {
     ],
     quickMove(i) {
       if (i === 2) return shiftOutput(menu, 2, [[3, 39, true]]);
-      if (i < 2) return void shiftTo(menu, i, [[3, 39, true]]);
+      if (i < 2) return void shiftTo(menu, i, [[3, 39]]);
       if (!shiftTo(menu, i, [[0, 2]])) moveWithinPlayer(menu, i, 3);
     },
     changed() {},
