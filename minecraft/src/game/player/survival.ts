@@ -190,7 +190,7 @@ export function damage(p: PlayerState, amount: number, source: DamageSource, att
   if (attacker) {
     const dx = attacker.body.pos.x - p.body.pos.x, dz = attacker.body.pos.z - p.body.pos.z;
     p.hurtDir = (Math.atan2(dz, dx) * 180) / Math.PI - (p.yaw * -180) / Math.PI;
-    thorns(ctx, attacker);
+    if (source === "mob" || source === "player" || source === "mace") thorns(ctx, attacker);
   } else p.hurtDir = 0;
   if (p.hasEffect("infested") && ctx.random() < 0.1) {
     const n = 1 + Math.floor(ctx.random() * 2);
@@ -204,6 +204,7 @@ export function damage(p: PlayerState, amount: number, source: DamageSource, att
   if (p.health <= 0 && (source === "void" || !useTotem(p, ctx))) die(p, ctx, source, attacker);
 }
 
+// Vanilla thorns needs a direct hit: a skeleton's arrow does not reflect.
 function thorns(ctx: GameCtx, attacker: Entity): void {
   for (let i = 36; i <= 39; i++) {
     const lvl = ench(ctx.inventory.slots[i], "thorns");
@@ -335,6 +336,22 @@ export function addEffect(p: PlayerState, id: string, amplifier: number, ticks: 
   } else p.effects.push({ id, amplifier, ticks });
   if (id === "absorption") p.absorption = Math.max(p.absorption, 4 * (amplifier + 1));
   if (id === "health_boost") p.maxHealth = 20 + 4 * (amplifier + 1);
+}
+
+// Vanilla removeEffect: absorption hearts and the health boost go with the effect.
+export function removeEffect(p: PlayerState, id: string): void {
+  const i = p.effects.findIndex((e) => e.id === id);
+  if (i >= 0) p.effects.splice(i, 1);
+  if (id === "absorption") p.absorption = 0;
+  if (id === "health_boost" && i >= 0) {
+    p.maxHealth = 20;
+    p.health = Math.min(p.health, 20);
+  }
+}
+
+// Vanilla removeAllEffects (milk bucket).
+export function clearEffects(p: PlayerState): void {
+  for (const id of p.effects.map((e) => e.id)) removeEffect(p, id);
 }
 
 function tickEffects(p: PlayerState): void {

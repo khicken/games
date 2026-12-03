@@ -9,7 +9,7 @@ import type { InputApi } from "./input";
 import { blockBoxes } from "./interact";
 import { bodyBox, intersects, noCollision } from "./physics";
 import { POTIONS, STEW_EFFECTS, ench } from "./stats";
-import { damageSlot, eat } from "./survival";
+import { clearEffects, damageSlot, eat } from "./survival";
 import type { PlayerState, UseState } from "./state";
 import { boostRocket, canRiptide, crossbowCharge, findAmmo, loadCrossbow, releaseBow, releaseTrident, shootCrossbow, useFishingRod } from "./ranged";
 import { collectBreath } from "../systems/brewing/effects";
@@ -541,7 +541,7 @@ function finishUse(p: PlayerState, ctx: GameCtx, u: UseState) {
     for (const fx of def.food.effects ?? []) if (ctx.random() < fx.chance) p.addEffect(fx.effect, fx.amplifier, Math.round(fx.seconds * 20));
     sound(ctx, "entity.player.burp", b.pos.x, b.pos.y, b.pos.z, 0.5, ctx.random() * 0.1 + 0.9);
   }
-  if (u.item === "milk_bucket") p.effects.length = 0;
+  if (u.item === "milk_bucket") clearEffects(p);
   else if (u.item === "honey_bottle") p.removeEffect("poison");
   else if (u.item === "potion") for (const [id, sec, amp] of POTIONS[String(stack.data?.potion ?? "water")] ?? []) p.addEffect(id, amp, Math.round(sec * 20));
   else if (u.item === "suspicious_stew") {
