@@ -462,7 +462,7 @@ export function tickFireball(e: Entity, ctx: GameCtx) {
       else if (h.kind === "block" && ctx.rules.mobGriefing) placeFire(ctx, h);
       return;
     }
-    if (t) ctx.entities.damage(t.id, 6, "mob", owner);
+    if (t) ctx.entities.damage(t.id, t.type === "ghast" && owner === "player" ? 1000 : 6, "mob", owner);
     else if (h.kind === "player") ctx.player.damage(6, "mob", owner && owner !== "player" ? owner : undefined);
     const power = (e.data.power as number) ?? 1;
     if (owner && owner !== "player") mobExplode(ctx, owner, b.pos.x, b.pos.y, b.pos.z, power, true);

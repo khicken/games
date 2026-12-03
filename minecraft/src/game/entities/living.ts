@@ -26,11 +26,12 @@ export function xpReward(e: Entity, base: number) {
   return isBaby(e) && ZOMBIES.has(e.type) ? Math.floor(base * 2.5) : base;
 }
 
-export function rollDrops(drops: DropEntry[], ctx: GameCtx, looting: number, burning: boolean): ItemStack[] {
+export function rollDrops(drops: DropEntry[], ctx: GameCtx, looting: number, burning: boolean, byPlayer = true): ItemStack[] {
   const out: ItemStack[] = [];
   const r = ctx.random;
   const groups = new Map<string, DropEntry | null>();
   for (const d of drops) {
+    if (d.player && !byPlayer) continue;
     if (d.group !== undefined) {
       if (!groups.has(d.group)) {
         let roll = r();

@@ -1,6 +1,7 @@
 import type { Entity, GameCtx } from "../../contracts";
 import type { SystemPart } from "..";
 import { clearPois, poiEvent, tickScan } from "./poi";
+import { newTraderState, tickTrader, type TraderState } from "./trader-spawn";
 import { raidBar, startRaid, tickOmen, tickRaid, type OmenState } from "./raid";
 
 const ZOMBIES = new Set(["zombie", "husk", "drowned", "zombie_villager"]);
@@ -28,12 +29,14 @@ function zombieTargets(ctx: GameCtx) {
 
 export function createVillagers(): SystemPart {
   const state: OmenState = { pending: null, raid: null };
+  let trader: TraderState = newTraderState();
   return {
     name: "villagers",
     tick(ctx) {
       tickScan(ctx);
       if (ctx.world.dim !== "overworld") return;
       zombieTargets(ctx);
+      tickTrader(ctx, trader);
       tickOmen(ctx, state);
       if (state.raid && !tickRaid(ctx, state.raid)) state.raid = null;
     },
@@ -45,11 +48,13 @@ export function createVillagers(): SystemPart {
     bossBars(ctx) {
       return state.raid && ctx.world.dim === "overworld" ? [raidBar(ctx, state.raid)] : [];
     },
-    save: () => ({ pending: state.pending, raid: state.raid }),
+    save: () => ({ pending: state.pending, raid: state.raid, trader }),
     load(data) {
       const d = (data ?? {}) as Partial<OmenState>;
       state.pending = d.pending ?? null;
       state.raid = d.raid ?? null;
+      const t = (d as { trader?: Partial<TraderState> }).trader;
+      trader = { delay: Number.isFinite(t?.delay) ? (t!.delay as number) : 24000, chance: Number.isFinite(t?.chance) ? (t!.chance as number) : 25 };
     },
     dispose: () => clearPois(),
   };

@@ -142,6 +142,7 @@ export interface DropEntry {
   item: string;
   count?: [number, number];
   chance?: number;
+  player?: boolean; // vanilla killed_by_player: only drops when a player did the killing
   group?: string; // entries sharing a group are one-of alternatives: at most one drops, picked by chance
 }
 // undefined drops the block item itself. null drops nothing. "silk" entries need silk touch.
@@ -761,6 +762,7 @@ export interface Rules {
   announceAdvancements?: boolean;
   doWeatherCycle?: boolean;
   doPatrolSpawning?: boolean;
+  doTraderSpawning?: boolean;
   doWardenSpawning?: boolean;
   disableRaids?: boolean;
   playersSleepingPercentage?: number;
