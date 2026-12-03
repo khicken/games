@@ -42,7 +42,7 @@ const workstations: BlockSpec[] = [
   }),
   b("bookshelf", { hardness: 1.5, blastResistance: 1.5, tool: "axe", sound: "wood", flammable: true, ...silk([{ item: "book", count: [3, 3] }]), textures: { side: "bookshelf", end: "oak_planks" } }),
   b("chiseled_bookshelf", {
-    hardness: 1.5, blastResistance: 1.5, tool: "axe", sound: "wood", flammable: true, ...silk(null),
+    hardness: 1.5, blastResistance: 1.5, tool: "axe", sound: "wood", flammable: true,
     textures: { front: "chiseled_bookshelf_empty", side: "chiseled_bookshelf_side", top: "chiseled_bookshelf_top" },
   }),
   b("lectern", { ...WOODEN, shape: "lectern", ...THIN, textures: { top: "lectern_top", side: "lectern_sides", front: "lectern_front", bottom: "oak_planks" } }),
