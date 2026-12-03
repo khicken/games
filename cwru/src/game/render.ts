@@ -1,0 +1,248 @@
+// Renderer, camera, sky, sun/moon light, fog, environment lighting and precipitation.
+// Time of day uses the real sun position over Cleveland for today's date; weather changes sky, fog, light,
+// snow cover and particles. Every heavy setting lives in the QUALITY table.
+
+import * as THREE from "three";
+import type { Quality, Render, Weather } from "./contracts";
+import { ENV } from "./render-env";
+import { createPrecip } from "./render-weather";
+import { createSkyDome, skyPalette, sunDirection, type SkyPalette } from "./render-sky";
+
+export const QUALITY: Record<Quality, { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean }> = {
+  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 60, fogFar: 380, particles: 1500, shadows: true },
+  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 90, fogFar: 620, particles: 4000, shadows: true },
+  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 120, fogFar: 900, particles: 8000, shadows: true },
+  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 160, fogFar: 1200, particles: 14000, shadows: true },
+};
+
+const MAX_PARTICLES = 14000;
+
+export interface RenderExtra {
+  /** Current hours (0..24) and weather, for HUD/debug. */
+  readonly hours: number;
+  readonly weather: Weather;
+  /** Override the calendar date used for the sun position (defaults to today). */
+  setDate(d: Date): void;
+  /** Snow cover target override (0..1) independent of weather, or null to follow weather. */
+  setSnowCover(v: number | null): void;
+}
+
+export function createRender(canvas: HTMLCanvasElement, quality: Quality): Render & RenderExtra {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", stencil: false });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.15, 5000);
+  camera.position.set(0, 2, 6);
+  scene.fog = new THREE.Fog(0xb0c4d8, 100, 800);
+
+  const sky = createSkyDome();
+  scene.add(sky.mesh);
+
+  const sun = new THREE.DirectionalLight(0xffffff, 3);
+  sun.castShadow = true;
+  sun.shadow.bias = -0.0003;
+  sun.shadow.normalBias = 0.035;
+  scene.add(sun, sun.target);
+  const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x4a4036, 0.5);
+  scene.add(hemi);
+
+  const precip = createPrecip(MAX_PARTICLES);
+  scene.add(precip.points);
+
+  // Environment map from the sky (reflections on water, glass and a soft fill everywhere).
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const envSky = new THREE.Mesh(sky.mesh.geometry, sky.mesh.material);
+  envSky.scale.setScalar(50);
+  envScene.add(envSky);
+  let envRT: THREE.WebGLRenderTarget | null = null;
+  let envSunY = -9, envWeather = "", envTimer = 0;
+
+  let q = QUALITY[quality];
+  let qName = quality;
+  let hours = 15.5;
+  let weather: Weather = "clear";
+  let date = new Date();
+  let snowOverride: number | null = null;
+  const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), lightDir = new THREE.Vector3();
+  let pal: SkyPalette = skyPalette(new THREE.Vector3(0, 1, 0), "clear");
+  let elapsed = 0;
+  let fogNear0 = 100, fogFar0 = 800;
+
+  const applyQuality = () => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+    sun.shadow.mapSize.set(q.shadow, q.shadow);
+    if (sun.shadow.map) {
+      sun.shadow.map.dispose();
+      sun.shadow.map = null;
+    }
+    const r = q.shadowRange;
+    const cam = sun.shadow.camera;
+    cam.left = -r;
+    cam.right = r;
+    cam.top = r;
+    cam.bottom = -r;
+    cam.near = 1;
+    cam.far = 600;
+    cam.updateProjectionMatrix();
+    precip.setCount(weather === "snow" || weather === "rain" ? q.particles : 0);
+  };
+
+  const recompute = () => {
+    sunDirection(hours, date, sunDir);
+    pal = skyPalette(sunDir, weather, pal);
+    // moon: roughly opposite the sun, kept above the horizon at night
+    moonDir.set(-sunDir.x * 0.7 + 0.2, Math.max(0.35, -sunDir.y * 0.8 + 0.3), -sunDir.z * 0.7 - 0.3).normalize();
+    const f = scene.fog as THREE.Fog;
+    const wf = weather === "snow" ? 0.45 : weather === "rain" ? 0.55 : weather === "cloudy" ? 0.8 : 1;
+    fogNear0 = q.fogNear * wf;
+    fogFar0 = q.fogFar * wf * (1 - pal.night * 0.25);
+    f.near = fogNear0;
+    f.far = fogFar0;
+    f.color.copy(pal.fog);
+    precip.setCount(weather === "snow" || weather === "rain" ? q.particles : 0);
+    precip.uniforms.uRain.value = weather === "rain" ? 1 : 0;
+  };
+
+  applyQuality();
+  recompute();
+
+  const _snap = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3(), _fwd = new THREE.Vector3();
+
+  const api: Render & RenderExtra = {
+    renderer,
+    scene,
+    camera,
+    get night() {
+      return pal.night;
+    },
+    get hours() {
+      return hours;
+    },
+    get weather() {
+      return weather;
+    },
+    setQuality(nq) {
+      qName = nq;
+      q = QUALITY[nq];
+      applyQuality();
+      recompute();
+    },
+    setTime(h) {
+      hours = ((h % 24) + 24) % 24;
+      recompute();
+    },
+    setWeather(w) {
+      weather = w;
+      recompute();
+    },
+    setDate(d) {
+      date = d;
+      recompute();
+    },
+    setSnowCover(v) {
+      snowOverride = v;
+    },
+    update(dt, focus) {
+      dt = Math.min(dt, 1 / 30);
+      elapsed += dt;
+      ENV.time.value = elapsed;
+      // snow cover and wetness ease in/out
+      const snowT = snowOverride ?? (weather === "snow" ? 1 : 0);
+      const sv = ENV.snow.value;
+      ENV.snow.value = sv + Math.sign(snowT - sv) * Math.min(Math.abs(snowT - sv), dt * (snowT > sv ? 0.35 : 0.25));
+      const wetT = weather === "rain" ? 1 : 0;
+      ENV.wet.value += (wetT - ENV.wet.value) * Math.min(1, dt * 0.4);
+      ENV.night.value = pal.night;
+      ENV.fogColor.value.copy(pal.fog);
+      // fog opens up as the camera climbs (aerial/map views) and stays tight at street level
+      const fogK = Math.min(3, 1 + Math.max(0, camera.position.y - focus.y - 25) / 160);
+      const fog = scene.fog as THREE.Fog;
+      fog.near = fogNear0 * fogK;
+      fog.far = fogFar0 * fogK;
+
+      // sun by day, moon by night (the key light never disappears: night stays readable)
+      const useMoon = sunDir.y < 0.02;
+      lightDir.copy(useMoon ? moonDir : sunDir);
+      ENV.sunDir.value.copy(lightDir);
+      sun.color.copy(pal.sun);
+      sun.intensity = useMoon ? pal.sunI * 0.9 : pal.sunI * THREE.MathUtils.smoothstep(sunDir.y, 0.0, 0.06);
+      hemi.color.copy(pal.hemiSky);
+      hemi.groundColor.copy(pal.hemiGround);
+      hemi.intensity = pal.hemiI;
+      scene.environmentIntensity = pal.env * (useMoon ? 0.6 : 0.55);
+      renderer.toneMappingExposure = 1.0 + pal.night * 0.35;
+
+      // shadow camera follows the focus, snapped to whole texels in light space
+      const r = q.shadowRange, texel = (2 * r) / q.shadow;
+      _fwd.copy(lightDir).negate();
+      _right.set(0, 1, 0).cross(_fwd);
+      if (_right.lengthSq() < 1e-6) _right.set(1, 0, 0);
+      _right.normalize();
+      _up.copy(_fwd).cross(_right).normalize();
+      const a = Math.round(focus.dot(_right) / texel) * texel, b = Math.round(focus.dot(_up) / texel) * texel, c = focus.dot(_fwd);
+      _snap.copy(_right).multiplyScalar(a).addScaledVector(_up, b).addScaledVector(_fwd, c);
+      sun.target.position.copy(_snap);
+      sun.position.copy(_snap).addScaledVector(lightDir, 300);
+      sun.target.updateMatrixWorld();
+
+      // sky uniforms
+      const u = sky.uniforms;
+      u.uZenith.value.copy(pal.zenith);
+      u.uHorizon.value.copy(pal.horizon);
+      u.uSunDir.value.copy(sunDir);
+      u.uSunCol.value.copy(pal.sun);
+      u.uMoonDir.value.copy(moonDir);
+      u.uStars.value = pal.stars;
+      u.uNight.value = pal.night;
+      u.uTime.value = elapsed;
+      u.uCloud.value = weather === "clear" ? 0.28 : weather === "cloudy" ? 0.85 : 1.0;
+
+      // precipitation
+      const pu = precip.uniforms;
+      pu.uTime.value = elapsed;
+      pu.uCam.value.copy(camera.position);
+      const want = weather === "snow" || weather === "rain" ? 1 : 0;
+      pu.uAmount.value += (want - pu.uAmount.value) * Math.min(1, dt * 0.8);
+      pu.uColor.value.setRGB(1, 1, 1).multiplyScalar(0.35 + 0.65 * (1 - pal.night)).lerp(new THREE.Color(0.75, 0.8, 0.9), weather === "rain" ? 0.5 : 0);
+      pu.uScale.value = renderer.domElement.height * 0.5;
+
+      // environment map: refresh when the light changes noticeably
+      envTimer -= dt;
+      if (envTimer <= 0 && (Math.abs(sunDir.y - envSunY) > 0.015 || envWeather !== weather)) {
+        envTimer = 0.5;
+        envSunY = sunDir.y;
+        envWeather = weather;
+        const rt = pmrem.fromScene(envScene, 0.02, 0.1, 200);
+        envRT?.dispose();
+        envRT = rt;
+        scene.environment = rt.texture;
+      }
+      void qName;
+    },
+    render() {
+      sky.mesh.position.copy(camera.position);
+      renderer.render(scene, camera);
+    },
+    resize(w, h) {
+      renderer.setSize(w, h, false);
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+    },
+    dispose() {
+      envRT?.dispose();
+      pmrem.dispose();
+      sky.dispose();
+      precip.dispose();
+      sun.shadow.map?.dispose();
+      scene.environment = null;
+      renderer.dispose();
+    },
+  };
+  return api;
+}

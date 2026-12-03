@@ -1,0 +1,421 @@
+import * as THREE from "three";
+import type { AnimState, AvatarLook, EmoteId, GameEvent, Held, InputState, Player, PlayerState, Surface, World } from "./contracts";
+import { createAvatar, stepLength } from "./avatar";
+import type { AvatarX } from "./avatar";
+
+// Local player: camera-relative movement with eased acceleration, stamina run, coyote + buffered jump,
+// step-up via world.floorAt, wall sliding via world.collide, substeps, knock-back and stun, emote overrides.
+
+export const WALK = 1.8;
+export const RUN = 5;
+export const CRAWL = 0.8;
+const GUARD_SPEED = 1.1;
+const ACCEL = 16; // m/s^2 speeding up
+const DECEL = 20;
+const AIR_ACCEL = 5;
+const TURN = 13; // 1/s turn smoothing
+const MAX_TURN = 11; // rad/s
+const G_UP = 22;
+const G_DOWN = 30;
+const JUMP_H = 1.1;
+const JUMP_V = Math.sqrt(2 * G_UP * JUMP_H);
+const COYOTE = 0.15;
+const BUFFER = 0.15;
+const STEP = 0.45; // step-up height
+const RADIUS = 0.3;
+const HEIGHT = 1.7;
+const CRAWL_HEIGHT = 0.8;
+const STAMINA_DRAIN = 1 / 20; // 20 s of running
+const STAMINA_REGEN = 1 / 6;
+const JAB_T = 0.4;
+const THROW_T = 0.55;
+const HIT_T = 0.4;
+const GETUP_T = 0.55;
+
+const EMOTE_LEN: Partial<Record<AnimState, number>> = { wave: 2.6, cheer: 2.6, clap: 2.8, point: 2.2, laugh: 2.4, flex: 2.6 };
+
+/** createPlayer returns these extras on top of the contracts Player. */
+export interface PlayerX extends Player {
+  readonly avatar: AvatarX;
+  readonly crawling: boolean;
+  /** Current anim override (emote / sit / talk), or null. */
+  readonly override: AnimState | null;
+  /** World position of the feet (same object every call). */
+  readonly position: THREE.Vector3;
+  setLook(look: AvatarLook): void;
+}
+
+/** Seat height of a bench / ledge just behind (x, z) facing yaw, relative to feet y; 0 if none (sit on the ground). */
+export function sitHeightAt(world: World, x: number, z: number, y: number, yaw: number): number {
+  const bx = x + Math.sin(yaw) * 0.35, bz = z + Math.cos(yaw) * 0.35;
+  const top = world.floorAt(bx, bz, y + 0.7, 0.05);
+  const h = top - y;
+  return h > 0.25 && h < 0.7 ? h : 0;
+}
+
+const SURF: Record<string, Surface> = { grass: "grass", path: "path", road: "road", water: "water", snow: "snow", stone: "stone" };
+
+export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook): PlayerX {
+  const avatar = createAvatar(look);
+  scene.add(avatar.root);
+
+  const pos = new THREE.Vector3();
+  const before = new THREE.Vector3();
+  let vx = 0, vz = 0, vy = 0;
+  let yaw = 0, yawGoal = 0;
+  let grounded = true, coyote = 0, jumpBuf = 0, airT = 0;
+  let stamina = 1, exhausted = false, sinceRun = 10;
+  let crawling = false, prevCrawlIn = false;
+  let override: AnimState | null = null, overrideT = 0;
+  let oneShot: "jab" | "throw" | "hit" | null = null, oneT = 0;
+  let stunned = 0;
+  let held: Held = "none";
+  let stepDist = 0;
+  let visOff = 0;
+  let pendingShake = 0;
+  let anim: AnimState = "idle";
+  const events: GameEvent[] = [];
+
+  const state: PlayerState = {
+    x: 0, y: 0, z: 0, yaw: 0, vy: 0, speed: 0, anim: "idle", grounded: true, held: "none", stamina: 1, stunned: 0,
+  };
+
+  const floorAt = (x: number, z: number, y: number) => world.floorAt(x, z, y, RADIUS * 0.6);
+
+  const place = (x: number, z: number) => {
+    const g = world.heightAt(x, z);
+    pos.set(x, g, z);
+    pos.y = floorAt(x, z, g + STEP);
+  };
+  place(0, 0);
+
+  const angDiff = (a: number, b: number) => {
+    let d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  };
+
+  const setOverride = (a: AnimState | null) => {
+    override = a;
+    overrideT = 0;
+    if (a === "sit") avatar.setSitHeight(sitHeightAt(world, pos.x, pos.z, pos.y, yaw));
+  };
+
+  const player: PlayerX = {
+    state,
+    avatar,
+    get crawling() {
+      return crawling;
+    },
+    get override() {
+      return override;
+    },
+    position: pos,
+    setLook(l) {
+      avatar.setLook(l);
+    },
+    update(dtIn, input, camYaw) {
+      events.length = 0;
+      const dt = Math.min(Math.max(dtIn, 0), 1 / 30);
+      if (pendingShake > 0) {
+        events.push({ t: "shake", amount: pendingShake });
+        pendingShake = 0;
+      }
+
+      // crawl toggles on every change of the input's crawl flag
+      if (input.crawl !== prevCrawlIn) {
+        prevCrawlIn = input.crawl;
+        if (stunned <= 0) {
+          crawling = !crawling;
+          if (crawling) setOverride(null);
+        }
+      }
+
+      // wish direction, relative to the camera
+      let mx = input.moveX, my = input.moveY;
+      let mag = Math.hypot(mx, my);
+      if (mag > 1) {
+        mx /= mag;
+        my /= mag;
+        mag = 1;
+      }
+      if (stunned > 0) mx = my = mag = 0;
+      const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
+      let wx = -sy * my + cy * mx;
+      let wz = -cy * my - sy * mx;
+      const wl = Math.hypot(wx, wz);
+      if (wl > 1e-4) {
+        wx /= wl;
+        wz /= wl;
+      }
+
+      // emotes from the number keys / d-pad; moving or jumping cancels them
+      if (input.emote && stunned <= 0 && grounded && !crawling) setOverride(input.emote as EmoteId);
+      if (override) {
+        overrideT += dt;
+        const len = EMOTE_LEN[override];
+        if (mag > 0.15 || input.jump || (len !== undefined && overrideT > len)) setOverride(null);
+      }
+      if (override === "sit") mx = my = mag = 0;
+
+      // one-shots
+      if (oneShot) {
+        oneT -= dt;
+        if (oneT <= 0) oneShot = null;
+      }
+      if (input.primary && stunned <= 0 && !crawling) {
+        setOverride(null);
+        if (held === "frisbee" || held === "snowball") {
+          oneShot = "throw";
+          oneT = THROW_T;
+          if (mag < 0.1) yawGoal = camYaw;
+          events.push({ t: "whoosh", x: pos.x, y: pos.y + 1.6, z: pos.z });
+        } else if (oneShot !== "jab" || oneT < JAB_T - 0.22) {
+          if (oneShot === "jab") avatar.trigger();
+          oneShot = "jab";
+          oneT = JAB_T;
+          if (mag < 0.1) yawGoal = camYaw;
+          events.push({ t: "primary" }, { t: "whoosh", x: pos.x, y: pos.y + 1.3, z: pos.z });
+        }
+      }
+
+      // speed + stamina
+      const guarding = input.guard && stunned <= 0 && !crawling && grounded;
+      const wantRun = input.run && mag > 0.5 && !crawling && !guarding;
+      if (exhausted && stamina > 0.3) exhausted = false;
+      const running = wantRun && !exhausted;
+      let top = crawling ? CRAWL : guarding ? GUARD_SPEED : running ? RUN : WALK;
+      if (!running && !crawling && !guarding) top = WALK * Math.min(1, mag / 0.85);
+      if (oneShot === "jab" || oneShot === "throw") top *= 0.55;
+      const curSpeed = Math.hypot(vx, vz);
+      if (running && curSpeed > 2.5) {
+        stamina = Math.max(0, stamina - STAMINA_DRAIN * dt);
+        sinceRun = 0;
+        if (stamina <= 0) exhausted = true;
+      } else {
+        sinceRun += dt;
+        if (sinceRun > 0.6) stamina = Math.min(1, stamina + STAMINA_REGEN * dt * (curSpeed < 0.2 ? 1.5 : 1));
+      }
+
+      // horizontal velocity: eased toward the wish
+      const tvx = wx * top * (mag > 0.05 ? 1 : 0), tvz = wz * top * (mag > 0.05 ? 1 : 0);
+      const dvx = tvx - vx, dvz = tvz - vz;
+      const dl = Math.hypot(dvx, dvz);
+      if (dl > 1e-5) {
+        const speeding = tvx * vx + tvz * vz >= 0 && Math.hypot(tvx, tvz) >= curSpeed;
+        const a = stunned > 0 ? 6 : !grounded ? AIR_ACCEL : speeding ? ACCEL : DECEL;
+        const stepv = Math.min(dl, a * dt);
+        vx += (dvx / dl) * stepv;
+        vz += (dvz / dl) * stepv;
+      }
+
+      // facing
+      if (stunned <= 0) {
+        if (guarding) yawGoal = camYaw;
+        else if (mag > 0.1 && wl > 1e-4) yawGoal = Math.atan2(-wx, -wz);
+        const d = angDiff(yawGoal, yaw);
+        const turn = Math.max(-MAX_TURN * dt, Math.min(MAX_TURN * dt, d * (1 - Math.exp(-TURN * dt))));
+        yaw += turn;
+        if (yaw > Math.PI) yaw -= Math.PI * 2;
+        if (yaw < -Math.PI) yaw += Math.PI * 2;
+      }
+
+      // jump: buffered press + coyote time
+      if (input.jump) jumpBuf = BUFFER;
+      else jumpBuf -= dt;
+      if (jumpBuf > 0 && coyote > 0 && stunned <= 0 && override !== "sit") {
+        vy = JUMP_V;
+        grounded = false;
+        coyote = 0;
+        jumpBuf = 0;
+        crawling = false;
+        setOverride(null);
+        events.push({ t: "jump" });
+      }
+
+      // integrate with substeps
+      const h = crawling ? CRAWL_HEIGHT : HEIGHT;
+      const travel = Math.max(Math.hypot(vx, vz), Math.abs(vy)) * dt;
+      const n = Math.min(8, Math.max(1, Math.ceil(travel / 0.1)));
+      const sdt = dt / n;
+      let landed = 0;
+      for (let i = 0; i < n; i++) {
+        before.copy(pos);
+        pos.x += vx * sdt;
+        pos.z += vz * sdt;
+        // step up onto low things before resolving walls
+        if (grounded) {
+          const f = world.floorAt(pos.x, pos.z, pos.y + STEP, RADIUS + 0.03); // probe at the capsule edge: walls stop us at RADIUS
+          if (f > pos.y && f - pos.y <= STEP) {
+            visOff -= f - pos.y;
+            pos.y = f;
+          }
+        } else if (vy < 2.5) {
+          // forgiving ledge catch: near the top of a jump, hop onto edges up to 0.4 m above the feet
+          const f = world.floorAt(pos.x, pos.z, pos.y + 0.4, RADIUS + 0.03);
+          if (f > pos.y && f - pos.y <= 0.4) {
+            visOff -= f - pos.y;
+            pos.y = f;
+            vy = 0;
+            grounded = true;
+            landed = Math.max(landed, 2);
+          }
+        }
+        const py = pos.y;
+        if (world.collide(pos, RADIUS, h)) {
+          pos.y = py;
+          const nx = pos.x - (before.x + vx * sdt), nz = pos.z - (before.z + vz * sdt);
+          const nl = Math.hypot(nx, nz);
+          if (nl > 1e-6) {
+            const ux = nx / nl, uz = nz / nl;
+            const vn = vx * ux + vz * uz;
+            if (vn < 0) {
+              vx -= ux * vn;
+              vz -= uz * vn;
+            }
+          }
+        }
+        // vertical
+        vy -= (vy > 0 ? G_UP : G_DOWN) * sdt;
+        if (vy < -40) vy = -40;
+        pos.y += vy * sdt;
+        const f = floorAt(pos.x, pos.z, Math.max(pos.y, py) + 0.02);
+        if (pos.y <= f) {
+          if (!grounded && vy < -1) landed = Math.max(landed, -vy);
+          pos.y = f;
+          vy = 0;
+          grounded = true;
+        } else if (grounded && vy <= 0 && pos.y - f <= STEP * 0.75) {
+          // walking down a step: stay glued
+          visOff += pos.y - f;
+          pos.y = f;
+          vy = 0;
+        } else grounded = false;
+      }
+      if (landed > 0) {
+        events.push({ t: "land", speed: landed });
+        if (landed > 9) pendingShake = Math.min(0.6, (landed - 9) * 0.06);
+      }
+      if (grounded) {
+        coyote = COYOTE;
+        airT = 0;
+      } else {
+        coyote -= dt;
+        airT += dt;
+      }
+
+      // stun / knock
+      if (stunned > 0) {
+        stunned = Math.max(0, stunned - dt);
+      }
+
+      // anim
+      const speed = Math.hypot(vx, vz);
+      if (stunned > GETUP_T) anim = "knocked";
+      else if (stunned > 0) anim = "crouch";
+      else if (oneShot) anim = oneShot;
+      else if (!grounded && (vy > 0.5 || airT > 0.18)) anim = vy > 0 ? "jump" : "fall";
+      else if (crawling) anim = "crawl";
+      else if (guarding) anim = "guard";
+      else if (override) anim = override;
+      else anim = speed > 3.2 ? "run" : speed > 0.15 ? "walk" : "idle";
+
+      // footsteps
+      if (grounded && speed > 0.3 && stunned <= 0) {
+        stepDist += speed * dt;
+        const sl = crawling ? 0.28 : stepLength(speed);
+        if (stepDist >= sl) {
+          stepDist -= sl;
+          const g = world.heightAt(pos.x, pos.z);
+          const surf: Surface = pos.y > g + 0.15 ? "stone" : SURF[world.surfaceAt(pos.x, pos.z)] ?? "path";
+          events.push({ t: "step", x: pos.x, z: pos.z, surface: surf, run: speed > 3.2 });
+        }
+      } else stepDist = Math.min(stepDist, 0.3);
+
+      // visuals
+      visOff *= Math.exp(-dt * 14);
+      if (Math.abs(visOff) < 1e-3) visOff = 0;
+      avatar.root.position.set(pos.x, pos.y + visOff, pos.z);
+      avatar.root.rotation.y = yaw;
+      avatar.update(dt, anim, crawling ? speed : speed);
+
+      state.x = pos.x;
+      state.y = pos.y;
+      state.z = pos.z;
+      state.yaw = yaw;
+      state.vy = vy;
+      state.speed = speed;
+      state.anim = anim;
+      state.grounded = grounded;
+      state.held = held;
+      state.stamina = stamina;
+      state.stunned = stunned;
+      return events;
+    },
+    setHeld(hh) {
+      held = hh;
+      state.held = hh;
+      avatar.setHeld(hh);
+    },
+    setAnimOverride(a) {
+      setOverride(a);
+      if (a) crawling = false;
+    },
+    knock(fromX, fromZ, power) {
+      let dx = pos.x - fromX, dz = pos.z - fromZ;
+      const d = Math.hypot(dx, dz);
+      if (d < 1e-4) {
+        dx = Math.sin(yaw);
+        dz = Math.cos(yaw);
+      } else {
+        dx /= d;
+        dz /= d;
+      }
+      let p = Math.max(0, power);
+      // guarding while facing the hit soaks most of it
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      const facing = -(fx * dx + fz * dz);
+      if (state.anim === "guard" && facing > 0.3) p *= 0.3;
+      setOverride(null);
+      crawling = false;
+      yaw = yawGoal = Math.atan2(dx, dz); // face the attacker, fall away from them
+      const push = 2.5 + 4 * p;
+      vx = dx * push;
+      vz = dz * push;
+      if (p >= 0.6) {
+        stunned = Math.max(stunned, 1.3 + 0.5 * Math.min(p, 2));
+        vy = Math.max(vy, 2.5 + 1.5 * Math.min(p, 2));
+        grounded = false;
+        oneShot = null;
+        pendingShake = Math.max(pendingShake, 0.35 + 0.2 * Math.min(p, 2));
+      } else {
+        oneShot = "hit";
+        oneT = HIT_T;
+        vx *= 0.6;
+        vz *= 0.6;
+        pendingShake = Math.max(pendingShake, 0.15 + 0.3 * p);
+      }
+    },
+    teleport(x, z, yw) {
+      place(x, z);
+      vx = vz = vy = 0;
+      yaw = yawGoal = yw;
+      grounded = true;
+      stunned = 0;
+      oneShot = null;
+      setOverride(null);
+      visOff = 0;
+      avatar.root.position.copy(pos);
+      avatar.root.rotation.y = yaw;
+      state.x = pos.x;
+      state.y = pos.y;
+      state.z = pos.z;
+      state.yaw = yaw;
+    },
+    dispose() {
+      avatar.dispose();
+    },
+  };
+  return player;
+}

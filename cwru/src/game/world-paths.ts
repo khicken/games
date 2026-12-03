@@ -1,0 +1,275 @@
+// Paths: OSM ways as ribbons draped on the terrain, merged per material. Roads get lane markings,
+// crossings get zebra stripes, the Red Line gets ballast and rails. Draw order between overlapping ribbons
+// comes from a small lift plus polygonOffset per layer, so sidewalks sit on roads and markings on both.
+
+import * as THREE from "three";
+import type { CampusData, Path, XZ } from "./contracts";
+import { addSnow, ENV } from "./render-env";
+import { asphaltTexture, brickPathTexture, pathTexture } from "./textures";
+import type { Terrain } from "./world-geom";
+
+export interface Paths {
+  group: THREE.Group;
+  dispose(): void;
+}
+
+const MAX_SEG = 3; // m between resampled ribbon vertices so they follow the terrain
+
+function resample(pts: XZ[]): XZ[] {
+  const out: XZ[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
+    const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / MAX_SEG));
+    for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+  }
+  return out;
+}
+
+/** Builds a ribbon (triangle strip as indexed tris) along pts. uv = world xz / meters, uv1.x = distance along. */
+class RibbonBuilder {
+  pos: number[] = [];
+  uv: number[] = [];
+  along: number[] = [];
+  idx: number[] = [];
+  constructor(private terrain: Terrain, private meters: number) {}
+  add(pts0: XZ[], halfW: number, lift: number, offset = 0) {
+    if (pts0.length < 2) return;
+    const pts = resample(pts0);
+    const n = pts.length, base = this.pos.length / 3;
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      // averaged tangent with miter limited to 2x
+      const p = pts[i], a = pts[Math.max(0, i - 1)], c = pts[Math.min(n - 1, i + 1)];
+      let tx = c[0] - a[0], tz = c[1] - a[1];
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl;
+      tz /= tl;
+      let nx = -tz, nz = tx, scale = 1;
+      if (i > 0 && i < n - 1) {
+        const d1x = p[0] - a[0], d1z = p[1] - a[1], l1 = Math.hypot(d1x, d1z) || 1;
+        const px = -d1z / l1, pz = d1x / l1;
+        const dot = nx * px + nz * pz;
+        scale = 1 / Math.max(0.5, dot);
+      }
+      if (i > 0) s += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+      for (const side of [-1, 1]) {
+        const o = offset + side * halfW * scale;
+        const x = p[0] + nx * o, z = p[1] + nz * o;
+        // follow terrain at both the centre and the edge so wide roads do not dig in on cross slopes
+        const y = Math.max(this.terrain.at(x, z), this.terrain.at(p[0] + nx * offset, p[1] + nz * offset)) + lift;
+        this.pos.push(x, y, z);
+        this.uv.push(x / this.meters, z / this.meters);
+        this.along.push(s, side * 0.5 + 0.5);
+      }
+      if (i > 0) {
+        const k = base + (i - 1) * 2;
+        // (k, k+1) previous pair, (k+2, k+3) this pair; left=-1 (k), right=+1 (k+1)
+        this.idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+  }
+  /** Flat quad strip pieces (dashes, stripes): explicit corners, draped. */
+  quad(a: XZ, b: XZ, c: XZ, d: XZ, lift: number) {
+    const base = this.pos.length / 3;
+    for (const p of [a, b, c, d]) {
+      this.pos.push(p[0], this.terrain.at(p[0], p[1]) + lift, p[1]);
+      this.uv.push(p[0] / this.meters, p[1] / this.meters);
+      this.along.push(0, 0);
+    }
+    this.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+  build(): THREE.BufferGeometry | null {
+    if (!this.idx.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute("uv1", new THREE.Float32BufferAttribute(this.along, 2));
+    g.setIndex(this.idx);
+    g.computeVertexNormals();
+    // ribbons are wound consistently; force normals up if a strip came out flipped
+    const nrm = g.getAttribute("normal") as THREE.BufferAttribute;
+    for (let i = 0; i < nrm.count; i++) if (nrm.getY(i) < 0) nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+function offsetLine(pts: XZ[], off: number): XZ[] {
+  const out: XZ[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)];
+    let tx = c[0] - a[0], tz = c[1] - a[1];
+    const l = Math.hypot(tx, tz) || 1;
+    tx /= l;
+    tz /= l;
+    out.push([pts[i][0] - tz * off, pts[i][1] + tx * off]);
+  }
+  return out;
+}
+
+/** Dash quads along a polyline (dash/gap in m). */
+function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: number, lift: number) {
+  const pts = resample(pts0);
+  let t = 0, on = true, rem = dash;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az);
+    if (L < 1e-3) continue;
+    const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * w * 0.5, nz = ux * w * 0.5;
+    let s = 0;
+    while (s < L) {
+      const step = Math.min(rem, L - s);
+      if (on) {
+        const x0 = ax + ux * s, z0 = az + uz * s, x1 = ax + ux * (s + step), z1 = az + uz * (s + step);
+        rb.quad([x0 - nx, z0 - nz], [x1 - nx, z1 - nz], [x1 + nx, z1 + nz], [x0 + nx, z0 + nz], lift);
+      }
+      s += step;
+      rem -= step;
+      if (rem <= 1e-6) {
+        on = !on;
+        rem = on ? dash : gap;
+      }
+    }
+    t += L;
+  }
+  return t;
+}
+
+export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array): Paths {
+  const group = new THREE.Group();
+  group.name = "paths";
+  const quads = data.zones.filter((z) => z.kind === "quad");
+  const onQuad = (p: Path) => {
+    const m = p.pts[Math.floor(p.pts.length / 2)];
+    return quads.some((q) => (q.x - m[0]) ** 2 + (q.z - m[1]) ** 2 < q.r * q.r);
+  };
+
+  const asphaltRB = new RibbonBuilder(terrain, 6);
+  const concreteRB = new RibbonBuilder(terrain, 3);
+  const brickRB = new RibbonBuilder(terrain, 2);
+  const stepsRB = new RibbonBuilder(terrain, 3);
+  const cycleRB = new RibbonBuilder(terrain, 6);
+  const ballastRB = new RibbonBuilder(terrain, 4);
+  const railRB = new RibbonBuilder(terrain, 4);
+  const whiteRB = new RibbonBuilder(terrain, 1);
+  const yellowRB = new RibbonBuilder(terrain, 1);
+  const curbRB = new RibbonBuilder(terrain, 3);
+
+  data.paths.forEach((p, i) => {
+    const f = flags[i] || 0;
+    const hw = p.width / 2;
+    switch (p.kind) {
+      case "major":
+      case "road":
+      case "service": {
+        const lift = p.kind === "service" ? 0.03 : 0.04;
+        asphaltRB.add(p.pts, hw, lift);
+        // concrete curb strip on the edges of real streets
+        if (p.kind !== "service" && !(f & 8)) {
+          curbRB.add(offsetLine(p.pts, hw + 0.15), 0.18, lift + 0.01);
+          curbRB.add(offsetLine(p.pts, -hw - 0.15), 0.18, lift + 0.01);
+        }
+        if (p.kind === "major" || p.width >= 9) {
+          // double yellow centre + white edge lines
+          if (!(f & 8)) {
+            dashes(yellowRB, offsetLine(p.pts, 0.12), 0.11, 1e9, 1, lift + 0.012);
+            dashes(yellowRB, offsetLine(p.pts, -0.12), 0.11, 1e9, 1, lift + 0.012);
+          } else {
+            dashes(whiteRB, p.pts, 0.12, 3, 6, lift + 0.012);
+          }
+          if (hw > 4) {
+            dashes(whiteRB, offsetLine(p.pts, hw - 0.5), 0.12, 1e9, 1, lift + 0.012);
+            dashes(whiteRB, offsetLine(p.pts, -hw + 0.5), 0.12, 1e9, 1, lift + 0.012);
+          }
+          if (hw > 6.5) {
+            // lane dividers on wide avenues (Euclid, MLK)
+            dashes(whiteRB, offsetLine(p.pts, hw / 2), 0.12, 3, 9, lift + 0.012);
+            dashes(whiteRB, offsetLine(p.pts, -hw / 2), 0.12, 3, 9, lift + 0.012);
+          }
+        } else if (p.kind === "road" && p.width >= 6.5) {
+          dashes(yellowRB, p.pts, 0.11, 3, 6, lift + 0.012);
+        }
+        break;
+      }
+      case "footway": {
+        if (f & 2) {
+          // crossing: asphalt underlay + zebra bars across the walking direction
+          asphaltRB.add(p.pts, hw, 0.045);
+          const pts = resample(p.pts);
+          let acc = 0.3;
+          for (let k = 1; k < pts.length; k++) {
+            const [ax, az] = pts[k - 1], [bx, bz] = pts[k], L = Math.hypot(bx - ax, bz - az);
+            if (L < 1e-3) continue;
+            const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * hw, nz = ux * hw;
+            for (let s = acc; s < L; s += 1.1) {
+              const x0 = ax + ux * s, z0 = az + uz * s, x1 = x0 + ux * 0.55, z1 = z0 + uz * 0.55;
+              whiteRB.quad([x0 - nx, z0 - nz], [x1 - nx, z1 - nz], [x1 + nx, z1 + nz], [x0 + nx, z0 + nz], 0.06);
+              acc = s + 1.1 - L;
+            }
+            if (acc < 0) acc = 0;
+          }
+        } else if (f & 1 || onQuad(p)) brickRB.add(p.pts, hw, 0.06);
+        else concreteRB.add(p.pts, hw, 0.065);
+        break;
+      }
+      case "steps":
+        stepsRB.add(p.pts, hw, 0.07);
+        break;
+      case "cycleway":
+        cycleRB.add(p.pts, hw, 0.055);
+        break;
+      case "rail":
+        ballastRB.add(p.pts, hw, 0.05);
+        railRB.add(offsetLine(p.pts, 0.72), 0.05, 0.22);
+        railRB.add(offsetLine(p.pts, -0.72), 0.05, 0.22);
+        break;
+    }
+  });
+
+  const mats: THREE.Material[] = [];
+  const geos: THREE.BufferGeometry[] = [];
+  const add = (rb: RibbonBuilder, mat: THREE.MeshStandardMaterial, layer: number, shadow = true) => {
+    const g = rb.build();
+    if (!g) return;
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = -layer;
+    mat.polygonOffsetUnits = -layer * 2;
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = shadow;
+    m.renderOrder = layer;
+    m.matrixAutoUpdate = false;
+    group.add(m);
+    mats.push(mat);
+    geos.push(g);
+  };
+  const wetPatch = (mat: THREE.MeshStandardMaterial) => {
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+      prev?.call(mat, sh, r);
+      sh.uniforms.uWet = ENV.wet;
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uWet;")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.25, uWet);\n  diffuseColor.rgb *= mix(1.0, 0.7, uWet);");
+    };
+    return mat;
+  };
+  const asphalt = asphaltTexture(), concrete = pathTexture(), brick = brickPathTexture();
+  add(ballastRB, addSnow(new THREE.MeshStandardMaterial({ color: 0x8a8278, roughness: 1, map: concrete }), 0.9, "ballast"), 1);
+  add(asphaltRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: asphalt }), 0.35, "asphalt")), 1);
+  add(curbRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xc9c4ba, roughness: 0.9 }), 0.8, "curb"), 2);
+  add(cycleRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xb08a80, roughness: 0.9, map: asphalt }), 0.5, "cycle")), 2);
+  add(concreteRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: concrete }), 0.5, "concrete")), 3);
+  add(brickRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: brick }), 0.5, "brick")), 3);
+  add(stepsRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xb0aaa0, roughness: 0.9, map: concrete }), 0.6, "steps"), 4);
+  add(yellowRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xd8a920, roughness: 0.6 }), 0.35, "yellow"), 5, true);
+  add(whiteRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.6 }), 0.35, "white"), 5, true);
+  add(railRB, new THREE.MeshStandardMaterial({ color: 0x5a5550, roughness: 0.35, metalness: 0.8 }), 6);
+
+
+  return {
+    group,
+    dispose() {
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+    },
+  };
+}

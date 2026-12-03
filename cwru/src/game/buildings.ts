@@ -1,0 +1,385 @@
+// Buildings: every OSM footprint extruded into walls + roofs, merged into one mesh per material (~16 draw calls),
+// with procedural facades whose windows glow at night, snow on roofs, AABB colliders, and hand-built landmarks.
+import * as THREE from "three";
+import type { Building, Buildings, Collider, Quality, World, XZ } from "./contracts";
+import { Geo } from "./buildings-geo";
+import { band, cap, groundRange, makeMats, MAT_KEYS, newKit, rev, snowUniform, walls, type Kit } from "./buildings-kit";
+import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea } from "./buildings-shape";
+import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
+import { buildLandmark, HERO } from "./landmarks";
+import { buildStreetDetails } from "./landmarks-street";
+
+export type { Buildings };
+
+// Building tints (multiply the facade texture).
+const TINTS: Record<FacadeKind, string[]> = {
+  brick: ["#ffffff", "#f2dcd2", "#e6cfc4", "#fff0e0", "#d9c0b4", "#ffe6d6"],
+  dorm: ["#ffffff", "#f3e2d5", "#e8d8cc", "#fff4e8"],
+  stone: ["#ffffff", "#f4ead8", "#e8dccb", "#fff6e6"],
+  modern: ["#ffffff", "#f0f2f4", "#e9e4da", "#dfe4ea"],
+  glass: ["#ffffff", "#eaf2f6", "#e2ebee"],
+  concrete: ["#ffffff", "#f2efe8", "#e4e2dc"],
+  house: ["#ffffff", "#f4ecd8", "#dfe8ee", "#e9e2cf", "#d6e2d2", "#f2dccb", "#c9d6e3"],
+  garage: ["#ffffff", "#ecebe6"],
+};
+const TRIM: Partial<Record<FacadeKind, string>> = { brick: "#d9d0be", dorm: "#d4cbb9", stone: "#cdbd9c", modern: "#8e959c", glass: "#9aa3aa", concrete: "#b9b4aa", house: "#f2efe8", garage: "#a8a49b" };
+
+// Facade overrides for named CWRU buildings the generic path renders (real materials).
+const NAMED_FACADE: [RegExp, FacadeKind][] = [
+  [/Sears think|Wade Commons|Veale|Tinkham|Wolstein|Interdisciplinary|Nottingham|Uptown|Clarke Tower|Celeste|Research Tower|Wyant/i, "modern"],
+  [/Crawford|Glennan|Olin|Bingham|White Building|Rockefeller|Wickenden/i, "brick"],
+  [/Mather Memorial|Guilford|Harkness|Haydn|Clark Hall|Harcourt|Church|Chapel/i, "stone"],
+  [/Garage|Parking/i, "garage"],
+  [/House \d|Village|Hall$/i, "dorm"],
+];
+
+function facadeFor(b: Building, r: () => number): FacadeKind {
+  if (b.name) for (const [re, k] of NAMED_FACADE) if (re.test(b.name)) {
+    // "Hall" alone is ambiguous on campus; only dorm-ify dorm-kind buildings.
+    if (k === "dorm" && b.kind !== "dorm" && !/House \d|Village/.test(b.name)) break;
+    return k;
+  }
+  switch (b.kind) {
+    case "brick": return "brick";
+    case "stone": case "church": return "stone";
+    case "modern": return r() < 0.5 ? "modern" : "concrete";
+    case "glass": return "glass";
+    case "dorm": return r() < 0.75 ? "dorm" : "brick";
+    case "house": return "house";
+    case "garage": return "garage";
+    default: return r() < 0.7 ? "brick" : "concrete";
+  }
+}
+
+function hash(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+// Generic OSM building.
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean }) {
+  let outer = clean(b.poly);
+  if (outer.length < 3) return;
+  outer = positive(outer);
+  const area = signedArea(outer);
+  if (area < 6) return;
+  const holes = (b.holes ?? []).map((h) => negative(clean(h))).filter((h) => h.length >= 3);
+  const r = rng(hash(b.id));
+  const { lo, hi } = groundRange(k.world, outer);
+  const H = Math.max(3, b.height || 10);
+  const base = lo - 0.4;
+  const top = Math.max(lo + H, hi + 2.5);
+  const y0 = b.minHeight ? lo + b.minHeight : base;
+  const fk = facOverride ?? facadeFor(b, r);
+  const fac = facadeTex(fk);
+  const g = k.g[fk];
+  const tints = TINTS[fk];
+  g.setCol(b.color && fk !== "glass" ? mixHex(b.color, tints[0], 0.35) : tints[(r() * tints.length) | 0]);
+  const uOff = Math.floor(r() * fac.bays) * fac.bayW;
+  const vBase = lo - Math.floor(r() * fac.floors) * fac.floorH;
+  walls(g, outer, y0, top, vBase, fac, uOff);
+  for (const h of holes) walls(g, h, y0, top, vBase, fac, uOff);
+  if (b.minHeight) cap(k.g.plain.setCol("#6d6a66"), outer, holes, y0, false);
+  const trim = TRIM[fk] ?? "#cfc8ba";
+  const ob = obb(outer);
+  const fill = area / Math.max(1, ob.L * ob.W);
+  const detail = k.quality !== "low";
+
+  // Stone water table at the base of masonry buildings.
+  if (detail && !b.minHeight && (fk === "brick" || fk === "stone" || fk === "dorm")) {
+    const out = offset(outer, 0.08);
+    walls(k.g.ashlar.setCol(fk === "stone" ? "#b8a888" : "#c9c0ae"), out, base, lo + 0.7, base, null);
+    band(k.g.ashlar, outer, out, lo + 0.7, true);
+  }
+
+  let roofTop = top;
+  const pitched = (b.roof === "gable" || b.roof === "hip") && fk !== "glass" && fk !== "garage";
+  if (pitched && fill > 0.8 && outer.length <= 12) {
+    // Pitched roof on the oriented rectangle.
+    const rh = b.roofHeight ?? Math.min(ob.W * 0.42, 9);
+    roofTop = top + rh;
+    pitchedRoof(k, ob, top, rh, b.roof === "hip", fk === "house" ? r() < 0.5 ? "#4b4f57" : "#5d4a3e" : "#3f434a", g, fac, vBase, uOff);
+    cap(k.g.plain.setCol("#3a3a3a"), outer, holes, top - 0.05);
+  } else if (pitched || b.roof === "hip") {
+    // Complex footprint: mansard (sloped band up to an inset flat top).
+    const d = Math.min(ob.W * 0.28, 3.5);
+    const rh = Math.min(b.roofHeight ?? d * 1.1, 5);
+    const inner = offset(outer, -d);
+    if (signedArea(inner) > area * 0.08) {
+      roofTop = top + rh;
+      const sg = k.g.slate.setCol("#ffffff");
+      for (let i = 0; i < outer.length; i++) {
+        const j = (i + 1) % outer.length;
+        const a = outer[i], bb = outer[j], ia = inner[i], ib = inner[j];
+        const L = Math.hypot(bb[0] - a[0], bb[1] - a[1]);
+        const ex = bb[1] - a[1], ez = -(bb[0] - a[0]);
+        sg.quadOut([a[0], top, a[1]], [bb[0], top, bb[1]], [ib[0], top + rh, ib[1]], [ia[0], top + rh, ia[1]], ex, 1, ez, [0, 0, L, 0, L, Math.hypot(d, rh), 0, Math.hypot(d, rh)]);
+      }
+      cap(k.g.roofFlat.setCol("#e0ddd6"), inner, undefined, top + rh);
+      // eave trim
+      const eo = offset(outer, 0.3);
+      walls(k.g.plain.setCol(trim), eo, top - 0.35, top + 0.05, 0, null);
+      band(k.g.plain, outer, eo, top - 0.35, false);
+      band(k.g.plain, outer, eo, top + 0.05, true);
+    } else flatRoof(k, outer, holes, top, trim, fk, detail, r, ob, opts?.noRoofDetail);
+  } else {
+    flatRoof(k, outer, holes, top, trim, fk, detail, r, ob, opts?.noRoofDetail);
+    if (b.roof === "dome") {
+      const [cx, cz] = centroid(outer);
+      const rad = Math.min(ob.W * 0.32, b.roofHeight ?? 8);
+      const drum = new THREE.CylinderGeometry(rad * 1.04, rad * 1.04, rad * 0.5, 24, 1, true);
+      k.g.ashlar.setCol(trim).add(drum, new THREE.Matrix4().makeTranslation(cx, top + 0.9 + rad * 0.25, cz));
+      const dome = new THREE.SphereGeometry(rad, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+      k.g.seam.setCol("#7fb5a0").add(dome, new THREE.Matrix4().makeTranslation(cx, top + 0.9 + rad * 0.5, cz), "geo", 8);
+      drum.dispose();
+      dome.dispose();
+      roofTop = top + rad * 1.5;
+    } else if (b.roof === "spire") {
+      const [cx, cz] = centroid(outer);
+      const s = Math.min(ob.W * 0.3, 6), sh = b.roofHeight ?? s * 3;
+      const cone = new THREE.ConeGeometry(s * 0.7, sh, 4, 1, true);
+      k.g.slate.setCol("#ffffff").add(cone, new THREE.Matrix4().compose(new THREE.Vector3(cx, top + 0.9 + sh / 2, cz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ob.yaw + Math.PI / 4), new THREE.Vector3(1, 1, 1)));
+      cone.dispose();
+      roofTop = top + sh;
+    }
+  }
+
+  // Entrance: a door bay with a canopy on the longest street-facing wall.
+  if (detail && H >= 6 && fk !== "garage") entrance(k, outer, lo, fk, r);
+
+  const yTop = (roofTop + top) / 2 + 0.6;
+  addColliders(k, outer, holes, y0, yTop);
+}
+
+function addColliders(k: Kit, outer: XZ[], holes: XZ[][] | undefined, y0: number, y1: number) {
+  const boxes = polyColliders(outer, holes, y0, y1, 0.9);
+  for (const c of boxes) k.colliders.push(c);
+}
+
+function mixHex(a: string, b: string, t: number) {
+  try {
+    return "#" + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+  } catch {
+    return b;
+  }
+}
+
+function flatRoof(k: Kit, outer: XZ[], holes: XZ[][], top: number, trim: string, fk: FacadeKind, detail: boolean, r: () => number, ob: ReturnType<typeof obb>, noDetail?: boolean) {
+  cap(k.g.roofFlat.setCol(r() < 0.5 ? "#ffffff" : "#e6e2da"), outer, holes, top);
+  // Parapet with coping (and a cornice band on masonry).
+  const ph = fk === "house" ? 0.3 : 0.9;
+  const out = offset(outer, 0.18);
+  const pg = k.g.plain.setCol(trim);
+  walls(pg, out, top - (fk === "brick" || fk === "stone" ? 0.7 : 0.25), top + ph, 0, null);
+  walls(pg, rev(outer), top, top + ph, 0, null);
+  band(pg, outer, out, top + ph, true);
+  band(pg, outer, out, top - (fk === "brick" || fk === "stone" ? 0.7 : 0.25), false);
+  for (const h of holes) {
+    walls(pg, h, top, top + ph, 0, null);
+  }
+  if (detail && !noDetail && ob.L > 14 && ob.W > 10 && fk !== "house") {
+    // Rooftop mechanical units.
+    const n = 1 + Math.floor(r() * 3);
+    k.g.plain.setCol("#9b9d9f");
+    for (let i = 0; i < n; i++) {
+      const lx = (r() - 0.5) * ob.L * 0.5, lz = (r() - 0.5) * ob.W * 0.4;
+      const c = Math.cos(ob.yaw), s = Math.sin(ob.yaw);
+      const x = ob.cx + lx * c + lz * s, z = ob.cz - lx * s + lz * c;
+      k.g.plain.setCol(i === 0 ? "#a3a5a7" : "#8c8e90").box(x, top, z, 2 + r() * 4, 1.2 + r() * 1.4, 2 + r() * 3, ob.yaw);
+    }
+  }
+}
+
+// Gable or hip roof over an oriented rectangle, with overhang. Gable ends are wall-colored.
+function pitchedRoof(k: Kit, ob: ReturnType<typeof obb>, top: number, rh: number, hip: boolean, roofCol: string, wallG: Geo, fac: ReturnType<typeof facadeTex>, vBase: number, uOff: number) {
+  const c = Math.cos(ob.yaw), s = Math.sin(ob.yaw);
+  const P = (lx: number, ly: number, lz: number): [number, number, number] => [ob.cx + lx * c + lz * s, ly, ob.cz - lx * s + lz * c];
+  const L = ob.L / 2, W = ob.W / 2, ov = 0.45;
+  const sg = k.g.slate.setCol(roofCol === "#3f434a" ? "#ffffff" : roofCol);
+  const yE = top - ov * (rh / W);
+  const ridge = hip ? Math.max(0, L - W) : L + ov;
+  const slope = Math.hypot(W + ov, rh);
+  for (const sz of [1, -1]) {
+    const uv = [0, 0, 2 * (L + ov), 0, L + ov + ridge, slope, L + ov - ridge, slope];
+    sg.quadOut(P(-L - ov, yE, sz * (W + ov)), P(L + ov, yE, sz * (W + ov)), P(ridge, top + rh, 0), P(-ridge, top + rh, 0), sz * s, 1, sz * c, uv);
+    // soffit under the overhang
+    k.g.plain.setCol("#5b5550").quadOut(P(-L - ov, yE, sz * (W + ov)), P(L + ov, yE, sz * (W + ov)), P(L + ov, top, sz * W), P(-L - ov, top, sz * W), 0, -1, 0);
+    sg.setCol(roofCol === "#3f434a" ? "#ffffff" : roofCol);
+  }
+  for (const sx of [1, -1]) {
+    const ox = sx * c, oz = -sx * s;
+    if (hip) {
+      sg.triOut(P(sx * (L + ov), yE, W + ov), P(sx * (L + ov), yE, -W - ov), P(sx * ridge, top + rh, 0), ox, 1, oz, [0, 0, 2 * (W + ov), 0, W + ov, slope]);
+    } else {
+      const u0 = uOff, u1 = uOff + Math.round(ob.W / fac.bayW) * fac.bayW;
+      wallG.triOut(P(sx * L, top, W), P(sx * L, top, -W), P(sx * L, top + rh, 0), ox, 0, oz, [u0, top - vBase, u1, top - vBase, (u0 + u1) / 2, top + rh - vBase]);
+    }
+  }
+}
+
+// A recessed dark door with a stone surround and a little canopy, centered on the longest wall.
+function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => number) {
+  let best = -1, bl = 0;
+  for (let i = 0; i < outer.length; i++) {
+    const a = outer[i], b = outer[(i + 1) % outer.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l > bl) (bl = l), (best = i);
+  }
+  if (bl < 8) return;
+  const a = outer[best], b = outer[(best + 1) % outer.length];
+  const t = 0.3 + r() * 0.4;
+  const mx = a[0] + (b[0] - a[0]) * t, mz = a[1] + (b[1] - a[1]) * t;
+  const dx = (b[0] - a[0]) / bl, dz = (b[1] - a[1]) / bl;
+  const nx = dz, nz = -dx; // outward
+  const yaw = Math.atan2(-dz, dx); // local +x along the wall, local +z = outward? check: (sin yaw, cos yaw) = (-dz... )
+  // Frame: local z axis maps to (s, c) = (sin yaw, cos yaw) = (-dz, dx) = -outward. So outward = local -z.
+  const door = (w: number, h: number, depth: number, col: string, g: Geo) => {
+    g.setCol(col).box(mx + nx * depth / 2, lo, mz + nz * depth / 2, w, h, depth, yaw);
+  };
+  const surround = fk === "modern" || fk === "glass" || fk === "concrete" ? "#5d646b" : "#d8cfbd";
+  door(3.0, 3.6, 0.35, surround, k.g.plain);
+  door(2.2, 2.9, 0.42, "#1c2228", k.g.dark);
+  // canopy
+  k.g.plain.setCol(fk === "brick" || fk === "stone" || fk === "dorm" ? "#3a3f45" : "#9aa1a8").box(mx + nx * 1.0, lo + 3.4, mz + nz * 1.0, 3.6, 0.22, 2.0, yaw);
+  k.lights.push({ x: mx + nx * 0.9, y: lo + 3.1, z: mz + nz * 0.9, r: 2.4, color: "#ffd59a" });
+}
+
+// ------------------------------------------------------------------------------------------------
+
+export function createBuildings(scene: THREE.Scene, world: World, quality: Quality): Buildings {
+  const group = new THREE.Group();
+  group.name = "buildings";
+  const kit = newKit(world, quality);
+
+  // Landmarks: the largest footprint tagged with a hero id gets the hand-built model.
+  const heroFor = new Map<string, Building>();
+  for (const b of world.data.buildings) {
+    if (!b.landmark || !HERO.has(b.landmark)) continue;
+    const cur = heroFor.get(b.landmark);
+    if (!cur || Math.abs(signedArea(b.poly)) > Math.abs(signedArea(cur.poly))) heroFor.set(b.landmark, b);
+  }
+  const heroIds = new Set([...heroFor.values()].map((b) => b.id));
+  for (const b of world.data.buildings) {
+    if (heroIds.has(b.id)) continue;
+    try {
+      buildGeneric(kit, b);
+    } catch (e) {
+      console.warn("building failed", b.id, e);
+    }
+  }
+  for (const b of heroFor.values()) {
+    try {
+      buildLandmark(kit, b);
+    } catch (e) {
+      console.warn("landmark failed", b.landmark, e);
+      buildGeneric(kit, b);
+    }
+  }
+  try {
+    buildStreetDetails(kit);
+  } catch (e) {
+    console.warn("street details failed", e);
+  }
+
+  const mats = makeMats();
+  const meshes: THREE.Mesh[] = [];
+  for (const key of MAT_KEYS) {
+    const geo = kit.g[key];
+    if (!geo.count) continue;
+    const mesh = new THREE.Mesh(geo.build(), mats.m[key]);
+    mesh.name = "bld-" + key;
+    mesh.castShadow = key !== "window";
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    meshes.push(mesh);
+    group.add(mesh);
+  }
+  for (const o of kit.extra) group.add(o);
+
+  // Night glow sprites at entrances / lamps (one Points draw call).
+  let glowPts: THREE.Points | null = null;
+  let glowMat: THREE.PointsMaterial | null = null;
+  if (kit.lights.length) {
+    const pos = new Float32Array(kit.lights.length * 3);
+    const col = new Float32Array(kit.lights.length * 3);
+    const c = new THREE.Color();
+    kit.lights.forEach((l, i) => {
+      pos.set([l.x, l.y, l.z], i * 3);
+      c.set(l.color);
+      col.set([c.r, c.g, c.b], i * 3);
+    });
+    const gg = new THREE.BufferGeometry();
+    gg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    gg.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    glowMat = new THREE.PointsMaterial({ size: 3.2, map: glowSprite(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true });
+    glowPts = new THREE.Points(gg, glowMat);
+    glowPts.frustumCulled = false;
+    glowPts.visible = false;
+    group.add(glowPts);
+  }
+
+  world.addColliders(kit.colliders);
+  scene.add(group);
+
+  let lastNight = -1;
+  return {
+    group,
+    update(_dt: number, _camPos: THREE.Vector3, night: number) {
+      if (Math.abs(night - lastNight) < 0.002) return;
+      lastNight = night;
+      const n = THREE.MathUtils.smoothstep(night, 0.15, 0.85);
+      for (const m of mats.glow) m.emissiveIntensity = n * 1.5;
+      mats.m.dark.emissiveIntensity = n * 0.9;
+      for (const o of kit.extra) if (o.userData.glow) ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = n * o.userData.glow;
+      if (glowMat && glowPts) {
+        glowMat.opacity = n * 0.85;
+        glowPts.visible = n > 0.01;
+      }
+    },
+    dispose() {
+      scene.remove(group);
+      for (const m of meshes) m.geometry.dispose();
+      for (const m of Object.values(mats.m)) m.dispose();
+      for (const o of kit.extra)
+        o.traverse((x) => {
+          const mm = x as THREE.Mesh;
+          if (mm.geometry) mm.geometry.dispose();
+          const mt = mm.material as THREE.MeshStandardMaterial | undefined;
+          if (mt) {
+            mt.map?.dispose();
+            mt.dispose();
+          }
+        });
+      if (glowPts) {
+        glowPts.geometry.dispose();
+        glowMat?.dispose();
+      }
+      // facade/roof textures are module-cached and shared; keep them for the next mount.
+    },
+    // Extra (not in contracts): 0..1 snow on roofs and ledges.
+    setSnow(s: number) {
+      snowUniform.value = s;
+    },
+    colliderCount: kit.colliders.length,
+  } as Buildings & { setSnow(s: number): void; colliderCount: number };
+}
+
+let spriteTex: THREE.CanvasTexture | null = null;
+function glowSprite() {
+  if (spriteTex) return spriteTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,255,255,1)");
+  gr.addColorStop(0.25, "rgba(255,255,255,0.5)");
+  gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  spriteTex = new THREE.CanvasTexture(c);
+  return spriteTex;
+}
+
+export type { Collider };
