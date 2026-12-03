@@ -299,7 +299,7 @@ export function createEntities(getCtx: () => GameCtx): MirrorEntities {
     const ctx = getCtx();
     const def = mobDef(e.type);
     if (!def) {
-      if (attacker === "player" && (e.type === "fireball" || e.type === "small_fireball" || e.type === "breeze_wind_charge")) deflect(e, ctx);
+      if (attacker === "player" && (e.type === "fireball" || e.type === "breeze_wind_charge")) deflect(e, ctx);
       else if (e.type === "item" || e.type === "xp_orb") {
         if ((source === "fire" || source === "lava") && /^netherite_|^ancient_debris$/.test((e.data.stack as ItemStack)?.item ?? "")) return;
         if (source === "explosion" && (e.data.stack as ItemStack)?.item === "nether_star") return;
