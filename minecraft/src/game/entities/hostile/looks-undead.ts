@@ -254,6 +254,7 @@ export function undeadModel(o: UndeadOpts): MobModel {
   const r = rig(skinOf(o.key, 64, o.parts === "villager" ? 64 : h, o.paint), [...parts, ...extra]);
   // Vanilla SkeletonModel.translateToHand moves the hand one pixel in, to the middle of the thin arm.
   const held = attachHeld(r, o.held, o.parts === "skeleton" ? 1 : 0);
+  const offhand = attachHeld(r, undefined, 0, "left");
   const armor = o.parts === "villager" || o.parts === "piglin" ? null : createArmorLayer(r.p, false);
   const model = wrap(r, (a) => {
     if (armor?.set((a.e.data.equipment as Equipment | undefined) ?? {})) forgetModel(model.root);
@@ -287,6 +288,7 @@ export function undeadModel(o: UndeadOpts): MobModel {
     if (r.p.bogged_shroom) r.p.bogged_shroom.visible = !a.e.data.sheared;
     if (r.p.bogged_shroom2) r.p.bogged_shroom2.visible = !a.e.data.sheared;
     held?.update(a.e);
+    offhand?.update(a.e);
   }, { scale: o.scale });
   if (armor) {
     const base = model.dispose.bind(model);

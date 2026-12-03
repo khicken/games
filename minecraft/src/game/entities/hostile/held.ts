@@ -72,9 +72,10 @@ export interface Held {
 }
 
 // Item in the right hand, placed like the player's third-person item. e.data.held overrides the default item; "" hides it.
-// inset moves the hand toward the body in model pixels, for thin arms.
-export function attachHeld(r: Rig, item?: string, inset = 0): Held | null {
-  const arm = r.p.right_arm;
+// inset moves the hand toward the body in model pixels, for thin arms. hand "left" draws e.data.offhand instead.
+export function attachHeld(r: Rig, item?: string, inset = 0, hand: "right" | "left" = "right"): Held | null {
+  const arm = hand === "left" ? r.p.left_arm : r.p.right_arm;
+  const key = hand === "left" ? "offhand" : "held";
   if (!arm) return null;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const mesh = new THREE.Mesh(spriteGeo("stick"), mat);
@@ -89,14 +90,14 @@ export function attachHeld(r: Rig, item?: string, inset = 0): Held | null {
   };
   return {
     update(e) {
-      const want = (e.data.held as string | undefined) ?? item ?? "";
+      const want = (e.data[key] as string | undefined) ?? item ?? "";
       if (want !== shown) {
         shown = want;
         mesh.visible = !!want;
         if (want) {
           mesh.geometry = spriteGeo(want);
-          handItemMatrix(mesh.matrix, want === "trident" ? "trident_in_hand" : want, "flat", 1);
-          if (inset) mesh.matrix.premultiply(_inset.makeTranslation(-inset / 16, 0, 0));
+          handItemMatrix(mesh.matrix, want === "trident" ? "trident_in_hand" : want, "flat", hand === "left" ? 0 : 1);
+          if (inset) mesh.matrix.premultiply(_inset.makeTranslation((hand === "left" ? inset : -inset) / 16, 0, 0));
         }
       }
     },
