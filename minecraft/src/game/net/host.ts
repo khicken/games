@@ -14,7 +14,7 @@ import { makeBody } from "../player/physics";
 import { chooseRespawn, type Personal } from "../player/respawn";
 import { BLOCK_REACH, CREATIVE_ENTITY_BONUS, CREATIVE_REACH_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, STEW_EFFECTS } from "../player/stats";
 import { IMPLICIT_WATER } from "../blocks/waterlog";
-import { freeSwap, isPartner, moveOk, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
+import { freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
 import { mobDef } from "../entities/registry";
 import { createGuard, type Guard, type RateKind } from "./host-guard";
 import { boxDistSq } from "../entities/geom";
@@ -27,6 +27,7 @@ import { closeDim, openDim, tickDim, type DimState } from "./host-dims";
 import { createTracker, type EntityTracker } from "./host-sync";
 import type { GameInternals, Inventory, NetLink } from "./index";
 import { playerName } from "./profile";
+import { createMover, type Mover } from "./host-move";
 import { cleanName, F, MAX_PLAYERS, PROTOCOL, hostUse, int, isDim, newRoomCode, num, type ClientMsg, type Equip, type HostMsg, type PlayerListEntry, type PlayerRecord, type PlayerSnap } from "./protocol";
 import { createTransport, type Transport } from "./transport";
 import { createAvatars } from "./avatars";
@@ -68,7 +69,7 @@ interface Remote {
   viewJson: string;
   lastMove: number;
   token: string | null;
-  moveTick: number;
+  mover: Mover;
   joinedAt: number;
   arrive: Arrival | null;
   respawnTick: number;
@@ -269,8 +270,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         exhaust(r.owner, v);
       },
       teleport(x: number, y: number, z: number) {
-        r.pos.set(x, y, z);
-        send(r, { t: "tp", x, y, z });
+        send(r, r.mover.teleport(x, y, z, r.dim, tick));
       },
       respawn() {},
       addEffect(id: string, amp: number, ticks: number) {
@@ -519,7 +519,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     const r: Remote = {
       peer, num: nextNum++, name, skin: 0, look: null, dim: record.dim, pos, speed: 0, pair: null, yaw: 0, pitch: 0, f: 0, sw: 0,
       eq: { held: null, off: null, armor: [null, null, null, null] }, center: null, reqs: new Map(), tracker: createTracker(),
-      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, moveTick: tick, joinedAt: performance.now(), arrive: null, respawnTick: -1e9, want: saved?.pos ? null : { since: tick, join: true }, awaitTp: null,
+      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, mover: createMover(pos, tick), joinedAt: performance.now(), arrive: null, respawnTick: -1e9, want: saved?.pos ? null : { since: tick, join: true }, awaitTp: null,
       hp: newHealth(), owner: null!, shot: newShotState(), lastHit: null, guard: createGuard(record.inventory, Number((record.player as { xpTotal?: number } | undefined)?.xpTotal) || 0),
     };
     r.owner = {
@@ -679,19 +679,17 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           r.awaitTp = null;
         }
         if (m.dim !== r.dim) return;
-        const ticks = Math.max(1, tick - r.moveTick);
         const fast = r.proxy.gameMode === "creative" || r.proxy.gameMode === "spectator";
-        if (!moveOk(x - r.pos.x, y - r.pos.y, z - r.pos.z, ticks, fast) && performance.now() - r.joinedAt > 5000) {
-          send(r, { t: "tp", x: r.pos.x, y: r.pos.y, z: r.pos.z });
-          return;
-        }
-        r.speed = Math.max(r.speed * 0.9, (Math.hypot(x - r.pos.x, z - r.pos.z) * 20) / ticks);
-        r.pos.set(x, y, z);
+        const ox = r.pos.x, oz = r.pos.z;
+        const excused = () => performance.now() - r.joinedAt <= 5000 || (r.dim === "end" && gatewayNear((bx, by, bz) => worldOf(r.dim)?.getBlock(bx, by, bz) ?? 0, ox, r.pos.y, oz));
+        const mv = r.mover.move(x, y, z, r.dim, m.tp, tick, fast, excused);
+        if (mv.send) send(r, mv.send);
+        if (!mv.ok) return;
+        r.speed = Math.max(r.speed * 0.9, (Math.hypot(x - ox, z - oz) * 20) / mv.ticks);
         r.yaw = num(m.yaw) ?? r.yaw;
         r.pitch = num(m.pitch, -2, 2) ?? r.pitch;
         r.f = m.f | 0;
         r.sw = m.sw | 0;
-        r.moveTick = tick;
         r.lastMove = performance.now();
         return;
       }
@@ -709,6 +707,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           r.arrive = arrive;
           r.respawnTick = -1e9;
           r.pos.set(cx * 16 + 8, r.pos.y, cz * 16 + 8);
+          r.mover.arrive(tick);
           r.reqs.clear();
           r.tracker.clear();
           send(r, { t: "ents", clear: true });
@@ -1236,7 +1235,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       for (const r of remotes.values()) {
         if (!r.want) continue;
         const s = settle(r);
-        if (s && r.want === null) send(r, r.awaitTp ? { t: "respawned", ...s } : { t: "tp", x: s.x, y: s.y, z: s.z });
+        if (s && r.want === null) send(r, r.awaitTp ? { t: "respawned", ...s } : r.mover.teleport(s.x, s.y, s.z, r.dim, tick));
       }
       const loads: { r: Remote; dim: Dim; c: KeepCenter }[] = [];
       for (const r of remotes.values()) {

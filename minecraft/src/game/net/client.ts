@@ -24,6 +24,7 @@ import { createTransport, type Transport } from "./transport";
 import { cleanLook, localLook, onLocalLook, type Look } from "./skins";
 import { clientPvpHook } from "./pvp";
 import { setPvpHook } from "./pvp-hook";
+import { createTpApplier } from "./host-move";
 
 export type JoinStatus = "connecting" | "joining" | "loading" | "offline";
 
@@ -160,6 +161,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
   setAdvancementPlayer(name);
 
   const send = (m: ClientMsg) => t.send(hostId, m);
+  const tps = createTpApplier();
   const advOf = () => ((g?.systemsSave().advancements as { players?: Record<string, unknown> } | undefined)?.players ?? {})[name];
 
   // The host takes one skin message per 5 s, so changes go out as the latest look at that pace.
@@ -433,7 +435,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         catchFire(ctx, g.player as unknown as PlayerState, m.ticks);
         return;
       case "tp":
-        g.player.teleport(m.x, m.y, m.z);
+        if (tps.take(m, g.dim)) g.player.teleport(m.x, m.y, m.z);
         return;
       case "respawned":
         asked = null;
@@ -707,7 +709,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
       // The host grants food and effects from what left the inventory, so it must see the inventory first.
       if (inv && inv.version !== invVer && gained(p as unknown as PlayerState)) sendInv(now);
       syncHealth(p as unknown as PlayerState);
-      send({ t: "move", x: p.body.pos.x, y: p.body.pos.y, z: p.body.pos.z, yaw: p.yaw, pitch: p.pitch, f: flags(), sw, dim: g.dim });
+      send({ t: "move", x: p.body.pos.x, y: p.body.pos.y, z: p.body.pos.z, yaw: p.yaw, pitch: p.pitch, f: flags(), sw, dim: g.dim, tp: tps.ack });
       const eq = equip();
       const j = JSON.stringify(eq);
       if (j !== eqJson) {
