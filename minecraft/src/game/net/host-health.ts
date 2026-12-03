@@ -1,5 +1,5 @@
 import type { DamageSource, Entity, GameCtx, GameMode, ItemStack, Rules } from "../contracts";
-import { armorTotals, difficultyScale, protectionEpf } from "../player/survival";
+import { armorTotals, damageExhaustion, difficultyScale, protectionEpf, ruleOff } from "../player/survival";
 import { BYPASS_ARMOR, armorReduce, ench, protectionReduce } from "../player/stats";
 import { attackSource, facesSource } from "../entities/combat";
 import type { HostMsg } from "./protocol";
@@ -109,6 +109,7 @@ export function hostDamage(o: HealthOwner, ctx: GameCtx, amount: number, source:
   const h = o.hp;
   if (h.dead || !(amount > 0)) return;
   if (invulnerableMode(o) && source !== "void") return;
+  if (ruleOff(ctx, source)) return;
   if ((source === "fire" || source === "lava") && level(h, "fire_resistance")) return;
   amount = difficultyScale(ctx, amount, source, attacker);
   if (amount <= 0) return;
@@ -144,14 +145,14 @@ export function hostDamage(o: HealthOwner, ctx: GameCtx, amount: number, source:
   const absorbed = Math.min(h.absorption, dealt);
   h.absorption -= absorbed;
   dealt -= absorbed;
-  exhaust(o, 0.1);
+  exhaust(o, damageExhaustion(source));
   if (attacker) thorns(o, ctx, attacker);
   if (dealt > 0) h.health = Math.max(0, h.health - dealt);
   if (fresh) o.send({ t: "hurt", amount: dealt, source, armor: per, ax: src?.x, az: src?.z });
   else if (per) o.send({ t: "armor", slots: [36, 37, 38, 39], n: per });
   if (h.health > 0) return;
   const held = o.inv.held()?.item === "totem_of_undying", off = o.inv.slots[40]?.item === "totem_of_undying";
-  if (held || off) {
+  if ((held || off) && source !== "void") {
     h.health = 1;
     h.absorption = 4 * 2;
     h.effects = [];
@@ -203,18 +204,19 @@ export function tickHealth(o: HealthOwner, ctx: GameCtx, rules: Rules, tick: num
       else if (diff !== "peaceful") h.food = Math.max(h.food - 1, 0);
     }
     const hurt = h.health > 0 && h.health < h.maxHealth;
-    if (diff === "peaceful") {
+    const regen = rules.naturalRegeneration !== false;
+    if (diff === "peaceful" && regen) {
       if (hurt && tick % 20 === 0) healBy(o, 1);
       if (h.food < 20 && tick % 10 === 0) h.food++;
     }
-    if (h.saturation > 0 && hurt && h.food >= 20) {
+    if (regen && h.saturation > 0 && hurt && h.food >= 20) {
       if (++h.foodTimer >= 10) {
         const f = Math.min(h.saturation, 6);
         healBy(o, f / 6);
         exhaust(o, f);
         h.foodTimer = 0;
       }
-    } else if (h.food >= 18 && hurt) {
+    } else if (regen && h.food >= 18 && hurt) {
       if (++h.foodTimer >= 80) {
         healBy(o, 1);
         exhaust(o, 6);

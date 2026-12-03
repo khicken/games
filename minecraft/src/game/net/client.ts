@@ -329,6 +329,9 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         ctx.time.rain = m.rain;
         ctx.time.thunder = m.thunder;
         return;
+      case "rules":
+        if (m.rules && typeof m.rules === "object") Object.assign(ctx.rules, m.rules);
+        return;
       case "nochunk":
         if (m.dim === g.dim) g.world.dropRequest(m.cx, m.cz);
         return;

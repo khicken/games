@@ -136,7 +136,7 @@ function hurtSound(source: DamageSource): string {
 }
 
 // Vanilla Player.isInvulnerableTo: the damage game rules.
-const ruleOff = (ctx: GameCtx, source: DamageSource) =>
+export const ruleOff = (ctx: GameCtx, source: DamageSource) =>
   (source === "fall" && ctx.rules.fallDamage === false) ||
   (source === "drown" && ctx.rules.drowningDamage === false) ||
   (source === "freeze" && ctx.rules.freezeDamage === false) ||

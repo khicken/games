@@ -127,6 +127,7 @@ export type ClientMsg =
 export type HostMsg =
   | WelcomeMsg
   | TimeMsg
+  | { t: "rules"; rules: Rules } // /gamerule and /difficulty after the welcome
   | { t: "full"; reason: string }
   | { t: "nochunk"; dim: Dim; cx: number; cz: number }
   | { t: "blocks"; dim: Dim; list: number[]; be?: { x: number; y: number; z: number; be: BlockEntityData | null }[] }

@@ -144,6 +144,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
   let prevAnim = 0;
   let lastDay = g.ctx.time.day;
   let sleepSince = 0;
+  let rulesSent = JSON.stringify({ ...g.ctx.rules, cheats: opts.cheats });
   let disposed = false;
   const blockQ = new Map<Dim, number[]>();
   const beQ = new Map<Dim, { x: number; y: number; z: number }[]>();
@@ -1364,7 +1365,15 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           if (v !== r.viewJson) sendView(r, false);
         }
       }
-      if (tick % 20 === 0) all({ t: "host" });
+      if (tick % 20 === 0) {
+        all({ t: "host" });
+        const rules = { ...g.ctx.rules, cheats: opts.cheats };
+        const rj = JSON.stringify(rules);
+        if (rj !== rulesSent) {
+          rulesSent = rj;
+          all({ t: "rules", rules });
+        }
+      }
       if (tick % 40 === 0) all({ t: "list", list: link.players() });
       tickSleep();
     },
