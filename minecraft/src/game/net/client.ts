@@ -7,7 +7,7 @@ import { wakeUp } from "../mechanics/interact";
 import type { PlayerState } from "../player/state";
 import { die, remoteArmorHit, remoteBlock, remoteHurt, useTotem } from "../player/survival";
 import { setPlayerName } from "../ui/commands";
-import { advTrigger, setAdvancementPlayer } from "../systems/advancements";
+import { advTrigger, grant, revokeAdvancement, setAdvancementPlayer } from "../systems/advancements";
 import type { AdvTrigger } from "../systems/advancements/bus";
 import type { RemoteLink } from "../world";
 import type { WorldMeta } from "../world/save";
@@ -480,6 +480,9 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         return;
       case "advt":
         advTrigger(reviveSets(m.trig) as AdvTrigger);
+        return;
+      case "advcmd":
+        if (Array.isArray(m.ids)) for (const id of m.ids.slice(0, 200)) if (typeof id === "string") m.give ? grant(ctx, id) : revokeAdvancement(id);
         return;
       case "cmdres":
         for (const l of m.lines.slice(0, 50)) g.chat(String(l));

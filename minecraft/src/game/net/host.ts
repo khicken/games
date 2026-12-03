@@ -18,7 +18,7 @@ import { collectOrb, joinMode, containerGone, correction, nearestTargetable, typ
 import { mobDef } from "../entities/registry";
 import { createGuard, type Guard, type RateKind } from "./host-guard";
 import { boxDistSq } from "../entities/geom";
-import { runCommand, setPlayerName } from "../ui/commands";
+import { applyGameMode as setMode, runCommand, setPlayerName, type NetHandle } from "../ui/commands";
 import type { KeepCenter, World } from "../world";
 import { saveMeta, type WorldMeta } from "../world/save";
 import { findSpawn } from "../worldgen";
@@ -33,6 +33,8 @@ import { cleanChat, cleanName, F, MAX_PLAYERS, PROTOCOL, hostUse, int, isDim, ne
 import { createTransport, type Transport } from "./transport";
 import { createAvatars } from "./avatars";
 import { setAdvancementSink } from "../systems/advancements";
+import { BY_ID } from "../systems/advancements/defs";
+import { grantAll, revoke, type Progress } from "../systems/advancements/progress";
 import { claimEffects, eatCredit, exhaust, foodDelta, grantEffect, healBy, hostDamage, newHealth, resetHealth, tickHealth, type Health, type HealthOwner } from "./host-health";
 import { cleanLook, localLook, onLocalLook, type Look } from "./skins";
 import { intake, type Counts } from "./inv-guard";
@@ -441,7 +443,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
 
   // Command selectors and name suggestions read live players from the context, so they never see a stale list.
   function hookCommands(c: GameCtx, d: Dim) {
-    const x = c as GameCtx & { netPlayers?: unknown; netNames?: unknown; netGive?: unknown };
+    const x = c as GameCtx & { netPlayers?: unknown; netNames?: unknown; netGive?: unknown; netPlayer?: unknown };
     x.netPlayers = () => {
       const out: { name: string; player: PlayerApi }[] = [];
       if (d === g.dim) out.push({ name: hostName, player: g.player });
@@ -457,6 +459,45 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         return true;
       }
       return false;
+    };
+    x.netPlayer = (p: PlayerApi): NetHandle | null => {
+      if (p === g.player) return { inv: () => g.inventory, commit() {}, stats() {}, mode: (m) => setMode(p, m) };
+      for (const r of remotes.values()) if (r.proxy === p) return remoteHandle(r);
+      return null;
+    };
+  }
+
+  // What commands need to change a remote player: the host copy of its inventory, plus messages so that machine really gets the change.
+  function remoteHandle(r: Remote): NetHandle {
+    const px = r.proxy;
+    return {
+      inv() {
+        if (r.record.inventory) r.inv.load(r.record.inventory);
+        keepUnconfirmed(r);
+        return r.inv;
+      },
+      commit() {
+        const save = r.inv.save();
+        r.record.inventory = save;
+        send(r, { t: "setinv", inv: save, seq: r.guard.whole(save) });
+      },
+      stats: () => send(r, { t: "stats", xpLevel: px.xpLevel, xpTotal: px.xpTotal, xpProgress: px.xpProgress }),
+      mode(m) {
+        setMode(px, m);
+        r.record.player = { ...(r.record.player as object | undefined), gameMode: m };
+        send(r, { t: "gm", mode: m });
+      },
+      adv(give, ids) {
+        const prog = ((r.record.adv ??= {}) as Progress);
+        const changed = ids.filter((id) => (give ? !prog[id]?.done : prog[id]?.done));
+        // The record only catches up when the client next saves, so keep it current for a repeated command.
+        for (const id of changed) {
+          const def = BY_ID.get(id);
+          if (def) give ? grantAll(prog, def, Date.now()) : revoke(prog, def);
+        }
+        if (changed.length) send(r, { t: "advcmd", give, ids: changed });
+        return changed;
+      },
     };
   }
 
@@ -1032,7 +1073,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       case "died": {
         if (limited(r, "chat")) return;
         const text = cleanChat(m.msg, 200);
-        if (text.startsWith(`${r.name} `)) say(text);
+        if (text.startsWith(`${r.name} `) && g.ctx.rules.showDeathMessages !== false) say(text);
         return;
       }
       case "dmg": {
@@ -1153,7 +1194,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         if (d === g.dim && !active && / has (made the advancement|reached the goal|completed the challenge) /.test(e.text)) all({ t: "chat", text: e.text.replace(/^Player /, `${hostName} `) });
         return;
       case "player_died":
-        if (d === g.dim && !active) all({ t: "chat", text: e.message.replace(/^Player\b/, hostName) });
+        if (d === g.dim && !active && g.ctx.rules.showDeathMessages !== false) all({ t: "chat", text: e.message.replace(/^Player\b/, hostName) });
         return;
     }
   }

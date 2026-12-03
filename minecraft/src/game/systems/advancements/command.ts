@@ -19,9 +19,14 @@ function family(a: AdvDef, up: boolean, down: boolean): AdvDef[] {
   return out;
 }
 
-export function advancementCommand(ctx: GameCtx, a: string[]): string[] {
+/** One player a command hits. `remote` applies the change on that player's machine and returns the ids it changed. */
+export interface AdvTarget {
+  name: string;
+  remote?: (give: boolean, ids: string[]) => string[];
+}
+
+export function advancementCommand(ctx: GameCtx, a: string[], who: AdvTarget[] = [{ name: advancementPlayer() }]): string[] {
   const [action, target, mode, raw] = a;
-  const name = advancementPlayer();
   if ((action !== "grant" && action !== "revoke") || !target || !MODES.includes(mode ?? "")) return ["§cUnknown or incomplete command, see below for error"];
   let list: AdvDef[];
   if (mode === "everything") list = ADVANCEMENTS;
@@ -32,14 +37,19 @@ export function advancementCommand(ctx: GameCtx, a: string[]): string[] {
     list = mode === "only" ? [adv] : family(adv, mode !== "from", mode !== "until");
   }
   const give = action === "grant";
-  const changed = list.filter((d) => (give ? grant(ctx, d.id) : advancementDone(d.id) && revokeAdvancement(d.id)));
+  let changed = 0;
+  for (const w of who) {
+    if (w.remote) changed += w.remote(give, list.map((d) => d.id)).length;
+    else changed += list.filter((d) => (give ? grant(ctx, d.id) : advancementDone(d.id) && revokeAdvancement(d.id))).length;
+  }
   const one = list.length === 1 ? list[0] : null;
-  if (!changed.length) {
+  const name = who.length === 1 ? who[0].name : `${who.length} players`;
+  if (!changed) {
     if (one) return [give ? `§cCouldn't grant advancement [${one.title}] to ${name} as they already have it` : `§cCouldn't revoke advancement [${one.title}] from ${name} as they don't have it`];
     return [give ? `§cCouldn't grant ${list.length} advancements to ${name} as they already have them` : `§cCouldn't revoke ${list.length} advancements from ${name} as they don't have them`];
   }
   if (one) return [give ? `Granted the advancement [${one.title}] to ${name}` : `Revoked the advancement [${one.title}] from ${name}`];
-  return [give ? `Granted ${changed.length} advancements to ${name}` : `Revoked ${changed.length} advancements from ${name}`];
+  return [give ? `Granted ${changed} advancements to ${name}` : `Revoked ${changed} advancements from ${name}`];
 }
 
 export function advancementComplete(a: string[]): string[] {

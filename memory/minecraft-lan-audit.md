@@ -10,9 +10,10 @@ Last updated: 2026-12-02
 - Remote chat drops section signs and control characters (`cleanChat`).
 - Client horse jump pulse survives two steers between host ticks (`host-ride.ts` `spend`).
 
+- `/gamemode`, `/xp`, `/clear`, `/advancement` apply to every selected target. `ctx.netPlayer(p)` (host.ts `remoteHandle`) gives the host copy of inventory, XP and mode sends, and a new `advcmd` host message (no PROTOCOL bump, old clients ignore it). With cheats, a stale client `inv` message can flip a remote's mode back for one round trip before the client applies `gm`.
+- `showDeathMessages` false now silences the host's `died` and `player_died` broadcasts (no automated test: host.ts has no harness).
+
 ## Open (not fixed)
-- `/gamemode`, `/xp`, `/clear`, `/advancement` with a target act on the sender (`ui/commands.ts`).
-- `showDeathMessages` false still broadcasts deaths (`host.ts` `died` and `player_died`).
 - Arrow and trident hits give players too little knockback (check singleplayer first).
 - Piercing arrows stop at the first player; avatars lack dye, trim, glint, elytra wings and use poses.
 - Host's own open container screen is not closed when a client breaks the block.

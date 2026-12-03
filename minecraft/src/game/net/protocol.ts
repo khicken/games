@@ -151,6 +151,7 @@ export type HostMsg =
   | { t: "push"; x: number; y: number; z: number }
   | { t: "cmdres"; lines: string[] }
   | { t: "advt"; trig: unknown }
+  | { t: "advcmd"; give: boolean; ids: string[] } // /advancement grant or revoke from the host; old clients ignore it
   | { t: "ride"; id: number | null } // the host entity the client now sits on, or null when it no longer does
   | { t: "tp"; id: number; dim: Dim; x: number; y: number; z: number } // id: the client applies each one once and acks it in its moves
   | { t: "respawned"; dim: Dim; x: number; y: number; z: number; msg?: string; spawn?: { x: number; y: number; z: number; bed?: boolean; set?: boolean } | null }
