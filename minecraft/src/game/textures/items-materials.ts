@@ -1,41 +1,78 @@
 import { type Painter, type Px, type Ramp, DYE as DYE_COLORS, T, rampOf, set, mix, COLORS } from "./items-paint";
-import { BALL, BOOK, DYE, EMERALD, GEM, INGOT, LUMP, NUGGET, PILE, ROD, SHARD, SHEET, STAR, TEAR, blob, speckle } from "./items-shapes";
+import { BALL, BOOK, DYE, EMERALD, GEM, NUGGET, PILE, ROD, SHARD, SHEET, STAR, TEAR, blob, speckle } from "./items-shapes";
 import { MAT, stick } from "./items-tools";
 
 const COPPER: Ramp = ["#4a1e10", "#9a4a2c", "#c86a43", "#e7895f", "#fcae86"];
 const NETH: Ramp = ["#120e10", "#2e2729", "#433b3d", "#5d555a", "#7c7278"];
 
-const ingot = (m: Ramp): Painter => (p) => T(p, INGOT, { A: m });
-// Raw ore chunk: overlapping round lumps, each lit top-left and shaded bottom-right, with dark creases between them.
-const RAW_LUMPS: readonly [number, number, number][] = [
-  [6, 6, 3.4], [10.2, 5.6, 3], [6.8, 10.4, 3.4], [11, 10.2, 3], [3.6, 9, 2.2], [13, 8, 2],
-];
-const raw = (m: Ramp, fleck: string): Painter => (p) => {
-  const depth = (x: number, y: number) => {
-    let a = -1, b = -1, g = 0;
-    for (const [cx, cy, rr] of RAW_LUMPS) {
-      const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
-      const d = rr - Math.sqrt(dx * dx + dy * dy);
-      if (d > a) [a, b, g] = [d, a, (dx + dy) / rr];
-      else if (d > b) b = d;
-    }
-    return [a, b, g];
-  };
-  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < 16 && y < 16 && depth(x, y)[0] > 0;
+type V = readonly [number, number];
+function inPoly(x: number, y: number, q: readonly V[]): boolean {
+  let hit = false;
+  for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
+    const [xi, yi] = q[i], [xj, yj] = q[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+// Faces drawn in order; a pixel takes the first face that covers its center. Then a dark outline around the whole shape.
+function faces(p: Px, list: readonly [readonly V[], (x: number, y: number) => string][], outline: string) {
+  const filled = new Uint8Array(256);
   for (let y = 0; y < 16; y++)
-    for (let x = 0; x < 16; x++) {
-      const [a, b, g] = depth(x, y);
-      if (a <= 0) continue;
-      let c = m[2];
-      if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) c = m[0];
-      else if (b > 0 && a - b < 0.8 && g > -0.2) c = m[1];
-      else if (g < -0.75) c = m[4];
-      else if (g < -0.15) c = m[3];
-      else if (g > 0.65) c = m[1];
-      set(p, x, y, c);
-    }
-  speckle(p, fleck, 4, 82);
+    for (let x = 0; x < 16; x++)
+      for (const [q, col] of list)
+        if (inPoly(x + 0.5, y + 0.5, q)) {
+          set(p, x, y, col(x, y));
+          filled[y * 16 + x] = 1;
+          break;
+        }
+  const f = (x: number, y: number) => x >= 0 && y >= 0 && x < 16 && y < 16 && filled[y * 16 + x] === 1;
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 16; x++) if (!f(x, y) && (f(x - 1, y) || f(x + 1, y) || f(x, y - 1) || f(x, y + 1))) set(p, x, y, outline);
+}
+// Ingot: a bar lying diagonally, lit top face with a bright bevel on its front edge, a mid-tone front side and a dark end.
+const ingot = (m: Ramp): Painter => (p) => {
+  const T0: V = [1.2, 8.7], T1: V = [11.2, 3.7], T2: V = [14.8, 5.5], T3: V = [4.8, 10.5];
+  const B0: V = [1.2, 10.9], B2: V = [14.8, 7.9], B3: V = [4.8, 12.9];
+  // Signed distance (in pixels) from the line a-b, positive toward the viewer.
+  const dist = (a: V, b: V) => (x: number, y: number) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    return ((x + 0.5 - a[0]) * -dy + (y + 0.5 - a[1]) * dx) / Math.hypot(dx, dy);
+  };
+  const back = dist(T0, T1), front = dist(T3, T2);
+  faces(p, [
+    [[T0, T1, T2, T3], (x, y) => (front(x, y) > -1 ? m[4] : back(x, y) < 1.1 ? m[4] : m[3])],
+    [[T3, T2, B2, B3], (x, y) => (front(x, y) > 1.6 ? m[1] : m[2])],
+    [[T0, T3, B3, B0], () => m[1]],
+  ], m[0]);
 };
+// Raw ore chunk: round lumps painted back to front, each lit from the top left with a bright spot,
+// a darker crease where it sits on the lumps behind it, and one dark outline around the whole cluster.
+const RAW_LUMPS: readonly [number, number, number][] = [
+  [10.5, 5, 3.3], [5.2, 6.2, 3.4], [12, 10, 2.9], [3.6, 10.6, 2.6], [8, 10.2, 3.9],
+];
+const lumps = (list: readonly (readonly [number, number, number])[], m: Ramp, fleck?: string, n = 3): Painter => (p) => {
+  const owner = new Int8Array(256).fill(-1);
+  list.forEach(([cx, cy, rr], k) => {
+    for (let y = 0; y < 16; y++)
+      for (let x = 0; x < 16; x++) {
+        const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.hypot(dx, dy);
+        if (d > rr) continue;
+        const under = owner[y * 16 + x] >= 0;
+        owner[y * 16 + x] = k;
+        const lit = -(dx + dy) / (rr * 1.3) + (1 - d / rr) * 0.3;
+        let c = Math.hypot(dx + rr * 0.4, dy + rr * 0.4) < 0.9 ? m[4] : lit > 0.25 ? m[3] : lit > -0.25 ? m[2] : m[1];
+        if (under && d > rr - 1) c = mix(m[0], m[1], 0.5);
+        set(p, x, y, c);
+      }
+  });
+  const f = (x: number, y: number) => x >= 0 && y >= 0 && x < 16 && y < 16 && owner[y * 16 + x] >= 0;
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 16; x++) if (!f(x, y) && (f(x - 1, y) || f(x + 1, y) || f(x, y - 1) || f(x, y + 1))) set(p, x, y, m[0]);
+  if (fleck) speckle(p, fleck, n, 82);
+};
+const raw = (m: Ramp, fleck: string) => lumps(RAW_LUMPS, m, fleck);
+const COAL_LUMPS: readonly [number, number, number][] = [[9.5, 5.6, 3.4], [5.4, 7.4, 3.6], [11, 10, 3.2], [6.6, 11, 3.4]];
+const WART_LUMPS: readonly [number, number, number][] = [[5.4, 5.6, 2.9], [10.6, 5.4, 2.9], [3.8, 10.4, 2.6], [12.2, 10.2, 2.6], [8, 9.4, 3.3]];
 const nugget = (m: Ramp): Painter => (p) => T(p, NUGGET, { A: m });
 const pile = (m: Ramp | string, fleck?: string, seed = 83): Painter => (p) => {
   blob(PILE, m, seed)(p);
@@ -104,25 +141,6 @@ const STRING = [
   "....s...........",
   "...s............",
   "..s.............",
-  "................",
-  "................",
-];
-
-const FLINT = [
-  "................",
-  "................",
-  ".......000......",
-  "......0###0.....",
-  ".....0#####0....",
-  "....0######0....",
-  "....0#######0...",
-  "...0########0...",
-  "...0#########0..",
-  "...0#########0..",
-  "..0##########0..",
-  "..0#########0...",
-  "...0#######0....",
-  "....0000000.....",
   "................",
   "................",
 ];
@@ -367,8 +385,8 @@ const RED_COVER = rampOf("#8e3a2a", "#2a0e08");
 export const MATERIAL_PAINTERS: Record<string, Painter> = {
   stick: (p) => stick(p, 3, 12, 10, { S: ["#3a2a0e", "#5e4520", "#896727", "#a88a52", "#c2a46c"] }),
   debug_stick: (p) => stick(p, 3, 12, 10, { S: ["#3a2a0e", "#5e4520", "#896727", "#a88a52", "#c2a46c"] }),
-  coal: (p) => T(p, LUMP, { A: ["#0b0b0b", "#1c1c1c", "#2c2c2c", "#3e3e3e", "#585858"] }, 101),
-  charcoal: (p) => T(p, LUMP, { A: ["#100c08", "#2a2018", "#3e3024", "#544232", "#6e5842"] }, 102),
+  coal: lumps(COAL_LUMPS, ["#040404", "#151515", "#232323", "#363636", "#6a6a6a"], "#4a4a4a", 4),
+  charcoal: lumps(COAL_LUMPS, ["#0e0905", "#271c13", "#3a2b1f", "#52402f", "#7e6650"], "#5c4836", 4),
   diamond: (p) => T(p, GEM, { A: MAT.diamond }),
   emerald: (p) => T(p, EMERALD, { A: ["#00361a", "#00863c", "#17c65a", "#41f384", "#b2ffd0"] }),
   lapis_lazuli: (p) => {
@@ -383,14 +401,14 @@ export const MATERIAL_PAINTERS: Record<string, Painter> = {
   brick: (p) => T(p, BRICK, { A: rampOf("#a4523a", "#3a140a") }),
   nether_brick: (p) => T(p, BRICK, { A: rampOf("#4a2026", "#160608") }),
   resin_brick: (p) => T(p, BRICK, { A: rampOf("#f08a34", "#5a2208") }),
-  raw_iron: raw(rampOf("#c8a88a", "#3e2e22"), "#e8d4c0"),
-  raw_gold: raw(MAT.golden, "#fffda5"),
-  raw_copper: raw(COPPER, "#5ec29a"),
+  raw_iron: raw(["#3a261c", "#86624c", "#b88a6c", "#d6ab8c", "#f0d2bc"], "#9a7058"),
+  raw_gold: raw(["#4a2a00", "#b06a10", "#e0a420", "#f6d23c", "#fff3a0"], "#9a5a0c"),
+  raw_copper: raw(["#43190c", "#8e3f22", "#c0603a", "#e08458", "#f6b08a"], "#7a3418"),
   iron_nugget: nugget(MAT.iron),
   gold_nugget: nugget(MAT.golden),
   netherite_scrap: (p) => {
-    T(p, SCRAP, { A: rampOf("#5a3a30", "#1a0e0a") }, 104);
-    for (let x = 3; x < 13; x += 3) for (let y = 5; y < 11; y++) set(p, x + (y & 1), y, "#3a2420");
+    lumps(COAL_LUMPS, ["#160c09", "#3a2620", "#57392f", "#6e4c40", "#8e6c5e"])(p);
+    for (const [x, y] of [[4, 6], [5, 7], [9, 4], [10, 5], [11, 6], [6, 11], [7, 12], [12, 10], [12, 11]]) set(p, x, y, "#2a1a14");
   },
   redstone: pile(rampOf("#c01010", "#3a0000"), "#ff4a3a"),
   glowstone_dust: pile(rampOf("#d8a040", "#4a3010"), "#fff07a", 85),
@@ -400,7 +418,13 @@ export const MATERIAL_PAINTERS: Record<string, Painter> = {
   bone_meal: pile(rampOf("#d8d8cc", "#6a6a60"), "#ffffff", 89),
   string: (p) => T(p, STRING, { s: "#ececec" }),
   feather: (p) => T(p, FEATHER, { A: ["#7a7a7a", "#c8c8c8", "#e0e0e0", "#f2f2f2", "#ffffff"], q: "#9a9a9a" }, 105),
-  flint: (p) => T(p, FLINT, { A: ["#141414", "#2e2e2e", "#454545", "#5c5c5c", "#7a7a7a"] }, 106),
+  flint: (p) => {
+    const c: V = [7.2, 7.4], P: V[] = [[8.5, 1], [12.8, 6], [12.2, 11.5], [8.5, 14.6], [3.6, 13], [2.6, 7.6], [5, 3.6]];
+    const tri = (i: number) => [c, P[i], P[(i + 1) % P.length]] as const;
+    const tones = ["#8a8a8a", "#4a4a4a", "#303030", "#222222", "#3a3a3a", "#5c5c5c", "#747474"];
+    faces(p, tones.map((t, i) => [tri(i), () => t] as const), "#0e0e0e");
+    for (const [x, y] of [[7, 2], [8, 3], [5, 5], [4, 7]]) set(p, x, y, "#b0b0b0");
+  },
   leather: (p) => T(p, HIDE, { A: rampOf("#a0583a", "#3a1a0c") }, 107),
   rabbit_hide: (p) => T(p, HIDE, { A: rampOf("#c8a080", "#4a3020") }, 108),
   bone: (p) => T(p, BONE, { A: ["#5a5448", "#c8c4b0", "#e2dece", "#f2efe4", "#ffffff"] }, 109),
@@ -527,10 +551,7 @@ export const MATERIAL_PAINTERS: Record<string, Painter> = {
       "................",
       "................",
     ], { A: ["#060606", "#141414", "#1e1e1e", "#2e2e2e", "#4a4a4a"] }, 132),
-  nether_wart: (p) => {
-    T(p, LUMP, { A: rampOf("#8a1a1a", "#2a0404") }, 133);
-    speckle(p, "#c84040", 6, 134);
-  },
+  nether_wart: lumps(WART_LUMPS, ["#2a0406", "#6a0e12", "#981c1e", "#c0302c", "#e86050"]),
 };
 
 for (const c of COLORS)

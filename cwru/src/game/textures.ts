@@ -1,0 +1,303 @@
+// Shared canvas textures. No image files: everything is drawn once on a canvas and cached.
+// Every texture tiles (RepeatWrapping) and is meant for world-space UVs: uv = worldPos / tex.userData.meters.
+// Use worldUV(geometry, meters) to write such UVs onto a merged BufferGeometry.
+// Call only in the browser (needs document). Textures are shared: never dispose() them per mesh.
+
+import * as THREE from "three";
+
+type Ctx = CanvasRenderingContext2D;
+const cache = new Map<string, THREE.CanvasTexture>();
+
+// Deterministic RNG so textures look the same every load.
+function rng(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+function make(key: string, size: number, meters: number, draw: (g: Ctx, n: number, r: () => number) => void, srgb = true): THREE.CanvasTexture {
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d")!;
+  draw(g, size, rng(key.length * 7919 + key.charCodeAt(0) * 31));
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.userData.meters = meters;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  cache.set(key, t);
+  return t;
+}
+
+// Speckle noise drawn tileably (wraps around edges).
+function speckle(g: Ctx, n: number, r: () => number, count: number, size: number, colors: string[], alpha: number) {
+  g.globalAlpha = alpha;
+  for (let i = 0; i < count; i++) {
+    const x = r() * n,
+      y = r() * n,
+      s = size * (0.4 + r());
+    g.fillStyle = colors[(r() * colors.length) | 0];
+    for (const dx of [0, -n, n]) for (const dy of [0, -n, n]) if (x + dx > -s && x + dx < n + s && y + dy > -s && y + dy < n + s) g.fillRect(x + dx, y + dy, s, s);
+  }
+  g.globalAlpha = 1;
+}
+
+// Soft tileable blotches for large-scale tone variation.
+function blotch(g: Ctx, n: number, r: () => number, count: number, rad: number, color: string, alpha: number) {
+  for (let i = 0; i < count; i++) {
+    const x = r() * n,
+      y = r() * n,
+      rr = rad * (0.5 + r());
+    for (const dx of [0, -n, n])
+      for (const dy of [0, -n, n]) {
+        const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rr);
+        gr.addColorStop(0, color);
+        gr.addColorStop(1, "rgba(0,0,0,0)");
+        g.globalAlpha = alpha;
+        g.fillStyle = gr;
+        g.fillRect(x + dx - rr, y + dy - rr, rr * 2, rr * 2);
+      }
+  }
+  g.globalAlpha = 1;
+}
+
+/** Lawn grass. One tile = 8 m. Slightly desaturated so the December tint and snow blend read well. */
+export function grassTexture(): THREE.CanvasTexture {
+  return make("grass", 512, 8, (g, n, r) => {
+    g.fillStyle = "#6f8f45";
+    g.fillRect(0, 0, n, n);
+    blotch(g, n, r, 18, 90, "rgba(140,160,70,1)", 0.25);
+    blotch(g, n, r, 14, 80, "rgba(60,90,40,1)", 0.25);
+    // blades
+    for (let i = 0; i < 9000; i++) {
+      const x = r() * n,
+        y = r() * n,
+        l = 2 + r() * 5,
+        a = -Math.PI / 2 + (r() - 0.5) * 0.9;
+      const v = r();
+      g.strokeStyle = v < 0.33 ? "#5c7d38" : v < 0.66 ? "#86a656" : "#76954a";
+      g.globalAlpha = 0.55;
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    speckle(g, n, r, 500, 2, ["#9a9560", "#5a6a30"], 0.35);
+  });
+}
+
+/** Concrete sidewalk with expansion joints every 1.5 m. One tile = 3 m. */
+export function pathTexture(): THREE.CanvasTexture {
+  return make("path", 256, 3, (g, n, r) => {
+    g.fillStyle = "#b9b4aa";
+    g.fillRect(0, 0, n, n);
+    blotch(g, n, r, 10, 50, "rgba(150,145,135,1)", 0.35);
+    speckle(g, n, r, 3000, 1.3, ["#a29d93", "#cfcac0", "#8f8a80"], 0.5);
+    g.strokeStyle = "rgba(70,65,60,0.55)";
+    g.lineWidth = 2;
+    for (const p of [0, n / 2]) {
+      g.beginPath();
+      g.moveTo(p + 1, 0);
+      g.lineTo(p + 1, n);
+      g.moveTo(0, p + 1);
+      g.lineTo(n, p + 1);
+      g.stroke();
+    }
+  });
+}
+
+/** Red-brick paver path (herringbone-ish running bond), like the Case Quad walks. One tile = 2 m. */
+export function brickPathTexture(): THREE.CanvasTexture {
+  return make("brickpath", 256, 2, (g, n, r) => {
+    g.fillStyle = "#6e4a3c";
+    g.fillRect(0, 0, n, n);
+    const bw = n / 10,
+      bh = n / 20;
+    for (let row = 0; row < 20; row++)
+      for (let col = -1; col < 11; col++) {
+        const x = col * bw + (row % 2 ? bw / 2 : 0),
+          y = row * bh;
+        const v = r();
+        const c = v < 0.3 ? [150, 72, 52] : v < 0.6 ? [128, 62, 46] : v < 0.85 ? [165, 88, 64] : [112, 58, 48];
+        const k = 0.9 + r() * 0.2;
+        g.fillStyle = `rgb(${(c[0] * k) | 0},${(c[1] * k) | 0},${(c[2] * k) | 0})`;
+        g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+      }
+    speckle(g, n, r, 1200, 1.2, ["#3c2a22", "#b07a60"], 0.3);
+  });
+}
+
+/** Asphalt. One tile = 6 m. */
+export function asphaltTexture(): THREE.CanvasTexture {
+  return make("asphalt", 256, 6, (g, n, r) => {
+    g.fillStyle = "#4a4b4e";
+    g.fillRect(0, 0, n, n);
+    blotch(g, n, r, 8, 60, "rgba(30,30,34,1)", 0.35);
+    blotch(g, n, r, 6, 50, "rgba(110,110,112,1)", 0.15);
+    speckle(g, n, r, 6000, 1, ["#5d5e60", "#3a3a3d", "#6a6a6a", "#2e2f31"], 0.6);
+    // a crack or two
+    g.strokeStyle = "rgba(20,20,22,0.5)";
+    g.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      let x = r() * n,
+        y = r() * n;
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let k = 0; k < 8; k++) {
+        x += (r() - 0.5) * 24;
+        y += (r() - 0.5) * 24;
+        g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+  });
+}
+
+/** Wall brick (running bond, mortar lines). One tile = 2.4 m (about 32 courses). For buildings. */
+export function brickTexture(tone: "red" | "tan" | "brown" = "red"): THREE.CanvasTexture {
+  const base = tone === "red" ? [150, 70, 52] : tone === "tan" ? [190, 160, 120] : [118, 78, 58];
+  return make("brick-" + tone, 512, 2.4, (g, n, r) => {
+    g.fillStyle = tone === "tan" ? "#cfc6b4" : "#bdb4a6";
+    g.fillRect(0, 0, n, n);
+    const rows = 32,
+      cols = 8,
+      bh = n / rows,
+      bw = n / cols;
+    for (let row = 0; row < rows; row++)
+      for (let col = -1; col <= cols; col++) {
+        const x = col * bw + (row % 2 ? bw / 2 : 0),
+          y = row * bh;
+        const k = 0.82 + r() * 0.3;
+        g.fillStyle = `rgb(${Math.min(255, base[0] * k) | 0},${Math.min(255, base[1] * k) | 0},${Math.min(255, base[2] * k) | 0})`;
+        g.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+      }
+    speckle(g, n, r, 2500, 1.2, ["rgba(0,0,0,0.6)", "rgba(255,255,255,0.4)"], 0.25);
+    blotch(g, n, r, 6, 120, "rgba(40,30,25,1)", 0.12);
+  });
+}
+
+/** Dressed sandstone / limestone blocks (Adelbert, Amasa, Severance look). One tile = 3 m. */
+export function stoneTexture(tone: "sand" | "grey" | "white" = "sand"): THREE.CanvasTexture {
+  const base = tone === "sand" ? [196, 178, 146] : tone === "grey" ? [160, 158, 152] : [222, 216, 204];
+  return make("stone-" + tone, 512, 3, (g, n, r) => {
+    g.fillStyle = "#8a8378";
+    g.fillRect(0, 0, n, n);
+    const rows = 8,
+      bh = n / rows;
+    for (let row = 0; row < rows; row++) {
+      let x = row % 2 ? -bh * 0.7 : 0;
+      while (x < n) {
+        const w = bh * (1.4 + r() * 1.4);
+        const k = 0.88 + r() * 0.18;
+        g.fillStyle = `rgb(${Math.min(255, base[0] * k) | 0},${Math.min(255, base[1] * k) | 0},${Math.min(255, base[2] * k) | 0})`;
+        g.fillRect(x + 1.5, row * bh + 1.5, w - 3, bh - 3);
+        if (x + w > n) {
+          g.fillRect(x - n + 1.5, row * bh + 1.5, w - 3, bh - 3);
+        }
+        x += w;
+      }
+    }
+    speckle(g, n, r, 4000, 1.3, ["rgba(90,80,70,1)", "rgba(240,235,225,1)"], 0.18);
+    blotch(g, n, r, 8, 100, "rgba(60,55,50,1)", 0.12);
+  });
+}
+
+/** Plaza flagstone pavers (square slabs). One tile = 4 m. */
+export function plazaTexture(): THREE.CanvasTexture {
+  return make("plaza", 256, 4, (g, n, r) => {
+    g.fillStyle = "#7f7a72";
+    g.fillRect(0, 0, n, n);
+    const k = 4,
+      s = n / k;
+    for (let i = 0; i < k; i++)
+      for (let j = 0; j < k; j++) {
+        const v = 0.85 + r() * 0.2;
+        g.fillStyle = `rgb(${(178 * v) | 0},${(170 * v) | 0},${(158 * v) | 0})`;
+        g.fillRect(i * s + 1.5, j * s + 1.5, s - 3, s - 3);
+      }
+    speckle(g, n, r, 2500, 1.2, ["#8c867c", "#d2ccc2"], 0.35);
+  });
+}
+
+/** Fresh snow, mostly white with blue-grey drifts. One tile = 10 m. */
+export function snowTexture(): THREE.CanvasTexture {
+  return make("snow", 256, 10, (g, n, r) => {
+    g.fillStyle = "#eef2f7";
+    g.fillRect(0, 0, n, n);
+    speckle(g, n, r, 2500, 0.8, ["#ffffff", "#dfe6ef"], 0.35);
+  });
+}
+
+/** Dirt / mulch under trees and planting beds. One tile = 4 m. */
+export function dirtTexture(): THREE.CanvasTexture {
+  return make("dirt", 256, 4, (g, n, r) => {
+    g.fillStyle = "#5b4636";
+    g.fillRect(0, 0, n, n);
+    blotch(g, n, r, 10, 40, "rgba(40,30,22,1)", 0.4);
+    speckle(g, n, r, 4000, 1.6, ["#6e5644", "#3c2c20", "#7d6650"], 0.6);
+  });
+}
+
+/** Generic greyscale noise (linear, not sRGB) for roughness / detail. One tile = 4 m. */
+export function noiseTexture(): THREE.CanvasTexture {
+  return make(
+    "noise",
+    256,
+    4,
+    (g, n, r) => {
+      g.fillStyle = "#808080";
+      g.fillRect(0, 0, n, n);
+      blotch(g, n, r, 20, 50, "rgba(255,255,255,1)", 0.2);
+      blotch(g, n, r, 20, 50, "rgba(0,0,0,1)", 0.2);
+      speckle(g, n, r, 4000, 1, ["#000", "#fff"], 0.15);
+    },
+    false,
+  );
+}
+
+/**
+ * Write world-space UVs into a geometry: horizontal faces get (x, z) / meters, vertical faces get
+ * (along-wall, y) / meters, picked per vertex from the normal. Call after the geometry is in world space.
+ */
+export function worldUV(geo: THREE.BufferGeometry, meters: number): THREE.BufferGeometry {
+  const p = geo.getAttribute("position") as THREE.BufferAttribute;
+  let nrm = geo.getAttribute("normal") as THREE.BufferAttribute | undefined;
+  if (!nrm) {
+    geo.computeVertexNormals();
+    nrm = geo.getAttribute("normal") as THREE.BufferAttribute;
+  }
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    const nx = Math.abs(nrm.getX(i)),
+      ny = Math.abs(nrm.getY(i)),
+      nz = Math.abs(nrm.getZ(i));
+    let u: number, v: number;
+    if (ny >= nx && ny >= nz) {
+      u = x;
+      v = z;
+    } else if (nx >= nz) {
+      u = z;
+      v = y;
+    } else {
+      u = x;
+      v = y;
+    }
+    uv[i * 2] = u / meters;
+    uv[i * 2 + 1] = v / meters;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
