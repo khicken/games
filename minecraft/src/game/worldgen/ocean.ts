@@ -121,13 +121,7 @@ export function monument(w: Writer, s: Start) {
   const y0 = 39;
   const f = frame(w, s.x, y0, s.z, r.int(4), s.seed);
   fill(f, -29, 1, -29, 28, 62 - y0, 28, WATER);
-  for (const a of [-28, -14, 0, 13, 27]) {
-    for (const b of [-28, -14, 0, 13, 27]) {
-      if (a !== -28 && a !== 27 && b !== -28 && b !== 27) continue;
-      fill(f, a, -1, b, a + 1, -1, b + 1, S(PRIS));
-      underfill(f, a, b, a + 1, b + 1, S(PRIS), -2, 30);
-    }
-  }
+  underfill(f, -29, -29, 28, 28, S(PRIS), -1, 30);
   fill(f, -29, 0, -29, 28, 0, 28, S(BRICK));
   const wall = (x: number, y: number, z: number) => {
     const v = rnd(f, x, y, z);
