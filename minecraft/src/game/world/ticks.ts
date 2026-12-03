@@ -2,6 +2,7 @@ import type { BlockBehavior, GameCtx } from "../contracts";
 import { MIN_Y, SECTIONS } from "../contracts";
 import { BLOCKS, blockByName } from "../blocks/registry";
 import { IMPLICIT_WATER, WATER_ID, WATER_SOURCE } from "../blocks/waterlog";
+import { tickIceAndSnow } from "../mechanics/weather";
 import { chunkKey, type Store } from "./store";
 
 const MAX_SCHEDULED_PER_TICK = 65536;
@@ -132,7 +133,6 @@ export function createTicker(store: Store, behaviors: Record<string, BlockBehavi
 
   const runRandom = (ctx: GameCtx, centerX: number, centerZ: number, extra?: { cx: number; cz: number }[]) => {
     const speed = ctx.rules?.randomTickSpeed ?? 3;
-    if (speed <= 0) return;
     const ccx = centerX >> 4;
     const ccz = centerZ >> 4;
     const rnd = ctx.random;
@@ -145,6 +145,11 @@ export function createTicker(store: Store, behaviors: Record<string, BlockBehavi
       if (!c.announced) continue;
       const bx = c.cx << 4;
       const bz = c.cz << 4;
+      if (rnd() < 1 / 16) {
+        const r = (rnd() * 256) | 0;
+        tickIceAndSnow(ctx, bx + (r & 15), bz + (r >> 4));
+      }
+      if (speed <= 0) continue;
       for (let sy = 0; sy < SECTIONS; sy++) {
         if (c.tickable[sy] === 0) continue;
         for (let k = 0; k < speed; k++) {

@@ -764,6 +764,7 @@ export interface Rules {
   doWardenSpawning?: boolean;
   disableRaids?: boolean;
   playersSleepingPercentage?: number;
+  snowAccumulationHeight?: number;
   waterSourceConversion?: boolean;
   lavaSourceConversion?: boolean;
   maxEntityCramming?: number;
