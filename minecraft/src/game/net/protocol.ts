@@ -51,7 +51,8 @@ export interface WelcomeMsg {
   rules: Rules;
   cheats: boolean;
   gameMode: GameMode;
-  spawn: { x: number; y: number; z: number };
+  spawn: { x: number; y: number; z: number }; // the world spawn
+  at?: { x: number; y: number; z: number }; // where this player starts, spread around the world spawn
   time: TimeMsg;
   save?: PlayerRecord; // this name played here before
 }
@@ -116,7 +117,7 @@ export type ClientMsg =
   | { t: "delta"; hp: number; food: number; sat: number }
   | { t: "exh"; v: number }
   | { t: "pst"; eff: [string, number][]; abs: number; max: number; block: boolean; gm: GameMode }
-  | { t: "respawn" }
+  | { t: "respawn"; ask?: boolean } // ask: the host picks where to respawn
   | { t: "cmd"; line: string }
   | { t: "bye" };
 
@@ -148,6 +149,7 @@ export type HostMsg =
   | { t: "cmdres"; lines: string[] }
   | { t: "advt"; trig: unknown }
   | { t: "tp"; x: number; y: number; z: number }
+  | { t: "respawned"; dim: Dim; x: number; y: number; z: number; msg?: string; spawn?: { x: number; y: number; z: number; bed?: boolean; set?: boolean } | null }
   | { t: "effect"; id: string; amp: number; ticks: number }
   | { t: "fire"; ticks: number } // set on fire for at least this many ticks; 0 puts the fire out
   | { t: "wake" }

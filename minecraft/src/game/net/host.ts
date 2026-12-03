@@ -11,6 +11,7 @@ import { finishBrush } from "../systems/features/archaeology";
 import { isHeart, naturalHeartXp } from "../systems/creaking-heart";
 import { itemDef } from "../items/registry";
 import { makeBody } from "../player/physics";
+import { chooseRespawn, type Personal } from "../player/respawn";
 import { BLOCK_REACH, CREATIVE_ENTITY_BONUS, CREATIVE_REACH_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, STEW_EFFECTS } from "../player/stats";
 import { IMPLICIT_WATER } from "../blocks/waterlog";
 import { freeSwap, isPartner, moveOk, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
@@ -71,6 +72,9 @@ interface Remote {
   joinedAt: number;
   arrive: Arrival | null;
   respawnTick: number;
+  // Waiting for the host to pick a spot (the join, or a respawn), and for the client to move there.
+  want: { since: number; join: boolean; need?: KeepCenter } | null;
+  awaitTp: { x: number; z: number; until: number } | null;
   hp: Health;
   owner: HealthOwner;
   guard: Guard;
@@ -238,7 +242,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       get dead() {
         return r.hp.dead || (r.f & F.dead) !== 0;
       },
-      spawn: meta.spawn ?? { x: 0, y: 80, z: 0 },
+      spawn: { ...worldSpawnOf() },
       effects: [],
       thirdPerson: 0 as const,
       target: null,
@@ -507,12 +511,12 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     const old = Object.hasOwn(meta.players, name) ? meta.players[name] : undefined;
     const record: PlayerRecord = old && isDim(old.dim) ? old : { dim: "overworld", player: undefined, inventory: undefined };
     const saved = record.player as { pos?: [number, number, number] } | undefined;
-    const sp = meta.spawn ?? { ...findSpawn(meta.seed), y: 80 };
+    const sp = worldSpawnOf();
     const pos = saved?.pos ? new THREE.Vector3(saved.pos[0], saved.pos[1], saved.pos[2]) : new THREE.Vector3(sp.x + 0.5, sp.y, sp.z + 0.5);
     const r: Remote = {
       peer, num: nextNum++, name, skin: 0, look: null, dim: record.dim, pos, speed: 0, pair: null, yaw: 0, pitch: 0, f: 0, sw: 0,
       eq: { held: null, off: null, armor: [null, null, null, null] }, center: null, reqs: new Map(), tracker: createTracker(),
-      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, moveTick: tick, joinedAt: performance.now(), arrive: null, respawnTick: -1e9,
+      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, moveTick: tick, joinedAt: performance.now(), arrive: null, respawnTick: -1e9, want: saved?.pos ? null : { since: tick, join: true }, awaitTp: null,
       hp: newHealth(), owner: null!, shot: newShotState(), lastHit: null, guard: createGuard(record.inventory, Number((record.player as { xpTotal?: number } | undefined)?.xpTotal) || 0),
     };
     r.owner = {
@@ -536,15 +540,58 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     r.proxy.gameMode = opts.gameMode;
     remotes.set(peer, r);
     ensureDim(r.dim);
+    const first = settle(r);
     const tm = g.ctx.time;
     send(r, {
       t: "welcome", v: PROTOCOL, you: r.num, hostName, worldName: meta.name, seed: meta.seed, rules: { ...meta.rules, cheats: opts.cheats }, cheats: opts.cheats,
-      gameMode: opts.gameMode, spawn: sp, time: { t: "time", tick: tm.tick, dayTime: tm.dayTime, day: tm.day, rain: tm.rain, thunder: tm.thunder }, save: record.player ? record : undefined,
+      gameMode: opts.gameMode, spawn: { x: sp.x, y: sp.y, z: sp.z }, at: first ? { x: first.x, y: first.y, z: first.z } : undefined, time: { t: "time", tick: tm.tick, dayTime: tm.dayTime, day: tm.day, rain: tm.rain, thunder: tm.thunder }, save: record.player ? record : undefined,
     });
     const looks = [{ id: 0, look: hostLook }];
     for (const o of remotes.values()) if (o.look && o !== r) looks.push({ id: o.num, look: o.look });
     send(r, { t: "skins", list: looks });
     say(`§e${name} joined the game`);
+  }
+
+  function worldSpawnOf() {
+    return meta.worldSpawn ?? { ...findSpawn(meta.seed), y: 80 };
+  }
+
+  function personalOf(v: unknown): Personal | null {
+    const s = v as Partial<Personal> | null | undefined;
+    if (!s || typeof s !== "object" || !Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z)) return null;
+    return { x: s.x!, y: s.y!, z: s.z!, ...(s.bed === true ? { bed: true } : {}), ...(s.set === true ? { set: true } : {}) };
+  }
+
+  // Vanilla respawn for one player: its own bed (or /spawnpoint with cheats), else the world spawn spread over spawnRadius.
+  // Returns null while the terrain it needs is still loading.
+  function settle(r: Remote): { dim: Dim; x: number; y: number; z: number; msg?: string; spawn?: Personal | null } | null {
+    const w = r.want;
+    if (!w) return null;
+    ensureDim("overworld");
+    const c = ctxFor("overworld");
+    if (!c) return null;
+    const ws = worldSpawnOf();
+    const pl = r.record.player as { spawn?: unknown } | undefined;
+    const ch = chooseRespawn(c, personalOf(pl?.spawn), ws, { radius: c.rules.spawnRadius ?? 10, spread: r.proxy.gameMode !== "adventure", allowSet: opts.cheats, rand: Math.random });
+    if (ch.wait && tick - w.since <= 100) {
+      w.need = { cx: ch.wait.x >> 4, cz: ch.wait.z >> 4, r: 2 };
+      return null;
+    }
+    const [x, y, z] = ch.spot ?? [ws.x + 0.5, ws.y, ws.z + 0.5];
+    r.want = null;
+    r.pos.set(x, y, z);
+    r.f = 0;
+    if (!w.join) r.awaitTp = { x, z, until: tick + 60 };
+    if (ch.spawn !== undefined) {
+      const sp = ch.spawn ?? { x: ws.x, y: ws.y, z: ws.z };
+      r.proxy.spawn = sp;
+      if (pl && typeof pl === "object") (pl as { spawn?: unknown }).spawn = sp;
+    }
+    return { dim: "overworld", x, y, z, msg: ch.msg, spawn: ch.spawn };
+  }
+
+  function answer(r: Remote, s: ReturnType<typeof settle>) {
+    if (s) send(r, { t: "respawned", ...s });
   }
 
   function leave(peer: string, quiet = false) {
@@ -624,6 +671,10 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       case "move": {
         const x = num(m.x), y = num(m.y, -200, 1000), z = num(m.z);
         if (x === null || y === null || z === null) return;
+        if (r.awaitTp) {
+          if (tick <= r.awaitTp.until && Math.hypot(x - r.awaitTp.x, z - r.awaitTp.z) > 6) return;
+          r.awaitTp = null;
+        }
         if (m.dim !== r.dim) return;
         const ticks = Math.max(1, tick - r.moveTick);
         const fast = r.proxy.gameMode === "creative" || r.proxy.gameMode === "spectator";
@@ -934,10 +985,15 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         return;
       }
       case "respawn":
-        if (r.hp.dead || r.f & F.dead) r.respawnTick = tick;
+        const wasDead = r.hp.dead || (r.f & F.dead) !== 0;
+        if (wasDead) r.respawnTick = tick;
         resetHealth(r.hp);
         r.guard.respawned();
         r.joinedAt = performance.now();
+        if (m.ask && wasDead) {
+          r.want = { since: tick, join: false };
+          answer(r, settle(r));
+        }
         return;
       case "cmd": {
         if (limited(r, "chat")) return;
@@ -1173,11 +1229,19 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       hookCommands(ctx, g.dim);
       setPvpHook(ctx, pvpHook);
       (g.player as unknown as { netId: number }).netId = 0;
-      const mainKeep: KeepCenter[] = [];
-      for (const r of remotes.values()) if (r.dim === g.dim && r.center) mainKeep.push(r.center);
-      g.world.keep(mainKeep);
+      for (const r of remotes.values()) {
+        if (!r.want) continue;
+        const s = settle(r);
+        if (s && r.want === null) send(r, r.awaitTp ? { t: "respawned", ...s } : { t: "tp", x: s.x, y: s.y, z: s.z });
+      }
+      const loads: { r: Remote; dim: Dim; c: KeepCenter }[] = [];
+      for (const r of remotes.values()) {
+        if (r.center) loads.push({ r, dim: r.dim, c: r.center });
+        if (r.want?.need) loads.push({ r, dim: "overworld", c: r.want.need });
+      }
+      g.world.keep(loads.filter((l) => l.dim === g.dim).map((l) => l.c));
       for (const [d, st] of dims) {
-        const inDim = [...remotes.values()].filter((r) => r.dim === d && r.center);
+        const inDim = loads.filter((l) => l.dim === d);
         if (!inDim.length) {
           if (!st.emptySince) st.emptySince = performance.now();
           else if (performance.now() - st.emptySince > 10000) {
@@ -1187,7 +1251,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           continue;
         }
         st.emptySince = 0;
-        const focus = inDim[0];
+        const focus = inDim[0].r;
         st.sub.player = focus.proxy;
         st.sub.inventory = (focus.proxy as unknown as { inv: Inventory }).inv; // the wrapper that sends what is picked up
         st.sub.playerFor = picker(d);
@@ -1196,7 +1260,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         setPvpHook(st.sub, pvpHook);
         try {
           ticking = st.sub;
-          tickDim(st, focus.center!, inDim.slice(1).map((r) => r.center!));
+          tickDim(st, inDim[0].c, inDim.slice(1).map((l) => l.c));
           st.bes?.tick(st.sub);
         } catch (e) {
           console.warn("net dim tick:", e);

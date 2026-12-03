@@ -24,6 +24,8 @@ export interface GameInternals {
   actionBar(text: string): void;
   route(e: GameEvent): void;
   systemsSave(): Record<string, unknown>;
+  // The host picked where this player respawns. sp is the personal spawn to keep, null for none.
+  respawnTo(at: { dim: Dim; x: number; y: number; z: number }, sp?: { x: number; y: number; z: number; bed?: boolean; set?: boolean } | null): void;
 }
 
 // Hooks game.ts calls. A host implements the world hand-off; a client implements the remote world and mirrors.

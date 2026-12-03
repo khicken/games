@@ -236,11 +236,15 @@ export function createPlayer(getCtx: () => GameCtx, input: InputApi): PlayerHand
       body.vel.set(0, 0, 0);
       body.fallDistance = 0;
     },
-    respawn() {
+    respawn(stay?: boolean) {
       const ctx = getCtx();
       respawnState(p);
       p.deathTime = 0;
       p.sleeping = false;
+      if (stay) {
+        interaction.reset();
+        return;
+      }
       const spot = bedStandSpot(ctx, Math.floor(p.spawn.x), Math.floor(p.spawn.y), Math.floor(p.spawn.z));
       let y = spot ? spot[1] : p.spawn.y;
       const x = spot ? spot[0] : p.spawn.x + 0.5, z = spot ? spot[2] : p.spawn.z + 0.5;
@@ -676,7 +680,7 @@ export function createPlayer(getCtx: () => GameCtx, input: InputApi): PlayerHand
       p.xpTotal = num(s.xpTotal, 0);
       if (s.gameMode === "survival" || s.gameMode === "creative" || s.gameMode === "adventure" || s.gameMode === "spectator") p.gameMode = s.gameMode;
       p.flying = !!s.flying && p.gameMode !== "survival" && p.gameMode !== "adventure";
-      if (s.spawn && typeof s.spawn === "object") p.spawn = { x: num(s.spawn.x, 0), y: num(s.spawn.y, 80), z: num(s.spawn.z, 0), ...((s.spawn as { bed?: boolean }).bed ? { bed: true } : {}) };
+      if (s.spawn && typeof s.spawn === "object") p.spawn = { x: num(s.spawn.x, 0), y: num(s.spawn.y, 80), z: num(s.spawn.z, 0), ...((s.spawn as { bed?: boolean }).bed ? { bed: true } : {}), ...((s.spawn as { set?: boolean }).set ? { set: true } : {}) };
       p.effects.length = 0;
       if (Array.isArray(s.effects)) for (const e of s.effects) if (e && typeof e.id === "string") p.effects.push({ id: e.id, amplifier: num(e.amplifier, 0), ticks: num(e.ticks, 0) });
       p.maxHealth = 20 + 4 * p.hasEffect("health_boost");

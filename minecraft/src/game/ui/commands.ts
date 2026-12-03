@@ -523,7 +523,6 @@ const COMMANDS: Cmd[] = [
       const p = ctx.player.body.pos;
       const pos = a.length >= 3 ? xyz(ctx, a, 0, false) : { x: p.x, y: p.y, z: p.z };
       const s = { x: Math.floor(pos.x), y: Math.floor(pos.y), z: Math.floor(pos.z) };
-      ctx.player.spawn = s;
       if (ctx.world.spawn) Object.assign(ctx.world.spawn, s);
       return [`Set the world spawn point to ${s.x}, ${s.y}, ${s.z} [${Number(a[3] ?? 0).toFixed(1)}]`];
     },
@@ -538,7 +537,7 @@ const COMMANDS: Cmd[] = [
       const p = ctx.player.body.pos;
       const pos = b.length >= 3 ? xyz(ctx, b, 0, false) : { x: p.x, y: p.y, z: p.z };
       const s = { x: Math.floor(pos.x), y: Math.floor(pos.y), z: Math.floor(pos.z) };
-      ctx.player.spawn = s;
+      ctx.player.spawn = { ...s, set: true } as typeof ctx.player.spawn;
       return [`Set spawn point to ${s.x}, ${s.y}, ${s.z} [${Number(b[3] ?? 0).toFixed(1)}] in minecraft:${ctx.world.dim === "overworld" ? "overworld" : ctx.world.dim === "nether" ? "the_nether" : "the_end"} for ${playerName}`];
     },
   },
