@@ -197,7 +197,7 @@ function tick(e: Entity, ctx: GameCtx) {
   const sunk = under ? ((e.data._sunk as number) ?? 0) + 1 : 0;
   e.data._sunk = sunk;
   if (sunk >= 60) {
-    if (isRidden(ctx, e)) dismountPlayer(ctx);
+    if (isRidden(ctx, e) || e.data._netRider !== undefined) dismountPlayer(ctx, e);
     for (const m of mobPassengers(ctx, e, [])) dismountMob(m);
   }
   // Vanilla Boat.floatBoat.

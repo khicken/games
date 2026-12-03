@@ -4,7 +4,7 @@ import type { BlockEntityData, BlockState, ClickKind, ContainerKind, ContainerVi
 import type { Look } from "./skins";
 import { ROOM_WORDS } from "./room-words";
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const MAX_PLAYERS = 8;
 
 export const BIN = { chunk: 1, ents: 2 } as const;
@@ -119,6 +119,8 @@ export type ClientMsg =
   | { t: "pst"; eff: [string, number][]; abs: number; max: number; block: boolean; gm: GameMode }
   | { t: "respawn"; ask?: boolean } // ask: the host picks where to respawn
   | { t: "cmd"; line: string }
+  | { t: "steer"; forward: number; strafe: number; jump: boolean; sprint: boolean; yaw: number; pitch: number; jumpCharge: number } // while riding
+  | { t: "dismount" }
   | { t: "bye" };
 
 // Host to client.
@@ -148,6 +150,7 @@ export type HostMsg =
   | { t: "push"; x: number; y: number; z: number }
   | { t: "cmdres"; lines: string[] }
   | { t: "advt"; trig: unknown }
+  | { t: "ride"; id: number | null } // the host entity the client now sits on, or null when it no longer does
   | { t: "tp"; id: number; dim: Dim; x: number; y: number; z: number } // id: the client applies each one once and acks it in its moves
   | { t: "respawned"; dim: Dim; x: number; y: number; z: number; msg?: string; spawn?: { x: number; y: number; z: number; bed?: boolean; set?: boolean } | null }
   | { t: "effect"; id: string; amp: number; ticks: number }
