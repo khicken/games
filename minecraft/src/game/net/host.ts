@@ -688,6 +688,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     const v = entsOf(r.dim)?.get(r.ride.id);
     if (!c || !v || r.ride.lost(v)) return endRide(r, true);
     r.ride.seat(c, v, r.pos);
+    r.ride.spend(v);
   }
 
   function correct(r: Remote, w: World, x: number, y: number, z: number) {
