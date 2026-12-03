@@ -5,74 +5,79 @@ import { MAT, stick } from "./items-tools";
 const COPPER: Ramp = ["#4a1e10", "#9a4a2c", "#c86a43", "#e7895f", "#fcae86"];
 const NETH: Ramp = ["#120e10", "#2e2729", "#433b3d", "#5d555a", "#7c7278"];
 
-type V = readonly [number, number];
-function inPoly(x: number, y: number, q: readonly V[]): boolean {
-  let hit = false;
-  for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
-    const [xi, yi] = q[i], [xj, yj] = q[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-  }
-  return hit;
-}
-// Faces drawn in order; a pixel takes the first face that covers its center. Then a dark outline around the whole shape.
-function faces(p: Px, list: readonly [readonly V[], (x: number, y: number) => string][], outline: string) {
-  const filled = new Uint8Array(256);
-  for (let y = 0; y < 16; y++)
-    for (let x = 0; x < 16; x++)
-      for (const [q, col] of list)
-        if (inPoly(x + 0.5, y + 0.5, q)) {
-          set(p, x, y, col(x, y));
-          filled[y * 16 + x] = 1;
-          break;
-        }
-  const f = (x: number, y: number) => x >= 0 && y >= 0 && x < 16 && y < 16 && filled[y * 16 + x] === 1;
-  for (let y = 0; y < 16; y++)
-    for (let x = 0; x < 16; x++) if (!f(x, y) && (f(x - 1, y) || f(x + 1, y) || f(x, y - 1) || f(x, y + 1))) set(p, x, y, outline);
-}
-// Ingot: a bar lying diagonally, lit top face with a bright bevel on its front edge, a mid-tone front side and a dark end.
-const ingot = (m: Ramp): Painter => (p) => {
-  const T0: V = [1.2, 8.7], T1: V = [11.2, 3.7], T2: V = [14.8, 5.5], T3: V = [4.8, 10.5];
-  const B0: V = [1.2, 10.9], B2: V = [14.8, 7.9], B3: V = [4.8, 12.9];
-  // Signed distance (in pixels) from the line a-b, positive toward the viewer.
-  const dist = (a: V, b: V) => (x: number, y: number) => {
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    return ((x + 0.5 - a[0]) * -dy + (y + 0.5 - a[1]) * dx) / Math.hypot(dx, dy);
-  };
-  const back = dist(T0, T1), front = dist(T3, T2);
-  faces(p, [
-    [[T0, T1, T2, T3], (x, y) => (front(x, y) > -1 ? m[4] : back(x, y) < 1.1 ? m[4] : m[3])],
-    [[T3, T2, B2, B3], (x, y) => (front(x, y) > 1.6 ? m[1] : m[2])],
-    [[T0, T3, B3, B0], () => m[1]],
-  ], m[0]);
-};
-// Raw ore chunk: round lumps painted back to front, each lit from the top left with a bright spot,
-// a darker crease where it sits on the lumps behind it, and one dark outline around the whole cluster.
-const RAW_LUMPS: readonly [number, number, number][] = [
-  [10.5, 5, 3.3], [5.2, 6.2, 3.4], [12, 10, 2.9], [3.6, 10.6, 2.6], [8, 10.2, 3.9],
+// Hand-drawn item grids: digits 0-4 are the material ramp from its own dark edge tone to the highlight.
+const RAW_CHUNK = [
+  "................",
+  "................",
+  ".....00000......",
+  "....0444330000..",
+  "...04433334430..",
+  "..0443332333300.",
+  "..0433322133210.",
+  ".04333221222210.",
+  ".03332222221210.",
+  ".03221222222110.",
+  ".0322222122110..",
+  "..022221111100..",
+  "..0011110000....",
+  "....0000........",
+  "................",
+  "................",
 ];
-const lumps = (list: readonly (readonly [number, number, number])[], m: Ramp, fleck?: string, n = 3): Painter => (p) => {
-  const owner = new Int8Array(256).fill(-1);
-  list.forEach(([cx, cy, rr], k) => {
-    for (let y = 0; y < 16; y++)
-      for (let x = 0; x < 16; x++) {
-        const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.hypot(dx, dy);
-        if (d > rr) continue;
-        const under = owner[y * 16 + x] >= 0;
-        owner[y * 16 + x] = k;
-        const lit = -(dx + dy) / (rr * 1.3) + (1 - d / rr) * 0.3;
-        let c = Math.hypot(dx + rr * 0.4, dy + rr * 0.4) < 0.9 ? m[4] : lit > 0.25 ? m[3] : lit > -0.25 ? m[2] : m[1];
-        if (under && d > rr - 1) c = mix(m[0], m[1], 0.5);
-        set(p, x, y, c);
-      }
-  });
-  const f = (x: number, y: number) => x >= 0 && y >= 0 && x < 16 && y < 16 && owner[y * 16 + x] >= 0;
+const ROCK = [
+  "................",
+  "................",
+  "................",
+  "......000000....",
+  ".....04444300...",
+  "....0444433220..",
+  "...044433322220.",
+  "..0443332222210.",
+  "..0333222222110.",
+  ".03332222221110.",
+  ".0322222211110..",
+  ".022221111100...",
+  "..0000000000....",
+  "................",
+  "................",
+  "................",
+];
+const FLINT_CHIP = [
+  "................",
+  ".......00.......",
+  "......0430......",
+  ".....043320.....",
+  "....04332210....",
+  "....0333222210..",
+  "...043322222100.",
+  "...033222212110.",
+  "..0332222211110.",
+  "..0322222111100.",
+  "..022221111100..",
+  "...0221111100...",
+  "....00111100....",
+  "......0000......",
+  "................",
+  "................",
+];
+// Ingot: a thin bar slanting up to the right at a 2:1 pixel step. Pixels are banded across the bar
+// (x + 2y): light top stripe, mid face, dark lower edge, with the edge tone on all four sides.
+const ingot = (m: Ramp): Painter => (p) => {
+  const tone = [0, 4, 4, 3, 3, 3, 2, 2, 2, 1, 1, 0];
   for (let y = 0; y < 16; y++)
-    for (let x = 0; x < 16; x++) if (!f(x, y) && (f(x - 1, y) || f(x + 1, y) || f(x, y - 1) || f(x, y + 1))) set(p, x, y, m[0]);
-  if (fleck) speckle(p, fleck, n, 82);
+    for (let x = 1; x <= 14; x++) {
+      const k = x + 2 * y - 18;
+      if (k < 0 || k > 11) continue;
+      set(p, x, y, m[x === 1 || x === 14 ? 0 : x === 13 ? Math.min(tone[k], 1) : tone[k]]);
+    }
 };
-const raw = (m: Ramp, fleck: string) => lumps(RAW_LUMPS, m, fleck);
-const COAL_LUMPS: readonly [number, number, number][] = [[9.5, 5.6, 3.4], [5.4, 7.4, 3.6], [11, 10, 3.2], [6.6, 11, 3.4]];
-const WART_LUMPS: readonly [number, number, number][] = [[5.4, 5.6, 2.9], [10.6, 5.4, 2.9], [3.8, 10.4, 2.6], [12.2, 10.2, 2.6], [8, 9.4, 3.3]];
+const raw = (m: Ramp): Painter => (p) => T(p, RAW_CHUNK, { A: m });
+// Nether wart: overlapping knobs, each a flat 5x5 stamp, later ones over earlier.
+const KNOB = [".000.", "04320", "03220", "02210", ".000."];
+const wart = (m: Ramp): Painter => (p) => {
+  for (const [kx, ky] of [[3, 3], [8, 2], [10, 6], [2, 8], [6, 6], [9, 10], [5, 10]])
+    KNOB.forEach((row, dy) => [...row].forEach((ch, dx) => ch !== "." && set(p, kx + dx, ky + dy, m[+ch])));
+};
 const nugget = (m: Ramp): Painter => (p) => T(p, NUGGET, { A: m });
 const pile = (m: Ramp | string, fleck?: string, seed = 83): Painter => (p) => {
   blob(PILE, m, seed)(p);
@@ -385,8 +390,8 @@ const RED_COVER = rampOf("#8e3a2a", "#2a0e08");
 export const MATERIAL_PAINTERS: Record<string, Painter> = {
   stick: (p) => stick(p, 3, 12, 10, { S: ["#3a2a0e", "#5e4520", "#896727", "#a88a52", "#c2a46c"] }),
   debug_stick: (p) => stick(p, 3, 12, 10, { S: ["#3a2a0e", "#5e4520", "#896727", "#a88a52", "#c2a46c"] }),
-  coal: lumps(COAL_LUMPS, ["#040404", "#151515", "#232323", "#363636", "#6a6a6a"], "#4a4a4a", 4),
-  charcoal: lumps(COAL_LUMPS, ["#0e0905", "#271c13", "#3a2b1f", "#52402f", "#7e6650"], "#5c4836", 4),
+  coal: (p) => T(p, ROCK, { A: ["#121212", "#202020", "#2e2e2e", "#3e3e3e", "#5a5a5a"] }),
+  charcoal: (p) => T(p, ROCK, { A: ["#1a120a", "#2c2117", "#3c2e22", "#4e3e30", "#6a5644"] }),
   diamond: (p) => T(p, GEM, { A: MAT.diamond }),
   emerald: (p) => T(p, EMERALD, { A: ["#00361a", "#00863c", "#17c65a", "#41f384", "#b2ffd0"] }),
   lapis_lazuli: (p) => {
@@ -394,21 +399,21 @@ export const MATERIAL_PAINTERS: Record<string, Painter> = {
     speckle(p, "#c8b452", 3, 103);
   },
   quartz: (p) => T(p, CRYSTALS, { A: ["#5e5048", "#b8aca0", "#dcd2c6", "#ece6dc", "#ffffff"] }),
-  iron_ingot: ingot(MAT.iron),
-  gold_ingot: ingot(MAT.golden),
-  copper_ingot: ingot(COPPER),
-  netherite_ingot: ingot(NETH),
+  iron_ingot: ingot(["#5a5a5a", "#8e8e8e", "#b4b4b4", "#d8d8d8", "#f0f0f0"]),
+  gold_ingot: ingot(["#8a5a06", "#c8880e", "#e8b020", "#f8d846", "#fff4a0"]),
+  copper_ingot: ingot(["#7a3418", "#a84e2c", "#c66a44", "#de8a60", "#f2ae88"]),
+  netherite_ingot: ingot(["#231e1f", "#332d2e", "#443d3f", "#585052", "#706769"]),
   brick: (p) => T(p, BRICK, { A: rampOf("#a4523a", "#3a140a") }),
   nether_brick: (p) => T(p, BRICK, { A: rampOf("#4a2026", "#160608") }),
   resin_brick: (p) => T(p, BRICK, { A: rampOf("#f08a34", "#5a2208") }),
-  raw_iron: raw(["#3a261c", "#86624c", "#b88a6c", "#d6ab8c", "#f0d2bc"], "#9a7058"),
-  raw_gold: raw(["#4a2a00", "#b06a10", "#e0a420", "#f6d23c", "#fff3a0"], "#9a5a0c"),
-  raw_copper: raw(["#43190c", "#8e3f22", "#c0603a", "#e08458", "#f6b08a"], "#7a3418"),
+  raw_iron: raw(["#74533f", "#9e7a60", "#bf9a7c", "#d6b69a", "#e8d2bc"]),
+  raw_gold: raw(["#94600a", "#c88c10", "#e4b024", "#f4d24a", "#fff09a"]),
+  raw_copper: raw(["#7e3a1c", "#a8502c", "#c46c42", "#dc8a5e", "#eeac84"]),
   iron_nugget: nugget(MAT.iron),
   gold_nugget: nugget(MAT.golden),
   netherite_scrap: (p) => {
-    lumps(COAL_LUMPS, ["#160c09", "#3a2620", "#57392f", "#6e4c40", "#8e6c5e"])(p);
-    for (const [x, y] of [[4, 6], [5, 7], [9, 4], [10, 5], [11, 6], [6, 11], [7, 12], [12, 10], [12, 11]]) set(p, x, y, "#2a1a14");
+    T(p, ROCK, { A: ["#2e1e18", "#45312a", "#5a4238", "#6e544a", "#866a5e"] });
+    for (const [x, y] of [[5, 7], [6, 7], [9, 8], [10, 8], [7, 10], [8, 10], [11, 6]]) set(p, x, y, "#33231d");
   },
   redstone: pile(rampOf("#c01010", "#3a0000"), "#ff4a3a"),
   glowstone_dust: pile(rampOf("#d8a040", "#4a3010"), "#fff07a", 85),
@@ -418,13 +423,7 @@ export const MATERIAL_PAINTERS: Record<string, Painter> = {
   bone_meal: pile(rampOf("#d8d8cc", "#6a6a60"), "#ffffff", 89),
   string: (p) => T(p, STRING, { s: "#ececec" }),
   feather: (p) => T(p, FEATHER, { A: ["#7a7a7a", "#c8c8c8", "#e0e0e0", "#f2f2f2", "#ffffff"], q: "#9a9a9a" }, 105),
-  flint: (p) => {
-    const c: V = [7.2, 7.4], P: V[] = [[8.5, 1], [12.8, 6], [12.2, 11.5], [8.5, 14.6], [3.6, 13], [2.6, 7.6], [5, 3.6]];
-    const tri = (i: number) => [c, P[i], P[(i + 1) % P.length]] as const;
-    const tones = ["#8a8a8a", "#4a4a4a", "#303030", "#222222", "#3a3a3a", "#5c5c5c", "#747474"];
-    faces(p, tones.map((t, i) => [tri(i), () => t] as const), "#0e0e0e");
-    for (const [x, y] of [[7, 2], [8, 3], [5, 5], [4, 7]]) set(p, x, y, "#b0b0b0");
-  },
+  flint: (p) => T(p, FLINT_CHIP, { A: ["#2a2a2a", "#3a3a3a", "#4c4c4c", "#626262", "#808080"] }),
   leather: (p) => T(p, HIDE, { A: rampOf("#a0583a", "#3a1a0c") }, 107),
   rabbit_hide: (p) => T(p, HIDE, { A: rampOf("#c8a080", "#4a3020") }, 108),
   bone: (p) => T(p, BONE, { A: ["#5a5448", "#c8c4b0", "#e2dece", "#f2efe4", "#ffffff"] }, 109),
@@ -551,7 +550,7 @@ export const MATERIAL_PAINTERS: Record<string, Painter> = {
       "................",
       "................",
     ], { A: ["#060606", "#141414", "#1e1e1e", "#2e2e2e", "#4a4a4a"] }, 132),
-  nether_wart: lumps(WART_LUMPS, ["#2a0406", "#6a0e12", "#981c1e", "#c0302c", "#e86050"]),
+  nether_wart: wart(["#5a0e10", "#801818", "#a42424", "#c23a32", "#d85a4a"]),
 };
 
 for (const c of COLORS)

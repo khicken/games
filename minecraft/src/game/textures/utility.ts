@@ -7,7 +7,7 @@ const OAK = PLANKS.oak;
 const IRON = [0x3f3f3f, 0x5a5a5a, 0x6e6e6e, 0x8a8a8a, 0xa8a8a8];
 const DARK_IRON = [0x2a2a2a, 0x353535, 0x404040, 0x4b4b4b, 0x5c5c5c];
 
-const CHEST = [0x3b2410, 0x6a4419, 0x8f5d24, 0xa5702f, 0xbd8641];
+const CHEST = [0x4a2e14, 0x7a5020, 0x936028, 0xa26c2e, 0xb27a36];
 // Chest faces are drawn for the model's visible window: sides show x 1-14, y 2-15 (lid y 2-6, body y 7-15),
 // the top shows x 1-14, y 1-14. The latch box samples x 7-8, y 5-8 of the front texture.
 function chestFace(t: Tex, c: readonly Color[], seed: number, face: "front" | "side" | "top", lock: Color[]): void {
@@ -17,27 +17,24 @@ function chestFace(t: Tex, c: readonly Color[], seed: number, face: "front" | "s
     for (let x = 0; x < S; x++) {
       if (run-- <= 0) {
         const n = r();
-        tone = n < 0.22 ? 1 : n < 0.8 ? 2 : 3;
+        tone = n < 0.15 ? 1 : n < 0.75 ? 2 : 3;
         run = 2 + Math.floor(r() * 5);
       }
       t.set(x, y, c[tone]);
     }
   }
   if (face === "top") {
-    t.border(c[0], 1).hline(2, 13, 2, c[4]).vline(2, 3, 13, c[3]).hline(2, 13, 13, c[1]).vline(13, 3, 12, c[1]);
+    t.border(c[0], 1);
     return;
   }
   const box = (y0: number, y1: number) => {
-    t.hline(1, 14, y0, c[0]).hline(1, 14, y1, c[0]).vline(1, y0, y1, c[0]).vline(14, y0, y1, c[0]);
-    t.hline(2, 13, y0 + 1, c[4]).vline(2, y0 + 2, y1 - 1, c[3]).hline(2, 13, y1 - 1, c[1]).vline(13, y0 + 2, y1 - 2, c[1]);
-  };
+    t.hline(1, 14, y0, c[0]).hline(1, 14, y1, c[0]).vline(1, y0, y1, c[0]).vline(14, y0, y1, c[0]);  };
   box(2, 7);
   box(7, 15);
   if (face === "front") {
     const [dark, mid, light] = lock;
     t.rect(6, 4, 4, 6, dark);
-    t.rect(7, 5, 2, 4, mid).set(7, 5, light).set(8, 5, light).set(7, 6, light).set(8, 8, scale(mid, 0.75));
-    t.hline(7, 8, 7, scale(mid, 0.85));
+    t.rect(7, 5, 2, 4, mid).hline(7, 8, 5, light);
   }
 }
 const LATCH = [0x262626, 0x9c9c9c, 0xdedede];
