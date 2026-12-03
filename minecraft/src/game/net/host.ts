@@ -14,7 +14,7 @@ import { makeBody } from "../player/physics";
 import { chooseRespawn, type Personal } from "../player/respawn";
 import { BLOCK_REACH, CREATIVE_ENTITY_BONUS, CREATIVE_REACH_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, STEW_EFFECTS } from "../player/stats";
 import { IMPLICIT_WATER } from "../blocks/waterlog";
-import { collectOrb, joinMode, nearestTargetable, type Candidate, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
+import { collectOrb, joinMode, containerGone, nearestTargetable, type Candidate, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
 import { mobDef } from "../entities/registry";
 import { createGuard, type Guard, type RateKind } from "./host-guard";
 import { boxDistSq } from "../entities/geom";
@@ -68,6 +68,7 @@ interface Remote {
   proxy: PlayerApi & { addEffect(id: string, amp: number, ticks: number): void };
   record: PlayerRecord;
   viewJson: string;
+  opened: OpenedAt | null;
   lastMove: number;
   token: string | null;
   mover: Mover;
@@ -83,6 +84,14 @@ interface Remote {
   guard: Guard;
   shot: ShotState;
   lastHit: { id: number; tick: number; mace: boolean } | null; // the mob this player last hit, for its knockback
+}
+
+// Where a container screen was opened, so the host can close it like vanilla's stillValid.
+interface OpenedAt {
+  x: number;
+  y: number;
+  z: number;
+  entityId?: number;
 }
 
 type Meta = WorldMeta & { players?: Record<string, PlayerRecord> };
@@ -512,7 +521,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     const r: Remote = {
       peer, num: nextNum++, name, skin: 0, look: null, dim: record.dim, pos, speed: 0, pair: null, yaw: 0, pitch: 0, f: 0, sw: 0,
       eq: { held: null, off: null, armor: [null, null, null, null] }, center: null, reqs: new Map(), tracker: createTracker(),
-      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, mover: createMover(pos, tick), ride: createRide(), joinedAt: performance.now(), arrive: null, respawnTick: -1e9, want: saved?.pos ? null : { since: tick, join: true }, awaitTp: null,
+      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", opened: null, lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, mover: createMover(pos, tick), ride: createRide(), joinedAt: performance.now(), arrive: null, respawnTick: -1e9, want: saved?.pos ? null : { since: tick, join: true }, awaitTp: null,
       hp: newHealth(), owner: null!, shot: newShotState(), lastHit: null, guard: createGuard(record.inventory, Number((record.player as { xpTotal?: number } | undefined)?.xpTotal) || 0),
     };
     r.owner = {
@@ -671,6 +680,22 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     r.proxy.vehicle = null;
     r.mover.arrive(tick);
     if (tell) send(r, { t: "ride", id: null });
+  }
+
+  // Vanilla AbstractContainerMenu.stillValid: the screen closes when its block is gone or changed, its mob died, or the player is 8 blocks away.
+  function viewTick(r: Remote) {
+    const o = r.opened;
+    if (!o) return;
+    if (!r.inv.openPos?.()) {
+      r.opened = null;
+      return;
+    }
+    const ent = o.entityId === undefined ? undefined : entsOf(r.dim)?.get(o.entityId);
+    if (!containerGone(o.entityId, idOf(worldOf(r.dim)?.getBlock(o.x, o.y, o.z) ?? 0), ent, reachesBlock(r, o.x, o.y, o.z, 2.5))) return;
+    withPlayer(r, () => r.inv.close());
+    r.opened = null;
+    sendView(r);
+    r.viewJson = "";
   }
 
   function rideTick(r: Remote) {
@@ -949,6 +974,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         const inv = m.inv ? takeInv(r, m.inv, m.seq) : null;
         if (inv) r.inv.load(inv);
         withPlayer(r, () => r.inv.open(m.kind, m.at));
+        r.opened = r.inv.openPos?.() ? { x: at.x | 0, y: at.y | 0, z: at.z | 0, entityId: ent?.id } : null;
         if (TICKED.has(m.kind) || m.kind === "brewing_stand") trackIn(r.dim, at.x | 0, at.y | 0, at.z | 0);
         sendView(r);
         return;
@@ -965,6 +991,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         withPlayer(r, () => r.inv.close());
         sendView(r);
         r.viewJson = "";
+        r.opened = null;
         return;
       case "inv": {
         takeInv(r, m.inv, m.seq);
@@ -1335,6 +1362,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       const playersMsg: HostMsg = { t: "players", list: players, at: g.ctx.tickAt ?? performance.now() };
       for (const r of remotes.values()) {
         rideTick(r);
+        viewTick(r);
         const hc = ctxFor(r.dim);
         if (hc) tickHealth(r.owner, hc, hc.rules, tick);
         const v = r.proxy.body.vel;

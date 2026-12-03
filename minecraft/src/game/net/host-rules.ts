@@ -278,3 +278,10 @@ export function nearestTargetable<T>(list: Candidate<T>[], at: { x: number; y: n
   }
   return best;
 }
+
+// Vanilla AbstractContainerMenu.stillValid. block: the block id there now (furnaces and anvils change id while open, so only air counts as gone).
+// ent: the container mob, if the screen was opened on one.
+export function containerGone(entityId: number | undefined, block: number, ent: { dead?: boolean } | undefined, near: boolean): boolean {
+  if (entityId !== undefined) return !ent || ent.dead === true;
+  return block === 0 || !near;
+}

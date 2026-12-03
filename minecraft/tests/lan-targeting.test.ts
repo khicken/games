@@ -20,3 +20,14 @@ test("nobody targetable gives null", () => {
   assert.equal(nearestTargetable([at("host", 2, false), at("bob", 3, false)], mob), null);
   assert.equal(nearestTargetable([], mob), null);
 });
+
+test("a container screen closes when its block is gone, its mob dies or the player walks off", async () => {
+  const { containerGone } = await import("../src/game/net/host-rules");
+  assert.equal(containerGone(undefined, 54, undefined, true), false);
+  assert.equal(containerGone(undefined, 61, undefined, true), false, "a furnace lighting up changes its id");
+  assert.equal(containerGone(undefined, 0, undefined, true), true, "chest broken");
+  assert.equal(containerGone(undefined, 54, undefined, false), true, "too far");
+  assert.equal(containerGone(7, 0, { dead: false }, true), false);
+  assert.equal(containerGone(7, 0, { dead: true }, true), true, "horse died");
+  assert.equal(containerGone(7, 0, undefined, true), true, "mob gone");
+});
