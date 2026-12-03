@@ -586,7 +586,10 @@ export default function Page() {
             <PauseScreen onResume={resume} onOptions={() => setOverlay("options")} onQuit={() => void quit()} onAdvancements={() => {
               advFromPause.current = true;
               setOverlay("advancements");
-            }} onStatistics={() => setOverlay("statistics")} onLan={g && !g.net ? () => setOverlay("lan") : undefined} quitLabel={g?.net?.role === "client" ? "Disconnect" : undefined} />
+            }} onStatistics={() => setOverlay("statistics")} onLan={g && !g.net ? () => setOverlay("lan") : undefined} quitLabel={g?.net?.role === "client" ? "Disconnect" : undefined} roomCode={g?.net?.role === "host" ? g.net.code : undefined} onCopyCode={() => {
+              const code = g?.net?.code;
+              if (code) void copyText(code).then(() => addChat("Room code copied"), () => addChat("§cCould not copy to clipboard"));
+            }} />
           </div>
         )}
         {playing && overlay === "lan" && (
