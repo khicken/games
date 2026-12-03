@@ -17,6 +17,7 @@ export interface RideInput {
 }
 
 export function rider(ctx: GameCtx, e: Entity): RideInput | null {
+  if (e.data._netRider !== undefined) return (e.data._ctl as RideInput | undefined) ?? null;
   if (ctx.player.vehicle !== e.id || ctx.player.dead) return null;
   return (e.data._ctl as RideInput | undefined) ?? null;
 }
@@ -34,8 +35,10 @@ export function mountPlayer(ctx: GameCtx, e: Entity): boolean {
   return true;
 }
 
-export function dismountPlayer(ctx: GameCtx) {
-  ctx.player.vehicle = null;
+// e: the vehicle doing the throwing. A LAN client's rider is not ctx.player, so the host ends that ride from _eject.
+export function dismountPlayer(ctx: GameCtx, e?: Entity) {
+  if (e && e.data._netRider !== undefined) e.data._eject = true;
+  else ctx.player.vehicle = null;
 }
 
 // Vanilla ridden travel: input vector of length <= 1 times the ridden speed, friction-scaled on ground.

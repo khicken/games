@@ -278,7 +278,7 @@ function ridden(e: Entity, ctx: GameCtx, kind: Kind) {
       } else {
         e.data.temper = Math.min(100, temper + 5);
         e.data._rear = 20;
-        dismountPlayer(ctx);
+        dismountPlayer(ctx, e);
         sound(ctx, e, `entity.${kind}.angry`);
       }
     }

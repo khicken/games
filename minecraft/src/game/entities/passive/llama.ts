@@ -234,7 +234,7 @@ function llamaDef(trader: boolean): MobDef {
             ctx.emit({ type: "particles", kind: "heart", x: e.body.pos.x, y: e.body.pos.y + 2, z: e.body.pos.z, count: 7 });
           } else {
             e.data.temper = Math.min(MAX_TEMPER, temper + 5);
-            dismountPlayer(ctx);
+            dismountPlayer(ctx, e);
             sound(ctx, e, "entity.llama.angry");
           }
         }
