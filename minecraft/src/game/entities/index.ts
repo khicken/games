@@ -15,7 +15,7 @@ import { tickBobber } from "./fishing";
 import { tickEnderEye, tickTrident } from "./trident";
 import { explodeAt } from "./explosion";
 import { createSpawner, despawns, despawnRange, spawnCat } from "./spawning";
-import { baseTick, isBurning, rollDrops, deathSound, hurtSound, ambientTick, stepSounds } from "./living";
+import { baseTick, dropsLoot, isBurning, rollDrops, xpReward, deathSound, hurtSound, ambientTick, stepSounds } from "./living";
 import { createViews } from "./visuals";
 import { advKill } from "../systems/advancements/hooks";
 import { leadInteract } from "../systems/features/leads";
@@ -380,7 +380,7 @@ export function createEntities(getCtx: () => GameCtx): MirrorEntities {
     if (e.effects.length) mobEffectDeath(ctx, e);
     const byPlayer = attacker === "player" || ((e.data._byPlayer as number) ?? 0) > 0;
     e.data._xpDrop = byPlayer;
-    if (!isBaby(e) && def.drops && ctx.rules.doMobLoot !== false) {
+    if (dropsLoot(e) && def.drops && ctx.rules.doMobLoot !== false) {
       const looting = attacker === "player" ? ctx.inventory.held()?.ench?.looting ?? 0 : 0;
       const smelts = attacker === "player" && (ctx.inventory.held()?.ench?.fire_aspect ?? 0) > 0;
       for (const s of rollDrops(def.drops, ctx, looting, isBurning(e) || smelts)) dropItem(s, e.body.pos.x, e.body.pos.y + 0.3, e.body.pos.z);
@@ -393,9 +393,9 @@ export function createEntities(getCtx: () => GameCtx): MirrorEntities {
   function finishDeath(e: Entity, ctx: GameCtx, def: MobDef) {
     const p = e.body.pos;
     for (let i = 0; i < 4; i++) ctx.emit({ type: "particles", kind: "smoke", x: p.x + (ctx.random() - 0.5) * e.body.width, y: p.y + ctx.random() * e.body.height, z: p.z + (ctx.random() - 0.5) * e.body.width, count: 5 });
-    if (e.data._xpDrop && def.xp && !isBaby(e) && ctx.rules.doMobLoot !== false) {
+    if (e.data._xpDrop && def.xp && dropsLoot(e) && ctx.rules.doMobLoot !== false) {
       const [a, b] = def.xp;
-      dropXp(a + Math.floor(ctx.random() * (b - a + 1)), p.x, p.y + 0.5, p.z);
+      dropXp(xpReward(e, a + Math.floor(ctx.random() * (b - a + 1))), p.x, p.y + 0.5, p.z);
     }
     e.data._remove = true;
   }
