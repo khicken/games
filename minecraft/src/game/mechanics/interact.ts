@@ -184,7 +184,7 @@ export function wakeUp(ctx: GameCtx) {
   if (spot) p.teleport(spot[0], spot[1], spot[2]);
 }
 
-export type BedSpawn = { x: number; y: number; z: number; bed?: boolean };
+export type BedSpawn = { x: number; y: number; z: number; bed?: boolean; set?: boolean };
 
 const nearby: Entity[] = [];
 function monstersNear(ctx: GameCtx, x: number, y: number, z: number): boolean {

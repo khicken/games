@@ -424,6 +424,10 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
       case "tp":
         g.player.teleport(m.x, m.y, m.z);
         return;
+      case "respawned":
+        if (m.msg) g.chat(m.msg);
+        g.respawnTo({ dim: m.dim, x: m.x, y: m.y, z: m.z }, m.spawn);
+        return;
       case "wake":
         wakeUp(ctx);
         return;
@@ -529,10 +533,10 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         netNames: () => list.filter((p) => p.id !== welcome.you).map((p) => p.name),
       });
       const rawRespawn = p.respawn.bind(p);
-      p.respawn = () => {
-        rawRespawn();
+      p.respawn = (stay?: boolean) => {
+        rawRespawn(stay);
         shadow.hp = -1;
-        send({ t: "respawn" });
+        send({ t: "respawn", ask: stay === true });
       };
     },
     makeMeta() {
@@ -557,7 +561,8 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         cheats: welcome.cheats,
         rain: welcome.time.rain,
         thunder: welcome.time.thunder,
-        spawn: { ...welcome.spawn },
+        spawn: { ...(welcome.at ?? welcome.spawn) },
+        worldSpawn: { ...welcome.spawn },
         ...(save?.adv ? { systems: { advancements: { v: 2, players: { [name]: save.adv } } } } : {}),
       } as WorldMeta;
     },

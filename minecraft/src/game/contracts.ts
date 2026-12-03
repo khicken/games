@@ -558,7 +558,7 @@ export interface PlayerApi {
   addXp(points: number): void;
   addExhaustion(v: number): void;
   teleport(x: number, y: number, z: number): void;
-  respawn(): void;
+  respawn(stay?: boolean): void; // stay: reset the state only, the caller places the player
 }
 
 export interface RaycastHit {

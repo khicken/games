@@ -9,7 +9,8 @@ import { createEntities } from "./entities";
 import { createHostileWorld } from "./entities/hostile";
 import { createInventory } from "./items";
 import { BEHAVIORS } from "./mechanics";
-import { bedStandSpot, wakeUp, type BedSpawn } from "./mechanics/interact";
+import { wakeUp, type BedSpawn } from "./mechanics/interact";
+import { chooseRespawn } from "./player/respawn";
 import { portalArrived } from "./mechanics/portal";
 import { buildPortal as forcePortal, forgetPortal, nearestKnown, scanPortal } from "./mechanics/portal-link";
 import { createInput, createPlayer } from "./player";
@@ -199,6 +200,16 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     actionBar: (text) => ui.actionBar?.(text),
     route: (e) => route(e),
     systemsSave: () => systems.save(),
+    respawnTo(at, sp) {
+      if (sp !== undefined) player.spawn = sp ? { ...sp } : { x: worldSpawn.x, y: worldSpawn.y, z: worldSpawn.z };
+      if (at.dim !== dim) {
+        changeDim({ type: "change_dim", dim: at.dim, x: at.x, y: at.y, z: at.z });
+        arrival = "saved";
+        target = { x: at.x, y: at.y, z: at.z };
+        return;
+      }
+      player.teleport(at.x, at.y, at.z);
+    },
   };
   net?.attach?.(internals);
   const sp = findSpawn(meta.seed);
@@ -372,26 +383,6 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     }
     const y = world.topY(x, z) + 1;
     return [x, y > MIN_Y ? y : 80, z];
-  }
-
-  // Vanilla spawnRadius: a world-spawn respawn lands on a random standable column within the radius.
-  function scatterSpawn() {
-    const sp = player.spawn as BedSpawn;
-    const r = Math.floor(ctx.rules.spawnRadius ?? 10);
-    if (sp.bed || r <= 1 || player.gameMode === "adventure") return;
-    for (let i = 0; i < 16; i++) {
-      const x = Math.floor(sp.x) + Math.floor(Math.random() * (2 * r + 1)) - r, z = Math.floor(sp.z) + Math.floor(Math.random() * (2 * r + 1)) - r;
-      if (!world.ready(x, z)) continue;
-      // Vanilla getOverworldRespawnPos: the first full block down from the top, unless a fluid comes first.
-      for (let y = world.topY(x, z); y > MIN_Y; y--) {
-        const def = blockDef(world.getBlock(x, y, z));
-        if (def.name === "water" || def.name === "lava" || world.isWaterlogged?.(x, y, z)) break;
-        if (def.solid && def.shape === "cube") {
-          if (blockDef(world.getBlock(x, y + 1, z)).solid || blockDef(world.getBlock(x, y + 2, z)).solid) break;
-          return player.teleport(x + 0.5, y + 1, z + 0.5);
-        }
-      }
-    }
   }
 
   function arrive() {
@@ -948,6 +939,11 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
         resume();
         return;
       }
+      if (net?.role === "client") {
+        player.respawn(true);
+        resume();
+        return;
+      }
       if (dim !== "overworld") {
         player.respawn();
         changeDim({ type: "change_dim", dim: "overworld", x: player.spawn.x, y: player.spawn.y, z: player.spawn.z });
@@ -955,15 +951,12 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
         target = { x: player.spawn.x + 0.5, y: player.spawn.y, z: player.spawn.z + 0.5 };
         return;
       }
-      const sp = player.spawn as BedSpawn;
-      if (sp.bed && !bedStandSpot(ctx, Math.floor(sp.x), Math.floor(sp.y), Math.floor(sp.z))) {
-        ui.chat("You have no home bed or charged respawn anchor, or it was obstructed");
-        const ws = findSpawn(meta.seed);
-        const [wx, wy, wz] = safeSpot(ws.x, ws.z);
-        player.spawn = { x: wx, y: wy, z: wz };
-      }
-      player.respawn();
-      scatterSpawn();
+      const ch = chooseRespawn(ctx, player.spawn as BedSpawn, worldSpawn, { radius: ctx.rules.spawnRadius ?? 10, spread: player.gameMode !== "adventure", allowSet: true, rand: Math.random });
+      if (ch.msg) ui.chat(ch.msg);
+      if (ch.spawn === null) player.spawn = { x: worldSpawn.x, y: worldSpawn.y, z: worldSpawn.z };
+      player.respawn(true);
+      const [sx, sy, sz] = ch.spot ?? [worldSpawn.x + 0.5, worldSpawn.y, worldSpawn.z + 0.5];
+      player.teleport(sx, sy, sz);
       resume();
     },
     save,
