@@ -673,6 +673,7 @@ export interface EntityApi {
   tick(ctx: GameCtx): void;
   frame(dt: number, partialTick: number): void;
   save(): EntitySave[];
+  stashed?(): number; // entities kept as save records while their chunk is unloaded
   load(list: EntitySave[]): void;
   dispose(): void;
 }

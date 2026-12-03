@@ -44,7 +44,11 @@ function classOf(n: number) {
 interface Page extends THREE.Mesh {
   buffers: WebGLBuffer[];
   next: number;
-  free: Map<number, number[]>;
+  // Free vertex ranges below `next`, sorted by start; neighbors merge on release so sizes can be reused across classes.
+  freeStart: number[];
+  freeLen: number[];
+  live: Set<Slot>;
+  used: number;
   freeIds: number[];
   nextId: number;
   count: number;
@@ -56,6 +60,7 @@ interface Page extends THREE.Mesh {
 }
 
 interface Slot {
+  key: number;
   page: Page;
   id: number;
   start: number;
@@ -87,7 +92,7 @@ export function createSectionBatches(gl: WebGL2RenderingContext, parent: THREE.O
     const offTex = new THREE.DataTexture(offsets, TEX, TEX, THREE.RGBAFormat, THREE.FloatType);
     const idTex = new THREE.DataTexture(ids, TEX, TEX, THREE.RedIntegerFormat, THREE.UnsignedIntType);
     const p = Object.assign(new THREE.Mesh(g, material), {
-      buffers, next: 0, free: new Map<number, number[]>(), freeIds: [] as number[], nextId: 0, count: 0,
+      buffers, next: 0, freeStart: [] as number[], freeLen: [] as number[], live: new Set<Slot>(), used: 0, freeIds: [] as number[], nextId: 0, count: 0,
       offsets, offsetsDirty: false, starts: new Int32Array(MAX_SLOTS), counts: new Int32Array(MAX_SLOTS), ids,
     }) as Page;
     const raw = p as unknown as Record<string, unknown>;
@@ -109,33 +114,106 @@ export function createSectionBatches(gl: WebGL2RenderingContext, parent: THREE.O
     return p;
   }
 
-  function alloc(cls: number): Slot {
-    for (const p of pages) {
-      const list = p.free.get(cls);
-      if (list?.length && (p.freeIds.length || p.nextId < MAX_SLOTS)) return take(p, cls, list.pop()!);
-    }
+  const hasId = (p: Page) => p.freeIds.length > 0 || p.nextId < MAX_SLOTS;
+
+  // Best fit over every page's free ranges, then the unused tail of a page, then a new page.
+  function alloc(key: number, cls: number, skip?: Page): Slot | null {
     const size = CLASS[cls];
-    for (const p of pages) if (p.next + size <= PAGE_VERTS && (p.freeIds.length || p.nextId < MAX_SLOTS)) return bump(p, cls);
-    return bump(newPage(), cls);
+    let bestPage: Page | null = null, bestIdx = -1, bestLen = Infinity;
+    for (const p of pages) {
+      if (p === skip || !hasId(p) || (skip && !p.live.size)) continue;
+      for (let i = 0; i < p.freeLen.length; i++) {
+        const len = p.freeLen[i];
+        if (len >= size && len < bestLen) {
+          bestPage = p;
+          bestIdx = i;
+          bestLen = len;
+          if (len === size) break;
+        }
+      }
+    }
+    if (bestPage) {
+      const start = bestPage.freeStart[bestIdx];
+      if (bestLen === size) {
+        bestPage.freeStart.splice(bestIdx, 1);
+        bestPage.freeLen.splice(bestIdx, 1);
+      } else {
+        bestPage.freeStart[bestIdx] += size;
+        bestPage.freeLen[bestIdx] -= size;
+      }
+      return take(key, bestPage, cls, start);
+    }
+    for (const p of pages) if (p !== skip && !(skip && !p.live.size) && p.next + size <= PAGE_VERTS && hasId(p)) return bump(key, p, cls);
+    return skip ? null : bump(key, newPage(), cls);
   }
 
-  function bump(p: Page, cls: number): Slot {
+  function bump(key: number, p: Page, cls: number): Slot {
     const start = p.next;
     p.next += CLASS[cls];
-    return take(p, cls, start);
+    return take(key, p, cls, start);
   }
 
-  function take(p: Page, cls: number, start: number): Slot {
+  function take(key: number, p: Page, cls: number, start: number): Slot {
     const id = p.freeIds.length ? p.freeIds.pop()! : p.nextId++;
-    return { page: p, id, start, cls, indexCount: 0, verts: 0 };
+    const s: Slot = { key, page: p, id, start, cls, indexCount: 0, verts: 0 };
+    p.live.add(s);
+    p.used += CLASS[cls];
+    return s;
   }
 
   function release(s: Slot) {
     const p = s.page;
-    let list = p.free.get(s.cls);
-    if (!list) p.free.set(s.cls, (list = []));
-    list.push(s.start);
     p.freeIds.push(s.id);
+    p.live.delete(s);
+    p.used -= CLASS[s.cls];
+    if (p.live.size === 0) {
+      resetPage(p);
+      return;
+    }
+    let start = s.start, len = CLASS[s.cls];
+    const fs = p.freeStart, fl = p.freeLen;
+    let i = 0;
+    while (i < fs.length && fs[i] < start) i++;
+    if (i > 0 && fs[i - 1] + fl[i - 1] === start) {
+      i--;
+      start = fs[i];
+      len += fl[i];
+      fs.splice(i, 1);
+      fl.splice(i, 1);
+    }
+    if (i < fs.length && start + len === fs[i]) {
+      len += fl[i];
+      fs.splice(i, 1);
+      fl.splice(i, 1);
+    }
+    if (start + len === p.next) p.next = start;
+    else {
+      fs.splice(i, 0, start);
+      fl.splice(i, 0, len);
+    }
+  }
+
+  // An empty page starts over; keep one spare per layer and give the rest back to the GPU.
+  function resetPage(p: Page) {
+    p.next = 0;
+    p.freeStart.length = p.freeLen.length = 0;
+    p.freeIds.length = 0;
+    p.nextId = 0;
+    let empty = 0;
+    for (const q of pages) if (q.live.size === 0) empty++;
+    if (empty > 1) {
+      pages.splice(pages.indexOf(p), 1);
+      disposePage(p);
+    }
+  }
+
+  function disposePage(p: Page) {
+    const raw = p as unknown as Record<string, THREE.DataTexture>;
+    parent.remove(p);
+    p.geometry.dispose();
+    for (const buf of p.buffers) gl.deleteBuffer(buf);
+    raw._matricesTexture.dispose();
+    raw._indirectTexture.dispose();
   }
 
   function set(key: number, b: MeshBuffers, ox: number, oy: number, oz: number) {
@@ -146,7 +224,7 @@ export function createSectionBatches(gl: WebGL2RenderingContext, parent: THREE.O
       s = undefined;
     }
     if (!s) {
-      s = alloc(classOf(n));
+      s = alloc(key, classOf(n))!;
       slots.set(key, s);
     }
     const pos = b.attributes.position.array;
@@ -174,7 +252,42 @@ export function createSectionBatches(gl: WebGL2RenderingContext, parent: THREE.O
     slots.delete(key);
   }
 
+  // Sections come and go as the player moves, which leaves pages half empty. When the free space adds up to
+  // more than a page, move the emptiest page's slots into the others on the GPU so that page can be freed.
+  // This runs before the draw lists are built, so no frame draws a moved slot from its old place.
+  const MOVES_PER_FRAME = 48;
+  function compact() {
+    if (pages.length < 2) return;
+    let used = 0;
+    let victim: Page | null = null;
+    for (const p of pages) {
+      used += p.used;
+      if (p.live.size && (!victim || p.used < victim.used)) victim = p;
+    }
+    if (!victim || pages.length * PAGE_VERTS - used < PAGE_VERTS * 1.5) return;
+    let moved = 0;
+    for (const s of victim.live) {
+      if (moved++ >= MOVES_PER_FRAME) break;
+      const ns = alloc(s.key, s.cls, victim);
+      if (!ns) break;
+      const from = s.page, to = ns.page;
+      for (let a = 0; a < ATTRS.length; a++) {
+        const stride = ATTRS[a][2] * ATTRS[a][3];
+        gl.bindBuffer(gl.COPY_READ_BUFFER, from.buffers[a]);
+        gl.bindBuffer(gl.COPY_WRITE_BUFFER, to.buffers[a]);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, s.start * stride, ns.start * stride, s.verts * stride);
+      }
+      ns.indexCount = s.indexCount;
+      ns.verts = s.verts;
+      to.offsets.set(from.offsets.subarray(s.id * 4, s.id * 4 + 4), ns.id * 4);
+      to.offsetsDirty = true;
+      slots.set(s.key, ns);
+      release(s);
+    }
+  }
+
   function begin() {
+    compact();
     for (const p of pages) p.count = 0;
   }
 
@@ -208,19 +321,18 @@ export function createSectionBatches(gl: WebGL2RenderingContext, parent: THREE.O
   }
 
   function dispose() {
-    for (const p of pages) {
-      const raw = p as unknown as Record<string, THREE.DataTexture>;
-      parent.remove(p);
-      p.geometry.dispose();
-      for (const buf of p.buffers) gl.deleteBuffer(buf);
-      raw._matricesTexture.dispose();
-      raw._indirectTexture.dispose();
-    }
+    for (const p of pages) disposePage(p);
     pages.length = 0;
     slots.clear();
   }
 
-  return { set, remove, has: (key: number) => slots.has(key), begin, draw, end, dispose, pageCount: () => pages.length, usedVerts };
+  // Where a section's vertices sit, for tests.
+  function slotOf(key: number) {
+    const s = slots.get(key);
+    return s ? { buffers: s.page.buffers, start: s.start, verts: s.verts } : null;
+  }
+
+  return { set, remove, has: (key: number) => slots.has(key), slotOf, begin, draw, end, dispose, pageCount: () => pages.length, usedVerts };
 }
 
 export type SectionBatches = ReturnType<typeof createSectionBatches>;
