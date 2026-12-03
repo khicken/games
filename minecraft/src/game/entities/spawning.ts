@@ -268,6 +268,11 @@ const END_MONSTERS: Entry[] = [["enderman", 10, 4, 4]];
 const ANY_LIGHT = new Set(["ghast", "zombified_piglin", "piglin", "hoglin", "magma_cube", "blaze", "strider"]);
 const NO_WART = new Set(["zombified_piglin", "piglin", "hoglin"]);
 // Vanilla getMaxSpawnClusterSize overrides; the default is 4.
+// Monument guardians (non-persistent) allowed within one monument span (58 blocks) of a new spawn; the global hostile cap is far too high to keep one monument readable.
+export const MONUMENT_GUARDIAN_CAP = 6;
+const MONUMENT_SPAN = 58;
+const guardianX: number[] = [];
+const guardianZ: number[] = [];
 const MAX_CLUSTER: Record<string, number> = { cod: 8, salmon: 8, tropical_fish: 8, pufferfish: 8, wolf: 8, ghast: 1 };
 
 function pool(ctx: GameCtx, cat: SpawnCat, biome: string): Pool {
@@ -367,10 +372,16 @@ export function createSpawner() {
           tries = a + ri(ctx, b - a + 1);
         }
         if (d2 > far * far) continue;
+        if (over?.water && !inMonument(ctx, sx, y, sz)) continue;
+        if (over?.water && def.type === "guardian" && guardiansNear(sx, sz) >= MONUMENT_GUARDIAN_CAP) break;
         if (over ? !structureSpawnOk(ctx, over, def, sx, y, sz, darken) : !canSpawnAt(ctx, def, sx, y, sz, darken)) continue;
         if (cat !== "hostile" && isCrowded(ctx, sx + 0.5, y, sz + 0.5)) continue;
         const e = ctx.entities.spawn(def.type, sx + 0.5, y, sz + 0.5, { natural: true });
         if (!e) continue;
+        if (def.type === "guardian") {
+          guardianX.push(e.body.pos.x);
+          guardianZ.push(e.body.pos.z);
+        }
         counts[cat]++;
         placed.add(`${sx},${y},${sz}`);
         if (++spawned >= (MAX_CLUSTER[def.type] ?? 4) || counts[cat] >= cap) return;
@@ -424,6 +435,12 @@ export function createSpawner() {
       }
   }
 
+  function guardiansNear(x: number, z: number) {
+    let n = 0;
+    for (let i = 0; i < guardianX.length; i++) if (Math.abs(guardianX[i] - x) <= MONUMENT_SPAN && Math.abs(guardianZ[i] - z) <= MONUMENT_SPAN) n++;
+    return n;
+  }
+
   const chunkX: number[] = [];
   const chunkZ: number[] = [];
 
@@ -434,7 +451,12 @@ export function createSpawner() {
       if (ctx.time.tick % 20 === 0) scanNewChunks(ctx);
       for (const k in counts) counts[k as SpawnCat] = 0;
       placed.clear();
+      guardianX.length = guardianZ.length = 0;
       for (const e of mobs) {
+        if (e.type === "guardian" && !e.dead) {
+          guardianX.push(e.body.pos.x);
+          guardianZ.push(e.body.pos.z);
+        }
         if (e.dead || e.data._frozen || e.data.persistent || e.data.name) continue;
         const d = mobDef(e.type);
         const c = d && spawnCat(d);

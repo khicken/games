@@ -23,7 +23,7 @@ const PARTS: VPart[] = [
       { box: [-6, 22, -6, 12, 2, 12], uv: [16, 40] },
     ],
   },
-  { name: "eye", parent: "head", pivot: [0, 0, -8.25], box: [-1, 15, 0, 2, 2, 1], uv: [8, 0] },
+  { name: "eye", parent: "head", pivot: [0, 0, -8.25], box: [-2, 14, 0, 4, 4, 1], uv: [0, 11] },
   ...SX.map((_, i): VPart => ({ name: `spike${i}`, parent: "head", pivot: [0, 0, 0], box: [-1, -4.5, -1, 2, 9, 2], uv: [0, 0] })),
   { name: "tail0", parent: "head", pivot: [0, 0, 0], box: [-2, 14, 7, 4, 4, 8], uv: [40, 0] },
   { name: "tail1", parent: "tail0", pivot: [-1.5, 0.5, 14], box: [0, 14, 0, 3, 3, 7], uv: [0, 54] },
@@ -31,28 +31,33 @@ const PARTS: VPart[] = [
 ];
 
 function paintGuardian(p: Pix, elder: boolean): void {
-  const base = elder ? [0xcdc8b4, 0xbdb8a2, 0xd8d4c2, 0xb0aa94] : [0x5e8e7c, 0x6a9c88, 0x527e6c, 0x76a892];
-  const spot = elder ? [0x9a86a8, 0x8a7898] : [0xd88a5a, 0xc87a4a];
+  const base = elder ? [0xcfc7b0, 0xc4bca5, 0xd8d0ba, 0xbab29b] : [0x4e9884, 0x57a28e, 0x468a78, 0x5fab97];
+  const fleck = elder ? 0xaaa28c : 0x3a7868;
   const head = p.fillCuboid(0, 0, 12, 12, 16, base);
   for (const r of [head.top, head.right, head.left, head.back, head.bottom]) {
-    for (let i = 0; i < 10; i++) p.px(r[0] + Math.floor(p.rand() * r[2]), r[1] + Math.floor(p.rand() * r[3]), spot[i % 2]);
+    for (let i = 0; i < 5; i++) p.px(r[0] + Math.floor(p.rand() * r[2]), r[1] + Math.floor(p.rand() * r[3]), fleck);
   }
-  const f = head.front;
-  const dark = elder ? 0x6a6458 : 0x2e4a40;
-  p.rect([f[0] + 3, f[1] + 3, 6, 6], dark);
-  p.rect([f[0] + 4, f[1] + 4, 4, 4], shade(dark, 0.7));
   p.fillCuboid(0, 28, 2, 12, 12, base.map((c) => shade(c, 0.92)));
   p.fillCuboid(16, 40, 12, 2, 12, base.map((c) => shade(c, 1.05)));
-  const eye = p.cuboid(8, 0, 2, 2, 1);
-  p.rect(eye.front, elder ? 0xe8e0c8 : 0xf0e6c0);
-  p.px(eye.front[0], eye.front[1] + 1, 0x8a2a1a);
+  const eye = p.cuboid(0, 11, 4, 4, 1);
+  for (const r of [eye.top, eye.bottom, eye.right, eye.left, eye.back]) p.rect(r, shade(base[0], 0.8));
+  const f = eye.front;
+  p.rect(f, 0xf2f2e8);
+  p.rect([f[0] + 1, f[1] + 1, 2, 2], 0x4a1f6e);
+  p.px(f[0] + 1, f[1] + 1, 0xb48ae0);
   const sp = p.cuboid(0, 0, 2, 9, 2);
-  for (const r of [sp.right, sp.front, sp.left, sp.back]) for (let y = 0; y < r[3]; y++) p.noise([r[0], r[1] + y, r[2], 1], y < 4 ? [0xf4e4c4, 0xe8d4b0] : [0xc89a6a, 0xb08250]);
-  p.rect(sp.top, 0xf8ecd4);
+  for (const r of [sp.right, sp.front, sp.left, sp.back]) {
+    for (let y = 0; y < r[3]; y++) {
+      const t = y / (r[3] - 1);
+      p.rect([r[0], r[1] + y, r[2], 1], t < 0.35 ? 0xf2b366 : t < 0.7 ? 0xd9843c : 0xb8622a);
+    }
+  }
+  p.rect(sp.top, 0xf8c47a);
+  p.rect(sp.bottom, 0xb8622a);
   p.fillCuboid(40, 0, 4, 4, 8, base);
   p.fillCuboid(0, 54, 3, 3, 7, base.map((c) => shade(c, 0.95)));
   p.fillCuboid(41, 32, 2, 2, 6, base.map((c) => shade(c, 0.9)));
-  p.fillCuboid(25, 19, 1, 9, 9, spot.concat(base[0]));
+  p.fillCuboid(25, 19, 1, 9, 9, base.map((c) => shade(c, 0.85)));
 }
 
 const tmpW = new THREE.Vector3();
