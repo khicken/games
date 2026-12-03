@@ -162,6 +162,7 @@ const stoneBlocks: CraftRecipe[] = [
   square2("amethyst_shard", "amethyst_block", 1),
   shaped("tinted_glass", 2, [" A ", "AGA", " A "], { A: "amethyst_shard", G: "glass" }),
   shaped("spyglass", 1, ["A", "C", "C"], { A: "amethyst_shard", C: "copper_ingot" }),
+  shaped("calibrated_sculk_sensor", 1, [" A ", "ASA"], { A: "amethyst_shard", S: "sculk_sensor" }),
   square3("ice", "packed_ice"),
   square3("packed_ice", "blue_ice"),
   square2("snowball", "snow_block", 1),

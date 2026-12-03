@@ -224,3 +224,31 @@ test("a sword sweep on a mob hits the mob beside it and reports the sweep for pl
   assert.deepEqual(hits.map(([id]) => id).sort(), [1, 2], "the target and the mob beside it, not the one 4 blocks away");
   assert.equal(sweeps.length, 1);
 });
+
+test("an arrow or trident hit knocks the player back 0.4 away from it, and Punch adds 0.6 a level along its flight", () => {
+  const { pvp, by, ctx, step } = hostRig([{ num: 1, z: 0 }, { num: 2, z: -2 }]);
+  const hook = pvp.hook() as Required<PvpHook>;
+  const shooterCtx = { ...ctx, player: by(1).proxy } as GameCtx;
+  const target = by(2).proxy.body;
+  hook.shot(shooterCtx, by(2).proxy, 4, "trident", { x: 0, y: 65, z: -1 });
+  assert.ok(Math.abs(target.vel.z - -0.4) < 1e-9, "base knockback, directed away from the projectile");
+  assert.ok(Math.abs(target.vel.x) < 1e-9);
+  target.vel.set(0, 0, 0);
+  by(2).hp.invulnerable = 0;
+  step(1);
+  const arrow = { type: "arrow", data: { punch: 2 }, body: { vel: new THREE.Vector3(0, 0, -3) } } as unknown as Entity;
+  hook.shot(shooterCtx, by(2).proxy, 4, "arrow", { x: 0, y: 65, z: -1 }, undefined, arrow);
+  assert.ok(Math.abs(target.vel.z - (-0.4 - 1.2)) < 1e-9, "0.4 plus 2 x 0.6");
+  assert.ok(target.vel.y >= 0.1);
+});
+
+test("a shot inside the invulnerability frames adds no knockback", () => {
+  const { pvp, by, ctx } = hostRig([{ num: 1, z: 0 }, { num: 2, z: -2 }]);
+  const hook = pvp.hook() as Required<PvpHook>;
+  const shooterCtx = { ...ctx, player: by(1).proxy } as GameCtx;
+  hook.shot(shooterCtx, by(2).proxy, 4, "trident", { x: 0, y: 65, z: -1 });
+  const v = by(2).proxy.body.vel;
+  v.set(0, 0, 0);
+  hook.shot(shooterCtx, by(2).proxy, 4, "trident", { x: 0, y: 65, z: -1 });
+  assert.equal(v.z, 0);
+});

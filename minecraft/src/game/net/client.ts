@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { BlockBehavior, ClickKind, ContainerView, Dim, Entity, EntityApi, GameEvent, ItemStack } from "../contracts";
+import { idOf, type BlockBehavior, type ClickKind, type ContainerView, type Dim, type Entity, type EntityApi, type GameEvent, type ItemStack } from "../contracts";
+import { BLOCKS } from "../blocks/registry";
 import type { MirrorEntities } from "../entities";
 import { mendFromOrb } from "../items/enchant";
 import { mobDef } from "../entities/registry";
@@ -13,15 +14,16 @@ import type { RemoteLink } from "../world";
 import type { WorldMeta } from "../world/save";
 import { createAvatars } from "./avatars";
 import { catchFire } from "./host-fire";
-import { createBlockPredictions } from "./predict";
+import { createBlockPredictions, createPlacementRefunds } from "./predict";
 import { rejoinToken } from "./profile";
-import { respawnRetry } from "./host-rules";
+import { itemFor, respawnRetry } from "./host-rules";
 import { unpackChunk, unpackMoves, type EntMove } from "./codec";
 import { createMobInterps, isTeleport, type MobPose } from "./mob-interp";
 import { LINKED, decayAnim, entData, remapLinks } from "./host-sync";
 import type { GameInternals, Inventory, NetLink } from "./index";
 import { BIN, F, PROTOCOL, hostUse, type ClientMsg, type Equip, type HostMsg, type PlayerListEntry, type WelcomeMsg } from "./protocol";
 import { createTransport, type Transport } from "./transport";
+import { gearOf, useFlags } from "./avatar-gear";
 import { cleanLook, localLook, onLocalLook, type Look } from "./skins";
 import { clientPvpHook } from "./pvp";
 import { setPvpHook } from "./pvp-hook";
@@ -158,6 +160,13 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
   let asked: { at: number; tries: number } | null = null; // a respawn spot asked of the host, not answered yet
   const avatars = createAvatars(() => g!.ctx);
   const edits = createBlockPredictions();
+  const refunds = createPlacementRefunds();
+  // The host's block for a spot; gives the placed item back when that undoes a placement the host rejected.
+  function hostBlock(x: number, y: number, z: number, s: number, now: number) {
+    g!.world.applyBlock(x, y, z, s);
+    const item = refunds.settle(x, y, z, idOf(s), now);
+    if (item) inv?.add({ item, count: 1 });
+  }
   const dueBlocks: number[] = [];
   setPlayerName(name);
   setAdvancementPlayer(name);
@@ -341,7 +350,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         const now = performance.now();
         for (let i = 0; i + 3 < m.list.length; i += 4) {
           const x = m.list[i], y = m.list[i + 1], z = m.list[i + 2], s = m.list[i + 3];
-          if (edits.host(x, y, z, s, now)) w.applyBlock(x, y, z, s);
+          if (edits.host(x, y, z, s, now)) hostBlock(x, y, z, s, now);
         }
         for (const b of m.be ?? []) w.applyBlockEntity(b.be ? { ...b.be } : null, b.x, b.y, b.z);
         return;
@@ -516,12 +525,12 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
   function equip(): Equip {
     const s = inv!.slots;
     const n = (i: number) => s[i]?.item ?? null;
-    return { held: inv!.held()?.item ?? null, off: n(40), armor: [n(36), n(37), n(38), n(39)] };
+    return { held: inv!.held()?.item ?? null, off: n(40), armor: [n(36), n(37), n(38), n(39)], x: gearOf(inv!.held(), s) };
   }
 
   function flags(): number {
     const p = g!.player as GameInternals["player"] & { pose?: string };
-    return (p.pose === "crouching" ? F.sneak : 0) | (p.sprinting ? F.sprint : 0) | (p.body.onGround ? F.ground : 0) | (p.sleeping ? F.sleep : 0) | (p.dead ? F.dead : 0) | (p.flying ? F.fly : 0) | (p.pose === "swimming" ? F.swim : 0);
+    return (p.pose === "crouching" ? F.sneak : 0) | (p.sprinting ? F.sprint : 0) | (p.body.onGround ? F.ground : 0) | (p.sleeping ? F.sleep : 0) | (p.dead ? F.dead : 0) | (p.flying ? F.fly : 0) | (p.pose === "swimming" ? F.swim : 0) | useFlags((p as unknown as PlayerState).using, !!(p as unknown as PlayerState).fallFlying);
   }
 
   const vel = new THREE.Vector3();
@@ -619,11 +628,16 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
     },
     remoteWorld(d: Dim): RemoteLink {
       edits.clear();
+      refunds.clear();
       return {
         request: (cx, cz) => send({ t: "req", dim: d, cx, cz }),
         center: (cx, cz, r) => send({ t: "center", dim: d, cx, cz, r }),
         setBlock: (x, y, z, s, f) => {
-          edits.local(x, y, z, performance.now(), t.rtt(hostId));
+          const at = performance.now();
+          edits.local(x, y, z, at, t.rtt(hostId));
+          const held = inv?.held()?.item;
+          const mode = g?.player.gameMode;
+          if (held && idOf(s) !== 0 && (mode === "survival" || mode === "adventure") && itemFor(BLOCKS[idOf(s)]?.name ?? "air", held) === held) refunds.placed(x, y, z, idOf(s), held, at);
           send({ t: "set", dim: d, x, y, z, s, f });
         },
         setBlockEntity: (be, x, y, z) => send({ t: "be", dim: d, x, y, z, be: be ? JSON.parse(JSON.stringify(be)) : null }),
@@ -721,7 +735,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         lookDue = null;
         lookAt = performance.now();
       }
-      for (let i = 0, q = edits.due(performance.now(), dueBlocks); i < q.length; i += 4) g.world.applyBlock(q[i], q[i + 1], q[i + 2], q[i + 3]);
+      for (let i = 0, q = edits.due(performance.now(), dueBlocks); i < q.length; i += 4) hostBlock(q[i], q[i + 1], q[i + 2], q[i + 3], performance.now());
       applyMoves();
       raw?.tickMirror();
       local = true;

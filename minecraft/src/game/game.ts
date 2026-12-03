@@ -516,6 +516,11 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     inventory.tick(ctx);
     player.tick(ctx);
     if (containerOpen && containerEntity !== undefined && !entityScreenValid(player, entities.get(containerEntity))) inventory.close();
+    // A client can break the block under the host's open screen; vanilla stillValid closes it, or items could be taken from a gone chest.
+    else if (containerOpen && containerEntity === undefined) {
+      const at = inventory.openPos?.();
+      if (at && idOf(world.getBlock(at.x, at.y, at.z)) === 0) inventory.close();
+    }
     systems.tick();
     net?.tick();
     tickPortalFx();

@@ -287,6 +287,12 @@ export function containerGone(entityId: number | undefined, block: number, ent: 
   return block === 0 || !near;
 }
 
+// Vanilla Player.tick stops a sleeper once it is bright outside. True when this time of day is night (the same band bed use checks).
+export const isNightTime = (dayTime: number) => {
+  const t = ((dayTime % 24000) + 24000) % 24000;
+  return t >= 12542 && t <= 23459;
+};
+
 // Puts a rejected edit back on the client: its own setBlock already dropped the block entity (sign text, chest items).
 export function correction(dim: Dim, x: number, y: number, z: number, state: number, be: BlockEntityData | null | undefined): HostMsg {
   return { t: "blocks", dim, list: [x, y, z, state], be: [{ x, y, z, be: be ?? null }] };

@@ -54,7 +54,7 @@ export function instrumentOf(below: BlockState): string {
     case "nether_bricks":
     case "tuff":
     case "copper":
-      return d.opaque ? "basedrum" : "harp";
+      return d.opaque || d.shape === "slab" || d.shape === "stairs" || d.shape === "wall" ? "basedrum" : "harp";
     default:
       return "harp";
   }

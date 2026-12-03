@@ -45,6 +45,71 @@ export function cobble(t: Tex, colors: readonly Color[], seed: number, gap: Colo
   return t;
 }
 
+export interface PebbleOpts {
+  grid: number;
+  extra?: number;
+  gap: number;
+  gapColors: readonly Color[];
+  colors: readonly Color[];
+  light?: number;
+  dark?: number;
+  round?: number;
+  grain?: number;
+  seed: number;
+}
+// Tileable pebbles: separate stones, each with its own flat tone, a lit top-left rim,
+// a shaded bottom-right rim and dark gaps between them.
+export function pebbles(t: Tex, o: PebbleOpts): Tex {
+  const r = makeRng(o.seed);
+  const cell = S / o.grid;
+  const pts: [number, number, Color][] = [];
+  const pick = () => o.colors[Math.floor(r() * o.colors.length)];
+  for (let gy = 0; gy < o.grid; gy++)
+    for (let gx = 0; gx < o.grid; gx++)
+      pts.push([(gx + 0.2 + r() * 0.6) * cell + (gy % 2) * cell * 0.5, (gy + 0.2 + r() * 0.6) * cell, pick()]);
+  for (let i = 0; i < (o.extra ?? 0); i++) pts.push([r() * S, r() * S, pick()]);
+  const id = new Int16Array(S * S);
+  const off = new Float32Array(S * S);
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      let d1 = 1e9;
+      let d2 = 1e9;
+      let best = 0;
+      let bx = 0;
+      let by = 0;
+      for (let i = 0; i < pts.length; i++) {
+        let dx = x + 0.5 - pts[i][0];
+        let dy = y + 0.5 - pts[i][1];
+        dx -= Math.round(dx / S) * S;
+        dy -= Math.round(dy / S) * S;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < d1) {
+          d2 = d1;
+          d1 = d;
+          best = i;
+          bx = dx;
+          by = dy;
+        } else if (d < d2) d2 = d;
+      }
+      id[y * S + x] = d2 - d1 < o.gap ? -1 : best;
+      off[y * S + x] = (bx + by) / cell;
+    }
+  const at = (x: number, y: number) => id[(((y + S) % S) * S + ((x + S) % S))];
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const k = at(x, y);
+      if (k < 0) {
+        t.set(x, y, o.gapColors[Math.floor(r() * o.gapColors.length)]);
+        continue;
+      }
+      let f = 1 + (r() - 0.5) * (o.grain ?? 0.08) - off[y * S + x] * (o.round ?? 0.15);
+      if (at(x, y - 1) !== k || at(x - 1, y) !== k) f *= o.light ?? 1.2;
+      else if (at(x, y + 1) !== k || at(x + 1, y) !== k) f *= o.dark ?? 0.8;
+      t.set(x, y, scale(pts[k][2], f));
+    }
+  return t;
+}
+
 export interface BrickOpts {
   bw: number;
   bh: number;

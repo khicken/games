@@ -1,7 +1,7 @@
 import type { BlockState, GameCtx } from "../contracts";
-import { MAX_Y, SET_NOTIFY, idOf, metaOf } from "../contracts";
+import { AIR, MAX_Y, SET_NOTIFY, idOf, metaOf } from "../contracts";
 import { blockDef } from "../blocks/registry";
-import { dropStack, isAir, isName, isSolid, nameOf, randInt, sound, st, tag, withMeta } from "./util";
+import { FX, FY, FZ, OPP, dropStack, isAir, isName, isSolid, nameOf, randInt, sound, st, sturdy, tag, withMeta } from "./util";
 import { canSurviveAt } from "./support";
 import { advanceSapling, cropMaxAge, setCropAge, stemFruit } from "./growth";
 import { growTree } from "./trees";
@@ -126,6 +126,73 @@ function growHead(ctx: GameCtx, x: number, y: number, z: number, s: BlockState, 
   return grew;
 }
 
+const isWater = (b: BlockState) => isName(b, "water");
+const dripPart = (b: BlockState) => nameOf(b) === "big_dripleaf" || nameOf(b) === "big_dripleaf_stem";
+
+// Vanilla SeaPickleBlock: only a live pickle on a coral block spreads into a 5-wide diamond of water cells, then grows to 4.
+function pickleBonemeal(ctx: GameCtx, x: number, y: number, z: number, s: BlockState): boolean {
+  const w = ctx.world;
+  if (!w.isWaterlogged?.(x, y, z) || !isCoralBlock(w.getBlock(x, y - 1, z))) return false;
+  const rows = [0, 1, 2, 1, 0];
+  for (let i = 0; i < 5; i++) {
+    for (let j = -rows[i]; j <= rows[i]; j++) {
+      for (let py = y - 1; py < y + 1; py++) {
+        const px = x - 2 + i, pz = z + j;
+        if ((px === x && py === y && pz === z) || randInt(ctx, 6) !== 0) continue;
+        if (!isWater(w.getBlock(px, py, pz)) || !isCoralBlock(w.getBlock(px, py - 1, pz))) continue;
+        w.setBlock(px, py, pz, st("sea_pickle", randInt(ctx, 4)), SET_NOTIFY);
+        w.setWaterlogged?.(px, py, pz, true);
+      }
+    }
+  }
+  w.setBlock(x, y, z, withMeta(s, metaOf(s) | 3), SET_NOTIFY);
+  return true;
+}
+const isCoralBlock = (b: BlockState) => tag(b, "coral_blocks") && !nameOf(b).startsWith("dead_");
+
+// Stems below the head, then a new head on top. Bone meal on any part grows the whole plant by one.
+function bigDripleafGrow(ctx: GameCtx, x: number, y: number, z: number): boolean {
+  const w = ctx.world;
+  let ty = y;
+  while (nameOf(w.getBlock(x, ty, z)) === "big_dripleaf_stem") ty++;
+  if (nameOf(w.getBlock(x, ty, z)) !== "big_dripleaf") return false;
+  const above = w.getBlock(x, ty + 1, z);
+  if (ty + 1 > MAX_Y || !(isAir(above) || isWater(above))) return false;
+  w.setBlock(x, ty, z, st("big_dripleaf_stem"), SET_NOTIFY);
+  w.setBlock(x, ty + 1, z, st("big_dripleaf"), SET_NOTIFY);
+  return true;
+}
+
+function smallDripleafBonemeal(ctx: GameCtx, x: number, y: number, z: number, upper: boolean): boolean {
+  const w = ctx.world;
+  const by = upper ? y - 1 : y;
+  const h = 1 + randInt(ctx, 5);
+  w.setBlock(x, by + 1, z, AIR, SET_NOTIFY);
+  let top = by;
+  for (let i = 0; i < h - 1; i++) {
+    const a = w.getBlock(x, top + 1, z);
+    if (top + 1 >= MAX_Y || !(isAir(a) || isWater(a))) break;
+    w.setBlock(x, top, z, st("big_dripleaf_stem"), SET_NOTIFY);
+    top++;
+  }
+  w.setBlock(x, top, z, st("big_dripleaf"), SET_NOTIFY);
+  return true;
+}
+
+// Glow lichen faces come from the neighbors in this engine, so spread into a random neighboring cell that can hold it.
+function lichenBonemeal(ctx: GameCtx, x: number, y: number, z: number): boolean {
+  const w = ctx.world;
+  const lichen = st("glow_lichen");
+  const cells: number[][] = [];
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+    if ((dx || dy || dz) && isAir(w.getBlock(x + dx, y + dy, z + dz)) && FX.some((_, f) => sturdy(w, x + dx + FX[f], y + dy + FY[f], z + dz + FZ[f], OPP[f]))) cells.push([x + dx, y + dy, z + dz]);
+  }
+  if (!cells.length) return false;
+  const c = cells[randInt(ctx, cells.length)];
+  w.setBlock(c[0], c[1], c[2], lichen, SET_NOTIFY);
+  return true;
+}
+
 // Returns true when the bone meal is used up, which matches vanilla isValidBonemealTarget.
 export function applyBoneMeal(ctx: GameCtx, x: number, y: number, z: number, s: BlockState): boolean {
   const fwd = ctx.world.hostAction;
@@ -228,6 +295,16 @@ function boneMeal(ctx: GameCtx, x: number, y: number, z: number, s: BlockState):
     w.setBlock(x, y, z, withMeta(s, m | 1), SET_NOTIFY);
     return true;
   }
+  if (n === "seagrass") {
+    if (!isWater(w.getBlock(x, y + 1, z)) || y >= MAX_Y) return false;
+    w.setBlock(x, y, z, st("tall_seagrass"), SET_NOTIFY);
+    w.setBlock(x, y + 1, z, st("tall_seagrass_upper"), SET_NOTIFY);
+    return true;
+  }
+  if (n === "sea_pickle") return pickleBonemeal(ctx, x, y, z, s);
+  if (n === "small_dripleaf" || n === "small_dripleaf_upper") return smallDripleafBonemeal(ctx, x, y, z, n.endsWith("_upper"));
+  if (dripPart(s)) return bigDripleafGrow(ctx, x, y, z);
+  if (n === "glow_lichen") return lichenBonemeal(ctx, x, y, z);
   if (n === "pink_petals") {
     dropStack(ctx, { item: "pink_petals", count: 1 }, x, y, z);
     return true;

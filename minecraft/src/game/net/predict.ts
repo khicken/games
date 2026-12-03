@@ -63,3 +63,43 @@ export function createBlockPredictions(): BlockPredictions {
     },
   };
 }
+
+// A client placement uses up an item at once. If the host then rejects the block, the host's state for that
+// spot comes back as something else, and the item must come back with it. Two-part blocks send two edits for one
+// item, so only one refund is paid per burst. Compares block ids only: the host may fix up a placed block's meta.
+const REFUND_TTL_MS = 4000;
+const REFUND_BURST_MS = 60;
+
+export interface PlacementRefunds {
+  // The client placed `item` as block id `id` here.
+  placed(x: number, y: number, z: number, id: number, item: string, now: number): void;
+  // The host's block id for this spot became `id`. The item to give back when that undoes a placement.
+  settle(x: number, y: number, z: number, id: number, now: number): string | null;
+  clear(): void;
+}
+
+export function createPlacementRefunds(): PlacementRefunds {
+  type P = { id: number; item: string; at: number };
+  const pending = new Map<string, P>();
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  let paidAt = -1e9;
+  return {
+    placed(x, y, z, id, item, now) {
+      for (const [k, p] of pending) if (now - p.at > REFUND_TTL_MS) pending.delete(k);
+      pending.set(key(x, y, z), { id, item, at: now });
+    },
+    settle(x, y, z, id, now) {
+      const k = key(x, y, z);
+      const p = pending.get(k);
+      if (!p) return null;
+      pending.delete(k);
+      if (now - p.at > REFUND_TTL_MS || p.id === id) return null;
+      if (now - paidAt < REFUND_BURST_MS) return null;
+      paidAt = now;
+      return p.item;
+    },
+    clear() {
+      pending.clear();
+    },
+  };
+}

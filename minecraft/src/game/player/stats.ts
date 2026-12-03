@@ -89,6 +89,7 @@ export function destroyProgress(state: BlockState, held: ItemStack | null, m: Mi
   if (m.eyeInWater && !m.aquaAffinity) f /= 5;
   if (!m.onGround) f /= 5;
   if (def.hardness === 0) return 1;
+  if ((def.name === "bamboo" || def.name === "bamboo_sapling") && toolOf(held)?.kind === "sword") return 1;
   return f / def.hardness / (canHarvest(def, held) ? 30 : 100);
 }
 
