@@ -2,6 +2,7 @@
 // Binary messages start with one kind byte (BIN). The host is authoritative; clients send requests.
 import type { BlockEntityData, BlockState, ClickKind, ContainerKind, ContainerView, DamageSource, Dim, GameMode, HostAction, ItemStack, Rules } from "../contracts";
 import type { Look } from "./skins";
+import { ROOM_WORDS } from "./room-words";
 
 export const PROTOCOL = 1;
 export const MAX_PLAYERS = 8;
@@ -153,22 +154,63 @@ export type HostMsg =
   | { t: "host" }
   | { t: "bye"; reason: string };
 
-// Room codes look like 7KQX-M3ZP-A9TD: 12 characters from 32 (60 bits), no 0/O or 1/I to misread.
-const CODE_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+// Room codes are four words like amber-river-stone-fox: 4 x 1024 words = 40 bits, easy to say and type.
+// The relay topic and key come from the letters only (see roomKeys), so dashes and case never matter.
+// Old codes (7KQX-M3ZP-A9TD, 60 bits) still join.
+export const ROOM_CODE_WORDS = 4;
+export const ROOM_CODE_BITS = ROOM_CODE_WORDS * 10;
+const WORD_SET = new Set(ROOM_WORDS);
+const OLD_CODE = /^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
 
 export function newRoomCode(): string {
-  const b = new Uint8Array(12);
+  const b = new Uint16Array(ROOM_CODE_WORDS);
   crypto.getRandomValues(b);
-  const s = Array.from(b, (x) => CODE_CHARS[x % 32]).join("");
-  return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+  return Array.from(b, (x) => ROOM_WORDS[x & 1023]).join("-");
+}
+
+// Splits "amberriverstonefox" back into exactly four list words.
+function segment(letters: string, left = ROOM_CODE_WORDS): string[] | null {
+  if (!left) return letters ? null : [];
+  for (let n = Math.min(6, letters.length); n >= 3; n--) {
+    const w = letters.slice(0, n);
+    if (!WORD_SET.has(w)) continue;
+    const rest = segment(letters.slice(n), left - 1);
+    if (rest) return [w, ...rest];
+  }
+  return null;
+}
+
+// Pulls the code out of an invite link (?code=, ?room=, ?join= or the #fragment); any other text is returned as is.
+function fromLink(s: string): string {
+  const t = s.trim();
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return s;
+  try {
+    const u = new URL(t);
+    const q = u.searchParams.get("code") ?? u.searchParams.get("room") ?? u.searchParams.get("join");
+    if (q) return q;
+    if (u.hash.length > 1) return decodeURIComponent(u.hash.slice(1).replace(/^(code|room|join)=/, ""));
+  } catch {}
+  return t;
 }
 
 export function cleanRoomCode(s: string): string {
-  const c = s.toUpperCase().replace(/[^2-9A-HJ-NP-Z]/g, "").slice(0, 12);
-  return c.match(/.{1,4}/g)?.join("-") ?? "";
+  const raw = fromLink(s);
+  const flat = raw.replace(/[\s_-]+/g, "");
+  if (/^[a-z]+$/i.test(flat)) {
+    const w = segment(flat.toLowerCase());
+    if (w) return w.join("-");
+  }
+  if (/^[2-9A-HJ-NP-Z]{12}$/i.test(flat)) return flat.toUpperCase().replace(/(.{4})(?=.)/g, "$1-");
+  return raw;
 }
 
-export const validCode = (s: string) => /^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(s);
+// Live filter for the join field: a space or underscore becomes a dash, a pasted invite link becomes its code.
+export function typeRoomCode(s: string): string {
+  const t = fromLink(s).toLowerCase().replace(/[\s_]+/g, "-").replace(/-{2,}/g, "-").replace(/^-/, "").slice(0, 40);
+  return t.includes("-") ? t : cleanRoomCode(t).toLowerCase();
+}
+
+export const validCode = (s: string) => OLD_CODE.test(s) || (/^[a-z]+(-[a-z]+){3}$/.test(s) && s.split("-").every((w) => WORD_SET.has(w)));
 
 export function cleanName(s: string): string {
   const n = s.replace(/[^A-Za-z0-9_]/g, "").slice(0, 16);

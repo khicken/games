@@ -34,9 +34,11 @@ export interface PauseScreenProps {
   onStatistics?: () => void;
   onLan?: () => void;
   quitLabel?: string;
+  roomCode?: string;
+  onCopyCode?: () => void;
 }
 
-export function PauseScreen({ onResume, onOptions, onQuit, onAdvancements, onStatistics, onLan, quitLabel = "Save and Quit to Title" }: PauseScreenProps) {
+export function PauseScreen({ onResume, onOptions, onQuit, onAdvancements, onStatistics, onLan, quitLabel = "Save and Quit to Title", roomCode, onCopyCode }: PauseScreenProps) {
   const { width, height } = useGui();
   useKeyDown((e) => e.key === "Escape" && onResume());
   const x = Math.floor(width / 2 - 102);
@@ -52,6 +54,13 @@ export function PauseScreen({ onResume, onOptions, onQuit, onAdvancements, onSta
       <Button x={x} y={y + 72} width={98} label="Options..." onClick={onOptions} />
       <Button x={x + 106} y={y + 72} width={98} label="Open to LAN" disabled={!onLan} onClick={onLan} />
       <Button x={x} y={y + 96} width={204} label={quitLabel} onClick={onQuit} />
+      {roomCode && (
+        <>
+          <Text text="Room Code" color={0xa0a0a0} x={width / 2} y={y + 128} align="center" />
+          <Text text={roomCode} color={0x55ff55} scale={2} x={width / 2} y={y + 140} align="center" />
+          {onCopyCode && <Button x={x} y={y + 162} width={204} label="Copy Room Code" onClick={onCopyCode} />}
+        </>
+      )}
     </Screen>
   );
 }
