@@ -837,4 +837,5 @@ export interface HudState {
   light?: number; // 0..1 brightness at the eye, for the vignette
   thirdPerson?: 0 | 1 | 2; // F5 camera, hides the crosshair
   attack?: number; // 0..1 attack cooldown, for the attack indicator
+  attackReady?: boolean; // full charge over a living target: the crosshair shows the full cue
 }

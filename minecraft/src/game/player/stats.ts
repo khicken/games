@@ -122,6 +122,11 @@ export function attackStrength(ticker: number, attackSpeed: number, partial = 0.
   return Math.max(0, Math.min(1, (ticker + partial) / delay));
 }
 
+// Vanilla Gui crosshair cue: full charge over a living target, for weapons slower than 4 ticks of cooldown (delay > 5).
+export function attackReady(ticker: number, attackSpeed: number, living: boolean): boolean {
+  return living && 20 / attackSpeed > 5 && attackStrength(ticker, attackSpeed, 0) >= 1;
+}
+
 // Mace smash bonus for 1.21: 4 per block for 3 blocks, 2 per block for 5 more, 1 per block after. Density adds 0.5 per level per block.
 export function maceBonus(fallDistance: number, density: number): number {
   const a = Math.min(fallDistance, 3);
