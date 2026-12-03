@@ -361,6 +361,19 @@ export default function Page() {
     });
   }, [play, settings.renderDistance]);
 
+  // Game input is off on the death screen, so Escape opens the pause menu here; the death screen stays under it.
+  useEffect(() => {
+    if (screen !== "game" || !death) return;
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== "Escape" || overlayRef.current) return;
+      document.exitPointerLock?.();
+      gameRef.current?.setPaused(true);
+      setOverlay("pause");
+    };
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, [screen, death]);
+
   useEffect(() => {
     if (screen !== "game") return;
     const down = (e: KeyboardEvent) => {

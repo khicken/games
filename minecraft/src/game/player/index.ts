@@ -69,6 +69,7 @@ interface PlayerSave {
   fireTicks: number;
   absorption: number;
   dead: boolean;
+  deathMessage?: string;
   lastDeath?: PlayerState["lastDeath"];
 }
 
@@ -658,6 +659,7 @@ export function createPlayer(getCtx: () => GameCtx, input: InputApi): PlayerHand
         fireTicks: p.fireTicks,
         absorption: p.absorption,
         dead: p.dead,
+        deathMessage: p.dead ? p.deathMessage : undefined,
         lastDeath: p.lastDeath,
       };
       return s;
@@ -687,6 +689,7 @@ export function createPlayer(getCtx: () => GameCtx, input: InputApi): PlayerHand
       p.fireTicks = num(s.fireTicks, 0);
       p.absorption = num(s.absorption, 0);
       p.dead = !!s.dead || p.health <= 0;
+      p.deathMessage = p.dead && typeof s.deathMessage === "string" ? s.deathMessage : "";
       p.lastDeath = s.lastDeath && typeof s.lastDeath.x === "number" ? s.lastDeath : null;
     },
     dispose() {

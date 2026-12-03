@@ -14,6 +14,7 @@ import { createAvatars } from "./avatars";
 import { catchFire } from "./host-fire";
 import { createBlockPredictions } from "./predict";
 import { rejoinToken } from "./profile";
+import { respawnRetry } from "./host-rules";
 import { unpackChunk, unpackMoves, type EntMove } from "./codec";
 import { createMobInterps, isTeleport, type MobPose } from "./mob-interp";
 import { LINKED, decayAnim, entData, remapLinks } from "./host-sync";
@@ -151,6 +152,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
   let hostSeq = 0;
   let muting = false;
   const shadow = { hp: -1, food: 0, sat: 0 };
+  let asked: { at: number; tries: number } | null = null; // a respawn spot asked of the host, not answered yet
   const avatars = createAvatars(() => g!.ctx);
   const edits = createBlockPredictions();
   const dueBlocks: number[] = [];
@@ -177,7 +179,16 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
   }
 
   const watch = setInterval(() => {
-    if (performance.now() - lastHeard > SILENT_MS) close("Timed out");
+    const now = performance.now();
+    if (now - lastHeard > SILENT_MS) close("Timed out");
+    if (asked) {
+      const r = respawnRetry(asked, now);
+      if (r === "drop") asked = null;
+      else if (r === "send") {
+        asked = { at: now, tries: asked.tries + 1 };
+        send({ t: "respawn", ask: true });
+      }
+    }
   }, 1000);
 
   t.onPeer = (id, joined) => {
@@ -425,6 +436,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         g.player.teleport(m.x, m.y, m.z);
         return;
       case "respawned":
+        asked = null;
         if (m.msg) g.chat(m.msg);
         g.respawnTo({ dim: m.dim, x: m.x, y: m.y, z: m.z }, m.spawn);
         return;
@@ -536,6 +548,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
       p.respawn = (stay?: boolean) => {
         rawRespawn(stay);
         shadow.hp = -1;
+        if (stay === true) asked = { at: performance.now(), tries: 1 };
         send({ t: "respawn", ask: stay === true });
       };
     },

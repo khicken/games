@@ -202,3 +202,26 @@ export function staleSessions(
   }
   return out;
 }
+
+// A saved or reported player record that is on the death screen: the dead flag, or no health left.
+export function savedDead(pl: unknown): boolean {
+  if (!pl || typeof pl !== "object") return false;
+  const p = pl as { dead?: unknown; health?: unknown };
+  return p.dead === true || (typeof p.health === "number" && p.health <= 0);
+}
+
+export const RESPAWN_RETRY_MS = 3000;
+export const RESPAWN_TRIES = 4;
+
+// The client asked the host where to respawn. Ask again if no answer came, and give up after a few tries:
+// the player is already alive where it stands, so a lost answer must never leave it waiting.
+export function respawnRetry(asked: { at: number; tries: number }, now: number): "wait" | "send" | "drop" {
+  if (now - asked.at < RESPAWN_RETRY_MS) return "wait";
+  return asked.tries < RESPAWN_TRIES ? "send" : "drop";
+}
+
+// Whether the host picks a respawn spot for this request. Only a dead player may ask (a live one would teleport
+// for free); a repeated ask while the spot is still loading keeps its place in line, so retries cannot stall it.
+export function respawnWanted(ask: unknown, wasDead: boolean, want: { join: boolean } | null): boolean {
+  return ask === true && (wasDead || (want !== null && !want.join));
+}

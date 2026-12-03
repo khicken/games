@@ -14,7 +14,7 @@ import { makeBody } from "../player/physics";
 import { chooseRespawn, type Personal } from "../player/respawn";
 import { BLOCK_REACH, CREATIVE_ENTITY_BONUS, CREATIVE_REACH_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, STEW_EFFECTS } from "../player/stats";
 import { IMPLICIT_WATER } from "../blocks/waterlog";
-import { freeSwap, isPartner, moveOk, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
+import { freeSwap, isPartner, moveOk, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
 import { mobDef } from "../entities/registry";
 import { createGuard, type Guard, type RateKind } from "./host-guard";
 import { boxDistSq } from "../entities/geom";
@@ -288,7 +288,10 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     if (join && typeof pl.health === "number") r.hp.health = Math.max(0, Math.min(20, pl.health));
     if (join && typeof pl.food === "number") r.hp.food = Math.max(0, Math.min(20, pl.food));
     if (join && typeof pl.saturation === "number") r.hp.saturation = Math.max(0, Math.min(20, pl.saturation));
-    if (join && pl.dead === true) r.hp.dead = true;
+    if (join && savedDead(pl)) {
+      r.hp.dead = true;
+      r.hp.health = 0;
+    }
     if (typeof pl.xpLevel === "number") px.xpLevel = pl.xpLevel;
     if (typeof pl.xpTotal === "number") px.xpTotal = pl.xpTotal;
     if (typeof pl.xpProgress === "number") px.xpProgress = pl.xpProgress;
@@ -984,17 +987,18 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         clientMode(r, m.gm);
         return;
       }
-      case "respawn":
-        const wasDead = r.hp.dead || (r.f & F.dead) !== 0;
+      case "respawn": {
+        const wasDead = r.hp.dead || r.hp.health <= 0 || (r.f & F.dead) !== 0;
         if (wasDead) r.respawnTick = tick;
         resetHealth(r.hp);
         r.guard.respawned();
         r.joinedAt = performance.now();
-        if (m.ask && wasDead) {
-          r.want = { since: tick, join: false };
+        if (respawnWanted(m.ask, wasDead, r.want)) {
+          r.want = { since: r.want?.since ?? tick, join: false };
           answer(r, settle(r));
         }
         return;
+      }
       case "cmd": {
         if (limited(r, "chat")) return;
         const line = String(m.line).slice(0, 512);
