@@ -12,12 +12,20 @@ export const BIN = { chunk: 1, ents: 2 } as const;
 export const DIMS: Dim[] = ["overworld", "nether", "end"];
 
 // Player flag bits in move and player snapshots.
-export const F = { sneak: 1, sprint: 2, ground: 4, sleep: 8, dead: 16, fly: 32, swim: 64, hurt: 128 } as const;
+export const F = { sneak: 1, sprint: 2, ground: 4, sleep: 8, dead: 16, fly: 32, swim: 64, hurt: 128, use: 256, useOff: 512, glide: 1024 } as const;
+
+// c: leather dye, g: enchanted, t: armor trim [pattern, material]. For avatars only.
+export interface Extra {
+  c?: number;
+  g?: 1;
+  t?: [string, string];
+}
 
 export interface Equip {
   held: string | null;
   off: string | null;
   armor: (string | null)[]; // head, chest, legs, feet
+  x?: (Extra | null)[]; // held, off, then the armor slots
 }
 
 export interface PlayerSnap {
