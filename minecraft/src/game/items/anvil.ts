@@ -51,7 +51,7 @@ export function anvilResult(left: ItemStack | null, right: ItemStack | null, ren
         if (!def) continue;
         const l1 = target[id] ?? 0;
         let lvl = l1 === l2 ? l2 + 1 : Math.max(l1, l2);
-        let ok = creative || left.item === "enchanted_book" || canApply(id, left.item);
+        let ok = creative || left.item === "enchanted_book" || (left.item !== "book" && canApply(id, left.item));
         for (const other of Object.keys(target)) {
           if (other !== id && !compatible(id, other)) {
             ok = false;

@@ -121,13 +121,10 @@ export function enchantingMenu(d: MenuDeps, pos: Pos | undefined): Menu {
       if (i < 2) return void shiftTo(menu, i, [[2, 38, true]]);
       const s = slots[i].get();
       if (!s) return;
-      if (s.item === "lapis_lazuli" && shiftTo(menu, i, [[1, 2]])) return;
-      if (!inputs[0]) {
-        inputs[0] = { ...s, count: 1 };
-        slots[i].set(s.count > 1 ? { ...s, count: s.count - 1 } : null);
-        return;
-      }
-      moveWithinPlayer(menu, i, 2);
+      if (s.item === "lapis_lazuli") return void shiftTo(menu, i, [[1, 2]]);
+      if (inputs[0]) return;
+      inputs[0] = { ...s, count: 1 };
+      slots[i].set(s.count > 1 ? { ...s, count: s.count - 1 } : null);
     },
     changed() {
       offers = enchantOffers(inputs[0], shelves(), d.enchantSeed.value);
