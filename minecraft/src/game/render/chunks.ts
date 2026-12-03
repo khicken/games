@@ -107,8 +107,11 @@ export function createChunkMeshes(world: WorldApi, scene: THREE.Scene, mats: Mat
   }
   if (typeof Worker !== "undefined") spawnWorkers(Math.max(1, workerCount));
 
+  // One counter for all keys: a per-key count restarts when a chunk unloads, so a mesh still in flight
+  // from the old chunk could match the reloaded chunk's first version and show stale blocks.
+  let versionSeq = 0;
   function bump(key: number) {
-    const v = (versions.get(key) ?? 0) + 1;
+    const v = ++versionSeq;
     versions.set(key, v);
     return v;
   }
