@@ -328,7 +328,7 @@ export function createEntities(getCtx: () => GameCtx): MirrorEntities {
     }
     e.data._lastHurt = amount;
     if (fresh) e.data._inv = 20;
-    if (source !== "fall" && source !== "drown" && source !== "starve" && source !== "void" && source !== "magic" && source !== "wither" && source !== "sonic_boom") dealt = armorReduce(e, dealt);
+    if (source !== "fall" && source !== "drown" && source !== "starve" && source !== "void" && source !== "magic" && source !== "wither" && source !== "sonic_boom" && source !== "suffocate" && source !== "freeze" && source !== "fly_into_wall" && source !== "cramming") dealt = armorReduce(e, dealt);
     const res = e.effects.find((f) => f.id === "resistance");
     if (res) dealt *= Math.max(0, 1 - (res.amplifier + 1) * 0.2);
     // Vanilla witch_resistant_to damage type tag.
