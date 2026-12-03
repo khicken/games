@@ -93,7 +93,7 @@ export const STRUCTS: StructDef[] = [
     },
   },
   { name: "buried_treasure", dim: "overworld", salt: 10387320, spacing: 1, sep: 0, reach: 0, chance: 0.01, check: (s, x, z, o) => land(s, x, z, o, BEACH, 58, 80) },
-  { name: "ocean_monument", dim: "overworld", salt: 10387313, spacing: 32, sep: 5, tri: true, reach: 2, check: (s, x, z, o) => DEEP.has(owBiome(s, x, z, o)) && floorY(s, x, z, o) },
+  { name: "ocean_monument", dim: "overworld", salt: 10387313, spacing: 32, sep: 5, tri: true, reach: 2, check: monumentSite },
   { name: "woodland_mansion", dim: "overworld", salt: 10387319, spacing: 80, sep: 20, tri: true, reach: 3, check: (s, x, z, o) => land(s, x, z, o, DARK, 60, 150) },
   { name: "mineshaft", dim: "overworld", salt: 0x3a1e, spacing: 1, sep: 0, reach: 5, chance: 0.004, check: (s, x, z, o) => ((o.y = -20 + (hash32(s, x, z, 0x3a1f) % 40)), owBiome(s, x, z, o), true) },
   {
@@ -179,6 +179,22 @@ function floorY(seed: number, x: number, z: number, o: Start): boolean {
   const y = overworldGen(seed).ow.surfaceY(x, z);
   o.y = y;
   return y < 62 && y > 20;
+}
+
+// Like vanilla: deep ocean at the center, any ocean or river across the 58x58 footprint. The floor must stay under the
+// base (y 39) (a little higher is cleared) and within reach of the 40-block prismarine plinth.
+function monumentSite(s: number, x: number, z: number, o: Start): boolean {
+  if (!DEEP.has(owBiome(s, x, z, o)) || !floorY(s, x, z, o)) return false;
+  const { ow } = overworldGen(s);
+  for (let a = -29; a <= 29; a += 7) {
+    for (let b = -29; b <= 29; b += 7) {
+      const bi = ow.biomeAt(x + a, z + b);
+      if (!isOcean(bi) && bi !== BI.river && bi !== BI.frozenRiver) return false;
+      const y = ow.surfaceY(x + a, z + b);
+      if (y > 48 || y < 0) return false;
+    }
+  }
+  return true;
 }
 
 function regionStart(seed: number, d: StructDef, rx: number, rz: number, out: { x: number; z: number }) {
