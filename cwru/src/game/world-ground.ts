@@ -162,9 +162,9 @@ uniform float uSnow, uWet;
   // December lawn: dull green going straw-brown in patches
   vec3 gr = texture2D(tGrass, vGW.xz / 8.0).rgb * 0.6 + texture2D(tGrass, vGW.xz / 2.7 + 0.5).rgb * 0.4;
   gr *= mix(vec3(0.86, 0.92, 0.70), vec3(1.08, 1.0, 0.80), smoothstep(0.35, 0.7, macro));
-  gr = mix(gr, gr * vec3(1.12, 0.98, 0.72), smoothstep(0.55, 0.8, macro2) * 0.6);
-  // dormant: pull toward a muted olive-straw
-  gr = mix(vec3(dot(gr, vec3(0.3, 0.59, 0.11))), gr, 0.6) * vec3(1.03, 0.98, 0.84);
+  gr = mix(gr, gr * vec3(1.08, 1.0, 0.8), smoothstep(0.6, 0.85, macro2) * 0.35);
+  // late-fall lawn: slightly muted, but it must still read as grass in shade (not mud)
+  gr = mix(vec3(dot(gr, vec3(0.3, 0.59, 0.11))), gr, 0.85) * vec3(1.0, 1.04, 0.9) * 1.08;
   vec3 col = gr;
   col = mix(col, texture2D(tPlaza, vGW.xz / 4.0).rgb, sa.r);
   col = mix(col, texture2D(tAsphalt, vGW.xz / 6.0).rgb * 0.95, sa.g);
