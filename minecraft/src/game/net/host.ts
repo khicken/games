@@ -14,7 +14,7 @@ import { makeBody } from "../player/physics";
 import { chooseRespawn, type Personal } from "../player/respawn";
 import { BLOCK_REACH, CREATIVE_ENTITY_BONUS, CREATIVE_REACH_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, STEW_EFFECTS } from "../player/stats";
 import { IMPLICIT_WATER } from "../blocks/waterlog";
-import { freeSwap, isPartner, moveOk, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
+import { collectOrb, joinMode, vitalsInto, freeSwap, isPartner, moveOk, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
 import { mobDef } from "../entities/registry";
 import { createGuard, type Guard, type RateKind } from "./host-guard";
 import { boxDistSq } from "../entities/geom";
@@ -540,14 +540,14 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     (r.proxy as unknown as { inv: Inventory }).inv = remoteInv(r);
     if (record.inventory) r.inv.load(record.inventory);
     applyRecord(r, true);
-    r.proxy.gameMode = opts.gameMode;
+    r.proxy.gameMode = joinMode(opts.cheats, (record.player as { gameMode?: unknown } | undefined)?.gameMode, opts.gameMode);
     remotes.set(peer, r);
     ensureDim(r.dim);
     const first = settle(r);
     const tm = g.ctx.time;
     send(r, {
       t: "welcome", v: PROTOCOL, you: r.num, hostName, worldName: meta.name, seed: meta.seed, rules: { ...meta.rules, cheats: opts.cheats }, cheats: opts.cheats,
-      gameMode: opts.gameMode, spawn: { x: sp.x, y: sp.y, z: sp.z }, at: first ? { x: first.x, y: first.y, z: first.z } : undefined, time: { t: "time", tick: tm.tick, dayTime: tm.dayTime, day: tm.day, rain: tm.rain, thunder: tm.thunder }, save: record.player ? record : undefined,
+      gameMode: r.proxy.gameMode, spawn: { x: sp.x, y: sp.y, z: sp.z }, at: first ? { x: first.x, y: first.y, z: first.z } : undefined, time: { t: "time", tick: tm.tick, dayTime: tm.dayTime, day: tm.day, rain: tm.rain, thunder: tm.thunder }, save: record.player ? record : undefined,
     });
     const looks = [{ id: 0, look: hostLook }];
     for (const o of remotes.values()) if (o.look && o !== r) looks.push({ id: o.num, look: o.look });
@@ -612,6 +612,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     meta.players ??= {};
     const player = (r.record.player ?? {}) as Record<string, unknown>;
     player.pos = [r.pos.x, r.pos.y, r.pos.z];
+    vitalsInto(player, r.hp);
     meta.players[r.name] = { dim: r.dim, player, inventory: r.record.inventory ?? r.inv.save(), adv: r.record.adv };
   }
 
@@ -1164,7 +1165,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         const last = xpAt.get(r);
         if (last !== undefined && now >= last && now - last < 2) continue;
         xpAt.set(r, now);
-        send(r, { t: "xp", n: (e.data.value as number) ?? 1 });
+        collectOrb(r.guard, (m) => send(r, m), (e.data.value as number) ?? 1);
         e.dead = true;
         e.data._fly = 2;
       }
