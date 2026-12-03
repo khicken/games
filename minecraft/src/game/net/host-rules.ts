@@ -1,5 +1,6 @@
 // Pure checks the host runs on remote players: what a block edit costs, two-part blocks, moves, dimension changes.
-import type { BlockState, Dim, ItemStack } from "../contracts";
+import type { BlockEntityData, BlockState, Dim, ItemStack } from "../contracts";
+import type { HostMsg } from "./protocol";
 import { MAX_Y, MIN_Y, idOf, metaOf } from "../contracts";
 import { BLOCKS, blockByName } from "../blocks/registry";
 import { itemDef } from "../items/registry";
@@ -284,4 +285,9 @@ export function nearestTargetable<T>(list: Candidate<T>[], at: { x: number; y: n
 export function containerGone(entityId: number | undefined, block: number, ent: { dead?: boolean } | undefined, near: boolean): boolean {
   if (entityId !== undefined) return !ent || ent.dead === true;
   return block === 0 || !near;
+}
+
+// Puts a rejected edit back on the client: its own setBlock already dropped the block entity (sign text, chest items).
+export function correction(dim: Dim, x: number, y: number, z: number, state: number, be: BlockEntityData | null | undefined): HostMsg {
+  return { t: "blocks", dim, list: [x, y, z, state], be: [{ x, y, z, be: be ?? null }] };
 }

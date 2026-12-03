@@ -14,7 +14,7 @@ import { makeBody } from "../player/physics";
 import { chooseRespawn, type Personal } from "../player/respawn";
 import { BLOCK_REACH, CREATIVE_ENTITY_BONUS, CREATIVE_REACH_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, STEW_EFFECTS } from "../player/stats";
 import { IMPLICIT_WATER } from "../blocks/waterlog";
-import { collectOrb, joinMode, containerGone, nearestTargetable, type Candidate, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
+import { collectOrb, joinMode, containerGone, correction, nearestTargetable, type Candidate, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
 import { mobDef } from "../entities/registry";
 import { createGuard, type Guard, type RateKind } from "./host-guard";
 import { boxDistSq } from "../entities/geom";
@@ -708,7 +708,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
   }
 
   function correct(r: Remote, w: World, x: number, y: number, z: number) {
-    send(r, { t: "blocks", dim: r.dim, list: [x, y, z, w.getBlock(x, y, z)] });
+    send(r, correction(r.dim, x, y, z, w.getBlock(x, y, z), w.getBlockEntity(x, y, z)));
   }
 
   function onMessage(peer: string, raw: unknown) {

@@ -31,3 +31,10 @@ test("a container screen closes when its block is gone, its mob dies or the play
   assert.equal(containerGone(7, 0, { dead: true }, true), true, "horse died");
   assert.equal(containerGone(7, 0, undefined, true), true, "mob gone");
 });
+
+test("a rejected edit sends the block entity back too", async () => {
+  const { correction } = await import("../src/game/net/host-rules");
+  const sign = { x: 1, y: 2, z: 3, type: "sign", data: { text: ["hi"] } };
+  assert.deepEqual(correction("overworld", 1, 2, 3, 77, sign), { t: "blocks", dim: "overworld", list: [1, 2, 3, 77], be: [{ x: 1, y: 2, z: 3, be: sign }] });
+  assert.equal((correction("overworld", 1, 2, 3, 0, undefined) as { be: { be: unknown }[] }).be[0].be, null);
+});
