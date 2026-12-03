@@ -42,7 +42,8 @@ const ORE_FORTUNE = new Set([
 const UNIFORM_FORTUNE = new Set(["redstone_ore", "deepslate_redstone_ore", "lit_redstone_ore", "lit_deepslate_redstone_ore"]);
 const SILK_ONLY = new Set(["ice", "packed_ice", "blue_ice", "glass", "glass_pane", "turtle_egg", "bee_nest", "small_amethyst_bud", "medium_amethyst_bud", "large_amethyst_bud", "sculk_vein"]);
 const NOTHING = new Set(["budding_amethyst", "spawner", "frosted_ice", "fire", "soul_fire", "cake", "powder_snow", "end_portal_frame", "trial_spawner", "vault", "reinforced_deepslate"]);
-const SHEARS_ONLY = new Set(["vine", "glow_lichen", "seagrass", "tall_seagrass", "hanging_roots", "nether_sprouts", "small_dripleaf"]);
+const SHEARS_ONLY = new Set(["vine", "seagrass", "tall_seagrass", "small_dripleaf"]);
+const SHEARS_OR_SILK = new Set(["glow_lichen", "hanging_roots", "nether_sprouts"]);
 
 const SAPLING_CHANCE = [0.05, 0.0625, 0.083333336, 0.1];
 const JUNGLE_SAPLING_CHANCE = [0.025, 0.027777778, 0.03125, 0.041666668, 0.1];
@@ -97,11 +98,11 @@ const RULES: Record<string, Rule> = {
   campfire: (c) => (c.silk ? selfItem(c) : one("charcoal", 2)),
   soul_campfire: (c) => (c.silk ? selfItem(c) : one("soul_soil")),
   cobweb: (c) => (c.silk || c.shears ? selfItem(c) : toolKind(c.tool) === "sword" ? one("string") : []),
-  dead_bush: (c) => (c.shears || c.silk ? selfItem(c) : one("stick", randInt(c.random, 0, 2))),
+  dead_bush: (c) => (c.shears ? selfItem(c) : one("stick", randInt(c.random, 0, 2))),
   short_grass: (c) => grassSeeds(c),
   fern: (c) => grassSeeds(c),
-  tall_grass: (c) => (c.shears || c.silk ? one("short_grass", 2) : grassSeeds(c)),
-  large_fern: (c) => (c.shears || c.silk ? one("fern", 2) : grassSeeds(c)),
+  tall_grass: (c) => (c.shears ? one("short_grass", 2) : grassSeeds(c)),
+  large_fern: (c) => (c.shears ? one("fern", 2) : grassSeeds(c)),
   snow: (c) => (toolKind(c.tool) !== "shovel" ? [] : c.silk ? one("snow", (c.meta & 7) + 1) : one("snowball", (c.meta & 7) + 1)),
   snow_block: (c) => (toolKind(c.tool) !== "shovel" ? [] : c.silk ? selfItem(c) : one("snowball", 4)),
   brown_mushroom_block: (c) => (c.silk ? selfItem(c) : one("brown_mushroom", Math.max(0, randInt(c.random, -6, 2)))),
@@ -142,7 +143,7 @@ const RULES: Record<string, Rule> = {
 };
 
 function grassSeeds(c: DropCtx): ItemStack[] {
-  if (c.shears || c.silk) return selfItem(c);
+  if (c.shears) return selfItem(c);
   if (c.random() >= 0.125) return [];
   return one("wheat_seeds", uniformBonus(1, c.fortune, c.random, 2));
 }
@@ -200,7 +201,9 @@ export function dropsFor(def: BlockDef, meta: number, tool: ItemStack | null, ra
   const c: DropCtx = { def, meta, tool, random, silk, fortune: silk ? 0 : enchLevel(tool, "fortune"), shears: tool?.item === "shears" };
   if (!toolOk(def, tool)) return [];
   if (SILK_ONLY.has(def.name) || def.name.endsWith("stained_glass") || def.name.endsWith("stained_glass_pane")) return silk ? selfItem(c) : [];
-  if (SHEARS_ONLY.has(def.name)) return c.shears || silk ? selfItem(c) : [];
+  if (SHEARS_ONLY.has(def.name)) return c.shears ? selfItem(c) : [];
+  if (SHEARS_OR_SILK.has(def.name)) return c.shears || silk ? selfItem(c) : [];
+  if (def.tags?.includes("wall_corals")) return silk ? one(def.name.replace("_wall_fan", "_fan")) : [];
   if (def.tags?.includes("copper_golem_statues")) {
     const data = statuePoseData(meta);
     return selfItem(c).map((st) => (data ? { ...st, data } : st));

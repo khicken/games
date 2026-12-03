@@ -90,3 +90,85 @@ test("@e finds remote players and mobs together, and suggestions list current pl
   assert.equal(guest.log.tp.length, 1);
   assert.ok(completeCommand(ctx, "/tp Al").includes("/tp Alex"));
 });
+
+// A host handle like the real one: records what would be sent to that player's machine.
+function fakeHandle(p: PlayerApi) {
+  const slots: ({ item: string; count: number } | null)[] = [{ item: "stone", count: 10 }, { item: "dirt", count: 3 }, ...Array(38).fill(null)];
+  const sent: string[] = [];
+  const handle = {
+    inv: () => ({ slots, setSlot: (i: number, s: { item: string; count: number } | null) => void (slots[i] = s) }),
+    commit: () => void sent.push("inv"),
+    stats: () => void sent.push("stats"),
+    mode: (m: string) => {
+      (p as unknown as { gameMode: string }).gameMode = m;
+      sent.push(`gm:${m}`);
+    },
+    adv: (give: boolean, ids: string[]) => {
+      sent.push(`adv:${give}:${ids.length}`);
+      return ids.slice(0, 2);
+    },
+  };
+  return { handle, slots, sent };
+}
+
+function netWorld(me: PlayerApi, others: { name: string; player: PlayerApi; h: ReturnType<typeof fakeHandle> }[]) {
+  const { ctx } = world(me, others);
+  const c = ctx as unknown as Record<string, unknown>;
+  c.inventory = { slots: [{ item: "stone", count: 1 }], setSlot() {} };
+  c.netPlayer = (p: PlayerApi) => others.find((o) => o.player === p)?.h.handle ?? null;
+  return ctx;
+}
+
+test("/gamemode with a target changes that player through the host and reports it by name", () => {
+  setPlayerName("Host");
+  const host = fakePlayer(0, 64, 0);
+  const a = fakePlayer(1, 64, 0), b = fakePlayer(2, 64, 0);
+  const ha = fakeHandle(a.p), hb = fakeHandle(b.p);
+  const ctx = netWorld(host.p, [{ name: "Alex", player: a.p, h: ha }, { name: "Bo", player: b.p, h: hb }]);
+  assert.deepEqual(runCommand(ctx, "/gamemode creative Alex"), ["Set Alex's game mode to Creative Mode"]);
+  assert.deepEqual(ha.sent, ["gm:creative"]);
+  assert.equal(host.p.gameMode, "survival", "the sender is untouched");
+  assert.deepEqual(runCommand(ctx, "/gamemode creative @a"), ["Set own game mode to Creative Mode", "Set Bo's game mode to Creative Mode"]);
+  assert.deepEqual(hb.sent, ["gm:creative"]);
+  assert.deepEqual(ha.sent, ["gm:creative"], "Alex already had it");
+});
+
+test("/xp with a target changes each target, and the host sends the result", () => {
+  setPlayerName("Host");
+  const host = fakePlayer(0, 64, 0);
+  const a = fakePlayer(1, 64, 0), b = fakePlayer(2, 64, 0);
+  const ha = fakeHandle(a.p), hb = fakeHandle(b.p);
+  const ctx = netWorld(host.p, [{ name: "Alex", player: a.p, h: ha }, { name: "Bo", player: b.p, h: hb }]);
+  assert.deepEqual(runCommand(ctx, "/xp add Alex 5 levels"), ["Gave 5 experience levels to Alex"]);
+  assert.equal(a.p.xpLevel, 5);
+  assert.equal(host.p.xpLevel, 0);
+  assert.deepEqual(ha.sent, ["stats"]);
+  assert.deepEqual(runCommand(ctx, "/xp set @a[name=!Host] 3 levels"), ["Set 3 experience levels on 2 players"]);
+  assert.deepEqual([a.p.xpLevel, b.p.xpLevel], [3, 3]);
+  assert.deepEqual(runCommand(ctx, "/xp query Bo levels"), ["Bo has 3 experience levels"]);
+});
+
+test("/clear with a target takes items from that player and sends the inventory", () => {
+  setPlayerName("Host");
+  const host = fakePlayer(0, 64, 0);
+  const a = fakePlayer(1, 64, 0);
+  const ha = fakeHandle(a.p);
+  const ctx = netWorld(host.p, [{ name: "Alex", player: a.p, h: ha }]);
+  assert.deepEqual(runCommand(ctx, "/clear Alex stone 4"), ["Removed 4 item(s) from player Alex"]);
+  assert.equal(ha.slots[0]?.count, 6);
+  assert.deepEqual(ha.sent, ["inv"]);
+  assert.deepEqual(runCommand(ctx, "/clear Alex dirt 0"), ["Found 3 matching item(s) on player Alex"]);
+  assert.deepEqual(ha.sent, ["inv"], "a count-only query changes nothing");
+  assert.deepEqual(runCommand(ctx, "/clear Alex"), ["Removed 9 item(s) from player Alex"]);
+});
+
+test("/advancement with a target goes to that player's machine", () => {
+  setPlayerName("Host");
+  const host = fakePlayer(0, 64, 0);
+  const a = fakePlayer(1, 64, 0);
+  const ha = fakeHandle(a.p);
+  const ctx = netWorld(host.p, [{ name: "Alex", player: a.p, h: ha }]);
+  const out = runCommand(ctx, "/advancement grant Alex only story/root");
+  assert.equal(ha.sent.length, 1);
+  assert.match(out[0], /to Alex$/);
+});

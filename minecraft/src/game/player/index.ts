@@ -12,7 +12,7 @@ import { applyVanillaMotion, createMotionState, type MotionInput } from "./motio
 import { blockOn, fluidAt, makeBody, noCollision, bodyBox, type MoveOpts } from "./physics";
 import { EYE_STAND, FLY_SPEED, HEIGHT_STAND, MAX_AIR, SNEAK_MULT, SPRINT_MULT, WALK_SPEED, WIDTH, attackStats, attackStrength, ench } from "./stats";
 import { effectLevel, type PlayerState } from "./state";
-import { addEffect, addExhaustion, addXp, damage, heal, onLand, respawnState, tickSurvival } from "./survival";
+import { addEffect, addExhaustion, addXp, damage, heal, onLand, removeEffect, respawnState, tickSurvival } from "./survival";
 import { tickUse } from "./use";
 import { tickGlide, tryStartGlide } from "./elytra";
 import { createPlayerExtras } from "./model-extras";
@@ -219,11 +219,7 @@ export function createPlayer(getCtx: () => GameCtx, input: InputApi): PlayerHand
     addExhaustion: (v: number) => addExhaustion(p, v),
     addEffect: (id: string, amp: number, ticks: number) => addEffect(p, id, amp, ticks),
     hasEffect: (id: string) => effectLevel(p, id),
-    removeEffect(id: string) {
-      const i = p.effects.findIndex((e) => e.id === id);
-      if (i >= 0) p.effects.splice(i, 1);
-      if (id === "absorption") p.absorption = 0;
-    },
+    removeEffect: (id: string) => removeEffect(p, id),
     swing() {
       if (!p.swinging || p.swingTime >= 3 || p.swingTime < 0) {
         p.swingTime = -1;

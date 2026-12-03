@@ -14,11 +14,11 @@ import { makeBody } from "../player/physics";
 import { chooseRespawn, type Personal } from "../player/respawn";
 import { BLOCK_REACH, CREATIVE_ENTITY_BONUS, CREATIVE_REACH_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, STEW_EFFECTS } from "../player/stats";
 import { IMPLICIT_WATER } from "../blocks/waterlog";
-import { collectOrb, joinMode, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
+import { collectOrb, joinMode, containerGone, correction, nearestTargetable, type Candidate, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
 import { mobDef } from "../entities/registry";
 import { createGuard, type Guard, type RateKind } from "./host-guard";
 import { boxDistSq } from "../entities/geom";
-import { runCommand, setPlayerName } from "../ui/commands";
+import { applyGameMode as setMode, runCommand, setPlayerName, type NetHandle } from "../ui/commands";
 import type { KeepCenter, World } from "../world";
 import { saveMeta, type WorldMeta } from "../world/save";
 import { findSpawn } from "../worldgen";
@@ -29,10 +29,12 @@ import { createTracker, type EntityTracker } from "./host-sync";
 import type { GameInternals, Inventory, NetLink } from "./index";
 import { playerName } from "./profile";
 import { createMover, type Mover } from "./host-move";
-import { cleanName, F, MAX_PLAYERS, PROTOCOL, hostUse, int, isDim, newRoomCode, num, type ClientMsg, type Equip, type HostMsg, type PlayerListEntry, type PlayerRecord, type PlayerSnap } from "./protocol";
+import { cleanChat, cleanName, F, MAX_PLAYERS, PROTOCOL, hostUse, int, isDim, newRoomCode, num, type ClientMsg, type Equip, type HostMsg, type PlayerListEntry, type PlayerRecord, type PlayerSnap } from "./protocol";
 import { createTransport, type Transport } from "./transport";
 import { createAvatars } from "./avatars";
 import { setAdvancementSink } from "../systems/advancements";
+import { BY_ID } from "../systems/advancements/defs";
+import { grantAll, revoke, type Progress } from "../systems/advancements/progress";
 import { claimEffects, eatCredit, exhaust, foodDelta, grantEffect, healBy, hostDamage, newHealth, resetHealth, tickHealth, type Health, type HealthOwner } from "./host-health";
 import { cleanLook, localLook, onLocalLook, type Look } from "./skins";
 import { intake, type Counts } from "./inv-guard";
@@ -68,6 +70,7 @@ interface Remote {
   proxy: PlayerApi & { addEffect(id: string, amp: number, ticks: number): void };
   record: PlayerRecord;
   viewJson: string;
+  opened: OpenedAt | null;
   lastMove: number;
   token: string | null;
   mover: Mover;
@@ -83,6 +86,14 @@ interface Remote {
   guard: Guard;
   shot: ShotState;
   lastHit: { id: number; tick: number; mace: boolean } | null; // the mob this player last hit, for its knockback
+}
+
+// Where a container screen was opened, so the host can close it like vanilla's stillValid.
+interface OpenedAt {
+  x: number;
+  y: number;
+  z: number;
+  entityId?: number;
 }
 
 type Meta = WorldMeta & { players?: Record<string, PlayerRecord> };
@@ -144,6 +155,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
   let prevAnim = 0;
   let lastDay = g.ctx.time.day;
   let sleepSince = 0;
+  let rulesSent = JSON.stringify({ ...g.ctx.rules, cheats: opts.cheats });
   let disposed = false;
   const blockQ = new Map<Dim, number[]>();
   const beQ = new Map<Dim, { x: number; y: number; z: number }[]>();
@@ -431,7 +443,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
 
   // Command selectors and name suggestions read live players from the context, so they never see a stale list.
   function hookCommands(c: GameCtx, d: Dim) {
-    const x = c as GameCtx & { netPlayers?: unknown; netNames?: unknown; netGive?: unknown };
+    const x = c as GameCtx & { netPlayers?: unknown; netNames?: unknown; netGive?: unknown; netPlayer?: unknown };
     x.netPlayers = () => {
       const out: { name: string; player: PlayerApi }[] = [];
       if (d === g.dim) out.push({ name: hostName, player: g.player });
@@ -447,6 +459,45 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         return true;
       }
       return false;
+    };
+    x.netPlayer = (p: PlayerApi): NetHandle | null => {
+      if (p === g.player) return { inv: () => g.inventory, commit() {}, stats() {}, mode: (m) => setMode(p, m) };
+      for (const r of remotes.values()) if (r.proxy === p) return remoteHandle(r);
+      return null;
+    };
+  }
+
+  // What commands need to change a remote player: the host copy of its inventory, plus messages so that machine really gets the change.
+  function remoteHandle(r: Remote): NetHandle {
+    const px = r.proxy;
+    return {
+      inv() {
+        if (r.record.inventory) r.inv.load(r.record.inventory);
+        keepUnconfirmed(r);
+        return r.inv;
+      },
+      commit() {
+        const save = r.inv.save();
+        r.record.inventory = save;
+        send(r, { t: "setinv", inv: save, seq: r.guard.whole(save) });
+      },
+      stats: () => send(r, { t: "stats", xpLevel: px.xpLevel, xpTotal: px.xpTotal, xpProgress: px.xpProgress }),
+      mode(m) {
+        setMode(px, m);
+        r.record.player = { ...(r.record.player as object | undefined), gameMode: m };
+        send(r, { t: "gm", mode: m });
+      },
+      adv(give, ids) {
+        const prog = ((r.record.adv ??= {}) as Progress);
+        const changed = ids.filter((id) => (give ? !prog[id]?.done : prog[id]?.done));
+        // The record only catches up when the client next saves, so keep it current for a repeated command.
+        for (const id of changed) {
+          const def = BY_ID.get(id);
+          if (def) give ? grantAll(prog, def, Date.now()) : revoke(prog, def);
+        }
+        if (changed.length) send(r, { t: "advcmd", give, ids: changed });
+        return changed;
+      },
     };
   }
 
@@ -465,21 +516,11 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           for (const r of remotes.values()) if (r.proxy === hit && r.dim === d && !(r.f & F.dead) && r.proxy.gameMode !== "spectator" && r.proxy.gameMode !== "creative") return r.proxy;
         }
       }
-      let best: PlayerApi | null = null;
-      let bd = Infinity;
-      if (d === g.dim && !g.player.dead && g.player.gameMode !== "spectator") {
-        best = g.player;
-        bd = g.player.body.pos.distanceToSquared(e.body.pos);
-      }
-      for (const r of remotes.values()) {
-        if (r.dim !== d || (r.f & F.dead) || r.proxy.gameMode === "spectator" || r.proxy.gameMode === "creative") continue;
-        const dd = r.pos.distanceToSquared(e.body.pos);
-        if (dd < bd) {
-          bd = dd;
-          best = r.proxy;
-        }
-      }
-      return best;
+      const near: Candidate<PlayerApi>[] = [];
+      const host = g.player;
+      if (d === g.dim) near.push({ who: host, pos: host.body.pos, ok: !host.dead && host.gameMode !== "spectator" && host.gameMode !== "creative" });
+      for (const r of remotes.values()) if (r.dim === d) near.push({ who: r.proxy, pos: r.pos, ok: !(r.f & F.dead) && r.proxy.gameMode !== "spectator" && r.proxy.gameMode !== "creative" });
+      return nearestTargetable(near, e.body.pos);
     };
   }
   (g.ctx as GameCtx & { playerFor?: PlayerPicker }).playerFor = picker(g.dim);
@@ -521,7 +562,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     const r: Remote = {
       peer, num: nextNum++, name, skin: 0, look: null, dim: record.dim, pos, speed: 0, pair: null, yaw: 0, pitch: 0, f: 0, sw: 0,
       eq: { held: null, off: null, armor: [null, null, null, null] }, center: null, reqs: new Map(), tracker: createTracker(),
-      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, mover: createMover(pos, tick), ride: createRide(), joinedAt: performance.now(), arrive: null, respawnTick: -1e9, want: saved?.pos ? null : { since: tick, join: true }, awaitTp: null,
+      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", opened: null, lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, mover: createMover(pos, tick), ride: createRide(), joinedAt: performance.now(), arrive: null, respawnTick: -1e9, want: saved?.pos ? null : { since: tick, join: true }, awaitTp: null,
       hp: newHealth(), owner: null!, shot: newShotState(), lastHit: null, guard: createGuard(record.inventory, Number((record.player as { xpTotal?: number } | undefined)?.xpTotal) || 0),
     };
     r.owner = {
@@ -682,16 +723,33 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     if (tell) send(r, { t: "ride", id: null });
   }
 
+  // Vanilla AbstractContainerMenu.stillValid: the screen closes when its block is gone or changed, its mob died, or the player is 8 blocks away.
+  function viewTick(r: Remote) {
+    const o = r.opened;
+    if (!o) return;
+    if (!r.inv.openPos?.()) {
+      r.opened = null;
+      return;
+    }
+    const ent = o.entityId === undefined ? undefined : entsOf(r.dim)?.get(o.entityId);
+    if (!containerGone(o.entityId, idOf(worldOf(r.dim)?.getBlock(o.x, o.y, o.z) ?? 0), ent, reachesBlock(r, o.x, o.y, o.z, 2.5))) return;
+    withPlayer(r, () => r.inv.close());
+    r.opened = null;
+    sendView(r);
+    r.viewJson = "";
+  }
+
   function rideTick(r: Remote) {
     if (r.ride.id === null) return;
     const c = ctxFor(r.dim);
     const v = entsOf(r.dim)?.get(r.ride.id);
     if (!c || !v || r.ride.lost(v)) return endRide(r, true);
     r.ride.seat(c, v, r.pos);
+    r.ride.spend(v);
   }
 
   function correct(r: Remote, w: World, x: number, y: number, z: number) {
-    send(r, { t: "blocks", dim: r.dim, list: [x, y, z, w.getBlock(x, y, z)] });
+    send(r, correction(r.dim, x, y, z, w.getBlock(x, y, z), w.getBlockEntity(x, y, z)));
   }
 
   function onMessage(peer: string, raw: unknown) {
@@ -957,6 +1015,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         const inv = m.inv ? takeInv(r, m.inv, m.seq) : null;
         if (inv) r.inv.load(inv);
         withPlayer(r, () => r.inv.open(m.kind, m.at));
+        r.opened = r.inv.openPos?.() ? { x: at.x | 0, y: at.y | 0, z: at.z | 0, entityId: ent?.id } : null;
         if (TICKED.has(m.kind) || m.kind === "brewing_stand") trackIn(r.dim, at.x | 0, at.y | 0, at.z | 0);
         sendView(r);
         return;
@@ -973,6 +1032,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         withPlayer(r, () => r.inv.close());
         sendView(r);
         r.viewJson = "";
+        r.opened = null;
         return;
       case "inv": {
         takeInv(r, m.inv, m.seq);
@@ -998,13 +1058,13 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       }
       case "chat": {
         if (limited(r, "chat")) return;
-        const text = String(m.text).slice(0, 256);
+        const text = cleanChat(m.text, 256);
         if (text) say(`<${r.name}> ${text}`);
         return;
       }
       case "adv": {
         if (limited(r, "chat")) return;
-        const text = String(m.text).slice(0, 200);
+        const text = cleanChat(m.text, 200);
         if (!text.startsWith(`${r.name} has `)) return;
         g.chat(text);
         for (const o of remotes.values()) if (o !== r) send(o, { t: "chat", text });
@@ -1012,8 +1072,8 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       }
       case "died": {
         if (limited(r, "chat")) return;
-        const text = String(m.msg).slice(0, 200);
-        if (text.startsWith(`${r.name} `)) say(text);
+        const text = cleanChat(m.msg, 200);
+        if (text.startsWith(`${r.name} `) && g.ctx.rules.showDeathMessages !== false) say(text);
         return;
       }
       case "dmg": {
@@ -1134,7 +1194,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         if (d === g.dim && !active && / has (made the advancement|reached the goal|completed the challenge) /.test(e.text)) all({ t: "chat", text: e.text.replace(/^Player /, `${hostName} `) });
         return;
       case "player_died":
-        if (d === g.dim && !active) all({ t: "chat", text: e.message.replace(/^Player\b/, hostName) });
+        if (d === g.dim && !active && g.ctx.rules.showDeathMessages !== false) all({ t: "chat", text: e.message.replace(/^Player\b/, hostName) });
         return;
     }
   }
@@ -1343,6 +1403,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       const playersMsg: HostMsg = { t: "players", list: players, at: g.ctx.tickAt ?? performance.now() };
       for (const r of remotes.values()) {
         rideTick(r);
+        viewTick(r);
         const hc = ctxFor(r.dim);
         if (hc) tickHealth(r.owner, hc, hc.rules, tick);
         const v = r.proxy.body.vel;
@@ -1363,7 +1424,15 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           if (v !== r.viewJson) sendView(r, false);
         }
       }
-      if (tick % 20 === 0) all({ t: "host" });
+      if (tick % 20 === 0) {
+        all({ t: "host" });
+        const rules = { ...g.ctx.rules, cheats: opts.cheats };
+        const rj = JSON.stringify(rules);
+        if (rj !== rulesSent) {
+          rulesSent = rj;
+          all({ t: "rules", rules });
+        }
+      }
       if (tick % 40 === 0) all({ t: "list", list: link.players() });
       tickSleep();
     },

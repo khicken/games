@@ -1,5 +1,6 @@
 // Pure checks the host runs on remote players: what a block edit costs, two-part blocks, moves, dimension changes.
-import type { BlockState, Dim, ItemStack } from "../contracts";
+import type { BlockEntityData, BlockState, Dim, ItemStack } from "../contracts";
+import type { HostMsg } from "./protocol";
 import { MAX_Y, MIN_Y, idOf, metaOf } from "../contracts";
 import { BLOCKS, blockByName } from "../blocks/registry";
 import { itemDef } from "../items/registry";
@@ -256,4 +257,37 @@ export function vitalsInto(player: Record<string, unknown>, h: { health: number;
 // With cheats a player keeps the game mode it chose with /gamemode; otherwise the host setting decides.
 export function joinMode<M extends string>(cheats: boolean, saved: unknown, hostMode: M): M {
   return cheats && (saved === "survival" || saved === "creative" || saved === "adventure" || saved === "spectator") ? (saved as M) : hostMode;
+}
+
+export interface Candidate<T> {
+  who: T;
+  pos: { distanceToSquared(o: { x: number; y: number; z: number }): number };
+  ok: boolean; // alive and not creative or spectator
+}
+
+// The player a mob goes for: the nearest one it can target. Nobody targetable gives null, so the mob keeps its default.
+export function nearestTargetable<T>(list: Candidate<T>[], at: { x: number; y: number; z: number }): T | null {
+  let best: T | null = null;
+  let bd = Infinity;
+  for (const c of list) {
+    if (!c.ok) continue;
+    const d = c.pos.distanceToSquared(at);
+    if (d < bd) {
+      bd = d;
+      best = c.who;
+    }
+  }
+  return best;
+}
+
+// Vanilla AbstractContainerMenu.stillValid. block: the block id there now (furnaces and anvils change id while open, so only air counts as gone).
+// ent: the container mob, if the screen was opened on one.
+export function containerGone(entityId: number | undefined, block: number, ent: { dead?: boolean } | undefined, near: boolean): boolean {
+  if (entityId !== undefined) return !ent || ent.dead === true;
+  return block === 0 || !near;
+}
+
+// Puts a rejected edit back on the client: its own setBlock already dropped the block entity (sign text, chest items).
+export function correction(dim: Dim, x: number, y: number, z: number, state: number, be: BlockEntityData | null | undefined): HostMsg {
+  return { t: "blocks", dim, list: [x, y, z, state], be: [{ x, y, z, be: be ?? null }] };
 }

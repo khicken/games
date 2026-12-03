@@ -156,7 +156,7 @@ const stoneBlocks: CraftRecipe[] = [
   square2("quartz", "quartz_block", 1),
   column2("quartz_block", "quartz_pillar", 2),
   column2("quartz_slab", "chiseled_quartz_block"),
-  square2("quartz_block", "quartz_bricks", 1),
+  square2("quartz_block", "quartz_bricks"),
   square2("basalt", "polished_basalt"),
   square2("pointed_dripstone", "dripstone_block", 1),
   square2("amethyst_shard", "amethyst_block", 1),
@@ -239,7 +239,7 @@ const copper: CraftRecipe[] = COPPER_PREFIXES.flatMap((p) => [
   ...WAXABLE(p).map((n) => shapeless(`waxed_${n}`, 1, [n, "honeycomb"])),
 ]).concat([
   shaped("copper_door", 3, ["##", "##", "##"], { "#": "copper_ingot" }),
-  square2("copper_ingot", "copper_trapdoor", 1),
+  square2("copper_ingot", "copper_trapdoor", 2),
   shaped("lightning_rod", 1, ["C", "C", "C"], { C: "copper_ingot" }),
 ]);
 

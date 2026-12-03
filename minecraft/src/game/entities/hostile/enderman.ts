@@ -204,6 +204,12 @@ export const ENDERMAN: MobDef = {
   spawn: { dims: ["overworld", "nether", "end"], biomes: [...MONSTER_BIOMES, "nether_wastes", "soul_sand_valley", "warped_forest", ...END], light: "dark", group: [1, 4], weight: 10 },
   createModel: endermanModel,
   tick,
+  // Vanilla EnderMan.hurt: a projectile does no damage and does not anger it; the enderman teleports away instead.
+  blockHurt(e, ctx, _amount, source) {
+    if (source !== "arrow" && source !== "trident") return false;
+    teleportRandom(e, ctx, 64);
+    return true;
+  },
   onDeath(e, ctx) {
     const s = e.data.carried as BlockState | undefined;
     if (!s) return;

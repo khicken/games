@@ -131,3 +131,16 @@ test("steering from the network is bounded", () => {
   const j = rideInput({ forward: 1, strafe: -1, pitch: 1, jumpCharge: 0.5 });
   assert.deepEqual([j.forward, j.strafe, j.pitch, j.jumpCharge], [1, -1, 1, 0.5]);
 });
+
+test("a horse jump pulse survives a second steer before the host tick", () => {
+  const { boat } = setup();
+  const ride = createRide();
+  ride.board(boat, 1, null);
+  ride.steer(boat, rideInput({ forward: 1, jumpCharge: 0.8 }));
+  ride.steer(boat, rideInput({ forward: 1, jumpCharge: 0 }));
+  assert.equal((boat.data._ctl as { jumpCharge: number }).jumpCharge, 0.8);
+  ride.spend(boat);
+  assert.equal((boat.data._ctl as { jumpCharge: number }).jumpCharge, 0);
+  ride.steer(boat, rideInput({ forward: 1, jumpCharge: 0 }));
+  assert.equal((boat.data._ctl as { jumpCharge: number }).jumpCharge, 0, "spent pulse does not repeat");
+});

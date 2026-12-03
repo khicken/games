@@ -1,4 +1,4 @@
-import type { Effect, GameCtx, GameMode, ItemStack, Rules } from "../contracts";
+import type { Effect, GameCtx, GameMode, InventoryApi, ItemStack, PlayerApi, Rules } from "../contracts";
 import { hasItem, itemDef } from "../items/registry";
 import { MAX_Y, MIN_Y, SET_NOTIFY, idOf, metaOf } from "../contracts";
 import { unlinkedData } from "../systems/creaking-heart";
@@ -8,7 +8,7 @@ import { BIOMES } from "../worldgen/biomes";
 import { mobDef } from "../entities/registry";
 import { breakBlock } from "../mechanics/util";
 import { EFFECTS, ENCHANTS, enchantName, enchantsConflict, titleCase, type EnchantTarget } from "./data";
-import { advancementCommand } from "../systems/advancements/command";
+import { advancementCommand, type AdvTarget } from "../systems/advancements/command";
 import { rideCommand } from "./ride-command";
 import { nbtToData, parseSnbt } from "./snbt";
 import { isNet, selectTargets, targetName, type NetPlayer, type Target } from "./selector";
@@ -85,10 +85,25 @@ const many = (list: Target[], one: string, n: string) => (list.length === 1 ? on
 const MODES: GameMode[] = ["survival", "creative", "adventure", "spectator"];
 
 export function setGameMode(ctx: GameCtx, m: GameMode): void {
-  ctx.player.gameMode = m;
-  if (m === "survival" || m === "adventure") ctx.player.flying = false;
-  if (m === "spectator") ctx.player.flying = true;
+  applyGameMode(ctx.player, m);
 }
+
+export function applyGameMode(p: PlayerApi, m: GameMode): void {
+  p.gameMode = m;
+  if (m === "survival" || m === "adventure") p.flying = false;
+  if (m === "spectator") p.flying = true;
+}
+
+/** The host's handle on one player of a LAN world (itself or a remote), so a change reaches that player's machine. */
+export interface NetHandle {
+  inv(): InventoryApi;
+  commit(): void; // send the inventory after a change
+  stats(): void; // send XP after a change
+  mode(m: GameMode): void;
+  adv?(give: boolean, ids: string[]): string[]; // ids changed; absent for the host's own player
+}
+const playerOf = (ctx: GameCtx, t: "player" | NetPlayer): PlayerApi => (t === "player" ? ctx.player : t.player);
+const handleOf = (ctx: GameCtx, t: "player" | NetPlayer): NetHandle | null => (ctx as GameCtx & { netPlayer?: (p: PlayerApi) => NetHandle | null }).netPlayer?.(playerOf(ctx, t)) ?? null;
 const DIFFS: Rules["difficulty"][] = ["peaceful", "easy", "normal", "hard"];
 const TIMES: Record<string, number> = { day: 1000, noon: 6000, night: 13000, midnight: 18000 };
 
@@ -331,10 +346,16 @@ const COMMANDS: Cmd[] = [
       if (a[0] === undefined) return fail(INCOMPLETE);
       const m = MODES.find((x) => x === a[0]);
       if (!m) return fail(`Unknown game mode: ${a[0]}`);
-      if (a[1] !== undefined) players(ctx, a[1]);
-      if (ctx.player.gameMode === m) return [];
-      setGameMode(ctx, m);
-      return [`Set own game mode to ${titleCase(m)} Mode`];
+      const out: string[] = [];
+      for (const t of a[1] === undefined ? ["player" as const] : players(ctx, a[1])) {
+        const p = playerOf(ctx, t);
+        if (p.gameMode === m) continue;
+        const net = handleOf(ctx, t);
+        if (net) net.mode(m);
+        else applyGameMode(p, m);
+        out.push(t === "player" ? `Set own game mode to ${titleCase(m)} Mode` : `Set ${nameOf(t)}'s game mode to ${titleCase(m)} Mode`);
+      }
+      return out;
     },
   },
   {
@@ -623,30 +644,43 @@ const COMMANDS: Cmd[] = [
     run: (ctx, a) => {
       const sub = a[0];
       if (sub !== "add" && sub !== "set" && sub !== "query") return fail(INCOMPLETE);
-      players(ctx, a[1], sub === "query");
+      const who = players(ctx, a[1], sub === "query");
       const b = a.slice(2);
-      const pl = ctx.player;
       if (sub === "query") {
-        if (b[0] === "levels") return [`${playerName} has ${pl.xpLevel} experience levels`];
-        if (b[0] === "points") return [`${playerName} has ${Math.floor(pl.xpProgress * xpForLevel(pl.xpLevel))} experience points`];
+        const pl = playerOf(ctx, who[0]);
+        if (b[0] === "levels") return [`${nameOf(who[0])} has ${pl.xpLevel} experience levels`];
+        if (b[0] === "points") return [`${nameOf(who[0])} has ${Math.floor(pl.xpProgress * xpForLevel(pl.xpLevel))} experience points`];
         return fail(INCOMPLETE);
       }
       const n = int(b[0]);
       const levels = b[1] === "levels";
       if (b[1] !== undefined && !levels && b[1] !== "points") return fail(INCOMPLETE);
+      const unit = `experience ${levels ? "levels" : "points"}`;
       if (sub === "add") {
-        if (levels) pl.xpLevel = Math.max(0, pl.xpLevel + n);
-        else pl.addXp(n);
-        return [`Gave ${n} experience ${levels ? "levels" : "points"} to ${playerName}`];
+        for (const t of who) {
+          const pl = playerOf(ctx, t);
+          if (levels) {
+            pl.xpLevel = Math.max(0, pl.xpLevel + n);
+            handleOf(ctx, t)?.stats();
+          } else pl.addXp(n);
+        }
+        return [many(who, `Gave ${n} ${unit} to %s`, `Gave ${n} ${unit} to %s players`)];
       }
       if (n < 0) return fail(`Integer must not be less than 0, found ${n}`);
-      if (levels) pl.xpLevel = n;
-      else {
-        const need = xpForLevel(pl.xpLevel);
-        if (n > need) return fail("Unable to set experience points above the maximum points for the player's current level");
-        pl.xpProgress = n / need;
+      let set = 0;
+      for (const t of who) {
+        const pl = playerOf(ctx, t);
+        if (levels) pl.xpLevel = n;
+        else {
+          const need = xpForLevel(pl.xpLevel);
+          if (n > need) continue;
+          pl.xpProgress = n / need;
+        }
+        set++;
+        handleOf(ctx, t)?.stats();
       }
-      return [`Set ${n} experience ${levels ? "levels" : "points"} on ${playerName}`];
+      if (!set) return fail("Unable to set experience points above the maximum points for the player's current level");
+      return [many(who, `Set ${n} ${unit} on %s`, `Set ${n} ${unit} on %s players`)];
     },
   },
   {
@@ -655,27 +689,34 @@ const COMMANDS: Cmd[] = [
     usage: ["/clear [<targets>] [<item>] [<maxCount>]"],
     syntax: ["[<targets>] [<item>] [<maxCount>]"],
     run: (ctx, a) => {
-      if (a[0] !== undefined) players(ctx, a[0]);
+      const who = a[0] === undefined ? ["player" as const] : players(ctx, a[0]);
       const b = a.slice(1);
       const filter = b[0] ? id(b[0]) : null;
       if (filter && !hasItem(filter)) return fail(`Unknown item 'minecraft:${filter}'`);
       const max = b[1] === undefined ? -1 : int(b[1], "integer", 0);
-      const inv = ctx.inventory;
       let n = 0;
-      for (let i = 0; i < inv.slots.length; i++) {
-        const s = inv.slots[i];
-        if (!s || (filter && s.item !== filter)) continue;
-        if (max === 0) {
-          n += s.count;
-          continue;
+      for (const t of who) {
+        const net = handleOf(ctx, t);
+        const inv = net ? net.inv() : ctx.inventory;
+        let took = 0;
+        for (let i = 0; i < inv.slots.length; i++) {
+          const s = inv.slots[i];
+          if (!s || (filter && s.item !== filter)) continue;
+          if (max === 0) {
+            took += s.count;
+            continue;
+          }
+          const take = max < 0 ? s.count : Math.min(s.count, max - took);
+          if (take <= 0) break;
+          took += take;
+          inv.setSlot(i, take >= s.count ? null : { ...s, count: s.count - take });
         }
-        const take = max < 0 ? s.count : Math.min(s.count, max - n);
-        if (take <= 0) break;
-        n += take;
-        inv.setSlot(i, take >= s.count ? null : { ...s, count: s.count - take });
+        if (took && max !== 0) net?.commit();
+        n += took;
       }
-      if (!n) return fail(`No items were found on player ${playerName}`);
-      return [max === 0 ? `Found ${n} matching item(s) on player ${playerName}` : `Removed ${n} item(s) from player ${playerName}`];
+      const on = many(who, "player %s", "%s players");
+      if (!n) return fail(`No items were found on ${on}`);
+      return [max === 0 ? `Found ${n} matching item(s) on ${on}` : `Removed ${n} item(s) from ${on}`];
     },
   },
   {
@@ -684,8 +725,9 @@ const COMMANDS: Cmd[] = [
     usage: ["/advancement (grant|revoke) <targets> (everything|only|from|through|until) <advancement>"],
     syntax: ["(grant|revoke) <targets> everything", "(grant|revoke) <targets> (only|from|through|until) <advancement>"],
     run: (ctx, a) => {
-      if (a[1] !== undefined) players(ctx, a[1]);
-      return advancementCommand(ctx, a);
+      if (a[1] === undefined) return advancementCommand(ctx, a);
+      const who: AdvTarget[] = players(ctx, a[1]).map((t) => ({ name: nameOf(t), remote: handleOf(ctx, t)?.adv }));
+      return advancementCommand(ctx, a, who);
     },
   },
   {

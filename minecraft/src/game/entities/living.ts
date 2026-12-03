@@ -15,6 +15,16 @@ const COOKED: Record<string, string> = {
   salmon: "cooked_salmon",
 };
 
+// Vanilla Monster babies keep their loot; only Animal and Villager babies drop nothing.
+const MONSTER_BABIES = new Set(["zombie", "husk", "drowned", "zombie_villager", "zombified_piglin", "piglin", "zoglin"]);
+const ZOMBIES = new Set(["zombie", "husk", "drowned", "zombie_villager", "zombified_piglin"]);
+export const dropsLoot = (e: Entity) => !isBaby(e) || MONSTER_BABIES.has(e.type);
+
+// Vanilla Zombie.getBaseExperienceReward: a baby zombie is worth 2.5 times the XP.
+export function xpReward(e: Entity, base: number) {
+  return isBaby(e) && ZOMBIES.has(e.type) ? Math.floor(base * 2.5) : base;
+}
+
 export function rollDrops(drops: DropEntry[], ctx: GameCtx, looting: number, burning: boolean): ItemStack[] {
   const out: ItemStack[] = [];
   const r = ctx.random;

@@ -127,6 +127,7 @@ export type ClientMsg =
 export type HostMsg =
   | WelcomeMsg
   | TimeMsg
+  | { t: "rules"; rules: Rules } // /gamerule and /difficulty after the welcome
   | { t: "full"; reason: string }
   | { t: "nochunk"; dim: Dim; cx: number; cz: number }
   | { t: "blocks"; dim: Dim; list: number[]; be?: { x: number; y: number; z: number; be: BlockEntityData | null }[] }
@@ -150,6 +151,7 @@ export type HostMsg =
   | { t: "push"; x: number; y: number; z: number }
   | { t: "cmdres"; lines: string[] }
   | { t: "advt"; trig: unknown }
+  | { t: "advcmd"; give: boolean; ids: string[] } // /advancement grant or revoke from the host; old clients ignore it
   | { t: "ride"; id: number | null } // the host entity the client now sits on, or null when it no longer does
   | { t: "tp"; id: number; dim: Dim; x: number; y: number; z: number } // id: the client applies each one once and acks it in its moves
   | { t: "respawned"; dim: Dim; x: number; y: number; z: number; msg?: string; spawn?: { x: number; y: number; z: number; bed?: boolean; set?: boolean } | null }
@@ -223,6 +225,9 @@ export function cleanName(s: string): string {
   // Names key plain objects (saved players, advancements); "__proto__" would reach Object.prototype.
   return n in Object.prototype ? "" : n;
 }
+
+// Vanilla StringUtil.isAllowedChatCharacter: no section sign (formatting), no control characters (newlines fake other players' lines).
+export const cleanChat = (s: unknown, max: number): string => String(s).replace(/[\u0000-\u001f\u007f\u00a7]/g, "").slice(0, max);
 
 // Block uses the host runs for clients, so items going in or out stay on the host's ledger.
 const HOST_USES = new Set([

@@ -23,6 +23,7 @@ export function rideInput(m: Record<string, unknown>): RideInput {
 
 export function createRide() {
   let id: number | null = null;
+  let pulse = 0; // a jump release not yet seen by a host tick
   return {
     get id() {
       return id;
@@ -36,8 +37,17 @@ export function createRide() {
       id = v.id;
       return true;
     },
+    // The jump release is a one-tick pulse on the client. Two steers can land between host ticks, so keep it until a tick has used it.
     steer(v: Entity, input: RideInput) {
+      pulse = Math.max(pulse, input.jumpCharge);
+      input.jumpCharge = pulse;
       v.data._ctl = input;
+    },
+    // After the vehicle ticked: the pulse is spent.
+    spend(v: Entity) {
+      pulse = 0;
+      const c = v.data._ctl as RideInput | undefined;
+      if (c) c.jumpCharge = 0;
     },
     // Vehicle gone, killed or throwing its rider off (rearing horse, sunk boat, activator rail).
     lost(v: Entity | undefined) {
@@ -45,6 +55,7 @@ export function createRide() {
     },
     leave(v: Entity | undefined) {
       id = null;
+      pulse = 0;
       if (!v) return;
       v.data._netRider = undefined;
       v.data._ctl = undefined;

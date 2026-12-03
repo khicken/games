@@ -6,8 +6,12 @@ import { FX, FY, FZ, isAir, isFluid, isReplaceable, isName, randInt, sound, st }
 export const canFallInto = (s: BlockState) => isAir(s) || isFluid(s) || isReplaceable(s) || blockDef(s).name === "fire" || blockDef(s).name === "soul_fire";
 
 function touchesWater(ctx: GameCtx, x: number, y: number, z: number): boolean {
-  for (let f = 0; f < 6; f++) if (isName(ctx.world.getBlock(x + FX[f], y + FY[f], z + FZ[f]), "water")) return true;
-  return false;
+  const inWater = isName(ctx.world.getBlock(x, y, z), "water");
+  for (let f = 0; f < 6; f++) {
+    if (FY[f] < 0 && !inWater) continue;
+    if (isName(ctx.world.getBlock(x + FX[f], y + FY[f], z + FZ[f]), "water")) return true;
+  }
+  return inWater;
 }
 
 const concreteOf = (s: BlockState) => st(blockDef(s).name.replace("_concrete_powder", "_concrete"));
