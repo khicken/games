@@ -1,8 +1,25 @@
-import type { Entity, GameCtx } from "../contracts";
+import type { Entity, GameCtx, PlayerApi } from "../contracts";
 import { allMobs, mobDef } from "../entities/registry";
 import { titleCase } from "./data";
 
-export type Target = Entity | "player";
+/** Another player in a LAN world. "player" is always the one the command runs as. */
+export interface NetPlayer {
+  net: true;
+  name: string;
+  player: PlayerApi;
+}
+export type Target = Entity | "player" | NetPlayer;
+export const isNet = (t: Target): t is NetPlayer => typeof t === "object" && "net" in t;
+export const isMob = (t: Target): t is Entity => t !== "player" && !isNet(t);
+
+/** The host sets this on its contexts: every player in the context's dimension, with names. */
+export type NetPlayers = () => { name: string; player: PlayerApi }[];
+const othersOf = (ctx: GameCtx): NetPlayer[] => {
+  const all = (ctx as GameCtx & { netPlayers?: NetPlayers }).netPlayers?.() ?? [];
+  return all.filter((p) => p.player !== ctx.player).map((p) => ({ net: true, name: p.name, player: p.player }));
+};
+
+const playerOf = (ctx: GameCtx, t: Target): PlayerApi | null => (t === "player" ? ctx.player : isNet(t) ? t.player : null);
 type Fail = (m: string) => never;
 
 export const SELECTORS = ["@a", "@e", "@n", "@p", "@r", "@s"];
@@ -15,7 +32,7 @@ export function entityTypes(): string[] {
   return [...out].sort();
 }
 
-export const targetName = (t: Target, player: string) => (t === "player" ? player : (t.data.name as string | undefined) ?? mobDef(t.type)?.displayName ?? titleCase(t.type));
+export const targetName = (t: Target, player: string) => (t === "player" ? player : isNet(t) ? t.name : (t.data.name as string | undefined) ?? mobDef(t.type)?.displayName ?? titleCase(t.type));
 
 export const looksLikeSelector = (s: string) => s.startsWith("@") || /^[A-Za-z0-9_]{1,16}$/.test(s) && !/^[-+]?\d/.test(s);
 
@@ -85,7 +102,8 @@ export function selectTargets(ctx: GameCtx, s: string | undefined, player: strin
   if (!s.startsWith("@")) {
     if (!/^[A-Za-z0-9_]{1,16}$/.test(s) && !/^[0-9a-f-]{36}$/i.test(s)) return fail("Invalid name or UUID");
     if (s.toLowerCase() === player.toLowerCase()) return ["player"];
-    return fail(noneMsg);
+    const other = othersOf(ctx).find((o) => o.name.toLowerCase() === s.toLowerCase());
+    return other ? [other] : fail(noneMsg);
   }
   const m = /^@([a-z]?)(?:\[([^]*)\])?$/.exec(s);
   if (!m) return fail(s.includes("[") ? "Expected end of options" : `Unknown selector type '${s}'`);
@@ -127,15 +145,15 @@ export function selectTargets(ctx: GameCtx, s: string | undefined, player: strin
         const internal = t === "experience_orb" ? "xp_orb" : t;
         if (t !== "player" && !entityTypes().includes(t)) return fail(`Invalid or unknown entity type '${v}'`);
         if (kind !== "s") playersOnly = !not && t === "player";
-        tests.push((e) => ((e === "player" ? "player" : e.type) === internal) !== not);
+        tests.push((e) => ((isMob(e) ? e.type : "player") === internal) !== not);
         break;
       }
       case "name":
-        tests.push((e) => (e === "player" ? player : (e.data.name as string | undefined)) === v !== not);
+        tests.push((e) => (e === "player" ? player : isNet(e) ? e.name : (e.data.name as string | undefined)) === v !== not);
         break;
       case "tag":
         tests.push((e) => {
-          const tags = e === "player" ? [] : ((e.data.tags as string[] | undefined) ?? []);
+          const tags = isMob(e) ? ((e.data.tags as string[] | undefined) ?? []) : [];
           return (v === "" ? tags.length === 0 : tags.includes(v)) !== not;
         });
         break;
@@ -144,13 +162,13 @@ export function selectTargets(ctx: GameCtx, s: string | undefined, player: strin
         break;
       case "gamemode": {
         if (!["survival", "creative", "adventure", "spectator"].includes(v)) return fail(`Invalid or unknown game mode '${v}'`);
-        tests.push((e) => e === "player" && (ctx.player.gameMode === v) !== not);
+        tests.push((e) => !isMob(e) && (playerOf(ctx, e)!.gameMode === v) !== not);
         break;
       }
       case "level": {
         const r = range(raw, fail, true);
         if (r.lo < 0) return fail("Level shouldn't be negative");
-        tests.push((e) => e === "player" && ctx.player.xpLevel >= r.lo && ctx.player.xpLevel <= r.hi);
+        tests.push((e) => !isMob(e) && playerOf(ctx, e)!.xpLevel >= r.lo && playerOf(ctx, e)!.xpLevel <= r.hi);
         break;
       }
       case "distance": {
@@ -162,7 +180,8 @@ export function selectTargets(ctx: GameCtx, s: string | undefined, player: strin
       case "y_rotation": {
         const r = range(raw, fail, false);
         tests.push((e) => {
-          const rad = e === "player" ? (k === "x_rotation" ? ctx.player.pitch : ctx.player.yaw) : k === "x_rotation" ? e.pitch : e.yaw;
+          const pl = isMob(e) ? null : playerOf(ctx, e)!;
+          const rad = pl ? (k === "x_rotation" ? pl.pitch : pl.yaw) : k === "x_rotation" ? (e as Entity).pitch : (e as Entity).yaw;
           let d = (rad * 180) / Math.PI;
           if (k === "x_rotation") d = -d;
           d = ((d % 360) + 540) % 360 - 180;
@@ -204,6 +223,7 @@ export function selectTargets(ctx: GameCtx, s: string | undefined, player: strin
     if (tests.every((f) => f(t, p))) cands.push({ t, d });
   };
   if (!ctx.player.dead || kind === "a") consider("player", me, ctx.player.body.width, ctx.player.body.height);
+  for (const o of othersOf(ctx)) if (!o.player.dead || kind === "a") consider(o, o.player.body.pos, o.player.body.width, o.player.body.height);
   if (!playersOnly) for (const e of ctx.entities.all()) if (!e.dead && !e.data._remove) consider(e, e.body.pos, e.body.width, e.body.height);
   if (sort === "nearest") cands.sort((p, q) => p.d - q.d);
   else if (sort === "furthest") cands.sort((p, q) => q.d - p.d);

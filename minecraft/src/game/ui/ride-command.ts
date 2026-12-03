@@ -1,13 +1,16 @@
 import type { Entity, GameCtx } from "../contracts";
 import { dismountMob, dismountPlayer } from "../entities/riding";
-import { selectTargets, targetName, type Target } from "./selector";
+import { isNet, selectTargets, targetName, type Target } from "./selector";
 
 function vehicleOf(ctx: GameCtx, t: Target): Entity | undefined {
-  const id = t === "player" ? ctx.player.vehicle : t.data.mount;
+  const id = t === "player" ? ctx.player.vehicle : isNet(t) ? undefined : t.data.mount;
   return typeof id === "number" ? ctx.entities.get(id) : undefined;
 }
 
-const select = (ctx: GameCtx, s: string | undefined, player: string, fail: (m: string) => never): Target => selectTargets(ctx, s, player, fail, { single: true })[0];
+const select = (ctx: GameCtx, s: string | undefined, player: string, fail: (m: string) => never): Entity | "player" => {
+  const t = selectTargets(ctx, s, player, fail, { single: true })[0];
+  return isNet(t) ? fail("Other players can't be ridden or made to ride here") : t;
+};
 const nameOf = targetName;
 
 // Vanilla RideCommand.
