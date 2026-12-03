@@ -176,7 +176,7 @@ for (const d of BLOCKS) {
   LAYER[id] = d.layer === "opaque" ? 0 : d.layer === "cutout" ? 1 : 2;
   const cube = d.shape === "cube";
   FULL[id] = cube && d.opaque ? 1 : 0;
-  AOCC[id] = cube && d.solid ? 1 : 0;
+  AOCC[id] = cube && d.solid && !/(^|_)glass$|copper_grate$/.test(d.name) ? 1 : 0;
   const leaves = d.tags?.includes("leaves") ?? false;
   STURDY[id] = cube && d.solid && !leaves && !/pumpkin|melon|barrier|jack_o_lantern/.test(d.name) ? 1 : 0;
   TINT[id] = d.name === "lily_pad" ? 8 : d.tint ? TINTS[d.tint] ?? 0 : 0;
