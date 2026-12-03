@@ -11,7 +11,7 @@ import { EFFECTS, ENCHANTS, enchantName, enchantsConflict, titleCase, type Encha
 import { advancementCommand } from "../systems/advancements/command";
 import { rideCommand } from "./ride-command";
 import { nbtToData, parseSnbt } from "./snbt";
-import { selectTargets, targetName, type Target } from "./selector";
+import { isNet, selectTargets, targetName, type NetPlayer, type Target } from "./selector";
 import { parseBlockState, type ParsedBlock } from "./block-states";
 import { GAMERULES, RULE_NAMES, getRule, ruleMax, ruleMin, setRule } from "./gamerules";
 import { setSyntaxPlayer, suggestArgs, tokenize, type Suggestion } from "./command-syntax";
@@ -78,7 +78,7 @@ function xyz(ctx: GameCtx, a: string[], i: number, center: boolean) {
 const isCoord = (s: string | undefined) => !!s && /^[~^]|^[-+]?[\d.]/.test(s);
 const targets = (ctx: GameCtx, s: string | undefined, opts: { single?: boolean; players?: boolean } = {}) => selectTargets(ctx, s, playerName, fail, opts);
 // Every player selector resolves to the local player: this world has one.
-const players = (ctx: GameCtx, s: string | undefined, single = false) => targets(ctx, s, { players: true, single }) as "player"[];
+const players = (ctx: GameCtx, s: string | undefined, single = false) => targets(ctx, s, { players: true, single }) as ("player" | NetPlayer)[];
 const nameOf = (t: Target) => targetName(t, playerName);
 const many = (list: Target[], one: string, n: string) => (list.length === 1 ? one.replace("%s", nameOf(list[0])) : n.replace("%s", String(list.length)));
 
@@ -142,6 +142,17 @@ function clearAbsorption(ctx: GameCtx) {
 
 // Vanilla MobEffectCommands.giveEffect for one target. Non-living entities take no effects.
 function giveEffect(ctx: GameCtx, t: Target, e: string, amp: number, ticks: number): boolean {
+  // The host's proxy for a remote player keeps no effect list of its own: addEffect writes the real one and tells that machine.
+  const proxy = isNet(t) ? t.player : t === "player" && (ctx.player as { netId?: number }).netId ? ctx.player : null;
+  if (proxy) {
+    if (e === "instant_health") proxy.heal(4 << Math.min(amp, 20));
+    else if (e === "instant_damage") proxy.damage(6 << Math.min(amp, 20), "magic");
+    else if (e === "saturation") {
+      proxy.food = Math.min(20, proxy.food + amp + 1);
+      proxy.saturation = Math.min(proxy.food, proxy.saturation + (amp + 1) * 2);
+    } else (proxy as { addEffect?(id: string, amp: number, ticks: number): void }).addEffect?.(e, amp, ticks);
+    return true;
+  }
   if (t === "player") {
     if (e === "instant_health") ctx.player.heal(4 << Math.min(amp, 20));
     else if (e === "instant_damage") ctx.player.damage(6 << Math.min(amp, 20), "magic");
@@ -155,14 +166,18 @@ function giveEffect(ctx: GameCtx, t: Target, e: string, amp: number, ticks: numb
     }
     return true;
   }
-  if (!mobDef(t.type) || t.dead) return false;
+  if (isNet(t) || !mobDef(t.type) || t.dead) return false;
   if (e === "instant_health") t.health = Math.min(t.maxHealth, t.health + (4 << Math.min(amp, 20)));
   else if (e === "instant_damage") ctx.entities.damage(t.id, 6 << Math.min(amp, 20), "magic");
   else return setEffect(t.effects, { id: e, amplifier: amp, ticks });
   return true;
 }
 
-function giveStack(ctx: GameCtx, stack: ItemStack) {
+// The host puts items for a remote player into that player's inventory and sends them over.
+type NetGive = (p: GameCtx["player"], stack: ItemStack) => boolean;
+function giveStack(ctx: GameCtx, stack: ItemStack, to?: NetPlayer) {
+  if ((ctx as GameCtx & { netGive?: NetGive }).netGive?.(to?.player ?? ctx.player, stack)) return;
+  if (to) return;
   const rem = ctx.inventory.add(stack);
   if (rem && rem.count > 0) {
     const p = ctx.player.body.pos;
@@ -171,6 +186,11 @@ function giveStack(ctx: GameCtx, stack: ItemStack) {
 }
 
 function killTarget(ctx: GameCtx, t: Target) {
+  if (isNet(t)) {
+    t.player.damage(3.4e38, "generic");
+    if (!t.player.dead) t.player.health = 0;
+    return;
+  }
   if (t === "player") {
     ctx.player.damage(3.4e38, "generic");
     if (!ctx.player.dead) ctx.player.health = 0;
@@ -185,11 +205,12 @@ function killTarget(ctx: GameCtx, t: Target) {
 
 function teleport(ctx: GameCtx, t: Target, x: number, y: number, z: number) {
   if (t === "player") return ctx.player.teleport(x, y, z);
+  if (isNet(t)) return t.player.teleport(x, y, z);
   t.body.pos.set(x, y, z);
   t.body.vel.set(0, 0, 0);
 }
 
-const posOf = (ctx: GameCtx, t: Target) => (t === "player" ? ctx.player.body.pos : t.body.pos);
+const posOf = (ctx: GameCtx, t: Target) => (t === "player" ? ctx.player.body.pos : isNet(t) ? t.player.body.pos : t.body.pos);
 
 // Vanilla BlockPosArgument.getLoadedBlockPos.
 function loadedPos(ctx: GameCtx, x: number, y: number, z: number) {
@@ -424,7 +445,7 @@ const COMMANDS: Cmd[] = [
       const max = itemDef(name)?.maxStack ?? 64;
       const display = itemDef(name)?.displayName ?? titleCase(name);
       if (count > max * 100) return fail(`Can't give more than ${max * 100} of [${display}]`);
-      for (let left = count; left > 0; left -= max) giveStack(ctx, { item: name, count: Math.min(left, max) });
+      for (const w of who) for (let left = count; left > 0; left -= max) giveStack(ctx, { item: name, count: Math.min(left, max) }, isNet(w) ? w : undefined);
       return [many(who, `Gave ${count} [${display}] to %s`, `Gave ${count} [${display}] to %s players`)];
     },
   },
@@ -530,7 +551,7 @@ const COMMANDS: Cmd[] = [
       const sub = a[0];
       if (sub === "clear") {
         const list = a[1] === undefined ? (["player"] as Target[]) : targets(ctx, a[1]);
-        const fx = (t: Target) => (t === "player" ? ctx.player.effects : t.effects);
+        const fx = (t: Target) => (t === "player" ? ctx.player.effects : isNet(t) ? t.player.effects : t.effects);
         if (a[2] !== undefined) {
           const e = id(a[2]);
           if (!EFFECTS[e]) return fail(`Can't find element 'minecraft:${e}' of type 'minecraft:mob_effect'`);

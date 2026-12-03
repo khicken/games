@@ -421,6 +421,26 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     dims.set(d, openDim(dimOpts, d));
   }
 
+  // Command selectors and name suggestions read live players from the context, so they never see a stale list.
+  function hookCommands(c: GameCtx, d: Dim) {
+    const x = c as GameCtx & { netPlayers?: unknown; netNames?: unknown; netGive?: unknown };
+    x.netPlayers = () => {
+      const out: { name: string; player: PlayerApi }[] = [];
+      if (d === g.dim) out.push({ name: hostName, player: g.player });
+      for (const r of remotes.values()) if (r.dim === d) out.push({ name: r.name, player: r.proxy });
+      return out;
+    };
+    x.netNames = () => [hostName, ...[...remotes.values()].map((r) => r.name)];
+    x.netGive = (p: PlayerApi, stack: ItemStack) => {
+      for (const r of remotes.values()) {
+        if (r.proxy !== p) continue;
+        give(r, stack);
+        return true;
+      }
+      return false;
+    };
+  }
+
   function picker(d: Dim): PlayerPicker {
     return (e) => {
       if (typeof e.data._net === "number") {
@@ -461,6 +481,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     return true;
   });
   (g.ctx as GameCtx & { playersAll?: () => PlayerApi[] }).playersAll = () => everyone(g.dim);
+  hookCommands(g.ctx, g.dim);
 
   function hello(peer: string, m: Extract<ClientMsg, { t: "hello" }>) {
     if (remotes.has(peer)) return;
@@ -1149,6 +1170,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       const ctx = g.ctx as GameCtx & { playerFor?: PlayerPicker };
       ctx.playerFor = picker(g.dim);
       (ctx as GameCtx & { playersAll?: () => PlayerApi[] }).playersAll = () => everyone(g.dim);
+      hookCommands(ctx, g.dim);
       setPvpHook(ctx, pvpHook);
       (g.player as unknown as { netId: number }).netId = 0;
       const mainKeep: KeepCenter[] = [];
@@ -1170,6 +1192,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         st.sub.inventory = (focus.proxy as unknown as { inv: Inventory }).inv; // the wrapper that sends what is picked up
         st.sub.playerFor = picker(d);
         (st.sub as GameCtx & { playersAll?: () => PlayerApi[] }).playersAll = () => everyone(d);
+        hookCommands(st.sub, d);
         setPvpHook(st.sub, pvpHook);
         try {
           ticking = st.sub;
@@ -1250,6 +1273,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       g.ctx.rules.cheats = ownCheats;
       delete (g.ctx as GameCtx & { playerFor?: PlayerPicker }).playerFor;
       delete (g.ctx as GameCtx & { playersAll?: unknown }).playersAll;
+      for (const k of ["netPlayers", "netNames", "netGive"]) delete (g.ctx as unknown as Record<string, unknown>)[k];
       setPvpHook(g.ctx, null);
       avatars.dispose();
       setTimeout(() => t.leave(), 300);

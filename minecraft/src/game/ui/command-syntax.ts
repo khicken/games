@@ -77,9 +77,9 @@ export const setSyntaxPlayer = (n: string) => {
   playerName = n;
 };
 
-function selectorSuggest(_ctx: GameCtx, _sub: number, _prev: string[], partial: string): string[] {
+function selectorSuggest(ctx: GameCtx, _sub: number, _prev: string[], partial: string): string[] {
   const open = partial.indexOf("[");
-  if (open < 0) return [...SELECTORS, playerName];
+  if (open < 0) return [...SELECTORS, playerName, ...((ctx as GameCtx & { netNames?: () => string[] }).netNames?.() ?? []).filter((n) => n !== playerName)];
   const cut = Math.max(partial.lastIndexOf(","), open) + 1;
   const pad = /^\s*/.exec(partial.slice(cut))![0].length;
   const head = partial.slice(0, cut + pad);

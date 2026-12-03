@@ -36,6 +36,8 @@ export interface ClientLink extends NetLink {
 const JOIN_TIMEOUT = 30000;
 const SKIN_GAP = 5000;
 // Commands that change the shared world, time or position run on the host against this player's proxy.
+// Commands that act on whoever a selector or name picks. They run on the host once they name anyone but the sender.
+const TARGET_COMMANDS = new Set(["effect", "give"]);
 const HOST_COMMANDS = new Set(["time", "weather", "tp", "teleport", "setblock", "fill", "difficulty", "gamerule", "summon", "setworldspawn", "kill", "list", "me", "locate"]);
 const SILENT_MS = 10000;
 
@@ -521,7 +523,11 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
       lookAt = performance.now();
       gi.ctx.behaviors = hostUses(gi.ctx.behaviors);
       setPvpHook(gi.ctx, clientPvpHook(() => avatars.list(), send, (id) => toHost.get(id)));
-      Object.assign(gi.ctx, { netSelf: welcome.you, netPlayerPos: (id: number) => avatars.pos(id) });
+      Object.assign(gi.ctx, {
+        netSelf: welcome.you,
+        netPlayerPos: (id: number) => avatars.pos(id),
+        netNames: () => list.filter((p) => p.id !== welcome.you).map((p) => p.name),
+      });
       const rawRespawn = p.respawn.bind(p);
       p.respawn = () => {
         rawRespawn();
@@ -701,7 +707,12 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
     },
     command(line) {
       const name = (line.trim().replace(/^\//, "").split(/\s+/)[0] ?? "").toLowerCase().replace(/^minecraft:/, "");
-      if (!HOST_COMMANDS.has(name)) return null;
+      const others = () => {
+        const mine = welcome.you;
+        const names = list.filter((p) => p.id !== mine).map((p) => p.name.toLowerCase());
+        return line.trim().split(/\s+/).slice(1).some((w) => (w.startsWith("@") && !/^@s(\[|$)/.test(w)) || names.includes(w.toLowerCase()));
+      };
+      if (!HOST_COMMANDS.has(name) && !(TARGET_COMMANDS.has(name) && others())) return null;
       send({ t: "cmd", line: line.slice(0, 512) });
       return [];
     },
