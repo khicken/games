@@ -229,11 +229,20 @@ export function createInput(canvas: HTMLElement): InputApi {
     update();
   }
 
+  let lastMove = 0;
   function onMouseMove(e: MouseEvent) {
     if (!enabled) return;
     if (locked() || api.left || api.right) {
-      mdx += e.movementX || 0;
-      mdy += e.movementY || 0;
+      const dx = e.movementX || 0;
+      const dy = e.movementY || 0;
+      const size = Math.max(Math.abs(dx), Math.abs(dy));
+      // Chrome pointer lock sometimes reports one huge false delta, which turns the camera
+      // in a single frame. A real flick builds up over several events, so drop a lone spike.
+      const spike = size > 300 && lastMove < 60;
+      lastMove = size;
+      if (spike) return;
+      mdx += dx;
+      mdy += dy;
     }
   }
 
