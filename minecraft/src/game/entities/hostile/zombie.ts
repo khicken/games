@@ -29,10 +29,13 @@ function initZombie(e: Entity, ctx: GameCtx, cfg: ZombieCfg): void {
   if (e.data.reinforce === undefined) e.data.reinforce = ctx.random() * 0.1;
   if (e.data.held === undefined) {
     const d = diffId(ctx);
-    if (cfg.type === "drowned") e.data.held = ctx.random() < 0.0625 ? "trident" : ctx.random() < 0.03 ? "fishing_rod" : "";
-    else if (ctx.random() < (d === 3 ? 0.05 : 0.01)) e.data.held = ctx.random() < 1 / 3 ? "iron_sword" : "iron_shovel";
+    if (cfg.type === "drowned") {
+      const r = ctx.random();
+      e.data.held = e.data.converted ? "" : r < 0.15 ? "trident" : r < 0.1875 ? "fishing_rod" : "";
+    } else if (ctx.random() < (d === 3 ? 0.05 : 0.01)) e.data.held = ctx.random() < 1 / 3 ? "iron_sword" : "iron_shovel";
     else e.data.held = "";
   }
+  if (cfg.type === "drowned" && e.data.offhand === undefined) e.data.offhand = ctx.random() < 0.03 ? "nautilus_shell" : "";
   e.data.armor = 2;
   equipMob(e, ctx);
   if (cfg.type === "drowned") e.data.amphibious = true;
@@ -110,7 +113,7 @@ function tickConversion(e: Entity, ctx: GameCtx, cfg: ZombieCfg): boolean {
   return true;
 }
 
-function drownedThrow(e: Entity, ctx: GameCtx, t: NonNullable<ReturnType<typeof targetInfo>>): boolean {
+export function drownedThrow(e: Entity, ctx: GameCtx, t: NonNullable<ReturnType<typeof targetInfo>>): boolean {
   if (e.data.held !== "trident") return false;
   const d2 = t.pos.distanceToSquared(e.body.pos);
   if (d2 > 100 || d2 < 9) return false;
