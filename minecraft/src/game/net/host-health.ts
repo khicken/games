@@ -146,7 +146,7 @@ export function hostDamage(o: HealthOwner, ctx: GameCtx, amount: number, source:
   h.absorption -= absorbed;
   dealt -= absorbed;
   exhaust(o, damageExhaustion(source));
-  if (attacker) thorns(o, ctx, attacker);
+  if (attacker && (source === "mob" || source === "player" || source === "mace")) thorns(o, ctx, attacker);
   if (dealt > 0) h.health = Math.max(0, h.health - dealt);
   if (fresh) o.send({ t: "hurt", amount: dealt, source, armor: per, ax: src?.x, az: src?.z });
   else if (per) o.send({ t: "armor", slots: [36, 37, 38, 39], n: per });
