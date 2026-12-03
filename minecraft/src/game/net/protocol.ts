@@ -4,7 +4,7 @@ import type { BlockEntityData, BlockState, ClickKind, ContainerKind, ContainerVi
 import type { Look } from "./skins";
 import { ROOM_WORDS } from "./room-words";
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const MAX_PLAYERS = 8;
 
 export const BIN = { chunk: 1, ents: 2 } as const;
@@ -87,7 +87,7 @@ export interface EntSpawn {
 // Client to host.
 export type ClientMsg =
   | { t: "hello"; v: number; name: string; rd: number; tok?: string }
-  | { t: "move"; x: number; y: number; z: number; yaw: number; pitch: number; f: number; sw: number; dim: Dim }
+  | { t: "move"; x: number; y: number; z: number; yaw: number; pitch: number; f: number; sw: number; dim: Dim; tp: number } // tp: last host teleport id applied
   | { t: "equip"; eq: Equip }
   | { t: "center"; dim: Dim; cx: number; cz: number; r: number }
   | { t: "req"; dim: Dim; cx: number; cz: number }
@@ -139,7 +139,7 @@ export type HostMsg =
   | { t: "setinv"; inv: unknown; seq: number }
   | { t: "gm"; mode: GameMode }
   | { t: "give"; stack: ItemStack; seq?: number }
-  | { t: "xp"; n: number }
+  | { t: "xp"; n: number; orb?: 1 } // orb: from an XP orb, so mending gear takes its share
   | { t: "stats"; xpLevel?: number; xpTotal?: number; xpProgress?: number; food?: number; health?: number; saturation?: number; absorption?: number }
   | { t: "hurt"; amount: number; source: DamageSource; armor?: number; ax?: number; az?: number; blocked?: 1 | 2 }
   | { t: "armor"; slots: number[]; n: number }
@@ -148,7 +148,7 @@ export type HostMsg =
   | { t: "push"; x: number; y: number; z: number }
   | { t: "cmdres"; lines: string[] }
   | { t: "advt"; trig: unknown }
-  | { t: "tp"; x: number; y: number; z: number }
+  | { t: "tp"; id: number; dim: Dim; x: number; y: number; z: number } // id: the client applies each one once and acks it in its moves
   | { t: "respawned"; dim: Dim; x: number; y: number; z: number; msg?: string; spawn?: { x: number; y: number; z: number; bed?: boolean; set?: boolean } | null }
   | { t: "effect"; id: string; amp: number; ticks: number }
   | { t: "fire"; ticks: number } // set on fire for at least this many ticks; 0 puts the fire out

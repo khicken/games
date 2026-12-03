@@ -197,7 +197,7 @@ export function damage(p: PlayerState, amount: number, source: DamageSource, att
     sound(ctx, hurtSound(source), p, 1, (ctx.random() - ctx.random()) * 0.2 + 1);
     ctx.emit({ type: "player_hurt", amount: dealt, source });
   }
-  if (p.health <= 0 && !useTotem(p, ctx)) die(p, ctx, source, attacker);
+  if (p.health <= 0 && (source === "void" || !useTotem(p, ctx))) die(p, ctx, source, attacker);
 }
 
 function thorns(ctx: GameCtx, attacker: Entity): void {

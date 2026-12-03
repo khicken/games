@@ -116,9 +116,22 @@ export function isPartner(p: Pair | null, s: BlockState, x: number, y: number, z
 }
 
 // Horizontal and vertical distance a remote may cover between two moves.
+// Java ServerGamePacketListenerImpl "moved too quickly": over 100 blocks squared per tick (300 when gliding).
+// One spare tick covers a move that lands in the same host tick as the last one, and a short client-side hop like chorus fruit.
+export const MOVE_SQ_PER_TICK = 100;
 export function moveOk(dx: number, dy: number, dz: number, ticks: number, fast: boolean): boolean {
-  const limit = Math.max((ticks + 4) * (fast ? 6 : 4), 16);
-  return Math.hypot(dx, dz) <= limit && Math.abs(dy) <= limit;
+  const n = Math.max(1, ticks) + 1;
+  return dx * dx + dy * dy + dz * dz <= (fast ? 3 : 1) * MOVE_SQ_PER_TICK * n * n;
+}
+
+// An end gateway next to (x, y, z): the client teleports itself through one, far past any move limit.
+export function gatewayNear(get: (x: number, y: number, z: number) => BlockState, x: number, y: number, z: number): boolean {
+  const gw = blockByName("end_gateway")?.id;
+  const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
+  for (let dy = -2; dy <= 3; dy++)
+    for (let dx = -2; dx <= 2; dx++)
+      for (let dz = -2; dz <= 2; dz++) if (idOf(get(bx + dx, by + dy, bz + dz)) === gw) return true;
+  return false;
 }
 
 export type Portal = "nether_portal" | "end_portal" | null;
@@ -224,4 +237,23 @@ export function respawnRetry(asked: { at: number; tries: number }, now: number):
 // for free); a repeated ask while the spot is still loading keeps its place in line, so retries cannot stall it.
 export function respawnWanted(ask: unknown, wasDead: boolean, want: { join: boolean } | null): boolean {
   return ask === true && (wasDead || (want !== null && !want.join));
+}
+
+// An orb a remote player picked up. Its XP must raise the guard's cap, or the next inventory sync is clamped back and the XP is lost.
+export function collectOrb(guard: { grantXp(n: number): void }, send: (m: { t: "xp"; n: number; orb: 1 }) => void, value: number) {
+  guard.grantXp(value);
+  send({ t: "xp", n: value, orb: 1 });
+}
+
+// The host's own health and hunger for a remote player go into its saved record, since the client's copy is only as new as its last inventory send.
+export function vitalsInto(player: Record<string, unknown>, h: { health: number; food: number; saturation: number; dead: boolean }) {
+  if (h.dead) return;
+  player.health = h.health;
+  player.food = h.food;
+  player.saturation = h.saturation;
+}
+
+// With cheats a player keeps the game mode it chose with /gamemode; otherwise the host setting decides.
+export function joinMode<M extends string>(cheats: boolean, saved: unknown, hostMode: M): M {
+  return cheats && (saved === "survival" || saved === "creative" || saved === "adventure" || saved === "spectator") ? (saved as M) : hostMode;
 }

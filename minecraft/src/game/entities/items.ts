@@ -1,6 +1,7 @@
 import type { Entity, GameCtx, ItemStack } from "../contracts";
 import { idOf } from "../contracts";
 import { blockByName, blockDef } from "../blocks/registry";
+import { mendFromOrb } from "../items/enchant";
 import { maxStack } from "../items/registry";
 import { moveBody, blockBelow, type MoveOpts } from "../player/physics";
 import { bodiesTouch } from "./geom";
@@ -179,7 +180,8 @@ export function tickOrb(e: Entity, ctx: GameCtx) {
   if (landed && vy < -0.05) v.y = -vy * 0.9 * 0.3;
   if (canCollect(ctx) && bodiesTouch(p.body, b, 1, 0.5, 1) && (ctx.time.tick >= xpDelayUntil || xpDelayUntil - ctx.time.tick > 2)) {
     xpDelayUntil = ctx.time.tick + 2;
-    p.addXp((e.data.value as number) ?? 1);
+    const left = mendFromOrb(ctx.inventory, (e.data.value as number) ?? 1, ctx.random);
+    if (left > 0) p.addXp(left);
     const r = ctx.random;
     ctx.emit({ type: "sound", name: "entity.experience_orb.pickup", x: b.pos.x, y: b.pos.y, z: b.pos.z, volume: 0.1, pitch: (r() - r()) * 0.35 + 0.9 });
     e.dead = true;

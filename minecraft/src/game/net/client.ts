@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { BlockBehavior, ClickKind, ContainerView, Dim, Entity, EntityApi, GameEvent, ItemStack } from "../contracts";
 import type { MirrorEntities } from "../entities";
+import { mendFromOrb } from "../items/enchant";
 import { mobDef } from "../entities/registry";
 import { wakeUp } from "../mechanics/interact";
 import type { PlayerState } from "../player/state";
@@ -24,6 +25,7 @@ import { createTransport, type Transport } from "./transport";
 import { cleanLook, localLook, onLocalLook, type Look } from "./skins";
 import { clientPvpHook } from "./pvp";
 import { setPvpHook } from "./pvp-hook";
+import { createTpApplier } from "./host-move";
 
 export type JoinStatus = "connecting" | "joining" | "loading" | "offline";
 
@@ -160,6 +162,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
   setAdvancementPlayer(name);
 
   const send = (m: ClientMsg) => t.send(hostId, m);
+  const tps = createTpApplier();
   const advOf = () => ((g?.systemsSave().advancements as { players?: Record<string, unknown> } | undefined)?.players ?? {})[name];
 
   // The host takes one skin message per 5 s, so changes go out as the latest look at that pace.
@@ -387,10 +390,12 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         ctx.audio.play("entity.item.pickup", g.player.body.pos.x, g.player.body.pos.y, g.player.body.pos.z, 0.2, 1.6);
         return;
       }
-      case "xp":
-        g.player.addXp(m.n);
+      case "xp": {
+        const left = m.orb && inv ? mendFromOrb(inv, m.n, ctx.random) : m.n;
+        if (left > 0) g.player.addXp(left);
         ctx.audio.play("entity.experience_orb.pickup", g.player.body.pos.x, g.player.body.pos.y, g.player.body.pos.z, 0.1, 1);
         return;
+      }
       case "stats": {
         const p = g.player;
         if (m.xpLevel !== undefined) p.xpLevel = m.xpLevel;
@@ -433,7 +438,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         catchFire(ctx, g.player as unknown as PlayerState, m.ticks);
         return;
       case "tp":
-        g.player.teleport(m.x, m.y, m.z);
+        if (tps.take(m, g.dim)) g.player.teleport(m.x, m.y, m.z);
         return;
       case "respawned":
         asked = null;
@@ -707,7 +712,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
       // The host grants food and effects from what left the inventory, so it must see the inventory first.
       if (inv && inv.version !== invVer && gained(p as unknown as PlayerState)) sendInv(now);
       syncHealth(p as unknown as PlayerState);
-      send({ t: "move", x: p.body.pos.x, y: p.body.pos.y, z: p.body.pos.z, yaw: p.yaw, pitch: p.pitch, f: flags(), sw, dim: g.dim });
+      send({ t: "move", x: p.body.pos.x, y: p.body.pos.y, z: p.body.pos.z, yaw: p.yaw, pitch: p.pitch, f: flags(), sw, dim: g.dim, tp: tps.ack });
       const eq = equip();
       const j = JSON.stringify(eq);
       if (j !== eqJson) {
