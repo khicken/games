@@ -174,7 +174,7 @@ function road(ctx: ChunkCtx, w: Writer, x: number, z: number, st: Style, seed: n
 }
 
 function pad(f: Frame, a0: number, b0: number, a1: number, b1: number, found: number, height = 10) {
-  fillFn(f, a0, -6, b0, a1, -1, b1, (_a, y, _b, x, wy, z) => {
+  fillFn(f, a0, -14, b0, a1, -1, b1, (_a, y, _b, x, wy, z) => {
     const cur = f.w.get(x, wy, z);
     if (cur === 0 || CLEAR[cur & 0xfff] || (cur & 0xfff) === B.water || y === -1) return S(y === -1 ? found : SOLIDISH[cur & 0xfff] ? cur & 0xfff : found);
     return -1;
