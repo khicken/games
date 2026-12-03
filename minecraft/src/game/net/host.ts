@@ -14,7 +14,7 @@ import { makeBody } from "../player/physics";
 import { chooseRespawn, type Personal } from "../player/respawn";
 import { BLOCK_REACH, CREATIVE_ENTITY_BONUS, CREATIVE_REACH_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, STEW_EFFECTS } from "../player/stats";
 import { IMPLICIT_WATER } from "../blocks/waterlog";
-import { collectOrb, joinMode, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
+import { collectOrb, joinMode, nearestTargetable, type Candidate, vitalsInto, freeSwap, gatewayNear, isPartner, respawnWanted, savedDead, staleSessions, validToken, partnerOf, placeCost, portalExit, portalNear, takeArrival, withOffHand, type Arrival, type Pair } from "./host-rules";
 import { mobDef } from "../entities/registry";
 import { createGuard, type Guard, type RateKind } from "./host-guard";
 import { boxDistSq } from "../entities/geom";
@@ -466,21 +466,11 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           for (const r of remotes.values()) if (r.proxy === hit && r.dim === d && !(r.f & F.dead) && r.proxy.gameMode !== "spectator" && r.proxy.gameMode !== "creative") return r.proxy;
         }
       }
-      let best: PlayerApi | null = null;
-      let bd = Infinity;
-      if (d === g.dim && !g.player.dead && g.player.gameMode !== "spectator") {
-        best = g.player;
-        bd = g.player.body.pos.distanceToSquared(e.body.pos);
-      }
-      for (const r of remotes.values()) {
-        if (r.dim !== d || (r.f & F.dead) || r.proxy.gameMode === "spectator" || r.proxy.gameMode === "creative") continue;
-        const dd = r.pos.distanceToSquared(e.body.pos);
-        if (dd < bd) {
-          bd = dd;
-          best = r.proxy;
-        }
-      }
-      return best;
+      const near: Candidate<PlayerApi>[] = [];
+      const host = g.player;
+      if (d === g.dim) near.push({ who: host, pos: host.body.pos, ok: !host.dead && host.gameMode !== "spectator" && host.gameMode !== "creative" });
+      for (const r of remotes.values()) if (r.dim === d) near.push({ who: r.proxy, pos: r.pos, ok: !(r.f & F.dead) && r.proxy.gameMode !== "spectator" && r.proxy.gameMode !== "creative" });
+      return nearestTargetable(near, e.body.pos);
     };
   }
   (g.ctx as GameCtx & { playerFor?: PlayerPicker }).playerFor = picker(g.dim);

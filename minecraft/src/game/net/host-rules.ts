@@ -257,3 +257,24 @@ export function vitalsInto(player: Record<string, unknown>, h: { health: number;
 export function joinMode<M extends string>(cheats: boolean, saved: unknown, hostMode: M): M {
   return cheats && (saved === "survival" || saved === "creative" || saved === "adventure" || saved === "spectator") ? (saved as M) : hostMode;
 }
+
+export interface Candidate<T> {
+  who: T;
+  pos: { distanceToSquared(o: { x: number; y: number; z: number }): number };
+  ok: boolean; // alive and not creative or spectator
+}
+
+// The player a mob goes for: the nearest one it can target. Nobody targetable gives null, so the mob keeps its default.
+export function nearestTargetable<T>(list: Candidate<T>[], at: { x: number; y: number; z: number }): T | null {
+  let best: T | null = null;
+  let bd = Infinity;
+  for (const c of list) {
+    if (!c.ok) continue;
+    const d = c.pos.distanceToSquared(at);
+    if (d < bd) {
+      bd = d;
+      best = c.who;
+    }
+  }
+  return best;
+}
