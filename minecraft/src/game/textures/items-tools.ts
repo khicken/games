@@ -29,17 +29,24 @@ const SWORD = [
   "030.............",
 ];
 
-// Stamps a 3x3 brush along a path, giving a band with a 1px core and outline on both sides.
-function band(path: readonly (readonly [number, number])[]): string[] {
+// Stamps a square brush along a path: w=3 gives a 1px core inside the outline, w=4 a 2px core.
+function band(path: readonly (readonly [number, number])[], w = 3): string[] {
   const g = Array.from({ length: 16 }, () => Array(16).fill("."));
   for (const [x, y] of path)
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) if (x + dx >= 0 && x + dx < 16 && y + dy >= 0 && y + dy < 16) g[y + dy][x + dx] = "#";
+    for (let dy = -1; dy < w - 1; dy++)
+      for (let dx = -1; dx < w - 1; dx++) if (x + dx >= 0 && x + dx < 16 && y + dy >= 0 && y + dy < 16) g[y + dy][x + dx] = "#";
   return g.map((r) => r.join(""));
 }
-// Upper arm of the pickaxe head; the lower arm is its mirror across the handle axis.
-const PICK_ARM = [[2, 4], [3, 3], [4, 2], [5, 2], [6, 2], [7, 2], [8, 3], [9, 3], [10, 4], [11, 4]] as const;
-const PICKAXE = band([...PICK_ARM, ...PICK_ARM.map(([x, y]) => [15 - y, 15 - x] as const)]);
+// Pickaxe head: a crescent around the handle's base, thickest where it meets the handle top and tapering to both tips.
+const PICKAXE = Array.from({ length: 16 }, (_, y) =>
+  Array.from({ length: 16 }, (_, x) => {
+    const dx = x + 0.5 - 2, dy = 13.5 - (y + 0.5);
+    const ang = Math.atan2(dy, dx) / (Math.PI / 2);
+    if (ang < 0.06 || ang > 0.94) return ".";
+    const half = 2.2 - Math.abs(ang - 0.5) * 2.2;
+    return Math.abs(Math.hypot(dx, dy) - 11.6) <= half ? "#" : ".";
+  }).join(""),
+);
 
 const AXE = [
   "................",
@@ -52,25 +59,15 @@ const AXE = [
   "....####........",
   ".....##.........",
 ];
-const SHOVEL = [
-  "................",
-  "...........###..",
-  "..........#####.",
-  ".........######.",
-  "........#######.",
-  "........######..",
-  ".........####...",
-  "..........##....",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-];
-const HOE = band([[3, 3], [4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2], [11, 2], [12, 3]]);
+// Spade blade along the handle's diagonal, rounded at the tip.
+const SHOVEL = Array.from({ length: 16 }, (_, y) =>
+  Array.from({ length: 16 }, (_, x) => {
+    const along = (x - 11 - (y - 4)) / Math.SQRT2, across = (x - 11 + (y - 4)) / Math.SQRT2;
+    const tip = Math.max(0, along - 0.8);
+    return along > -3.4 && Math.abs(across) <= 3.3 - tip * tip * 0.3 ? "#" : ".";
+  }).join(""),
+);
+const HOE = band([[2, 5], [2, 4], [3, 3], [4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2], [11, 2], [12, 3]], 4);
 
 export function stick(p: Uint8ClampedArray, x: number, y: number, n: number, pal = {}) {
   const rows: string[] = Array.from({ length: 16 }, () => "................");

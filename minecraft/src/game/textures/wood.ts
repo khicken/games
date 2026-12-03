@@ -111,19 +111,31 @@ function rings(t: Tex, inner: readonly Color[], edge: readonly Color[] | null, s
   return t;
 }
 
+// Leaves: a dark tangle filled with small overlapping leaves, each lit on its top-left edge and shaded
+// bottom-right, wrapping across tile edges. Some of the darkest gaps are see-through.
 function leaves(t: Tex, c: readonly Color[], seed: number, holes = 0.2): Tex {
   const r = makeRng(seed);
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const v = fbm(seed, x, y, 8, 2) * 0.5 + r() * 0.5;
-      if (r() < holes && v < 0.55) continue;
-      t.set(x, y, c[Math.min(c.length - 1, Math.floor(v * c.length))]);
-    }
-  for (let k = 0; k < 12; k++) {
-    const x = Math.floor(r() * S);
-    const y = Math.floor(r() * S);
-    if (t.alpha(x, y)) t.set(x, y, c[c.length - 1]).set(x + 1, y + 1, c[0]);
+  const n = c.length - 1;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) t.set(x, y, c[r() < 0.5 ? 0 : 1]);
+  for (let k = 0; k < 26; k++) {
+    const cx = r() * S, cy = r() * S;
+    const w = 1.2 + r() * 0.8, h = 1 + r() * 0.6, tilt = r() < 0.5 ? 0.6 : -0.6;
+    for (let dy = -3; dy <= 3; dy++)
+      for (let dx = -3; dx <= 3; dx++) {
+        const u = dx + 0.5 - (cx % 1), v = dy + 0.5 - (cy % 1);
+        const a = (u + v * tilt) / w, b = v / h;
+        const d = a * a + b * b;
+        const x = (Math.floor(cx) + dx + S) % S, y = (Math.floor(cy) + dy + S) % S;
+        if (d > 1) {
+          if (d < 2.2 && a + b > 0.4) t.set(x, y, c[0]);
+          continue;
+        }
+        const lit = -(a + b) * 0.5 + (1 - d) * 0.6 + (r() - 0.5) * 0.3;
+        t.set(x, y, c[Math.max(1, Math.min(n, Math.round(1 + lit * (n - 1) * 1.4 + 0.6)))]);
+      }
   }
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) if (t.get(x, y) === c[0] && r() < holes * 1.4) t.setAlpha(x, y, 0);
   return t;
 }
 
