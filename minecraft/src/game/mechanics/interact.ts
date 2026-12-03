@@ -324,7 +324,7 @@ const useSlab: UseFn = (ctx, x, y, z, s, held) => {
 };
 
 const useSnow: UseFn = (ctx, x, y, z, s, held) => {
-  if (!held || held.item !== "snow" || metaOf(s) >= 7) return false;
+  if (!held || held.item !== "snow" || metaOf(s) >= 7 || clickedFace(ctx) !== Face.Up) return false;
   ctx.world.setBlock(x, y, z, withMeta(s, metaOf(s) + 1), SET_NOTIFY);
   blockSound(ctx, s, "place", x, y, z);
   useHeld(ctx);
@@ -385,6 +385,13 @@ function lightWithFire(ctx: GameCtx, x: number, y: number, z: number, s: BlockSt
   }
   if (blockDef(s).shape === "campfire" && metaOf(s) & 4) {
     ctx.world.setBlock(x, y, z, withMeta(s, metaOf(s) & ~4), SET_NOTIFY);
+    return finish();
+  }
+  const tags = blockDef(s).tags ?? [];
+  const litBit = tags.includes("candles") ? 4 : tags.includes("candle_cakes") ? 1 : 0;
+  if (litBit) {
+    if (metaOf(s) & litBit || ctx.world.isWaterlogged?.(x, y, z)) return false;
+    ctx.world.setBlock(x, y, z, withMeta(s, metaOf(s) | litBit), SET_NOTIFY);
     return finish();
   }
   const f = clickedFace(ctx);
