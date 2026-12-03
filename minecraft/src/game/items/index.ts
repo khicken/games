@@ -398,6 +398,12 @@ export function createInventory(getCtx: () => GameCtx): InventoryApi & {
     },
     save(): unknown {
       const all = env.cursor ? [env.cursor] : [];
+      // The 3x3 grid lives only in the open menu; keep its items so a save while it is open loses nothing.
+      if (menu?.kind === "crafting_table")
+        for (let i = 1; i < 10; i++) {
+          const s = menu.slots[i].get();
+          if (s) all.push(s);
+        }
       return {
         slots: slots.map((s) => s && copyStack(s)),
         selected: api.selected,

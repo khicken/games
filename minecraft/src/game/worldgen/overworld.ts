@@ -138,6 +138,7 @@ export function generateOverworld(seed: number, cx: number, cz: number): ChunkDa
   placeOres(ctx);
   const wasWater = waterMask(blocks);
   decorateCaves(ctx);
+  supportGravityBlocks(blocks);
   const w = createWriter(cx, cz, blocks);
   placeStructures(ctx, w);
   placeTrees(ctx, w);
@@ -186,6 +187,21 @@ function steepAt(surface: Int16Array, lx: number, lz: number): boolean {
 
 const SOLID_SURF = new Uint8Array(4096);
 for (const n of [B.stone, B.deepslate]) SOLID_SURF[n] = 1;
+
+// Carvers cut under the surface layer, leaving sand and gravel over air or fluid that would fall on the first update.
+// Swap those for the solid block under them, as vanilla does with sandstone under sand.
+export function supportGravityBlocks(blocks: Uint16Array): void {
+  const swap = new Map<number, number>([
+    [B.sand, stateOf(B.sandstone)], [B.red_sand, stateOf(B.red_sandstone)], [B.gravel, STONE],
+  ]);
+  const water = B.water, lava = B.lava;
+  for (let i = 1 << 8; i < blocks.length; i++) {
+    const to = swap.get(blocks[i] & 0xfff);
+    if (to === undefined) continue;
+    const below = blocks[i - 256] & 0xfff;
+    if (below === 0 || below === water || below === lava) blocks[i] = to;
+  }
+}
 
 function applySurface(ctx: ChunkCtx) {
   const { g, blocks, biomes, surface, cx, cz } = ctx;
