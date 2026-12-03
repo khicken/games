@@ -49,7 +49,10 @@ export interface DimOpts {
   worldId: string;
   ctxFor: (d: Dim) => GameCtx | null;
   emit: (d: Dim, e: GameEvent) => void;
+  track: (d: Dim, x: number, y: number, z: number) => void;
 }
+
+const TICKED_ENTITIES = new Set(["furnace", "blast_furnace", "smoker", "brewing_stand", "hopper"]);
 
 export function openDim(o: DimOpts, dim: Dim, world?: World, saves?: EntitySave[]): DimState {
   const sub = Object.create(o.base) as DimState["sub"];
@@ -61,6 +64,12 @@ export function openDim(o: DimOpts, dim: Dim, world?: World, saves?: EntitySave[
   const entities = createEntities(() => sub);
   sub.entities = entities;
   const st: DimState = { dim, world: w, entities, sub, emptySince: 0 };
+  // The tracked set is not saved, so a reopened dimension finds its furnaces and brewing stands again as chunks load.
+  w.on((e) => {
+    if (e.type !== "loaded") return;
+    for (const be of w.blockEntitiesIn?.(e.cx, e.cz) ?? []) if (TICKED_ENTITIES.has(be.type)) o.track(dim, be.x, be.y, be.z);
+  });
+  w.reannounce();
   if (saves) entities.load(saves);
   else
     void loadEntities(o.worldId, dim)

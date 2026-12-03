@@ -35,8 +35,8 @@ import { createAvatars } from "./avatars";
 import { setAdvancementSink } from "../systems/advancements";
 import { claimEffects, eatCredit, exhaust, foodDelta, grantEffect, healBy, hostDamage, newHealth, resetHealth, tickHealth, type Health, type HealthOwner } from "./host-health";
 import { cleanLook, localLook, onLocalLook, type Look } from "./skins";
-import type { Counts } from "./inv-guard";
-import { createHostPvp, remoteHeld } from "./pvp";
+import { intake, type Counts } from "./inv-guard";
+import { createHostPvp, maxHitDamage, remoteHeld } from "./pvp";
 import { fireAspectHit, remoteFire } from "./host-fire";
 import { setPvpHook } from "./pvp-hook";
 import { SHOT_TYPES, checkShot, newShotState, type ShotState } from "./shot-guard";
@@ -169,6 +169,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     worldId: meta.id,
     ctxFor,
     emit: (d: Dim, e: GameEvent) => onEvent(d, e),
+    track: (d: Dim, x: number, y: number, z: number) => trackIn(d, x, y, z),
   };
 
   function makeProxy(r: Remote): Remote["proxy"] {
@@ -332,17 +333,15 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
   // Host code that ticks against a remote player reads its inventory; items it hands over go to the client.
   function remoteInv(r: Remote): Inventory {
     const v = Object.create(r.inv) as Inventory;
-    v.add = (stack) => {
-      if (stack && stack.count > 0) give(r, stack);
-      return null;
-    };
+    v.add = (stack) => (stack && stack.count > 0 ? give(r, stack) : null);
     return v;
   }
 
-  // The host copy gets the item too, so a later full inventory send still has it.
-  function give(r: Remote, stack: ItemStack) {
-    r.inv.add({ ...stack });
-    send(r, { t: "give", stack: { ...stack }, seq: r.guard.gave(stack) });
+  // The host copy gets the item too, so a later full inventory send still has it. Returns what did not fit; the client is sent only the rest.
+  function give(r: Remote, stack: ItemStack): ItemStack | null {
+    const { sent, rest } = intake((s) => r.inv.add(s), stack);
+    if (sent) send(r, { t: "give", stack: sent, seq: r.guard.gave(sent) });
+    return rest;
   }
 
   function everyone(d: Dim): PlayerApi[] {
@@ -443,7 +442,8 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     x.netGive = (p: PlayerApi, stack: ItemStack) => {
       for (const r of remotes.values()) {
         if (r.proxy !== p) continue;
-        give(r, stack);
+        const rest = give(r, stack);
+        if (rest) entsOf(r.dim)?.dropItem(rest, r.pos.x, r.pos.y + 1.3, r.pos.z);
         return true;
       }
       return false;
@@ -604,11 +604,26 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     if (!r) return;
     if (r.inv.view()) withPlayer(r, () => r.inv.close());
     endRide(r, false);
+    keepUnconfirmed(r);
     store(r);
     remotes.delete(peer);
     for (const ents of [g.entities, ...[...dims.values()].map((st) => st.entities)]) for (const e of ents.all()) if (e.data._hitter === r.proxy) e.data._hitter = undefined;
     if (!quiet) say(`§e${r.name} left the game`);
     void saveMeta(meta).catch(() => {});
+  }
+
+  // Gives after the client's last confirmed save would vanish with it: put them in the record, or on the ground if full.
+  function keepUnconfirmed(r: Remote) {
+    const lost = r.guard.unconfirmed();
+    if (!lost.length) return;
+    if (r.record.inventory) {
+      r.inv.load(r.record.inventory);
+      for (const s of lost) {
+        const rest = r.inv.add(s);
+        if (rest && rest.count > 0) entsOf(r.dim)?.dropItem(rest, r.pos.x, r.pos.y + 1.3, r.pos.z);
+      }
+    }
+    r.record.inventory = r.inv.save();
   }
 
   function store(r: Remote) {
@@ -875,7 +890,9 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           // The hitter has no local copy of the mob's hurt or death sound, so it must hear the host's.
           origin = null;
           const hp = target.health;
-          entsOf(r.dim)?.damage(m.id, Math.min(200, Math.max(0, +m.amount || 0)), source, "player");
+          const f = pvp.fighter(r.num);
+          const cap = f ? maxHitDamage(f.held, target.type, source, f.effect) : 0;
+          entsOf(r.dim)?.damage(m.id, Math.min(cap, Math.max(0, +m.amount || 0)), source, "player");
           if (source !== "trident") fireAspectHit(remoteHeld(r), target, target.dead || target.health < hp);
         });
         return;
@@ -1192,9 +1209,14 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       if (e.type === "item") {
         const delay = (e.data.pickupDelay as number) ?? 0;
         if (delay > 0) continue;
-        const stack = e.data.stack as { item: string; count: number } | undefined;
+        const stack = e.data.stack as ItemStack | undefined;
         if (!stack) continue;
-        give(r, stack);
+        const rest = give(r, stack);
+        if (rest) {
+          // A full inventory takes what fits and leaves the remainder lying there.
+          stack.count = rest.count;
+          continue;
+        }
         e.dead = true;
         e.data._fly = 3;
         // The picker hears its own pickup from the "give" handler; others only in the same dimension.

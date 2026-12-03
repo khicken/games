@@ -519,13 +519,13 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     systems.tick();
     net?.tick();
     tickPortalFx();
-    if (meta.rules.doDaylightCycle && dim === "overworld") {
+    if (meta.rules.doDaylightCycle) {
       if (++time.dayTime >= DAY_TICKS) {
         time.dayTime = 0;
         time.day++;
       }
     }
-    if (dim === "overworld") tickWeather();
+    tickWeather();
   }
 
   let last = performance.now();
