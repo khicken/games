@@ -2,7 +2,7 @@ import type { BlockBehavior, BlockState, GameCtx, WorldApi } from "../contracts"
 import { AIR, MAX_Y, SET_NOTIFY, idOf, metaOf, stateOf } from "../contracts";
 import { blockDef } from "../blocks/registry";
 import {
-  FX, FY, FZ, HX, HZ, dropBlock, idn, isAir, isName, isOpaque, isSolid, nameOf, rainingAt, randInt, rawBrightness, st, tag, withMeta,
+  FX, FY, FZ, HX, HZ, dropBlock, idn, isAir, isName, isOpaque, isSolid, nameOf, rainingAt, randInt, rawBrightness, st, undarkenedBrightness, tag, withMeta,
 } from "./util";
 import { canSurviveAt, isDirtLike } from "./support";
 import { growTree } from "./trees";
@@ -54,7 +54,7 @@ export function setCropAge(ctx: GameCtx, x: number, y: number, z: number, s: Blo
 }
 
 const cropTick: Tick = (ctx, x, y, z, s) => {
-  if (rawBrightness(ctx, x, y, z) < 9) return;
+  if (undarkenedBrightness(ctx, x, y, z) < 9) return;
   const n = nameOf(s);
   if ((n === "beetroots" || n === "torchflower_crop") && randInt(ctx, 3) === 0) return;
   const age = metaOf(s);
@@ -74,7 +74,7 @@ export function stemFruit(ctx: GameCtx, x: number, y: number, z: number, s: Bloc
 }
 
 const stemTick: Tick = (ctx, x, y, z, s) => {
-  if (rawBrightness(ctx, x, y, z) < 9) return;
+  if (undarkenedBrightness(ctx, x, y, z) < 9) return;
   const f = growthSpeed(ctx.world, x, y, z, idOf(s));
   if (randInt(ctx, Math.floor(25 / f) + 1) !== 0) return;
   const age = metaOf(s);
@@ -87,7 +87,7 @@ const wartTick: Tick = (ctx, x, y, z, s) => {
 };
 
 const berryTick: Tick = (ctx, x, y, z, s) => {
-  if (metaOf(s) < 3 && randInt(ctx, 5) === 0 && rawBrightness(ctx, x, y + 1, z) >= 9) ctx.world.setBlock(x, y, z, withMeta(s, metaOf(s) + 1), SET_NOTIFY);
+  if (metaOf(s) < 3 && randInt(ctx, 5) === 0 && undarkenedBrightness(ctx, x, y + 1, z) >= 9) ctx.world.setBlock(x, y, z, withMeta(s, metaOf(s) + 1), SET_NOTIFY);
 };
 
 const cocoaTick: Tick = (ctx, x, y, z, s) => {
@@ -128,7 +128,7 @@ const caneTick: Tick = (ctx, x, y, z, s) => {
 
 const bambooTick: Tick = (ctx, x, y, z, s) => {
   const w = ctx.world;
-  if (y >= MAX_Y || !isAir(w.getBlock(x, y + 1, z)) || rawBrightness(ctx, x, y + 1, z) < 9 || randInt(ctx, 3) !== 0) return;
+  if (y >= MAX_Y || !isAir(w.getBlock(x, y + 1, z)) || undarkenedBrightness(ctx, x, y + 1, z) < 9 || randInt(ctx, 3) !== 0) return;
   const bamboo = idn("bamboo");
   if (nameOf(s) === "bamboo_sapling") {
     w.setBlock(x, y + 1, z, stateOf(bamboo, 0), SET_NOTIFY);

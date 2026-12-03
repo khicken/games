@@ -164,6 +164,11 @@ export function rawBrightness(ctx: GameCtx, x: number, y: number, z: number): nu
   const sky = w.dim === "overworld" ? Math.max(0, w.getSkyLight(x, y, z) - skyDarken(ctx)) : 0;
   return Math.max(sky, w.getBlockLight(x, y, z));
 }
+// Vanilla getRawBrightness(pos, 0): sky light without the time-of-day and weather darkening, as crops and stems read it.
+export function undarkenedBrightness(ctx: GameCtx, x: number, y: number, z: number): number {
+  const w = ctx.world;
+  return Math.max(w.dim === "overworld" ? w.getSkyLight(x, y, z) : 0, w.getBlockLight(x, y, z));
+}
 export function rainingAt(ctx: GameCtx, x: number, y: number, z: number): boolean {
   if (ctx.time.rain < 0.2 || ctx.world.dim !== "overworld") return false;
   if (ctx.world.getSkyLight(x, y, z) < 15) return false;

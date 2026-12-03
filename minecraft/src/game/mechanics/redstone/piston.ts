@@ -23,15 +23,15 @@ const isHead = (s: BlockState) => idOf(s) === HEAD || idOf(s) === STICKY_HEAD;
 
 const enum Reaction { Normal, Destroy, Block, PushOnly }
 
-const BLOCK_NAMES = new Set(["obsidian", "crying_obsidian", "respawn_anchor", "reinforced_deepslate", "barrier", "light", "grindstone",
+const BLOCK_NAMES = new Set(["obsidian", "crying_obsidian", "respawn_anchor", "reinforced_deepslate", "barrier", "light", "grindstone", "anvil", "chipped_anvil", "damaged_anvil",
   "enchanting_table", "end_portal", "end_gateway", "nether_portal", "piston_head", "sticky_piston_head", "moving_piston", "jigsaw",
   "structure_block", "command_block", "chain_command_block", "repeating_command_block", "structure_void"]);
-const DESTROY_SHAPES = new Set(["door", "bed", "cactus", "cake", "sign", "lantern", "flower_pot", "vine", "ladder", "snow_layer"]);
+const DESTROY_SHAPES = new Set(["door", "bed", "cactus", "cake", "sign", "lantern", "flower_pot", "vine", "ladder", "snow_layer", "repeater", "comparator"]);
 const DESTROY_NAMES = new Set(["dragon_egg", "bamboo", "pointed_dripstone", "cocoa", "sea_pickle", "turtle_egg", "sniffer_egg", "big_dripleaf",
-  "big_dripleaf_stem", "small_dripleaf", "chorus_plant", "chorus_flower", "conduit", "bell", "scaffolding", "frogspawn", "decorated_pot", "moss_carpet", "pale_moss_carpet"]);
+  "big_dripleaf_stem", "small_dripleaf", "chorus_plant", "chorus_flower", "conduit", "bell", "scaffolding", "frogspawn", "decorated_pot", "moss_carpet", "pale_moss_carpet", "lily_pad", "amethyst_cluster", "small_amethyst_bud", "medium_amethyst_bud", "large_amethyst_bud"]);
 const BE_NAMES = new Set(["ender_chest", "beacon", "jukebox", "lectern", "spawner", "beehive", "bee_nest", "daylight_detector",
   "inverted_daylight_detector", "campfire", "soul_campfire", "sculk_sensor", "calibrated_sculk_sensor", "sculk_shrieker", "sculk_catalyst", "trial_spawner", "vault",
-  "chiseled_bookshelf", "enchanting_table", "brewing_stand", "comparator", "powered_comparator"]);
+  "chiseled_bookshelf", "enchanting_table", "brewing_stand"]);
 
 const REACTION = new Uint8Array(4096);
 for (const b of BLOCKS) {
