@@ -226,8 +226,7 @@ const iceTick: Tick = (ctx, x, y, z) => {
     w.setBlock(x, y, z, AIR, SET_NOTIFY);
     return;
   }
-  const below = w.getBlock(x, y - 1, z);
-  w.setBlock(x, y, z, isSolid(below) || blockDef(below).shape === "fluid" ? stateOf(WATER, 0) : AIR, SET_NOTIFY);
+  w.setBlock(x, y, z, stateOf(WATER, 0), SET_NOTIFY);
 };
 
 const snowTick: Tick = (ctx, x, y, z, s) => {
