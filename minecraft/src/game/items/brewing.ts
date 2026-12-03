@@ -17,6 +17,7 @@ for (const k of ["glistering_melon_slice", "ghast_tear", "rabbit_foot", "blaze_p
 const CORRUPT: Record<string, string> = {
   swiftness: "slowness", long_swiftness: "long_slowness", leaping: "slowness", long_leaping: "long_slowness",
   healing: "harming", strong_healing: "strong_harming", poison: "harming", long_poison: "harming", strong_poison: "strong_harming",
+  fire_resistance: "slowness", long_fire_resistance: "long_slowness", water_breathing: "harming", long_water_breathing: "harming",
   night_vision: "invisibility", long_night_vision: "long_invisibility",
 };
 
