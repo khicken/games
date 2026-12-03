@@ -139,7 +139,7 @@ export type HostMsg =
   | { t: "setinv"; inv: unknown; seq: number }
   | { t: "gm"; mode: GameMode }
   | { t: "give"; stack: ItemStack; seq?: number }
-  | { t: "xp"; n: number }
+  | { t: "xp"; n: number; orb?: 1 } // orb: from an XP orb, so mending gear takes its share
   | { t: "stats"; xpLevel?: number; xpTotal?: number; xpProgress?: number; food?: number; health?: number; saturation?: number; absorption?: number }
   | { t: "hurt"; amount: number; source: DamageSource; armor?: number; ax?: number; az?: number; blocked?: 1 | 2 }
   | { t: "armor"; slots: number[]; n: number }

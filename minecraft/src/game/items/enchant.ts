@@ -152,6 +152,18 @@ export function applyMending(stacks: (ItemStack | null)[], xp: number, random: (
   return left > 0 ? applyMending(stacks, left, random) : 0;
 }
 
+// An XP orb first repairs mending gear in the main hand, off hand and armor (2 durability per XP); the rest is the player's.
+export function mendFromOrb(inv: { slots: (ItemStack | null)[]; selected: number; setSlot(i: number, s: ItemStack | null): void }, xp: number, random: () => number): number {
+  const idx = [inv.selected, 40, 36, 37, 38, 39];
+  const copies = idx.map((i) => (inv.slots[i] ? { ...inv.slots[i]! } : null));
+  const left = applyMending(copies, xp, random);
+  idx.forEach((i, k) => {
+    const c = copies[k];
+    if (c && (c.damage ?? 0) !== (inv.slots[i]?.damage ?? 0)) inv.setSlot(i, c);
+  });
+  return left;
+}
+
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 export const roman = (n: number) => ROMAN[n] ?? String(n);
 

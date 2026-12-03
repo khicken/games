@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { BlockBehavior, ClickKind, ContainerView, Dim, Entity, EntityApi, GameEvent, ItemStack } from "../contracts";
 import type { MirrorEntities } from "../entities";
+import { mendFromOrb } from "../items/enchant";
 import { mobDef } from "../entities/registry";
 import { wakeUp } from "../mechanics/interact";
 import type { PlayerState } from "../player/state";
@@ -387,10 +388,12 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
         ctx.audio.play("entity.item.pickup", g.player.body.pos.x, g.player.body.pos.y, g.player.body.pos.z, 0.2, 1.6);
         return;
       }
-      case "xp":
-        g.player.addXp(m.n);
+      case "xp": {
+        const left = m.orb && inv ? mendFromOrb(inv, m.n, ctx.random) : m.n;
+        if (left > 0) g.player.addXp(left);
         ctx.audio.play("entity.experience_orb.pickup", g.player.body.pos.x, g.player.body.pos.y, g.player.body.pos.z, 0.1, 1);
         return;
+      }
       case "stats": {
         const p = g.player;
         if (m.xpLevel !== undefined) p.xpLevel = m.xpLevel;
