@@ -25,7 +25,7 @@ import { runCommand, setGameMode } from "./ui/commands";
 import { computeGuiScale } from "./ui/gui";
 import type { Settings } from "./ui/settings";
 import { createWorld, type World } from "./world";
-import { loadEntities, saveEntities, saveMeta, type WorldMeta } from "./world/save";
+import { dayFromMeta, loadEntities, saveEntities, saveMeta, type WorldMeta } from "./world/save";
 import { findSpawn } from "./worldgen";
 import type { GameInternals, NetLink } from "./net";
 import type { LanOptions } from "./net/host";
@@ -94,7 +94,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   let entities: EntityApi = null!;
   let offWorld: (() => void) | null = null;
 
-  const time = { tick: meta.tick ?? 0, dayTime: meta.dayTime ?? 0, day: Math.floor((meta.tick ?? 0) / DAY_TICKS), rain: meta.rain ?? 0, thunder: meta.thunder ?? 0 };
+  const time = { tick: meta.tick ?? 0, dayTime: meta.dayTime ?? 0, day: dayFromMeta(meta), rain: meta.rain ?? 0, thunder: meta.thunder ?? 0 };
   const queued: GameEvent[] = [];
   let containerOpen = false;
   let containerEntity: number | undefined;
@@ -870,6 +870,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     try {
       meta.lastPlayed = Date.now();
       meta.dayTime = time.dayTime;
+      meta.day = time.day;
       meta.tick = time.tick;
       meta.rain = time.rain;
       meta.thunder = time.thunder;
@@ -889,6 +890,17 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
 
   const onResize = () => renderer.resize(window.innerWidth, window.innerHeight);
   window.addEventListener("resize", onResize);
+  // Closing or reloading the tab would otherwise drop everything since the last 30 s autosave.
+  const onLeave = () => {
+    if (disposed || contextLost || phase !== "playing") return;
+    saveAt = performance.now() + AUTOSAVE_MS;
+    void save();
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") onLeave();
+  };
+  window.addEventListener("pagehide", onLeave);
+  document.addEventListener("visibilitychange", onVisibility);
   setPhase("loading", 0);
   raf = requestAnimationFrame(frame);
 
@@ -1000,6 +1012,8 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pagehide", onLeave);
+      document.removeEventListener("visibilitychange", onVisibility);
       offAction();
       player.dispose();
       inventory.dispose();

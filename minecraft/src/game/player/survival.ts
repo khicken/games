@@ -248,7 +248,6 @@ export function die(p: PlayerState, ctx: GameCtx, source: DamageSource, attacker
     if (xp > 0 && p.gameMode !== "spectator") ctx.entities.dropXp(xp, x, y + 0.5, z);
     p.xpLevel = 0;
     p.xpProgress = 0;
-    p.xpTotal = 0;
   }
   p.effects.length = 0;
   ctx.emit({ type: "player_died", message: msg });
@@ -481,6 +480,8 @@ export function tickSurvival(p: PlayerState, ctx: GameCtx): void {
 }
 
 export function respawnState(p: PlayerState): void {
+  // The death screen shows the score gathered this life, so it only resets on respawn (vanilla keeps it with keepInventory).
+  if (p.dead && !p.ctx()?.rules.keepInventory) p.xpTotal = 0;
   p.dead = false;
   p.maxHealth = 20;
   p.health = 20;
