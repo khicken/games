@@ -173,7 +173,9 @@ export function createSky() {
   const sunMat = spriteMaterial(sunTex, true);
   const quad = new THREE.PlaneGeometry(1, 1);
   const sun = new THREE.Mesh(quad, sunMat);
-  sun.scale.setScalar(60);
+  // Quads sit 100 away on their own sky camera (far 400), so render distance never changes them. The sun art fills
+  // 24 of 32 px, so a 40 quad shows a 30 wide sun (17 deg). The moon art fills 16 of 32 px, so its 40 quad shows 20 (11.4 deg).
+  sun.scale.setScalar(40);
   sun.position.set(0, 100, 0);
   sun.rotation.x = Math.PI / 2;
   sun.renderOrder = 2;
