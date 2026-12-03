@@ -33,7 +33,7 @@ const FLOORS: Record<string, string[]> = {
   turtle: ["sand"],
   ocelot: ["grass_block", "jungle_leaves", "oak_leaves"],
 };
-const STRIDE = 4;
+const scratch: Entity[] = [];
 const MOON_BRIGHTNESS = [1, 0.75, 0.5, 0.25, 0, 0.25, 0.5, 0.75];
 
 export function spawnCat(def: MobDef): SpawnCat | null {
@@ -319,6 +319,14 @@ function nearWorldSpawn(s: { x: number; y: number; z: number } | undefined, x: n
   const dx = s.x + 0.5 - (x + 0.5), dy = s.y + 0.5 - y, dz = s.z + 0.5 - (z + 0.5);
   return dx * dx + dy * dy + dz * dz < 24 * 24;
 }
+// A pack member never lands in the block of a mob that is already there.
+const placed = new Set<string>();
+function isCrowded(ctx: GameCtx, x: number, y: number, z: number) {
+  if (placed.has(`${Math.floor(x)},${y},${Math.floor(z)}`)) return true;
+  ctx.entities.near(x, y + 0.4, z, 0.6, scratch);
+  for (const o of scratch) if (!o.dead && mobDef(o.type) && Math.floor(o.body.pos.y) === y) return true;
+  return false;
+}
 export const despawnRange = (cat: SpawnCat | null) => (cat === "water_ambient" ? 64 : 128);
 
 export function createSpawner() {
@@ -360,9 +368,11 @@ export function createSpawner() {
         }
         if (d2 > far * far) continue;
         if (over ? !structureSpawnOk(ctx, over, def, sx, y, sz, darken) : !canSpawnAt(ctx, def, sx, y, sz, darken)) continue;
+        if (cat !== "hostile" && isCrowded(ctx, sx + 0.5, y, sz + 0.5)) continue;
         const e = ctx.entities.spawn(def.type, sx + 0.5, y, sz + 0.5, { natural: true });
         if (!e) continue;
         counts[cat]++;
+        placed.add(`${sx},${y},${sz}`);
         if (++spawned >= (MAX_CLUSTER[def.type] ?? 4) || counts[cat] >= cap) return;
       }
     }
@@ -423,6 +433,7 @@ export function createSpawner() {
     tick(ctx: GameCtx, mobs: Iterable<Entity>, capMul = 1) {
       if (ctx.time.tick % 20 === 0) scanNewChunks(ctx);
       for (const k in counts) counts[k as SpawnCat] = 0;
+      placed.clear();
       for (const e of mobs) {
         if (e.dead || e.data._frozen || e.data.persistent || e.data.name) continue;
         const d = mobDef(e.type);
@@ -448,9 +459,7 @@ export function createSpawner() {
         if (cat === "passive" && !passive) continue;
         const cap = Math.floor(CAPS[cat] * scale * capMul);
         if (counts[cat] >= cap) continue;
-        // Minor categories try a rotating quarter of the chunks each tick to keep the tick cheap.
-        const step = cat === "hostile" || cat === "passive" ? 1 : STRIDE;
-        for (let i = step === 1 ? 0 : ctx.time.tick % step; i < chunkX.length && counts[cat] < cap; i += step) attempt(ctx, cat, cap, darken, chunkX[i], chunkZ[i]);
+        for (let i = 0; i < chunkX.length && counts[cat] < cap; i++) attempt(ctx, cat, cap, darken, chunkX[i], chunkZ[i]);
       }
     },
     despawn(ctx: GameCtx, e: Entity, def: MobDef) {
