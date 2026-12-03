@@ -761,6 +761,7 @@ export interface Rules {
   announceAdvancements?: boolean;
   doWeatherCycle?: boolean;
   doPatrolSpawning?: boolean;
+  doTraderSpawning?: boolean;
   doWardenSpawning?: boolean;
   disableRaids?: boolean;
   playersSleepingPercentage?: number;
