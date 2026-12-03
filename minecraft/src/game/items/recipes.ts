@@ -263,7 +263,8 @@ export function matchCrafting(grid: (ItemStack | null)[], width: 2 | 3): CraftMa
   if (arrow) return { result: arrow, consume };
   for (const sp of SPECIALS) {
     const res = sp(items);
-    if (res) return { result: res, consume };
+    // Copying a written book keeps the original in the grid.
+    if (res) return { result: res, consume: res.item === "written_book" ? consume.map((n, i) => (grid[i]?.item === "written_book" ? 0 : n)) : consume };
   }
   return null;
 }
