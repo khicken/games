@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+/* CWRU brand palette (case.edu/brand/visual-identity/color) */
+@theme {
+  --color-cwru: #003071; /* CWRU Blue, primary */
+  --color-navy: #09143a; /* CWRU Dark Blue */
+  --color-force: #2359ef; /* Force Blue */
+  --color-true: #007ab8; /* CWRU True Blue */
+  --color-sky: #a6d2e6; /* CWRU Light Blue */
+  --color-gray-dark: #999999;
+  --color-gray-light: #d3d3d3;
+  /* tertiary accents: keep to ~5% of any screen */
+  --color-copper: #d63d1f;
+  --color-orange: #ff9239;
+  --color-teal: #377e72;
+  --color-violet: #692c95;
+  --color-green: #61a530;
+  --color-glass: rgb(9 20 58 / 0.62);
+  --color-line: rgb(255 255 255 / 0.14);
+  --font-sans: var(--font-sans), "Open Sans", Arial, sans-serif;
+  --font-display: var(--font-display), "Titillium Web", "Open Sans", Arial, sans-serif;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html {
+  font-size: clamp(11px, min(1vw, 1.78vh), 36px);
+}
+
+html,
+body {
+  background: var(--color-navy);
+  overscroll-behavior: none;
+  overflow: hidden;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
