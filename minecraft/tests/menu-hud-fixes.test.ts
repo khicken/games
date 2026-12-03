@@ -5,6 +5,7 @@ import type { BlockEntityData, GameCtx, ItemStack } from "../src/game/contracts"
 import type { MenuDeps } from "../src/game/items/menus";
 import { anvilMenu, furnaceMenu } from "../src/game/items/menus-station";
 import { stack } from "../src/game/items/stack";
+import { pickIntoHotbar, takeHeldForDrop } from "../src/game/player/interact";
 import { respawnState } from "../src/game/player/survival";
 import type { PlayerState } from "../src/game/player/state";
 
@@ -36,9 +37,9 @@ test("shift-clicking a furnace input or fuel slot fills the main inventory befor
   assert.equal(d.inv[9]?.item, "iron_ore");
   assert.equal(d.inv[10]?.item, "coal");
   assert.equal(d.inv[8], null);
-  be.items[2] = stack("iron_ingot", 3);
+  be.items![2] = stack("iron_ingot", 3);
   menu.quickMove(2, {} as never);
-  assert.equal(d.inv[8]?.item, "iron_ingot", "output goes to the hotbar end first");
+  assert.equal((d.inv as (ItemStack | null)[])[8]?.item, "iron_ingot", "output goes to the hotbar end first");
 });
 
 test("shift-clicking an anvil input slot fills the main inventory first", () => {
@@ -54,4 +55,39 @@ test("day count loads from the save, falling back to ticks for old saves", async
   assert.equal(dayFromMeta({ tick: 24000 * 2 + 5, day: 9 }), 9);
   assert.equal(dayFromMeta({ tick: 24000 * 2 + 5 }), 2);
   assert.equal(dayFromMeta({ tick: 10, day: Number.NaN }), 0);
+});
+
+const pickInv = () => {
+  const slots = Array<ItemStack | null>(41).fill(null);
+  return { slots, selected: 0, setSlot: (i: number, s: ItemStack | null) => void (slots[i] = s) };
+};
+
+test("middle click pulls a matching item from the main inventory in creative too", () => {
+  const inv = pickInv();
+  inv.slots[0] = stack("dirt");
+  inv.slots[20] = stack("stone", 7);
+  pickIntoHotbar(inv, "stone", undefined, true);
+  assert.equal(inv.selected, 1, "an empty hotbar slot is used and selected");
+  assert.equal(inv.slots[1]?.count, 7, "the existing stack moved, nothing was created");
+  assert.equal(inv.slots[20], null);
+  assert.equal(inv.slots[0]?.item, "dirt");
+});
+
+test("Q and ctrl+Q empty the selected slot, creative included", () => {
+  const inv = pickInv();
+  inv.slots[0] = stack("stone", 5);
+  assert.equal(takeHeldForDrop(inv, false)?.count, 1);
+  assert.equal(inv.slots[0]?.count, 4);
+  assert.equal(takeHeldForDrop(inv, true)?.count, 4);
+  assert.equal(inv.slots[0], null);
+  assert.equal(takeHeldForDrop(inv, true), null);
+});
+
+test("middle click creates the item only when nothing matches", () => {
+  const inv = pickInv();
+  pickIntoHotbar(inv, "stone", undefined, true);
+  assert.equal(inv.slots[0]?.item, "stone");
+  const survival = pickInv();
+  pickIntoHotbar(survival, "stone", undefined, false);
+  assert.equal(survival.slots[0], null);
 });
