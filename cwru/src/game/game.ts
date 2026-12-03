@@ -9,6 +9,8 @@ import { createAvatar, type AvatarX } from "./avatar";
 import { createBuildings } from "./buildings";
 import { createCameraRig } from "./camera";
 import type {
+  ActivityCmd,
+  ActivityHud,
   AvatarLook,
   ChatLine,
   EmoteId,
@@ -22,10 +24,14 @@ import type {
   RemotePlayer,
   Weather,
 } from "./contracts";
+import { NEAR_CHAT_M } from "./contracts";
 import { CAMPUS } from "./data/campus";
 import { createInput } from "./input";
 import { createLabels } from "./labels";
 import { createLife } from "./life";
+import { createBikes } from "./life-bike";
+import { createDash, fmtTime } from "./life-dash";
+import { createTag } from "./life-tag";
 import { cleanChat, createNet, type NetPlus } from "./net";
 import { createPlayer } from "./player";
 import { createRender } from "./render";
@@ -125,10 +131,52 @@ function lookKey(l: AvatarLook) {
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------------------------------------
-// Title backdrop: the real campus with a slow fly-over of the Case Quad.
+// Title backdrop: the real campus, filmed. Slow orbits around hero landmarks with a caption for each, cuts through
+// a fade to navy, and a "showcase" mode that stands the player's avatar full size in the world for the customizer.
 // ---------------------------------------------------------------------------------------------
 
-export async function startBackdrop(host: HTMLElement): Promise<{ dispose(): void; online?: () => number }> {
+export interface BackdropShot {
+  id: string; // zone id, so "Play here" can fast travel
+  title: string; // "Severance Hall"
+  sub: string; // "Home of the Cleveland Orchestra · 1931"
+}
+
+/** Where the showcase avatar sits on screen: x, y in NDC (-1..1) of its center, h = fraction of screen height. */
+export interface ShowcaseFrame {
+  x: number;
+  y: number;
+  h: number;
+}
+
+export interface Backdrop {
+  dispose(): void;
+  online?: () => number;
+  readonly shots: readonly BackdropShot[];
+  shot(): number;
+  /** Cut to a shot (fades through navy). Restarts its timer. */
+  setShot(i: number): void;
+  /** Auto-advance to the next landmark every ~26 s. On by default. */
+  setAuto(on: boolean): void;
+  /** Stand this look in the world, framed per `frame`; null returns to the fly-over. */
+  showcase(look: AvatarLook | null, frame?: ShowcaseFrame): void;
+  /** Turn the showcase avatar (drag to rotate). */
+  turn(dYaw: number): void;
+}
+
+type ShotCam = BackdropShot & { x: number; z: number; look: number; r: number; h: number; a0: number; w: number };
+
+const SHOTS: ShotCam[] = [
+  { id: "severance", title: "Severance Hall", sub: "Home of the Cleveland Orchestra · 1931", x: -112, z: -262, look: 14, r: 96, h: 30, a0: 0.2, w: 0.022 },
+  { id: "amasa", title: "Amasa Stone Chapel", sub: "Gothic revival · 1911", x: -76, z: -100, look: 16, r: 74, h: 26, a0: 2.4, w: 0.026 },
+  { id: "case-quad", title: "Case Quad", sub: "Adelbert Hall, the first building · 1881", x: -10, z: -50, look: 6, r: 120, h: 44, a0: 0.75, w: 0.02 },
+  { id: "wade-lagoon", title: "Wade Lagoon", sub: "The Cleveland Museum of Art beyond · 1916", x: -280, z: -330, look: 10, r: 150, h: 46, a0: 3.4, w: 0.016 },
+  { id: "pbl", title: "Peter B. Lewis Building", sub: "Frank Gehry · 2002", x: 10, z: -656, look: 12, r: 78, h: 26, a0: 1.2, w: 0.024 },
+];
+const SHOT_SECONDS = 26;
+const FADE = 0.75; // seconds each way
+const SHOWCASE_SPOT = { x: -6, z: -30 }; // Case Quad lawn, Adelbert Hall behind
+
+export async function startBackdrop(host: HTMLElement): Promise<Backdrop> {
   const canvas = makeCanvas(host);
   const quality: Quality = window.innerWidth < 900 ? "low" : "medium";
   const render = createRender(canvas, quality);
@@ -152,24 +200,76 @@ export async function startBackdrop(host: HTMLElement): Promise<{ dispose(): voi
   const ro = new ResizeObserver(resize);
   ro.observe(host);
 
+  // Mode: which shot (or the showcase) is on screen, and which is wanted. Changes apply at the dark of a fade.
+  type Mode = { kind: "shot"; i: number } | { kind: "show" };
+  let cur: Mode = { kind: "shot", i: 0 };
+  let want: Mode = cur;
+  let fade = 0; // 0 = dark, 1 = clear; starts dark and fades in
+  let t = 0; // seconds in the current mode
+  let auto = true;
+
+  // Showcase avatar
+  let av: AvatarX | null = null;
+  let avKey = "";
+  let frame: ShowcaseFrame = { x: 0.35, y: 0, h: 0.72 };
+  let yaw = 0;
+  let yawVel = 0;
+  const spot = new THREE.Vector3(SHOWCASE_SPOT.x, world.heightAt(SHOWCASE_SPOT.x, SHOWCASE_SPOT.z), SHOWCASE_SPOT.z);
+
+  const same = (a: Mode, b: Mode) => a.kind === b.kind && (a.kind === "show" || (b.kind === "shot" && a.i === b.i));
+
   const focus = new THREE.Vector3();
-  const spawn = CAMPUS.spawn;
+  const target = new THREE.Vector3();
   let raf = 0;
   let last = performance.now();
-  let t = 0;
   const loop = () => {
     raf = requestAnimationFrame(loop);
     const now = performance.now();
     const dt = Math.min(1 / 30, (now - last) / 1000);
     last = now;
     t += dt;
-    const a = t * 0.035 + 0.6;
-    focus.set(spawn.x, world.heightAt(spawn.x, spawn.z), spawn.z - 30);
-    const r = 115;
-    render.camera.position.set(focus.x + Math.sin(a) * r, focus.y + 42 + Math.sin(t * 0.09) * 6, focus.z + Math.cos(a) * r);
-    render.camera.lookAt(focus.x, focus.y + 8, focus.z);
+
+    // Auto-advance through the landmarks.
+    if (auto && cur.kind === "shot" && same(cur, want) && t > SHOT_SECONDS) want = { kind: "shot", i: (cur.i + 1) % SHOTS.length };
+    // Fade out, switch at dark, fade in.
+    if (!same(cur, want)) {
+      fade = Math.max(0, fade - dt / FADE);
+      if (fade === 0) {
+        cur = want;
+        t = 0;
+        if (av) av.root.visible = cur.kind === "show";
+      }
+    } else fade = Math.min(1, fade + dt / FADE);
+    canvas.style.opacity = (fade * fade * (3 - 2 * fade)).toFixed(3);
+
+    const cam = render.camera;
+    if (cur.kind === "shot") {
+      const s = SHOTS[cur.i];
+      const g = world.heightAt(s.x, s.z);
+      const a = s.a0 + t * s.w;
+      const r = s.r * (1 - 0.08 * Math.min(1, t / SHOT_SECONDS)); // a slow dolly in
+      focus.set(s.x, g, s.z);
+      cam.position.set(s.x + Math.sin(a) * r, g + s.h + Math.sin(t * 0.11) * 2.5, s.z + Math.cos(a) * r);
+      cam.lookAt(s.x, g + s.look, s.z);
+    } else if (av) {
+      // Frame the avatar: distance from the wanted screen height, then aim beside it so it sits at frame.x/y.
+      const H = av.height + 0.2;
+      const tan = Math.tan(((cam.fov * Math.PI) / 180) / 2);
+      const vis = H / Math.max(0.2, frame.h);
+      const d = vis / (2 * tan);
+      const visW = vis * cam.aspect;
+      const cy = spot.y + H / 2 - (frame.y * vis) / 2 + 0.05;
+      cam.position.set(spot.x, cy + Math.sin(t * 0.4) * 0.015, spot.z + d);
+      target.set(spot.x - (frame.x * visW) / 2, cy, spot.z);
+      cam.lookAt(target);
+      yaw += yawVel * dt;
+      yawVel *= Math.exp(-dt * 3.5);
+      av.root.rotation.y = Math.PI + yaw + Math.sin(t * 0.35) * 0.06;
+      av.update(dt, "idle", 0);
+      focus.copy(spot);
+    }
     world.update(dt, focus);
-    buildings.update(dt, render.camera.position, render.night);
+    buildings.update(dt, cam.position, render.night);
     buildings.setSnow?.(ENV.snow.value);
     render.update(dt, focus);
     render.render();
@@ -177,9 +277,45 @@ export async function startBackdrop(host: HTMLElement): Promise<{ dispose(): voi
   loop();
 
   return {
+    shots: SHOTS.map(({ id, title, sub }) => ({ id, title, sub })),
+    shot: () => (cur.kind === "shot" ? cur.i : want.kind === "shot" ? want.i : 0),
+    setShot(i: number) {
+      const n = ((i % SHOTS.length) + SHOTS.length) % SHOTS.length;
+      want = { kind: "shot", i: n };
+      if (same(cur, want)) t = 0;
+    },
+    setAuto(on: boolean) {
+      auto = on;
+    },
+    showcase(look: AvatarLook | null, f?: ShowcaseFrame) {
+      if (f) frame = f;
+      if (!look) {
+        if (want.kind === "show") want = { kind: "shot", i: cur.kind === "shot" ? cur.i : 0 };
+        return;
+      }
+      const k = lookKey(look);
+      if (!av) {
+        av = createAvatar(look);
+        av.root.position.copy(spot);
+        av.root.traverse((m) => (m.castShadow = true));
+        av.root.visible = cur.kind === "show";
+        render.scene.add(av.root);
+        yaw = -0.35;
+      } else if (k !== avKey) av.setLook(look);
+      avKey = k;
+      if (want.kind !== "show") want = { kind: "show" };
+    },
+    turn(d: number) {
+      yaw += d;
+      yawVel = d * 30;
+    },
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      if (av) {
+        render.scene.remove(av.root);
+        av.dispose();
+      }
       buildings.dispose();
       world.dispose();
       render.dispose();
@@ -217,6 +353,15 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
   const net: NetPlus | null = opts.offline ? null : createNet({ name, look, room: opts.room });
   if (net) life.setSelfId(net.selfId);
 
+  // Activities: bike, Spartan Dash, tag, nearby chat
+  const bikes = createBikes(render.scene, world, player);
+  const dash = createDash(render.scene, world, player);
+  const tag = createTag(render.scene, () => net?.selfId ?? "", net ? (e) => net.send(e) : null, player);
+  let chatMode: "campus" | "near" = "campus";
+  let actBike = false; // Bike button in the UI: acts next frame
+  let actGiveUp = false; // hold-to-give-up button in the UI
+  const dashLine = (who: string, ms: number, bike: boolean) => `${who} finished the Spartan Dash in ${fmtTime(ms / 1000)}${bike ? " on a bike" : ""}`;
+
   // Sky
   const o = skyOverrides();
   let hours = o.hours ?? clevelandHours();
@@ -252,8 +397,8 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
   let zoneId = "";
   let zoneName = "Case Quad";
 
-  const pushChat = (from: string, nm: string, text: string) => {
-    chat.push({ id: chatId++, from, name: nm, text, at: Date.now() });
+  const pushChat = (from: string, nm: string, text: string, near = false) => {
+    chat.push({ id: chatId++, from, name: nm, text, at: Date.now(), ...(near ? { near: true } : {}) });
     if (chat.length > CHAT_KEEP) chat.splice(0, chat.length - CHAT_KEEP);
   };
 
@@ -275,6 +420,17 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         case "land":
           if (ev.speed > 7) cam.shake(Math.min(0.4, ev.speed * 0.03));
           break;
+        case "bike":
+          if (ev.kind === "crash") {
+            cam.shake(0.45);
+            input.rumble(0.8, 0.25);
+          }
+          break;
+        case "tag":
+          if (ev.kind === "it" || ev.kind === "tagged") input.rumble(0.5, 0.15);
+          if (ev.kind === "win") route(life.award(30, "tagWins"));
+          else if (ev.kind === "lose") route(life.award(10, "tagRounds"));
+          break;
         case "quest":
         case "level":
         case "toast":
@@ -295,6 +451,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       pushChat("system", "System", joined ? `${nm} joined campus` : `${nm} left`);
       audio.ui(joined ? "join" : "leave");
       if (!joined) {
+        tag.onLeft(id);
         const r = remotes.get(id);
         if (r) {
           render.scene.remove(r.avatar.root);
@@ -325,6 +482,33 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         return;
       }
       if (ev.t === "look") return;
+      if (ev.t === "near") {
+        // nearby chat: only shown if they really are close (they picked us by distance too)
+        const p = net.players().get(from);
+        const ps = player.state;
+        if (!p || Math.hypot(p.x - ps.x, p.z - ps.z) > NEAR_CHAT_M + 5) return;
+        pushChat(from, nm, ev.text, true);
+        const r = remotes.get(from);
+        if (r) {
+          r.bubble = ev.text;
+          r.bubbleAt = performance.now();
+        }
+        audio.ui("chat");
+        return;
+      }
+      if (ev.t === "bell") {
+        const ps = player.state;
+        if (Math.hypot(ev.x - ps.x, ev.z - ps.z) < 30) audio.play({ t: "bike", kind: "bell", x: ev.x, z: ev.z, far: true });
+        return;
+      }
+      if (ev.t === "dash") {
+        pushChat("system", "System", dashLine(nm, ev.ms, ev.bike));
+        return;
+      }
+      if (ev.t === "tagInvite" || ev.t === "tagReply" || ev.t === "tagJoin" || ev.t === "tagState" || ev.t === "tagHit" || ev.t === "tagLeave" || ev.t === "tagEnd") {
+        tag.onNet(from, ev);
+        return;
+      }
       route(life.onNet(from, ev));
     };
   }
@@ -348,6 +532,25 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     sendChat(text: string) {
       const clean = cleanChat(text);
       if (!clean) return;
+      if (chatMode === "near") {
+        // nearby chat: only players within NEAR_CHAT_M get it
+        const ps = player.state;
+        const ids: string[] = [];
+        if (net) {
+          const wait = net.chatWait();
+          if (wait > 0) {
+            pushChat("system", "System", `Slow down: wait ${Math.ceil(wait / 1000)} s.`);
+            return;
+          }
+          for (const p of net.players().values()) if (Math.hypot(p.x - ps.x, p.z - ps.z) <= NEAR_CHAT_M) ids.push(p.id);
+          if (ids.length) net.sendTo(ids, { t: "near", text: clean });
+        }
+        pushChat("me", name, clean, true);
+        if (!ids.length) pushChat("system", "System", `Nobody within ${NEAR_CHAT_M} m heard that. Enter talks to all of campus.`);
+        myBubble = clean;
+        myBubbleAt = performance.now();
+        return;
+      }
       if (net) {
         const wait = net.chatWait();
         if (wait > 0) {
@@ -362,6 +565,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     },
     setTyping(on: boolean) {
       typing = on;
+      if (!on) chatMode = "campus";
       input.setEnabled(!on && !paused);
     },
     setLook(l: AvatarLook, n: string) {
@@ -399,6 +603,29 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       player.teleport(z.x + jitter() * 0.5, z.z + jitter() * 0.5, player.state.yaw);
       cam.snap(player.state.yaw, 0.25);
     },
+    act(cmd: ActivityCmd) {
+      switch (cmd.t) {
+        case "bike":
+          actBike = true;
+          break;
+        case "tagAccept":
+          tag.accept();
+          break;
+        case "tagDecline":
+          tag.decline();
+          break;
+        case "dashStart":
+          dash.start();
+          cam.snap(player.state.yaw, 0.25);
+          break;
+        case "dashQuit":
+          dash.quit();
+          break;
+        case "giveUp":
+          actGiveUp = cmd.down;
+          break;
+      }
+    },
     touch: {
       setTouchStick: (x, y) => input.setTouchStick(x, y),
       setTouchButton: (b, d) => input.setTouchButton(b, d),
@@ -416,6 +643,9 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      tag.dispose();
+      bikes.dispose();
+      dash.dispose();
       net?.leave();
       for (const r of remotes.values()) {
         render.scene.remove(r.avatar.root);
@@ -456,9 +686,43 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     const st = input.state;
     if (st.menu) game.onMenu?.();
     if (!paused && !typing) {
-      if (st.chat) game.onChatFocus?.();
+      if (st.chat) {
+        chatMode = "campus";
+        game.onChatFocus?.();
+      } else if (st.nearChat) {
+        chatMode = "near";
+        game.onChatFocus?.();
+      }
       if (st.map) game.onMap?.();
-      if (st.emote) game.emote(st.emote);
+      if (st.emote && !player.riding) game.emote(st.emote);
+    }
+
+    // Activities that read input before the player moves
+    if (actBike) {
+      if (!paused && !typing) st.bike = true;
+      actBike = false;
+    }
+    input.setClaimH(dash.holdsH || tag.playing);
+    route(dash.update(dt, st, player.riding, actGiveUp));
+    const fin = dash.takeFinish();
+    if (fin) {
+      net?.send({ t: "dash", ms: fin.ms, bike: fin.bike });
+      pushChat("system", "System", dashLine(name, fin.ms, fin.bike));
+      route(life.award(dash.takeXp(), "dashes"));
+    }
+    if (dash.frozen) {
+      st.moveX = 0;
+      st.moveY = 0;
+      st.jump = false;
+    }
+    route(bikes.update(dt, st, false));
+    if (player.riding) {
+      // on the bike: no jabs, grabs, emotes or talking (E got off already)
+      st.grab = false;
+      st.emote = null;
+      st.interact = false;
+      const held = player.state.held;
+      if (held !== "frisbee" && held !== "snowball") st.primary = false;
     }
 
     // Time of day: follow the real clock (once a minute).
@@ -478,7 +742,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     // Network
     const rp: ReadonlyMap<string, RemotePlayer> = net ? net.players() : NO_PLAYERS;
     if (net) {
-      net.sendState({ x: ps.x, y: ps.y, z: ps.z, yaw: ps.yaw, speed: ps.speed, anim: ps.anim, held: ps.held });
+      net.sendState({ x: ps.x, y: ps.y, z: ps.z, yaw: ps.yaw, speed: ps.speed, anim: ps.anim, held: ps.held, bike: player.riding });
       net.voice.setListener(ps.x, ps.y + 1.6, ps.z, cam.yaw);
       for (const p of rp.values()) {
         let r = remotes.get(p.id);
@@ -495,10 +759,15 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         const a = r.avatar;
         a.root.position.set(p.x, p.y, p.z);
         a.root.rotation.y = p.yaw;
+        a.root.rotation.z = 0; // bike lean is set by bikes.syncRemotes below
         a.setHeld(p.held);
         a.setVoice(p.talking ? 0.5 + 0.5 * Math.abs(Math.sin(now * 0.02)) : 0);
         a.update(dt, p.anim, p.speed);
       }
+      bikes.syncRemotes(dt, rp, (id, roll) => {
+        const r = remotes.get(id);
+        if (r) r.avatar.root.rotation.z = roll;
+      });
       for (const [id, r] of remotes) {
         if (!rp.has(id)) {
           render.scene.remove(r.avatar.root);
@@ -507,6 +776,9 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         }
       }
     }
+
+    // Tag (after remotes moved)
+    route(tag.update(dt, st, rp, (!!st.giveUp || actGiveUp) && !dash.holdsH));
 
     // Campus life
     route(life.update(dt, { player: ps, input: st, hours, weather: sky.weather, remotes: rp }));
@@ -543,7 +815,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       tagPos.set(p.x, p.y + r.avatar.height + 0.35, p.z);
       labels.set(p.id, tagPos, p.name, { bubble: r.bubble, talking: p.talking });
     }
-    for (const t of life.npcTags(24)) labels.set(t.key, t.pos, t.name, { bubble: t.bubble, npc: true });
+    for (const t of life.npcTags(10)) labels.set(t.key, t.pos, t.name, { bubble: t.bubble, npc: true });
     labels.commit(render.camera, w, h);
 
     // Ambience
@@ -579,12 +851,50 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         }
         quest = { ...q, dist, bearing };
       }
+      const K =
+        st.device === "gamepad"
+          ? { bike: "R3", bell: "L3", tag: "D-pad ←", hold: "Hold D-pad ↓" }
+          : st.device === "touch"
+            ? { bike: "Bike", bell: "Bell", tag: "Tag", hold: "Hold" }
+            : { bike: "B", bell: "Q", tag: "T", hold: "Hold H" };
+      const bh = bikes.hud();
+      const chips: ActivityHud["chips"] = [];
+      if (bh.riding) chips.push({ key: K.bike, label: "Get off" }, { key: K.bell, label: "Bell" });
+      else chips.push({ key: K.bike, label: bh.parkedNear ? "Ride bike" : "Bike" });
+      const ta = tag.action(rp);
+      if (ta) chips.push({ key: K.tag, label: ta });
+      if (dash.holdsH) chips.push({ key: K.hold, label: "Give up" });
+      else if (tag.playing) chips.push({ key: K.hold, label: "Leave tag" });
+      const dh = dash.hud();
+      let dashHud: ActivityHud["dash"] = null;
+      if (dh) {
+        let bearing: number | null = null;
+        if (dh.target) {
+          const dx = dh.target.x - ps.x, dz = dh.target.z - ps.z;
+          bearing = Math.atan2(-dx, -dz) - cam.yaw;
+          bearing = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+          if (dh.phase === "run" || dh.phase === "count") dots.push({ id: "dash", x: dh.target.x, z: dh.target.z, name: dh.checks[dh.next]?.name ?? "Spartan Dash", kind: "quest" });
+        }
+        dashHud = { phase: dh.phase, count: dh.count, t: dh.t, next: dh.next, dist: dh.dist, bearing, checks: dh.checks, best: dh.best, bike: dh.bike, giveUp: dh.giveUp, result: dh.result };
+      }
+      const th = tag.hud(rp);
+      const act: ActivityHud = {
+        bike: bh,
+        chatMode,
+        dash: dashHud,
+        tag: th,
+        chips,
+        hold: dash.holdsH ? (dashHud?.giveUp ?? 0) : tag.leaving,
+      };
+      const dp = dash.prompt();
+      const k = st.device === "gamepad" ? "X" : st.device === "touch" ? "Use" : "E";
       game.onHud({
+        act,
         zone: zoneName,
         online: net ? net.online() : 1,
         room: net ? net.room : "offline",
         status: net ? net.status : "offline",
-        prompt: life.prompt(),
+        prompt: dp ? { key: k, label: dp } : player.riding ? null : life.prompt(),
         quest,
         progress: life.progress(),
         chat: chat.slice(),
@@ -604,7 +914,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
   loop();
 
   if (process.env.NODE_ENV !== "production") {
-    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game };
+    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, chatMode: () => chatMode, chatLines: () => chat };
   }
 
   return game;

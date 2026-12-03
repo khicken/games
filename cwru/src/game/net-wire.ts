@@ -20,6 +20,7 @@ export const EMOTES: readonly EmoteId[] = ["wave", "dance", "cheer", "sit", "cla
 export const ANIMS: readonly AnimState[] = [
   "idle", "walk", "run", "jump", "fall", "crouch", "crawl", "sit", "jab", "guard", "throw", "hit", "knocked", "talk",
   ...EMOTES,
+  "ride",
 ];
 export const HELDS: readonly Held[] = ["none", "frisbee", "snowball", "coffee", "book", "phone"];
 const HAIRS: readonly HairStyle[] = ["buzz", "short", "curly", "afro", "long", "bun", "ponytail", "bald"];
@@ -37,6 +38,8 @@ const num = (v: unknown, lo: number, hi: number, d = 0) =>
   typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d;
 
 export const validId = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9]{1,40}$/.test(s);
+const validRid = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9]{1,24}$/.test(s);
+export const TAG_MAX = 8; // players in one tag round
 
 // ---------------------------------------------------------------------------------------------
 // Text: control chars out, whitespace collapsed, light profanity filter.
@@ -189,22 +192,53 @@ export function cleanEvent(raw: unknown): NetEvent | null {
     }
     case "look":
       return { t: "look", look: cleanLook(e.look), name: cleanName(typeof e.name === "string" ? e.name : "") };
+    case "near": {
+      const text = cleanChat(typeof e.text === "string" ? e.text : "");
+      return text ? { t: "near", text } : null;
+    }
+    case "bell":
+      return { t: "bell", x: num(e.x, -W, W), z: num(e.z, -W, W) };
+    case "dash": {
+      const ms = num(e.ms, 0, 3600e3, -1);
+      // a run under 20 s is not possible on foot or bike: drop it
+      return ms >= 20000 ? { t: "dash", ms: Math.round(ms), bike: e.bike === true } : null;
+    }
+    case "tagInvite":
+      return validId(e.to) && validRid(e.rid) ? { t: "tagInvite", to: e.to, rid: e.rid } : null;
+    case "tagReply":
+      return validId(e.to) && validRid(e.rid) ? { t: "tagReply", to: e.to, rid: e.rid, ok: e.ok === true } : null;
+    case "tagJoin":
+      return validRid(e.rid) ? { t: "tagJoin", rid: e.rid } : null;
+    case "tagLeave":
+      return validRid(e.rid) ? { t: "tagLeave", rid: e.rid } : null;
+    case "tagState": {
+      if (!validRid(e.rid) || !validId(e.it) || !Array.isArray(e.ids)) return null;
+      const ids = [...new Set(e.ids.filter(validId))].slice(0, TAG_MAX);
+      if (ids.length < 2 || !ids.includes(e.it)) return null;
+      return { t: "tagState", rid: e.rid, ids, it: e.it, n: num(e.n, 0, 1e6, 0) | 0, left: num(e.left, 0, 120, 0) };
+    }
+    case "tagHit":
+      return validRid(e.rid) && validId(e.target) ? { t: "tagHit", rid: e.rid, target: e.target, n: num(e.n, 0, 1e6, 0) | 0 } : null;
+    case "tagEnd":
+      return validRid(e.rid) && validId(e.it) ? { t: "tagEnd", rid: e.rid, it: e.it } : null;
     default:
       return null;
   }
 }
 
 // ---------------------------------------------------------------------------------------------
-// Position snapshot: 27 bytes, latest wins. t is the sender's own clock (ms), only compared to itself.
+// Position snapshot: 28 bytes, latest wins. Byte 27 is flags (bit 0: on a bike); older 27-byte frames read as 0.
+// t is the sender's own clock (ms), only compared to itself.
 // ---------------------------------------------------------------------------------------------
 
 const VER_STATE = 1;
-export const STATE_BYTES = 27;
+export const STATE_BYTES = 28;
+const MIN_STATE_BYTES = 27;
 const YAW_Q = 32767 / Math.PI;
 
 export type StateFrame = NetPlayerSnap & { t: number };
 
-export const newFrame = (): StateFrame => ({ t: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none" });
+export const newFrame = (): StateFrame => ({ t: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", bike: false });
 
 export function wrapAngle(a: number): number {
   a = (a + Math.PI) % (Math.PI * 2);
@@ -222,10 +256,11 @@ export function packState(out: DataView, t: number, s: NetPlayerSnap): void {
   out.setUint16(23, Math.round(num(s.speed, 0, 60) * 1000));
   out.setUint8(25, Math.max(0, ANIMS.indexOf(s.anim)));
   out.setUint8(26, Math.max(0, HELDS.indexOf(s.held)));
+  if (out.byteLength > 27) out.setUint8(27, s.bike ? 1 : 0);
 }
 
 export function unpackState(v: DataView, f: StateFrame): boolean {
-  if (v.byteLength < STATE_BYTES || v.getUint8(0) !== VER_STATE) return false;
+  if (v.byteLength < MIN_STATE_BYTES || v.getUint8(0) !== VER_STATE) return false;
   const t = v.getFloat64(1);
   const x = v.getFloat32(9), y = v.getFloat32(13), z = v.getFloat32(17);
   if (!Number.isFinite(t) || !(Math.abs(x) <= WORLD_MAX) || !(y >= -100 && y <= 500) || !(Math.abs(z) <= WORLD_MAX)) return false;
@@ -237,6 +272,7 @@ export function unpackState(v: DataView, f: StateFrame): boolean {
   f.speed = Math.min(60, v.getUint16(23) / 1000);
   f.anim = ANIMS[v.getUint8(25)] ?? "idle";
   f.held = HELDS[v.getUint8(26)] ?? "none";
+  f.bike = v.byteLength > 27 ? (v.getUint8(27) & 1) === 1 : false;
   return true;
 }
 

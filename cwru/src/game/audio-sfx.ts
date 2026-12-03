@@ -148,6 +148,108 @@ export function levelJingle(c: Core) {
   for (let i = 0; i < 16; i++) tone(c, c.ui, t + 0.45 + i * 0.05, { freq: rand(2500, 6000), peak: 0.02, attack: 0.002, decay: 0.15 });
 }
 
+// ---- Activities: bike, Spartan Dash, tag ----
+
+// Thumb bike bell: a bright struck dome, two quick dings, inharmonic partials.
+function bikeBell(c: Core, t: number, v: number) {
+  for (const dt of [0, 0.13]) {
+    for (const [r, a, d] of [[1, 0.2, 0.7], [2.76, 0.09, 0.4], [5.4, 0.04, 0.22], [1.51, 0.05, 0.5]] as const) {
+      tone(c, c.sfx, t + dt, { freq: 2100 * r, peak: a * v, attack: 0.001, decay: d });
+    }
+    tone(c, c.verb, t + dt, { freq: 2100, peak: 0.05 * v, attack: 0.002, decay: 0.8 });
+    noiseShot(c, c.sfx, t + dt, { type: "highpass", freq: 5000, peak: 0.05 * v, attack: 0.001, decay: 0.02 });
+  }
+}
+
+function bikeSfx(c: Core, t: number, kind: "summon" | "mount" | "dismount" | "bell" | "brake" | "crash", far: boolean) {
+  switch (kind) {
+    case "bell":
+      bikeBell(c, t, far ? 0.45 : 1);
+      break;
+    case "summon":
+      // freewheel ticking that speeds up as it rolls in, then a soft tire hum
+      for (let i = 0; i < 18; i++) {
+        const tt = t + Math.pow(i / 18, 0.7) * 0.9;
+        noiseShot(c, c.sfx, tt, { type: "bandpass", freq: 3800, q: 8, peak: 0.05, attack: 0.001, decay: 0.012 });
+      }
+      noiseShot(c, c.sfx, t, { type: "lowpass", freq: 300, freqTo: 600, peak: 0.06, attack: 0.25, decay: 0.8, buf: c.brown });
+      break;
+    case "mount":
+      tone(c, c.sfx, t, { freq: 140, freqTo: 90, peak: 0.12, attack: 0.002, decay: 0.08 });
+      noiseShot(c, c.sfx, t + 0.04, { type: "bandpass", freq: 2600, q: 5, peak: 0.06, attack: 0.001, decay: 0.03 });
+      break;
+    case "dismount":
+      noiseShot(c, c.sfx, t, { type: "bandpass", freq: 2200, q: 6, peak: 0.05, attack: 0.001, decay: 0.03 });
+      tone(c, c.sfx, t + 0.05, { freq: 900, freqTo: 700, peak: 0.03, attack: 0.002, decay: 0.08 });
+      break;
+    case "brake":
+      // rubber on pavement
+      noiseShot(c, c.sfx, t, { type: "bandpass", freq: 1800, freqTo: 1300, q: 3, peak: 0.1, attack: 0.02, decay: 0.45 });
+      tone(c, c.sfx, t, { type: "sawtooth", freq: 820, freqTo: 760, peak: 0.012, attack: 0.03, decay: 0.4 });
+      break;
+    case "crash":
+      noiseShot(c, c.sfx, t, { type: "lowpass", freq: 600, peak: 0.35, attack: 0.002, decay: 0.25, buf: c.brown });
+      tone(c, c.sfx, t, { freq: 100, freqTo: 45, peak: 0.25, attack: 0.002, decay: 0.2 });
+      for (let i = 0; i < 5; i++) tone(c, c.sfx, t + 0.05 + i * 0.07, { freq: rand(1800, 3200), peak: 0.03, attack: 0.001, decay: 0.15 });
+      bikeBell(c, t + 0.1, 0.2);
+      break;
+  }
+}
+
+function dashSfx(c: Core, t: number, kind: "count" | "go" | "check" | "finish" | "best" | "quit") {
+  switch (kind) {
+    case "count":
+      tone(c, c.ui, t, { type: "square", freq: 880, peak: 0.05, attack: 0.002, decay: 0.16 });
+      break;
+    case "go":
+      tone(c, c.ui, t, { type: "square", freq: 1760, peak: 0.06, attack: 0.002, decay: 0.45 });
+      tone(c, c.verb, t, { freq: 1760, peak: 0.04, attack: 0.004, decay: 0.6 });
+      break;
+    case "check":
+      jingle(c, t, [N(7), N(12), N(16)], 0.06, 0.7);
+      break;
+    case "finish":
+      jingle(c, t, [N(0), N(4), N(7), N(12)], 0.09, 1);
+      break;
+    case "best":
+      levelJingle(c);
+      break;
+    case "quit":
+      jingle(c, t, [N(4), N(0)], 0.1, 0.5);
+      break;
+  }
+}
+
+function tagSfx(c: Core, t: number, kind: "invite" | "start" | "it" | "tagged" | "end" | "win" | "lose" | "no") {
+  switch (kind) {
+    case "invite":
+      jingle(c, t, [N(7), N(4), N(7)], 0.07, 0.6);
+      break;
+    case "start":
+      tone(c, c.ui, t, { type: "square", freq: 1320, peak: 0.05, attack: 0.002, decay: 0.12 });
+      tone(c, c.ui, t + 0.14, { type: "square", freq: 1760, peak: 0.06, attack: 0.002, decay: 0.3 });
+      break;
+    case "it":
+      tone(c, c.sfx, t, { freq: 160, freqTo: 80, peak: 0.2, attack: 0.002, decay: 0.12 });
+      jingle(c, t + 0.03, [N(5), N(0), N(-5)], 0.07, 0.7);
+      break;
+    case "tagged":
+      noiseShot(c, c.sfx, t, { type: "bandpass", freq: 1800, q: 1.5, peak: 0.15, attack: 0.001, decay: 0.06 });
+      jingle(c, t + 0.03, [N(7), N(12)], 0.06, 0.7);
+      break;
+    case "win":
+      jingle(c, t, [N(0), N(4), N(7), N(12)], 0.09, 1, true);
+      break;
+    case "lose":
+    case "end":
+      jingle(c, t, [N(7), N(3), N(0)], 0.12, 0.6);
+      break;
+    case "no":
+      tone(c, c.ui, t, { freq: 440, freqTo: 330, peak: 0.05, attack: 0.004, decay: 0.15 });
+      break;
+  }
+}
+
 export function playEvent(c: Core, ev: GameEvent) {
   const t = c.ctx.currentTime + 0.005;
   switch (ev.t) {
@@ -200,6 +302,15 @@ export function playEvent(c: Core, ev: GameEvent) {
       break;
     case "shake":
       noiseShot(c, c.sfx, t, { type: "lowpass", freq: 200, peak: 0.1 * Math.min(1, ev.amount), attack: 0.005, decay: 0.2, buf: c.brown });
+      break;
+    case "bike":
+      bikeSfx(c, t, ev.kind, !!ev.far);
+      break;
+    case "dash":
+      dashSfx(c, t, ev.kind);
+      break;
+    case "tag":
+      tagSfx(c, t, ev.kind);
       break;
     case "zone":
     case "say":

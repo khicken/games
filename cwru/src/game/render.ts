@@ -1,18 +1,26 @@
-// Renderer, camera, sky, sun/moon light, fog, environment lighting and precipitation.
+// Renderer, camera, sky, sun/moon light, fog, environment lighting, precipitation and post.
 // Time of day uses the real sun position over Cleveland for today's date; weather changes sky, fog, light,
 // snow cover and particles. Every heavy setting lives in the QUALITY table.
+// Look: warm key sun, cool blue sky fill (so shadows read blue, not black), aerial haze toward the horizon,
+// and a gentle painterly grade (split tone, saturation, soft bloom) on presets with post.
 
 import * as THREE from "three";
 import type { Quality, Render, Weather } from "./contracts";
 import { ENV } from "./render-env";
+import { createPost, type Post } from "./render-post";
 import { createPrecip } from "./render-weather";
 import { createSkyDome, skyPalette, sunDirection, type SkyPalette } from "./render-sky";
 
-export const QUALITY: Record<Quality, { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean }> = {
-  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 60, fogFar: 380, particles: 1500, shadows: true },
-  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 90, fogFar: 620, particles: 4000, shadows: true },
-  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 120, fogFar: 900, particles: 8000, shadows: true },
-  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 160, fogFar: 1200, particles: 14000, shadows: true },
+// One table for every heavy setting. post = HDR target + grade pass, msaa = samples on that target,
+// bloom = soft glow on lamps/windows/sun, grass = instanced tuft grid side (0 = none), grassSpacing in m.
+export const QUALITY: Record<
+  Quality,
+  { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean; post: boolean; msaa: number; bloom: boolean; grass: number; grassSpacing: number }
+> = {
+  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 70, fogFar: 420, particles: 1500, shadows: true, post: false, msaa: 0, bloom: false, grass: 0, grassSpacing: 0.6 },
+  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 110, fogFar: 700, particles: 4000, shadows: true, post: true, msaa: 4, bloom: true, grass: 150, grassSpacing: 0.4 },
+  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 140, fogFar: 950, particles: 8000, shadows: true, post: true, msaa: 4, bloom: true, grass: 200, grassSpacing: 0.34 },
+  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 180, fogFar: 1250, particles: 14000, shadows: true, post: true, msaa: 4, bloom: true, grass: 260, grassSpacing: 0.3 },
 };
 
 const MAX_PARTICLES = 14000;
@@ -34,6 +42,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // post renders several passes per frame: count the whole frame, reset in render()
+  renderer.info.autoReset = false;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.15, 5000);
@@ -47,6 +57,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   sun.castShadow = true;
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 2;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x4a4036, 0.5);
   scene.add(hemi);
@@ -64,7 +75,6 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   let envSunY = -9, envWeather = "", envTimer = 0;
 
   let q = QUALITY[quality];
-  let qName = quality;
   let hours = 15.5;
   let weather: Weather = "clear";
   let date = new Date();
@@ -73,9 +83,12 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   let pal: SkyPalette = skyPalette(new THREE.Vector3(0, 1, 0), "clear");
   let elapsed = 0;
   let fogNear0 = 100, fogFar0 = 800;
+  let post: Post | null = null;
+  let vw = 4, vh = 4;
 
   const applyQuality = () => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+    const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatio);
+    renderer.setPixelRatio(pr);
     sun.shadow.mapSize.set(q.shadow, q.shadow);
     if (sun.shadow.map) {
       sun.shadow.map.dispose();
@@ -91,6 +104,9 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     cam.far = 600;
     cam.updateProjectionMatrix();
     precip.setCount(weather === "snow" || weather === "rain" ? q.particles : 0);
+    post?.dispose();
+    post = q.post ? createPost(renderer, scene, camera, { msaa: q.msaa, bloom: q.bloom }) : null;
+    post?.setSize(vw, vh, pr);
   };
 
   const recompute = () => {
@@ -99,9 +115,9 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     // moon: roughly opposite the sun, kept above the horizon at night
     moonDir.set(-sunDir.x * 0.7 + 0.2, Math.max(0.35, -sunDir.y * 0.8 + 0.3), -sunDir.z * 0.7 - 0.3).normalize();
     const f = scene.fog as THREE.Fog;
-    const wf = weather === "snow" ? 0.45 : weather === "rain" ? 0.55 : weather === "cloudy" ? 0.8 : 1;
+    const wf = weather === "snow" ? 0.42 : weather === "rain" ? 0.55 : weather === "cloudy" ? 0.85 : 1;
     fogNear0 = q.fogNear * wf;
-    fogFar0 = q.fogFar * wf * (1 - pal.night * 0.25);
+    fogFar0 = q.fogFar * wf * (1 - pal.night * 0.2);
     f.near = fogNear0;
     f.far = fogFar0;
     f.color.copy(pal.fog);
@@ -113,6 +129,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   recompute();
 
   const _snap = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3(), _fwd = new THREE.Vector3();
+  const _rainCol = new THREE.Color(0.75, 0.8, 0.9);
 
   const api: Render & RenderExtra = {
     renderer,
@@ -128,7 +145,6 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       return weather;
     },
     setQuality(nq) {
-      qName = nq;
       q = QUALITY[nq];
       applyQuality();
       recompute();
@@ -160,8 +176,9 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       ENV.wet.value += (wetT - ENV.wet.value) * Math.min(1, dt * 0.4);
       ENV.night.value = pal.night;
       ENV.fogColor.value.copy(pal.fog);
-      // fog opens up as the camera climbs (aerial/map views) and stays tight at street level
-      const fogK = Math.min(3, 1 + Math.max(0, camera.position.y - focus.y - 25) / 160);
+      ENV.camPos.value.copy(camera.position);
+      // fog opens up as the camera climbs (aerial/map/title views) and stays tight at street level
+      const fogK = Math.min(3.2, 1 + Math.max(0, camera.position.y - focus.y - 20) / 120);
       const fog = scene.fog as THREE.Fog;
       fog.near = fogNear0 * fogK;
       fog.far = fogFar0 * fogK;
@@ -175,8 +192,24 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       hemi.color.copy(pal.hemiSky);
       hemi.groundColor.copy(pal.hemiGround);
       hemi.intensity = pal.hemiI;
-      scene.environmentIntensity = pal.env * (useMoon ? 0.6 : 0.55);
-      renderer.toneMappingExposure = 1.0 + pal.night * 0.35;
+      scene.environmentIntensity = pal.env * (useMoon ? 0.6 : 0.5);
+      const exposure = 1.0 + pal.night * 0.45 + (weather === "snow" ? -0.08 : 0);
+      renderer.toneMappingExposure = exposure;
+      if (post) {
+        const u = post.u;
+        u.uExposure.value = exposure;
+        // grade: richer by day, cooler and less saturated at night, soft in snow/overcast
+        const n = pal.night, grey = weather === "clear" ? 0 : weather === "snow" ? 0.5 : 0.7;
+        u.uSat.value = 1.16 - n * 0.12 - grey * 0.06;
+        u.uWarm.value.setRGB(1.05 + pal.gold * 0.04, 1.0, 0.92 - pal.gold * 0.04).lerp(_rainCol.setRGB(1.04, 0.98, 0.9), n);
+        u.uCool.value.setRGB(0.9 - n * 0.04, 0.97, 1.08 + n * 0.06);
+        u.uContrast.value = 1.06 - grey * 0.03;
+        u.uVignette.value = 0.2 + n * 0.12;
+        if (post.bloom) {
+          post.bloom.strength = 0.22 + n * 0.55 + (weather === "snow" ? 0.06 : 0);
+          post.bloom.threshold = n > 0.5 ? 0.6 : 0.95;
+        }
+      }
 
       // shadow camera follows the focus, snapped to whole texels in light space
       const r = q.shadowRange, texel = (2 * r) / q.shadow;
@@ -201,7 +234,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       u.uStars.value = pal.stars;
       u.uNight.value = pal.night;
       u.uTime.value = elapsed;
-      u.uCloud.value = weather === "clear" ? 0.28 : weather === "cloudy" ? 0.85 : 1.0;
+      u.uCloud.value = weather === "clear" ? 0.42 : weather === "cloudy" ? 0.9 : 1.0;
+      u.uOvercast.value = weather === "clear" ? 0 : 1;
 
       // precipitation
       const pu = precip.uniforms;
@@ -209,7 +243,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       pu.uCam.value.copy(camera.position);
       const want = weather === "snow" || weather === "rain" ? 1 : 0;
       pu.uAmount.value += (want - pu.uAmount.value) * Math.min(1, dt * 0.8);
-      pu.uColor.value.setRGB(1, 1, 1).multiplyScalar(0.35 + 0.65 * (1 - pal.night)).lerp(new THREE.Color(0.75, 0.8, 0.9), weather === "rain" ? 0.5 : 0);
+      pu.uColor.value.setRGB(1, 1, 1).multiplyScalar(0.45 + 0.55 * (1 - pal.night));
+      if (weather === "rain") pu.uColor.value.lerp(_rainCol.setRGB(0.75, 0.8, 0.9), 0.5);
       pu.uScale.value = renderer.domElement.height * 0.5;
 
       // environment map: refresh when the light changes noticeably
@@ -223,18 +258,23 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
         envRT = rt;
         scene.environment = rt.texture;
       }
-      void qName;
     },
     render() {
       sky.mesh.position.copy(camera.position);
-      renderer.render(scene, camera);
+      renderer.info.reset();
+      if (post) post.render(1 / 60);
+      else renderer.render(scene, camera);
     },
     resize(w, h) {
+      vw = Math.max(1, w);
+      vh = Math.max(1, h);
       renderer.setSize(w, h, false);
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
+      post?.setSize(vw, vh, renderer.getPixelRatio());
     },
     dispose() {
+      post?.dispose();
       envRT?.dispose();
       pmrem.dispose();
       sky.dispose();

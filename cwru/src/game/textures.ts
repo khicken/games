@@ -69,30 +69,42 @@ function blotch(g: Ctx, n: number, r: () => number, count: number, rad: number, 
   g.globalAlpha = 1;
 }
 
-/** Lawn grass. One tile = 8 m. Slightly desaturated so the December tint and snow blend read well. */
+/** Lawn grass. One tile = 8 m. Stylized: saturated base with painted clumps of short strokes (tufts). */
 export function grassTexture(): THREE.CanvasTexture {
-  return make("grass", 512, 8, (g, n, r) => {
-    g.fillStyle = "#6f8f45";
+  return make("grass2", 512, 8, (g, n, r) => {
+    g.fillStyle = "#6a9a44";
     g.fillRect(0, 0, n, n);
-    blotch(g, n, r, 18, 90, "rgba(140,160,70,1)", 0.25);
-    blotch(g, n, r, 14, 80, "rgba(60,90,40,1)", 0.25);
-    // blades
-    for (let i = 0; i < 9000; i++) {
-      const x = r() * n,
-        y = r() * n,
-        l = 2 + r() * 5,
-        a = -Math.PI / 2 + (r() - 0.5) * 0.9;
-      const v = r();
-      g.strokeStyle = v < 0.33 ? "#5c7d38" : v < 0.66 ? "#86a656" : "#76954a";
-      g.globalAlpha = 0.55;
-      g.lineWidth = 1;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
-      g.stroke();
+    blotch(g, n, r, 22, 80, "rgba(150,180,80,1)", 0.22);
+    blotch(g, n, r, 16, 70, "rgba(50,95,45,1)", 0.22);
+    // tufts: small fans of strokes with a darker base and a lighter tip, like a painted lawn
+    const cols = ["#4e7d32", "#5d8c3a", "#7fb04f", "#8cbc58", "#6d9f44"];
+    for (let i = 0; i < 2600; i++) {
+      const x = r() * n, y = r() * n, k = 3 + ((r() * 4) | 0), L = 4 + r() * 6;
+      const c = cols[(r() * cols.length) | 0];
+      for (const dx of [0, -n, n])
+        for (const dy of [0, -n, n]) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < -12 || xx > n + 12 || yy < -12 || yy > n + 12) continue;
+          g.strokeStyle = "rgba(40,70,28,0.35)";
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(xx - 3, yy + 1);
+          g.lineTo(xx + 3, yy + 1);
+          g.stroke();
+          g.strokeStyle = c;
+          g.lineWidth = 1.2;
+          g.globalAlpha = 0.85;
+          g.beginPath();
+          for (let b = 0; b < k; b++) {
+            const a = -Math.PI / 2 + (b / (k - 1) - 0.5) * 1.3 + (r() - 0.5) * 0.3;
+            g.moveTo(xx, yy);
+            g.lineTo(xx + Math.cos(a) * L, yy + Math.sin(a) * L);
+          }
+          g.stroke();
+          g.globalAlpha = 1;
+        }
     }
-    g.globalAlpha = 1;
-    speckle(g, n, r, 500, 2, ["#9a9560", "#5a6a30"], 0.35);
+    speckle(g, n, r, 400, 1.6, ["#a6c96a", "#486f2c"], 0.4);
   });
 }
 
@@ -229,22 +241,33 @@ export function plazaTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Fresh snow, mostly white with blue-grey drifts. One tile = 10 m. */
+/** Fresh snow: bright white with soft blue hollows. One tile = 10 m. */
 export function snowTexture(): THREE.CanvasTexture {
-  return make("snow", 256, 10, (g, n, r) => {
-    g.fillStyle = "#eef2f7";
+  return make("snow2", 256, 10, (g, n, r) => {
+    g.fillStyle = "#f4f7fb";
     g.fillRect(0, 0, n, n);
-    speckle(g, n, r, 2500, 0.8, ["#ffffff", "#dfe6ef"], 0.35);
+    blotch(g, n, r, 14, 50, "rgba(205,218,240,1)", 0.35);
+    speckle(g, n, r, 2500, 0.8, ["#ffffff", "#e4ebf5"], 0.35);
   });
 }
 
-/** Dirt / mulch under trees and planting beds. One tile = 4 m. */
+/** Leaf litter / mulch under trees and in planting beds. One tile = 4 m. */
 export function dirtTexture(): THREE.CanvasTexture {
-  return make("dirt", 256, 4, (g, n, r) => {
-    g.fillStyle = "#5b4636";
+  return make("litter", 256, 4, (g, n, r) => {
+    g.fillStyle = "#6b4a32";
     g.fillRect(0, 0, n, n);
-    blotch(g, n, r, 10, 40, "rgba(40,30,22,1)", 0.4);
-    speckle(g, n, r, 4000, 1.6, ["#6e5644", "#3c2c20", "#7d6650"], 0.6);
+    blotch(g, n, r, 10, 40, "rgba(50,34,22,1)", 0.35);
+    // fallen leaves: small warm ellipses
+    const cols = ["#a8562a", "#c47a32", "#8a4a2a", "#b99038", "#7a3a22"];
+    for (let i = 0; i < 1400; i++) {
+      const x = r() * n, y = r() * n;
+      g.fillStyle = cols[(r() * cols.length) | 0];
+      g.globalAlpha = 0.85;
+      g.beginPath();
+      g.ellipse(x, y, 2 + r() * 2.5, 1.2 + r() * 1.2, r() * Math.PI, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
   });
 }
 

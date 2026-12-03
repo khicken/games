@@ -5,7 +5,9 @@ import * as THREE from "three";
 import type { CampusData, Collider, Quality, World, Zone } from "./contracts";
 import { CAMPUS, CAMPUS_EXTRA } from "./data/campus";
 import { ENV } from "./render-env";
+import { QUALITY } from "./render";
 import { createGround, SURF } from "./world-ground";
+import { createGrass } from "./world-grass";
 import { createPaths } from "./world-paths";
 import { createProps } from "./world-props";
 import { createTerrain, pointInPoly } from "./world-geom";
@@ -34,7 +36,10 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
   const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes));
   const trees = createTrees(data.trees, terrain, quality);
   const props = createProps(data.props, terrain, quality);
+  const qq = QUALITY[quality];
+  const grass = createGrass(data, terrain, ground, qq.grass, qq.grassSpacing);
   group.add(ground.group, paths.group, water.group, trees.group, props.group);
+  if (grass.mesh) group.add(grass.mesh);
   scene.add(group);
 
   // ---------------------------------------------------------------------------------------------
@@ -284,6 +289,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
     update(_dt, focus) {
       trees.update(focus);
       props.update(focus);
+      grass.update(focus);
     },
     dispose() {
       scene.remove(group);
@@ -292,6 +298,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
       water.dispose();
       trees.dispose();
       props.dispose();
+      grass.dispose();
     },
     waterAt: (x, z) => water.levelAt(x, z),
     colliderCount: () => boxes.length,

@@ -1,7 +1,7 @@
 "use client";
 
-// Chat: bottom-left. Enter opens the box (the game calls onChatFocus), Enter sends, Esc or an empty Enter closes.
-// Lines fade a few seconds after they arrive while the box is closed. System lines (joins) are styled apart.
+// Campus chat, bottom-left. Closed: a small "Campus chat  Enter" pill with the last few lines fading above it.
+// Open (Enter, or click the pill): a frosted glass panel with the history and an input. Enter sends, Esc closes.
 
 import { useEffect, useRef, useState } from "react";
 import type { ChatLine } from "@/game/contracts";
@@ -10,11 +10,24 @@ import { IChat } from "./icons";
 import { Key, cx, useNow, type Device } from "./kit";
 
 const SHOW_MS = 9000;
-const COLORS = ["#a6d2e6", "#ff9239", "#61a530", "#c9a0ff", "#ffd166", "#7ad7c8", "#ff8fa3", "#8fb3ff"];
+const COLORS = ["#a6d2e6", "#ffb980", "#a3d977", "#d2b4ff", "#ffe08a", "#8fe0d2", "#ffadbd", "#a9c4ff"];
 function color(name: string) {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
   return COLORS[Math.abs(h) % COLORS.length];
+}
+
+function Line({ l }: { l: ChatLine }) {
+  if (l.from === "system") return <span className="font-light text-white/55 italic">{l.text}</span>;
+  return (
+    <>
+      {l.near && <span className="mr-[.4rem] text-[.62rem] font-semibold uppercase tracking-[.14em] text-[#A6D2E6]/80">Nearby</span>}
+      <span className="font-semibold" style={{ color: l.from === "me" ? "#ffffff" : color(l.name) }}>
+        {l.name}
+      </span>
+      <span className="ml-[.45rem] font-light text-white/90">{l.text}</span>
+    </>
+  );
 }
 
 export function Chat({ lines, open, device, onSend, onClose, onOpen, compact }: { lines: ChatLine[]; open: boolean; device: Device; onSend: (s: string) => void; onClose: () => void; onOpen: () => void; compact?: boolean }) {
@@ -36,34 +49,25 @@ export function Chat({ lines, open, device, onSend, onClose, onOpen, compact }: 
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [lines.length, open]);
 
-  const shown = open ? lines.slice(-40) : lines.filter((l) => now - l.at < SHOW_MS).slice(compact ? -2 : -7);
-
-  return (
-    <div className={cx("flex w-[25rem] max-w-[42vw] flex-col gap-[.4rem]", compact && "w-[18rem]")}>
-      <div ref={list} className={cx("cwru-scroll flex flex-col gap-[.2rem] overflow-y-auto pr-[.2rem]", open ? "pointer-events-auto max-h-[14rem] rounded-[.8rem] bg-navy/55 p-[.5rem] backdrop-blur-md" : "pointer-events-none max-h-[12rem]")}>
-        {shown.map((l) => {
-          const age = now - l.at;
-          const fade = !open && age > SHOW_MS - 1500;
-          return (
-            <div key={l.id} className={cx("cwru-fade cwru-shadow text-[.88rem] leading-snug break-words transition-opacity duration-[1500ms]", fade ? "opacity-0" : "opacity-100", !open && "w-fit max-w-full rounded-[.5rem] bg-navy/45 px-[.5rem] py-[.12rem] backdrop-blur-sm")}>
-              {l.from === "system" ? (
-                <span className="font-semibold text-sky/90 italic">{l.text}</span>
-              ) : (
-                <>
-                  <span className="font-bold" style={{ color: l.from === "me" ? "#ffffff" : color(l.name) }}>
-                    {l.name}
-                  </span>
-                  <span className="text-white/50">: </span>
-                  <span className="text-white/95">{l.text}</span>
-                </>
-              )}
+  if (open) {
+    return (
+      <div className="glass cwru-pop pointer-events-auto flex w-[24rem] max-w-[calc(100vw-2rem)] flex-col rounded-[1.1rem]" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-[.6rem] px-[1rem] pt-[.8rem]">
+          <span className="lbl text-[.6rem] text-white/80">Campus chat</span>
+          {device === "keyboard" && <Key k="Enter" className="text-[.62rem]" />}
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onClose} className="lbl ml-auto cursor-pointer text-[.56rem] text-white/50 hover:text-white">
+            Close
+          </button>
+        </div>
+        <div ref={list} className="cwru-scroll mt-[.5rem] flex max-h-[13rem] min-h-[3rem] flex-col gap-[.3rem] overflow-y-auto px-[1rem] text-[.84rem] leading-snug">
+          {lines.slice(-40).map((l) => (
+            <div key={l.id} className="break-words">
+              <Line l={l} />
             </div>
-          );
-        })}
-      </div>
-      {open ? (
+          ))}
+        </div>
         <form
-          className="cwru-pop pointer-events-auto flex items-center gap-[.4rem] rounded-[.8rem] border border-sky/50 bg-navy/85 p-[.3rem] pl-[.8rem] shadow-lg backdrop-blur-md"
+          className="m-[.7rem] flex items-center gap-[.4rem] rounded-full border border-white/18 bg-white/[.06] p-[.25rem] pl-[.95rem] focus-within:border-sky/60"
           onSubmit={(e) => {
             e.preventDefault();
             const s = text.trim();
@@ -84,22 +88,45 @@ export function Chat({ lines, open, device, onSend, onClose, onOpen, compact }: 
               }
             }}
             onBlur={() => setTimeout(onClose, 120)}
-            placeholder="Say something to everyone nearby…"
-            className="h-[2.1rem] min-w-0 flex-1 bg-transparent text-[.95rem] font-semibold text-white outline-none placeholder:text-white/40"
+            placeholder="Say something to people nearby"
+            className="h-[2rem] min-w-0 flex-1 bg-transparent text-[.88rem] font-light text-white outline-none placeholder:text-white/40"
           />
-          <button type="submit" onClick={() => playUi("click")} className="h-[2.1rem] cursor-pointer rounded-[.6rem] bg-force px-[.9rem] font-display text-[.9rem] font-bold">
+          <button type="submit" onMouseDown={(e) => e.preventDefault()} onClick={() => playUi("click")} className="lbl h-[2rem] cursor-pointer rounded-full bg-white/14 px-[.9rem] text-[.56rem] text-white hover:bg-white/24">
             Send
           </button>
         </form>
-      ) : device === "touch" ? (
-        <button type="button" onClick={onOpen} className="pointer-events-auto grid h-[2.4rem] w-[2.4rem] place-items-center rounded-full border border-line bg-glass text-[1.1rem] backdrop-blur-md" aria-label="Chat">
-          <IChat />
-        </button>
-      ) : (
-        <div className="pointer-events-none flex w-fit items-center gap-[.4rem] rounded-full bg-navy/45 py-[.2rem] pr-[.6rem] pl-[.25rem] text-[.75rem] font-semibold text-white/80 backdrop-blur-sm">
-          <Key k="Enter" device={device} /> to chat
-        </div>
-      )}
+        {device === "keyboard" ? <div className="lbl px-[1rem] pb-[.75rem] text-[.5rem] tracking-[.18em] text-white/35">Enter to send · Esc to close</div> : <div className="h-[.1rem]" />}
+      </div>
+    );
+  }
+
+  const recent = lines.filter((l) => now - l.at < SHOW_MS).slice(compact ? -2 : -5);
+  return (
+    <div className={cx("flex flex-col items-start gap-[.6rem]", compact ? "w-[16rem]" : "w-[24rem] max-w-[42vw]")}>
+      <div className="pointer-events-none flex flex-col gap-[.25rem]">
+        {recent.map((l) => {
+          const fade = now - l.at > SHOW_MS - 1500;
+          return (
+            <div key={l.id} className={cx("on-world cwru-fade text-[.82rem] leading-snug break-words transition-opacity duration-[1500ms]", fade ? "opacity-0" : "opacity-100")}>
+              <Line l={l} />
+            </div>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => {
+          playUi("chat");
+          onOpen();
+        }}
+        aria-label="Open campus chat"
+        className="glass-soft pointer-events-auto flex h-[2.2rem] cursor-pointer items-center gap-[.6rem] rounded-full pr-[.45rem] pl-[1rem] text-white/75 transition hover:bg-white/12 hover:text-white"
+      >
+        {device === "touch" ? <IChat className="text-[.95rem]" /> : null}
+        <span className="lbl text-[.56rem]">Campus chat</span>
+        {device === "keyboard" ? <Key k="Enter" className="text-[.6rem]" /> : <span className="w-[.2rem]" />}
+      </button>
     </div>
   );
 }

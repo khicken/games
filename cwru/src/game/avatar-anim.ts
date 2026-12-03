@@ -1,12 +1,21 @@
 import type { AnimState, Held } from "./contracts";
+import { HIP_Y, HIP_JOINT, THIGH, SHIN, UPPER_ARM, FOREARM, SPINE_DY, CHEST_DY, SHOULDER_DY, SHOULDER_X } from "./avatar-rig";
 
 // Procedural poses. A pose is a flat Float32Array of joint channels; avatar.ts blends and applies them to bones.
 // Conventions (radians): swing X > 0 moves a limb forward; abduct A > 0 moves it out to the side; bend K/E > 0
 // flexes the knee (shin back) / elbow (forearm forward); spine SX < 0 leans forward; head NX > 0 looks up;
-// hips HX < 0 pitches the whole body forward (crawl), > 0 backward (knocked).
+// hips HX < 0 pitches the whole body forward (crawl), > 0 backward (knocked). Foot F > 0 lifts the toes.
+// Grounded poses (GROUND = 1) store HY as an offset; after blending, groundOffset() lifts/lowers the hips so the
+// supporting foot (contact weight LC/RC, target sole height LL/RL) lands exactly on the floor. Non-grounded poses
+// (GROUND = 0) give HY directly (hips height - HIP_Y).
 
 export const C = {
-  HY: 0, HZ: 1, HXP: 2, HX: 3, HYAW: 4, HROLL: 5, SX: 6, SY: 7, SZ: 8, NX: 9, NY: 10, NZ: 11, LSX: 12, LSA: 13, LST: 14, LE: 15, LW: 16, RSX: 17, RSA: 18, RST: 19, RE: 20, RW: 21, LTX: 22, LTA: 23, LK: 24, LF: 25, RTX: 26, RTA: 27, RK: 28, RF: 29, EYE: 30, HAPPY: 31, BROW: 32, SMILE: 33, MOUTH: 34, TAIL: 35, N: 36,
+  HY: 0, HZ: 1, HXP: 2, HX: 3, HYAW: 4, HROLL: 5, SX: 6, SY: 7, SZ: 8, NX: 9, NY: 10, NZ: 11,
+  LSX: 12, LSA: 13, LST: 14, LE: 15, LW: 16, RSX: 17, RSA: 18, RST: 19, RE: 20, RW: 21,
+  LTX: 22, LTA: 23, LK: 24, LF: 25, RTX: 26, RTA: 27, RK: 28, RF: 29,
+  EYE: 30, HAPPY: 31, BROW: 32, SMILE: 33, MOUTH: 34, TAIL: 35,
+  LFG: 36, RFG: 37, GROUND: 38, LC: 39, RC: 40, LL: 41, RL: 42,
+  N: 43,
 } as const;
 export const POSE_N: number = C.N;
 export type Pose = Float32Array;
@@ -15,13 +24,15 @@ export const newPose = (): Pose => new Float32Array(POSE_N);
 export interface PoseCtx {
   t: number; // seconds since this anim started
   time: number; // global clock
-  phase: number; // locomotion phase (radians)
+  phase: number; // locomotion phase (radians, one stride = 2 pi)
   speed: number;
   crouch: number; // 0..1
   held: Held;
   holdW: number; // 0..1 blend of the held-item arm pose
   sitH: number; // 0 = on the ground, else seat height
-  seed: number; // per-avatar variation
+  seed: number; // per-avatar variation 0..1
+  armOut: number; // extra arm abduction for bulky tops
+  crank: number; // bike crank angle (radians)
 }
 
 /** Distance covered per footstep at a given speed (player.ts uses it for footstep events). */
@@ -29,11 +40,33 @@ export function stepLength(speed: number): number {
   return 0.42 + 0.2 * Math.min(speed, 6);
 }
 
+/**
+ * Bike geometry the ride pose is solved for, in avatar root space (root on the ground under the saddle, -z forward).
+ * The hips sit on the saddle, the hands grip the bar ends, the feet follow pedals on a crank circle:
+ * right pedal = (x +pedalX, y crankY - crankR cos a, z crankZ - crankR sin a), left pedal at a + pi, where a is the
+ * crank angle (avatar.setCrank, or integrated from speed at -crankPerM radians per meter rolled forward).
+ */
+export const RIDE = {
+  hipsY: 1.08, // hips bone (pelvis center); the butt rests ~0.95
+  hipsZ: 0.02,
+  barY: 1.08,
+  barZ: -0.45,
+  barHalfW: 0.25,
+  crankY: 0.3,
+  crankZ: -0.13,
+  crankR: 0.17,
+  pedalX: 0.12,
+  crankPerM: 0.42 / 0.34,
+} as const;
+
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const smooth = (v: number) => {
   const x = clamp01(v);
   return x * x * (3 - 2 * x);
 };
+const frac = (v: number) => v - Math.floor(v);
+const TAU = Math.PI * 2;
 /** Keyframe track: [t0, v0, t1, v1, ...], smoothstep between keys, held at the ends. */
 function key(t: number, k: readonly number[]): number {
   if (t <= k[0]) return k[1];
@@ -46,94 +79,222 @@ function key(t: number, k: readonly number[]): number {
   return k[k.length - 1];
 }
 
-function rest(p: Pose) {
+function rest(p: Pose, c: PoseCtx) {
   p.fill(0);
   p[C.EYE] = 1;
   p[C.SMILE] = 0.6;
-  p[C.LSA] = 0.08;
-  p[C.RSA] = 0.08;
-  p[C.LE] = 0.12;
-  p[C.RE] = 0.12;
+  p[C.LSA] = 0.07 + c.armOut;
+  p[C.RSA] = 0.07 + c.armOut;
+  p[C.LE] = 0.15;
+  p[C.RE] = 0.15;
+  p[C.LFG] = 0.35;
+  p[C.RFG] = 0.35;
+  p[C.GROUND] = 1;
+  p[C.LC] = 1;
+  p[C.RC] = 1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Solvers
+// ---------------------------------------------------------------------------------------------
+
+const TOE = 0.17, HEEL = 0.06, SOLE = 0.08;
+/**
+ * Hips height offset (vs HIP_Y) that puts the supporting foot on the ground: for each leg, the hips height that lands
+ * its sole at its target height; legs out of contact are discounted. Uses the blended pose, so feet never sink.
+ */
+export function groundOffset(p: Pose): number {
+  const hx = p[C.HX], roll = p[C.HROLL];
+  let best = -1e9;
+  for (let side = -1; side <= 1; side += 2) {
+    const L = side < 0;
+    const a = hx + (L ? p[C.LTX] : p[C.RTX]);
+    const sh = a - (L ? p[C.LK] : p[C.RK]);
+    const ta = L ? p[C.LTA] : p[C.RTA];
+    const lv = (THIGH * Math.cos(a) + SHIN * Math.cos(sh)) * Math.cos(ta) * Math.cos(roll);
+    const q = sh + (L ? p[C.LF] : p[C.RF]);
+    const cq = Math.cos(q), sq = Math.sin(q);
+    const low = Math.min(-SOLE * cq + TOE * sq, -SOLE * cq - HEEL * sq);
+    const jy = HIP_JOINT.y * Math.cos(hx) + side * HIP_JOINT.x * Math.sin(roll);
+    const req = (L ? p[C.LL] : p[C.RL]) - low + lv - jy;
+    const cand = req - (1 - clamp01(L ? p[C.LC] : p[C.RC])) * 0.6;
+    if (cand > best) best = cand;
+  }
+  return best - HIP_Y;
+}
+
+/** Two-bone IK in the sagittal plane. Writes thigh swing (relative to hips), knee bend, flat foot (+pitch). */
+function legIK(p: Pose, left: boolean, jy: number, jz: number, ty: number, tz: number, pitch = 0) {
+  const dy = ty - jy, dz = tz - jz;
+  const phi = Math.atan2(-dz, -dy);
+  const D = clamp(Math.hypot(dy, dz), 0.08, THIGH + SHIN - 1e-4);
+  const ck = clamp((D * D - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN), -1, 1);
+  const k = Math.acos(ck);
+  const al = Math.atan2(SHIN * Math.sin(k), THIGH + SHIN * Math.cos(k));
+  const th = phi + al;
+  p[left ? C.LTX : C.RTX] = th - p[C.HX];
+  p[left ? C.LK : C.RK] = k;
+  p[left ? C.LF : C.RF] = -(th - k) + pitch;
+}
+
+/** Hip joint (y, z) in root space for the current hips channels (absolute HY). */
+function hipJoint(p: Pose): [number, number] {
+  const hx = p[C.HX];
+  return [HIP_Y + p[C.HY] + HIP_JOINT.y * Math.cos(hx), p[C.HZ] + HIP_JOINT.y * Math.sin(hx)];
+}
+
+const ARM_REACH = FOREARM + 0.06; // wrist -> middle of the palm
+/** Shoulder (y, z) in root space: hips -> spine -> chest -> shoulder, half of SX on spine and half on chest. */
+function shoulderPos(p: Pose): [number, number] {
+  const hx = p[C.HX], sx = p[C.SX];
+  let y = HIP_Y + p[C.HY], z = p[C.HZ];
+  y += SPINE_DY * Math.cos(hx);
+  z += SPINE_DY * Math.sin(hx);
+  y += CHEST_DY * Math.cos(hx + sx / 2);
+  z += CHEST_DY * Math.sin(hx + sx / 2);
+  y += SHOULDER_DY * Math.cos(hx + sx);
+  z += SHOULDER_DY * Math.sin(hx + sx);
+  return [y, z];
+}
+/** Two-bone arm IK (elbow bends back/down). Target is the middle of the palm. */
+function armIK(p: Pose, left: boolean, sy: number, sz: number, tx: number, ty: number, tz: number) {
+  const dy = ty - sy, dz = tz - sz, dx = Math.abs(tx) - SHOULDER_X;
+  const phi = Math.atan2(-dz, -dy);
+  const Ds = Math.hypot(dy, dz);
+  const D = clamp(Math.hypot(Ds, dx), 0.1, UPPER_ARM + ARM_REACH - 1e-4);
+  const ce = clamp((D * D - UPPER_ARM * UPPER_ARM - ARM_REACH * ARM_REACH) / (2 * UPPER_ARM * ARM_REACH), -1, 1);
+  const e = Math.acos(ce);
+  const al = Math.atan2(ARM_REACH * Math.sin(e), UPPER_ARM + ARM_REACH * Math.cos(e));
+  p[left ? C.LSX : C.RSX] = phi - al - p[C.HX] - p[C.SX];
+  p[left ? C.LE : C.RE] = e;
+  p[left ? C.LSA : C.RSA] = Math.asin(clamp(dx / D, -1, 1));
+}
+
+/** Keep the feet planted under pelvis sway / roll (adds to thigh abduction). */
+function plant(p: Pose) {
+  const L = 0.88;
+  p[C.LTA] += p[C.HROLL] + p[C.HXP] / L;
+  p[C.RTA] += -p[C.HROLL] - p[C.HXP] / L;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Locomotion: idle / walk / run / crouch from speed. Continuous in speed, so it never needs a crossfade.
+// Each leg runs its own stance/swing cycle; the stance foot moves backward exactly as fast as the ground.
 // ---------------------------------------------------------------------------------------------
 
-function locomotion(p: Pose, c: PoseCtx) {
-  rest(p);
-  const s = c.speed;
-  const w = clamp01(s / 1.6);
-  const r = clamp01((s - 2) / 2.8);
-  const ph = c.phase;
-  const sn = Math.sin(ph), cs = Math.cos(ph);
-  const idle = 1 - w;
-  const t = c.time + c.seed * 10;
+interface LegOut { x: number; k: number; pitch: number; c: number; lift: number }
+const legA: LegOut = { x: 0, k: 0, pitch: 0, c: 1, lift: 0 };
+const legB: LegOut = { x: 0, k: 0, pitch: 0, c: 1, lift: 0 };
 
-  // legs
-  const amp = 0.5 * w + 0.38 * r;
-  p[C.LTX] = amp * sn;
-  p[C.RTX] = -amp * sn;
-  const kb = 0.55 * w + 0.95 * r;
-  p[C.LK] = 0.08 * w + kb * Math.max(0, cs) + 0.25 * r * Math.max(0, -sn);
-  p[C.RK] = 0.08 * w + kb * Math.max(0, -cs) + 0.25 * r * Math.max(0, sn);
-  p[C.LF] = -(p[C.LTX] - p[C.LK]) * 0.55 - 0.1 * w * Math.max(0, -sn);
-  p[C.RF] = -(p[C.RTX] - p[C.RK]) * 0.55 - 0.1 * w * Math.max(0, sn);
-  p[C.LTA] = 0.02 + 0.03 * idle;
-  p[C.RTA] = 0.02 + 0.03 * idle;
-
-  // body bounce, twist, lean
-  const c2 = Math.cos(2 * ph);
-  p[C.HY] = (0.022 * w + 0.05 * r) * c2 - 0.015 * w - 0.04 * r;
-  p[C.HYAW] = 0.14 * (w - 0.4 * r) * sn;
-  p[C.HROLL] = 0.035 * w * cs * (1 - r);
-  p[C.SY] = -0.2 * (w + 0.3 * r) * sn;
-  p[C.SX] = -(0.05 * w + 0.24 * r) + 0.02 * r * c2;
-  p[C.NX] = 0.03 * w * c2 + 0.16 * r;
-  p[C.NY] = -p[C.SY] * 0.6 - p[C.HYAW] * 0.6;
-
-  // arms swing opposite to the legs
-  const aa = 0.42 * w + 0.6 * r;
-  p[C.LSX] = -aa * sn + 0.06 * r;
-  p[C.RSX] = aa * sn + 0.06 * r;
-  p[C.LE] = 0.18 + 0.22 * w + 1.15 * r + 0.25 * r * Math.max(0, -sn);
-  p[C.RE] = 0.18 + 0.22 * w + 1.15 * r + 0.25 * r * Math.max(0, sn);
-  p[C.LSA] = 0.1 + 0.06 * r;
-  p[C.RSA] = 0.1 + 0.06 * r;
-
-  // idle breathing, weight shift
-  const br = Math.sin(t * 1.7);
-  p[C.SX] += 0.018 * br * idle;
-  p[C.LSA] += 0.025 * (0.5 + 0.5 * br) * idle;
-  p[C.RSA] += 0.025 * (0.5 + 0.5 * br) * idle;
-  p[C.HY] += -0.004 * br * idle;
-  const sway = Math.sin(t * 0.45);
-  p[C.HXP] = 0.012 * sway * idle;
-  p[C.HROLL] += 0.025 * sway * idle;
-  p[C.SZ] = -0.02 * sway * idle;
-  p[C.LK] += (0.03 + 0.04 * Math.max(0, -sway)) * idle;
-  p[C.RK] += (0.03 + 0.04 * Math.max(0, sway)) * idle;
-  p[C.TAIL] = 0.25 * r * Math.sin(ph * 2 + 1) + 0.12 * w * Math.sin(ph * 2 + 1);
-
-  // crouch / sneak
-  const k = c.crouch;
-  if (k > 0) {
-    p[C.HY] -= 0.3 * k;
-    p[C.LTX] += 0.85 * k;
-    p[C.RTX] += 0.85 * k;
-    p[C.LK] += 1.45 * k;
-    p[C.RK] += 1.45 * k;
-    p[C.LF] += 0.6 * k;
-    p[C.RF] += 0.6 * k;
-    p[C.SX] -= 0.38 * k;
-    p[C.NX] += 0.3 * k;
-    p[C.LSX] += 0.35 * k;
-    p[C.RSX] += 0.35 * k;
-    p[C.LE] += 0.5 * k;
-    p[C.RE] += 0.5 * k;
-    p[C.LTA] += 0.12 * k;
-    p[C.RTA] += 0.12 * k;
+function legCycle(o: LegOut, u: number, d: number, X: number, w: number, r: number, crouch: number) {
+  const fl = Math.max(0.001, (0.5 - d) / (1 - d)); // share of the swing spent in flight (run)
+  if (u < d) {
+    const s = u / d;
+    o.x = X * (0.5 - s);
+    const load = Math.sin(Math.PI * clamp01(s / 0.6));
+    o.k = 0.04 + (0.13 * w * (1 - r) + 0.42 * r) * load;
+    o.pitch = 0.28 * w * (1 - r) * (1 - smooth(s / 0.18)) - (0.55 * w + 0.25 * r) * smooth((s - 0.72) / 0.28);
+    o.c = 1;
+    o.lift = 0;
+  } else {
+    const s = (u - d) / (1 - d);
+    o.x = X * (-0.5 + (1 - Math.cos(Math.PI * s)) / 2);
+    const kneeSwing = 1.0 * (1 - r) + 1.85 * r;
+    o.k = 0.04 + w * kneeSwing * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.8)), 1.1) + 0.2 * r * (1 - s);
+    o.pitch = -(0.55 * w + 0.25 * r) * (1 - smooth(s / 0.3)) + 0.18 * w * smooth((s - 0.55) / 0.3) * (1 - smooth((s - 0.92) / 0.08));
+    // contact: walk lets go right after toe-off; a runner's trailing foot "carries" the flight bounce
+    const e = 0.06 + (fl - 0.06) * r;
+    o.c = 1 - smooth((s - e + 0.05) / 0.1) + smooth((s - 0.93) / 0.07);
+    o.lift = r * 0.07 * Math.sin(Math.PI * clamp01(s / fl)) * (s < fl ? 1 : 0);
   }
+  o.k += crouch * 1.25;
+}
+
+function applyLeg(p: Pose, left: boolean, o: LegOut) {
+  const k = o.k;
+  const Leff = Math.sqrt(THIGH * THIGH + SHIN * SHIN + 2 * THIGH * SHIN * Math.cos(k));
+  const th = Math.asin(clamp(o.x / Leff, -0.95, 0.95)) + Math.atan2(SHIN * Math.sin(k), THIGH + SHIN * Math.cos(k));
+  p[left ? C.LTX : C.RTX] = th - p[C.HX];
+  p[left ? C.LK : C.RK] = k;
+  p[left ? C.LF : C.RF] = -(th - k) + o.pitch;
+  p[left ? C.LC : C.RC] = o.c;
+  p[left ? C.LL : C.RL] = o.lift;
+}
+
+function locomotion(p: Pose, c: PoseCtx) {
+  rest(p, c);
+  const s = c.speed;
+  const w = smooth(s / 0.8);
+  const r = smooth((s - 2.6) / 1.6);
+  const idle = 1 - w;
+  const kc = c.crouch;
+  const t = c.time + c.seed * 37;
+  const d = 0.6 + (0.38 - 0.6) * r;
+  const X = 2 * stepLength(s) * d * w;
+  const uL = frac(c.phase / TAU), uR = frac(uL + 0.5);
+
+  // pelvis: yaw with the legs, roll and sway over the stance leg
+  const cyc = Math.cos(TAU * uL);
+  const st = Math.cos(TAU * (uL - d / 2));
+  p[C.HX] = -0.11 * r - 0.22 * kc;
+  p[C.HYAW] = -(0.09 * w + 0.03 * r) * cyc;
+  p[C.HROLL] = -0.05 * w * (1 - 0.6 * r) * st;
+  p[C.HXP] = -0.018 * w * (1 - 0.5 * r) * st;
+  p[C.HY] = 0;
+
+  legCycle(legA, uL, d, X, w, r, kc);
+  legCycle(legB, uR, d, X, w, r, kc);
+  applyLeg(p, true, legA);
+  applyLeg(p, false, legB);
+  p[C.LTA] = 0.03 + 0.02 * idle + 0.06 * kc;
+  p[C.RTA] = 0.03 + 0.02 * idle + 0.06 * kc;
+
+  // torso: counter-rotate the shoulders, lean into the run, head stays level
+  p[C.SY] = (0.09 * w + 0.03 * r + 0.12 * w) * cyc;
+  p[C.SX] = -(0.03 * w + 0.22 * r) - 0.32 * kc + 0.025 * r * Math.cos(2 * TAU * uL);
+  p[C.SZ] = -p[C.HROLL] * 0.6;
+
+  // arms swing opposite to the legs, lagging a little
+  const amp = 0.32 * w + 0.42 * r;
+  const aL = -Math.cos(TAU * uL - 0.3), aR = -aL;
+  p[C.LSX] = amp * aL + 0.08 * r + 0.3 * kc;
+  p[C.RSX] = amp * aR + 0.08 * r + 0.3 * kc;
+  p[C.LE] = 0.15 + 0.18 * w + 1.15 * r + 0.22 * (w + r) * Math.max(0, aL) + 0.6 * kc;
+  p[C.RE] = 0.15 + 0.18 * w + 1.15 * r + 0.22 * (w + r) * Math.max(0, aR) + 0.6 * kc;
+  p[C.LSA] += 0.04 * r;
+  p[C.RSA] += 0.04 * r;
+  p[C.LFG] = 0.35 + 0.6 * r;
+  p[C.RFG] = 0.35 + 0.6 * r;
+
+  // idle life: breathing, slow weight shifts with a relaxed knee, shoulders settle
+  if (idle > 0.001) {
+    const br = Math.sin(t * 1.6);
+    const shRaw = Math.sin(t * 0.23) + 0.5 * Math.sin(t * 0.61 + 1.3);
+    const sh = clamp(shRaw * 1.4, -1, 1) * idle;
+    p[C.SX] += 0.016 * br * idle;
+    p[C.NX] -= 0.01 * br * idle;
+    p[C.LSA] += 0.02 * (0.5 + 0.5 * br) * idle;
+    p[C.RSA] += 0.02 * (0.5 + 0.5 * br) * idle;
+    p[C.HXP] += 0.028 * sh;
+    p[C.HROLL] += 0.045 * sh;
+    p[C.SZ] -= 0.06 * sh;
+    p[C.NZ] += 0.03 * sh;
+    p[C.LK] += 0.2 * Math.max(0, sh);
+    p[C.RK] += 0.2 * Math.max(0, -sh);
+    p[C.LTX] += 0.06 * Math.max(0, sh);
+    p[C.RTX] += 0.06 * Math.max(0, -sh);
+    p[C.LF] -= 0.1 * Math.max(0, sh);
+    p[C.RF] -= 0.1 * Math.max(0, -sh);
+    p[C.LSX] += 0.03 * Math.sin(t * 0.7) * idle;
+    p[C.RSX] += 0.03 * Math.sin(t * 0.8 + 2) * idle;
+  }
+
+  plant(p);
+  // head stabilization
+  p[C.NY] += -(p[C.HYAW] + p[C.SY]) * 0.85;
+  p[C.NX] += -(p[C.HX] + p[C.SX]) * 0.75;
+  p[C.NZ] += -(p[C.HROLL] + p[C.SZ]) * 0.8;
+  p[C.TAIL] = 0.25 * r * Math.sin(c.phase * 2 + 1) + 0.12 * w * Math.sin(c.phase * 2 + 1);
   heldArm(p, c);
 }
 
@@ -144,26 +305,30 @@ function heldArm(p: Pose, c: PoseCtx) {
   const lerp = (i: number, v: number) => (p[i] = p[i] + (v - p[i]) * w);
   switch (h) {
     case "coffee":
-      lerp(C.RSX, 0.32 + p[C.RSX] * 0.15);
-      lerp(C.RE, 1.25);
-      lerp(C.RSA, 0.05);
-      lerp(C.RST, -0.2);
+      lerp(C.RSX, 0.3 + p[C.RSX] * 0.15);
+      lerp(C.RE, 1.35);
+      lerp(C.RSA, 0.08);
+      lerp(C.RST, -0.15);
+      lerp(C.RFG, 1.05);
       break;
     case "phone":
-      lerp(C.RSX, 0.4);
-      lerp(C.RE, 1.25);
-      lerp(C.RSA, -0.05);
-      lerp(C.RST, -0.5);
-      if (c.speed < 0.5) lerp(C.NX, -0.35);
+      lerp(C.RSX, 0.35);
+      lerp(C.RE, 1.5);
+      lerp(C.RSA, -0.02);
+      lerp(C.RST, -0.55);
+      lerp(C.RFG, 0.9);
+      if (c.speed < 0.5) lerp(C.NX, -0.4);
       break;
     case "book":
       lerp(C.RSX, p[C.RSX] * 0.4);
-      lerp(C.RE, 0.35);
-      lerp(C.RSA, 0.14);
+      lerp(C.RE, 0.3);
+      lerp(C.RSA, 0.12);
+      lerp(C.RFG, 0.9);
       break;
     case "frisbee":
     case "snowball":
       lerp(C.RE, p[C.RE] + 0.25);
+      lerp(C.RFG, 0.9);
       break;
   }
 }
@@ -173,138 +338,167 @@ function heldArm(p: Pose, c: PoseCtx) {
 // ---------------------------------------------------------------------------------------------
 
 function jump(p: Pose, c: PoseCtx) {
-  rest(p);
+  rest(p, c);
   const t = c.t;
+  p[C.GROUND] = 0;
   const tuck = key(t, [0, 0.2, 0.18, 1]);
-  p[C.LTX] = 0.75 * tuck;
-  p[C.LK] = 1.25 * tuck;
-  p[C.RTX] = -0.15;
-  p[C.RK] = 0.45 * tuck;
-  p[C.LF] = 0.3;
-  p[C.RF] = 0.4;
-  p[C.LSA] = 0.55;
-  p[C.RSA] = 0.55;
-  p[C.LSX] = -0.35;
-  p[C.RSX] = 0.75;
-  p[C.LE] = 0.45;
-  p[C.RE] = 0.65;
+  p[C.HY] = 0.02;
+  p[C.LTX] = 0.85 * tuck;
+  p[C.LK] = 1.35 * tuck;
+  p[C.RTX] = -0.15 + 0.1 * tuck;
+  p[C.RK] = 0.55 * tuck;
+  p[C.LF] = -0.2;
+  p[C.RF] = -0.45;
+  p[C.LSA] = 0.45;
+  p[C.RSA] = 0.45;
+  p[C.LSX] = -0.3;
+  p[C.RSX] = 0.8;
+  p[C.LE] = 0.5;
+  p[C.RE] = 0.7;
   p[C.SX] = -0.08;
-  p[C.NX] = 0.12;
+  p[C.NX] = 0.15;
   p[C.MOUTH] = 0.35;
   p[C.BROW] = 0.6;
   p[C.TAIL] = -0.5;
+  p[C.LFG] = p[C.RFG] = 0.2;
   heldArm(p, c);
 }
 
 function fall(p: Pose, c: PoseCtx) {
-  rest(p);
+  rest(p, c);
+  p[C.GROUND] = 0;
   const f = c.time * 11;
-  p[C.LSA] = 1.15 + 0.22 * Math.sin(f);
-  p[C.RSA] = 1.15 + 0.22 * Math.sin(f + 1.7);
+  p[C.LSA] = 1.1 + 0.22 * Math.sin(f);
+  p[C.RSA] = 1.1 + 0.22 * Math.sin(f + 1.7);
   p[C.LSX] = 0.2 + 0.2 * Math.sin(f * 0.7);
   p[C.RSX] = 0.2 + 0.2 * Math.sin(f * 0.7 + 2);
   p[C.LE] = 0.5;
   p[C.RE] = 0.5;
   p[C.LTX] = 0.35 + 0.15 * Math.sin(f * 0.8);
   p[C.RTX] = -0.05 - 0.15 * Math.sin(f * 0.8);
-  p[C.LK] = 0.55;
-  p[C.RK] = 0.35;
-  p[C.LTA] = 0.12;
-  p[C.RTA] = 0.12;
+  p[C.LK] = 0.6;
+  p[C.RK] = 0.4;
+  p[C.LF] = -0.3;
+  p[C.RF] = -0.3;
+  p[C.LTA] = 0.1;
+  p[C.RTA] = 0.1;
   p[C.NX] = -0.12;
   p[C.MOUTH] = 0.6;
   p[C.SMILE] = 0;
   p[C.BROW] = 1;
   p[C.TAIL] = 0.6;
+  p[C.LFG] = p[C.RFG] = 0.05;
+}
+
+function stance(p: Pose, bend = 0.3) {
+  // boxer stance: left foot forward, knees soft
+  p[C.HYAW] = 0.35;
+  p[C.LTX] = 0.3;
+  p[C.RTX] = -0.2;
+  p[C.LK] = bend;
+  p[C.RK] = bend * 0.9;
+  p[C.LF] = -(p[C.LTX] - p[C.LK]);
+  p[C.RF] = -(p[C.RTX] - p[C.RK]);
+  p[C.LTA] = 0.08;
+  p[C.RTA] = 0.1;
+  p[C.SY] = -0.3;
 }
 
 function jab(p: Pose, c: PoseCtx) {
-  rest(p);
+  rest(p, c);
   const t = c.t;
-  // guard stance
-  p[C.LTX] = 0.28;
-  p[C.RTX] = -0.22;
-  p[C.LK] = 0.3;
-  p[C.RK] = 0.25;
-  p[C.LF] = 0.1;
-  p[C.HY] = -0.04;
-  p[C.LSX] = 0.95;
-  p[C.LE] = 2.1;
-  p[C.LSA] = 0.25;
+  stance(p);
+  p[C.LSX] = 1.0;
+  p[C.LE] = 2.05;
+  p[C.LSA] = 0.3;
   p[C.LST] = 0.4;
+  p[C.LFG] = 1.5;
+  p[C.RFG] = 1.5;
   // the punch: chamber 0-0.06, strike 0.06-0.13, hold, recover by 0.4
-  p[C.RSX] = key(t, [0, 0.6, 0.06, 0.55, 0.12, 1.55, 0.2, 1.5, 0.4, 0.8]);
-  p[C.RE] = key(t, [0, 1.9, 0.06, 2.2, 0.12, 0.05, 0.2, 0.1, 0.4, 1.9]);
-  p[C.RSA] = key(t, [0, 0.25, 0.12, 0.05, 0.4, 0.25]);
+  p[C.RSX] = key(t, [0, 0.95, 0.06, 0.9, 0.12, 1.55, 0.2, 1.5, 0.4, 1.0]);
+  p[C.RE] = key(t, [0, 2.0, 0.06, 2.2, 0.12, 0.05, 0.2, 0.1, 0.4, 2.0]);
+  p[C.RSA] = key(t, [0, 0.3, 0.12, 0.08, 0.4, 0.3]);
   p[C.RST] = -0.3;
-  p[C.SY] = key(t, [0, -0.15, 0.06, -0.25, 0.12, 0.45, 0.22, 0.4, 0.4, 0]);
-  p[C.HYAW] = key(t, [0, 0, 0.12, 0.15, 0.4, 0]);
+  p[C.SY] += key(t, [0, 0, 0.06, -0.1, 0.12, 0.6, 0.22, 0.55, 0.4, 0]);
+  p[C.HYAW] += key(t, [0, 0, 0.12, 0.12, 0.4, 0]);
   p[C.SX] = key(t, [0, -0.08, 0.12, -0.18, 0.4, -0.08]);
-  p[C.NY] = -p[C.SY] * 0.7;
+  p[C.RK] += key(t, [0.06, 0, 0.12, 0.1, 0.4, 0]);
+  p[C.NY] = -(p[C.SY] + p[C.HYAW]) * 0.8;
+  p[C.NX] = 0.05;
   p[C.BROW] = -0.6;
   p[C.SMILE] = 0.2;
   p[C.MOUTH] = key(t, [0.08, 0, 0.12, 0.35, 0.3, 0]);
 }
 
 function guard(p: Pose, c: PoseCtx) {
-  rest(p);
-  const b = Math.sin(c.time * 5) * 0.015;
-  p[C.HY] = -0.06 + b;
-  p[C.LTX] = 0.3;
-  p[C.RTX] = -0.15;
-  p[C.LK] = 0.35;
-  p[C.RK] = 0.3;
-  p[C.LF] = 0.05;
+  rest(p, c);
+  stance(p, 0.38);
+  const b = Math.sin(c.time * 5);
+  p[C.LK] += 0.05 * b;
+  p[C.RK] += 0.05 * b;
   p[C.LSX] = 1.05;
-  p[C.RSX] = 1.05;
-  p[C.LE] = 2.25;
-  p[C.RE] = 2.25;
+  p[C.RSX] = 0.95;
+  p[C.LE] = 2.2;
+  p[C.RE] = 2.3;
   p[C.LSA] = 0.32;
-  p[C.RSA] = 0.32;
+  p[C.RSA] = 0.36;
   p[C.LST] = 0.55;
   p[C.RST] = 0.55;
   p[C.SX] = -0.14;
-  p[C.NX] = -0.08;
+  p[C.NX] = 0.05;
+  p[C.NY] = -(p[C.SY] + p[C.HYAW]) * 0.85;
+  p[C.LFG] = 1.5;
+  p[C.RFG] = 1.5;
   p[C.BROW] = -0.7;
   p[C.SMILE] = 0;
 }
 
 function throwPose(p: Pose, c: PoseCtx) {
-  rest(p);
+  rest(p, c);
   const t = c.t;
-  p[C.LTX] = key(t, [0, 0.1, 0.22, 0.45, 0.4, 0.2]);
-  p[C.RTX] = key(t, [0, -0.1, 0.22, -0.3, 0.4, -0.05]);
-  p[C.LK] = 0.25;
-  p[C.RK] = key(t, [0, 0.2, 0.3, 0.45, 0.6, 0.15]);
-  p[C.RSA] = key(t, [0, 0.3, 0.2, 1.75, 0.3, 0.6, 0.55, 0.15]);
+  p[C.LTX] = key(t, [0, 0.1, 0.22, 0.45, 0.4, 0.25]);
+  p[C.RTX] = key(t, [0, -0.1, 0.22, -0.3, 0.4, -0.1]);
+  p[C.LK] = key(t, [0, 0.1, 0.22, 0.2, 0.4, 0.35]);
+  p[C.RK] = key(t, [0, 0.15, 0.3, 0.45, 0.6, 0.2]);
+  p[C.LF] = -(p[C.LTX] - p[C.LK]);
+  p[C.RF] = -(p[C.RTX] - p[C.RK]) - key(t, [0.2, 0, 0.35, 0.5]);
+  p[C.RSA] = key(t, [0, 0.3, 0.2, 1.65, 0.3, 0.6, 0.55, 0.15]);
   p[C.RSX] = key(t, [0, 0.0, 0.2, -0.35, 0.3, 1.5, 0.42, 1.0, 0.6, 0.1]);
   p[C.RE] = key(t, [0, 0.4, 0.2, 1.7, 0.3, 0.15, 0.6, 0.2]);
   p[C.RST] = key(t, [0, 0, 0.2, 1.2, 0.3, 0.2, 0.6, 0]);
+  p[C.RFG] = key(t, [0, 1.0, 0.28, 1.0, 0.32, 0.1]);
   p[C.LSX] = key(t, [0, 0.3, 0.2, 1.1, 0.32, 0.35, 0.6, 0.1]);
   p[C.LSA] = key(t, [0, 0.2, 0.2, 0.5, 0.32, 0.25]);
   p[C.LE] = 0.4;
   p[C.SY] = key(t, [0, 0, 0.2, 0.55, 0.3, -0.5, 0.45, -0.35, 0.65, 0]);
+  p[C.HYAW] = p[C.SY] * 0.35;
   p[C.SX] = key(t, [0, -0.05, 0.2, 0.12, 0.3, -0.25, 0.65, -0.05]);
-  p[C.NY] = -p[C.SY] * 0.75;
+  p[C.NY] = -(p[C.SY] + p[C.HYAW]) * 0.8;
   p[C.BROW] = -0.4;
   p[C.MOUTH] = key(t, [0.2, 0, 0.28, 0.4, 0.45, 0]);
 }
 
 function hit(p: Pose, c: PoseCtx) {
-  rest(p);
+  rest(p, c);
   const t = c.t;
   const f = key(t, [0, 0, 0.05, 1, 0.4, 0]);
   p[C.SX] = 0.3 * f;
-  p[C.NX] = 0.45 * f;
+  p[C.NX] = 0.4 * f;
   p[C.HZ] = 0.05 * f;
+  p[C.HX] = -0.08 * f;
   p[C.LSX] = 0.6 * f;
   p[C.RSX] = 0.6 * f;
-  p[C.LE] = 0.12 + 1.2 * f;
-  p[C.RE] = 0.12 + 1.2 * f;
+  p[C.LE] = 0.15 + 1.2 * f;
+  p[C.RE] = 0.15 + 1.2 * f;
   p[C.LSA] = 0.08 + 0.4 * f;
   p[C.RSA] = 0.08 + 0.4 * f;
-  p[C.LK] = 0.3 * f;
-  p[C.RK] = 0.3 * f;
+  p[C.LK] = 0.35 * f;
+  p[C.RK] = 0.35 * f;
+  p[C.LTX] = 0.18 * f;
+  p[C.RTX] = 0.18 * f;
+  p[C.LF] = -(p[C.HX] + p[C.LTX] - p[C.LK]);
+  p[C.RF] = -(p[C.HX] + p[C.RTX] - p[C.RK]);
+  p[C.LFG] = p[C.RFG] = 0.1;
   p[C.EYE] = 1 - 0.8 * f;
   p[C.MOUTH] = 0.6 * f;
   p[C.SMILE] = 0;
@@ -312,28 +506,33 @@ function hit(p: Pose, c: PoseCtx) {
 }
 
 function knocked(p: Pose, c: PoseCtx) {
-  rest(p);
+  rest(p, c);
   const t = c.t;
   const down = key(t, [0, 0, 0.42, 1]);
-  const fall = down * down;
-  p[C.HX] = 1.42 * fall;
-  p[C.HY] = -0.68 * fall;
-  p[C.HZ] = 0.25 * fall;
-  p[C.LSA] = 0.3 + 1.0 * down;
+  const fl = down * down;
+  p[C.GROUND] = 0;
+  p[C.HX] = 1.45 * fl;
+  p[C.HY] = -0.84 * fl;
+  p[C.HZ] = 0.4 * fl;
+  p[C.SX] = 0.08 * fl;
+  p[C.LSA] = 0.3 + 0.95 * down;
   p[C.RSA] = 0.3 + 1.2 * down;
-  p[C.LSX] = 0.6 * (1 - down) + 0.2;
+  p[C.LSX] = 0.6 * (1 - down) + 0.15;
   p[C.RSX] = 0.6 * (1 - down) - 0.1;
-  p[C.LE] = 0.5;
+  p[C.LE] = 0.6;
   p[C.RE] = 0.3;
-  p[C.LTX] = 0.15 + 0.15 * down;
-  p[C.RTX] = 0.2 + 0.5 * down;
-  p[C.LK] = 0.25;
-  p[C.RK] = 0.9 * down;
-  p[C.LTA] = 0.15;
+  p[C.LTX] = 0.12 + 0.1 * (1 - down);
+  p[C.RTX] = 0.15 + 0.55 * down;
+  p[C.LK] = 0.2;
+  p[C.RK] = 1.2 * down;
+  p[C.LF] = -0.2;
+  p[C.RF] = 0.1;
+  p[C.LTA] = 0.14;
   p[C.RTA] = 0.1;
+  p[C.LFG] = p[C.RFG] = 0.6;
   const wob = t > 0.42 ? Math.sin(t * 3) * 0.08 : 0;
   p[C.NY] = wob * 2;
-  p[C.NX] = -0.2 * down;
+  p[C.NX] = -0.15 * down;
   p[C.EYE] = 1 - 0.85 * down;
   p[C.MOUTH] = 0.4 * down;
   p[C.SMILE] = 0;
@@ -341,100 +540,138 @@ function knocked(p: Pose, c: PoseCtx) {
 }
 
 function crawl(p: Pose, c: PoseCtx) {
-  rest(p);
+  rest(p, c);
+  p[C.GROUND] = 0;
   const ph = c.phase;
   const m = clamp01(c.speed / 0.6);
   const sn = Math.sin(ph), cs = Math.cos(ph);
   const br = Math.sin(c.time * 2) * (1 - m);
-  p[C.HX] = -1.38;
-  p[C.HY] = -0.38 + 0.012 * Math.cos(2 * ph) * m + 0.006 * br;
-  p[C.HZ] = 0.06;
-  p[C.SX] = 0.05;
-  p[C.NX] = 1.15;
+  p[C.HX] = -1.42;
+  p[C.HY] = -0.47 + 0.012 * Math.cos(2 * ph) * m + 0.006 * br;
+  p[C.HZ] = 0.1;
+  p[C.SX] = -0.05;
+  p[C.NX] = 1.25;
   // arms reach down to the floor (diagonal gait: left arm with right leg)
-  p[C.LSX] = 1.38 + 0.32 * sn * m;
-  p[C.RSX] = 1.38 - 0.32 * sn * m;
-  p[C.LE] = 0.15 + 0.35 * Math.max(0, cs) * m;
-  p[C.RE] = 0.15 + 0.35 * Math.max(0, -cs) * m;
-  p[C.LSA] = 0.12;
-  p[C.RSA] = 0.12;
-  p[C.LW] = -0.9;
-  p[C.RW] = -0.9;
-  // knees on the floor, shins back
-  p[C.LTX] = 1.5 - 0.3 * sn * m;
-  p[C.RTX] = 1.5 + 0.3 * sn * m;
-  p[C.LK] = 1.45 + 0.25 * Math.max(0, -cs) * m;
-  p[C.RK] = 1.45 + 0.25 * Math.max(0, cs) * m;
-  p[C.LF] = 0.6;
-  p[C.RF] = 0.6;
+  const sw = 0.28 * m;
+  p[C.LSX] = 1.47 + sw * sn;
+  p[C.RSX] = 1.47 - sw * sn;
+  p[C.LE] = 0.12 + 0.35 * Math.max(0, cs) * m;
+  p[C.RE] = 0.12 + 0.35 * Math.max(0, -cs) * m;
+  p[C.LSA] = 0.1;
+  p[C.RSA] = 0.1;
+  p[C.LW] = 1.2;
+  p[C.RW] = 1.2;
+  p[C.LFG] = p[C.RFG] = 0.15;
+  // knees on the floor, shins flat behind
+  p[C.LTX] = 1.42 - sw * sn;
+  p[C.RTX] = 1.42 + sw * sn;
+  p[C.LK] = 1.55 + 0.25 * Math.max(0, -cs) * m;
+  p[C.RK] = 1.55 + 0.25 * Math.max(0, cs) * m;
+  p[C.LF] = -0.4;
+  p[C.RF] = -0.4;
   p[C.LTA] = 0.06;
   p[C.RTA] = 0.06;
-  p[C.HYAW] = 0.08 * sn * m;
-  p[C.SY] = -0.1 * sn * m;
+  p[C.HYAW] = 0.06 * sn * m;
+  p[C.SY] = -0.08 * sn * m;
   p[C.TAIL] = 0.8;
 }
 
 function sit(p: Pose, c: PoseCtx) {
-  rest(p);
+  rest(p, c);
+  p[C.GROUND] = 0;
   const t = c.time + c.seed * 7;
   if (c.sitH <= 0.05) {
     // on the ground, knees up, leaning back on the hands
-    p[C.HY] = -0.69;
-    p[C.HZ] = 0.04;
-    p[C.LTX] = 1.85;
-    p[C.RTX] = 1.6;
-    p[C.LK] = 2.0;
-    p[C.RK] = 1.5;
-    p[C.LF] = 0.4;
-    p[C.RF] = 0.2;
+    p[C.HY] = 0.15 - HIP_Y;
+    p[C.HZ] = 0.05;
+    p[C.HX] = 0.12;
+    p[C.SX] = 0.12;
+    const [jy, jz] = hipJoint(p);
+    legIK(p, true, jy, jz, 0.09, -0.5, 0.1);
+    legIK(p, false, jy, jz, 0.085, -0.62, 0.15);
     p[C.LTA] = 0.12;
-    p[C.RTA] = 0.2;
-    p[C.SX] = 0.22;
-    p[C.LSX] = -0.55;
-    p[C.RSX] = -0.55;
-    p[C.LSA] = 0.25;
-    p[C.RSA] = 0.25;
-    p[C.LE] = 0.05;
-    p[C.RE] = 0.05;
-    p[C.NX] = -0.1 + 0.05 * Math.sin(t * 0.5);
+    p[C.RTA] = 0.22;
+    const [sy, sz] = shoulderPos(p);
+    armIK(p, true, sy, sz, -0.27, 0.03, sz + 0.24);
+    armIK(p, false, sy, sz, 0.27, 0.03, sz + 0.24);
+    p[C.LW] = -0.9;
+    p[C.RW] = -0.9;
+    p[C.LFG] = p[C.RFG] = 0.15;
+    p[C.NX] = -0.05 + 0.05 * Math.sin(t * 0.5);
   } else {
-    // on a bench / ledge: hips at seat height, shins down
-    p[C.HY] = c.sitH + 0.1 - 0.8;
-    p[C.HZ] = 0.04;
-    p[C.LTX] = 1.5;
-    p[C.RTX] = 1.45;
-    p[C.LK] = 1.45;
-    p[C.RK] = 1.3;
-    p[C.LF] = 0.05;
-    p[C.LTA] = 0.06;
+    // on a bench / ledge: thighs on the seat, feet on the ground
+    p[C.HY] = c.sitH + 0.135 - HIP_Y;
+    p[C.HZ] = 0.06;
+    p[C.SX] = 0.05;
+    const [jy, jz] = hipJoint(p);
+    legIK(p, true, jy, jz, 0.08, -0.38, 0.05);
+    legIK(p, false, jy, jz, 0.08, -0.3, 0);
+    p[C.LTA] = 0.05;
     p[C.RTA] = 0.08;
-    p[C.SX] = 0.06;
-    p[C.LSX] = 0.55;
-    p[C.RSX] = 0.55;
-    p[C.LE] = 0.75;
-    p[C.RE] = 0.75;
-    p[C.LSA] = 0.12;
-    p[C.RSA] = 0.12;
+    p[C.LSX] = 0.6;
+    p[C.RSX] = 0.6;
+    p[C.LE] = 0.7;
+    p[C.RE] = 0.7;
+    p[C.LSA] = 0.14;
+    p[C.RSA] = 0.14;
+    p[C.LFG] = p[C.RFG] = 0.5;
   }
   p[C.NY] = 0.25 * Math.sin(t * 0.31) * Math.sin(t * 0.17);
   p[C.SX] += 0.015 * Math.sin(t * 1.6);
   heldArm(p, { ...c, speed: 0 });
 }
 
+function ride(p: Pose, c: PoseCtx) {
+  rest(p, c);
+  p[C.GROUND] = 0;
+  const pedal = clamp01(c.speed / 0.5);
+  const t = c.time + c.seed * 5;
+  p[C.HY] = RIDE.hipsY - HIP_Y;
+  p[C.HZ] = RIDE.hipsZ;
+  p[C.HX] = -0.22;
+  p[C.SX] = -0.24 - 0.04 * clamp01(c.speed / 6);
+  // small rock of the hips with the crank
+  const a = c.crank;
+  p[C.HROLL] = 0.03 * Math.sin(a) * pedal;
+  p[C.SZ] = -0.02 * Math.sin(a) * pedal;
+  const [jy, jz] = hipJoint(p);
+  // feet on the pedals: ankle above and a bit behind the pedal axle
+  const R = RIDE.crankR;
+  const ry = RIDE.crankY - R * Math.cos(a), rz = RIDE.crankZ - R * Math.sin(a);
+  const ly = RIDE.crankY + R * Math.cos(a), lz = RIDE.crankZ + R * Math.sin(a);
+  legIK(p, false, jy, jz, ry + 0.085, rz + 0.075, -0.12 + 0.12 * Math.sin(a));
+  legIK(p, true, jy, jz, ly + 0.085, lz + 0.075, -0.12 - 0.12 * Math.sin(a));
+  p[C.LTA] = 0.04;
+  p[C.RTA] = 0.04;
+  // hands on the bar ends
+  const [sy, sz] = shoulderPos(p);
+  armIK(p, true, sy, sz, -RIDE.barHalfW, RIDE.barY + 0.01, RIDE.barZ);
+  armIK(p, false, sy, sz, RIDE.barHalfW, RIDE.barY + 0.01, RIDE.barZ);
+  p[C.LW] = -0.25;
+  p[C.RW] = -0.25;
+  p[C.LFG] = p[C.RFG] = 1.25;
+  // look ahead, a glance around now and then
+  p[C.NX] = -(p[C.HX] + p[C.SX]) * 0.85 + 0.05;
+  p[C.NY] = 0.18 * Math.sin(t * 0.37) * Math.sin(t * 0.21);
+  p[C.SMILE] = 0.8;
+  p[C.TAIL] = 0.4 * clamp01(c.speed / 6);
+}
+
 function talk(p: Pose, c: PoseCtx) {
   locomotion(p, { ...c, speed: 0 });
   const t = c.t + c.seed * 3;
   p[C.RSX] = 0.45 + 0.3 * Math.sin(t * 2.9);
-  p[C.RE] = 1.1 + 0.35 * Math.sin(t * 4.1);
-  p[C.RSA] = 0.2 + 0.1 * Math.sin(t * 2.2);
+  p[C.RE] = 1.15 + 0.35 * Math.sin(t * 4.1);
+  p[C.RSA] = 0.18 + 0.1 * Math.sin(t * 2.2);
   p[C.RST] = -0.3;
   p[C.LSX] = 0.3 + 0.25 * Math.sin(t * 2.3 + 1);
-  p[C.LE] = 0.9 + 0.3 * Math.sin(t * 3.4 + 2);
-  p[C.LSA] = 0.18;
+  p[C.LE] = 0.95 + 0.3 * Math.sin(t * 3.4 + 2);
+  p[C.LSA] = 0.16;
   p[C.LST] = 0.3;
-  p[C.NX] = 0.06 * Math.sin(t * 3.1);
-  p[C.NY] = 0.12 * Math.sin(t * 1.3);
-  p[C.NZ] = 0.06 * Math.sin(t * 0.9);
+  p[C.LFG] = p[C.RFG] = 0.2 + 0.2 * Math.sin(t * 1.9);
+  p[C.NX] += 0.06 * Math.sin(t * 3.1);
+  p[C.NY] += 0.12 * Math.sin(t * 1.3);
+  p[C.NZ] += 0.06 * Math.sin(t * 0.9);
   const flap = Math.abs(Math.sin(t * 11)) * (0.5 + 0.5 * Math.sin(t * 1.7));
   p[C.MOUTH] = 0.15 + 0.55 * flap;
   p[C.BROW] = 0.3 + 0.3 * Math.sin(t * 2);
@@ -445,36 +682,36 @@ function wave(p: Pose, c: PoseCtx) {
   locomotion(p, { ...c, speed: 0 });
   const t = c.t;
   const up = key(t, [0, 0, 0.25, 1]);
-  p[C.RSA] = 0.1 + 1.25 * up;
+  p[C.RSA] = 0.1 + 1.2 * up;
   p[C.RSX] = 0.35 * up;
   p[C.RST] = -1.35 * up;
   p[C.RE] = 0.1 + 1.55 * up;
-  p[C.RSA] += 0.3 * Math.sin(t * 11) * up;
+  p[C.RSA] += 0.28 * Math.sin(t * 11) * up;
   p[C.RW] = 0.25 * Math.sin(t * 11 + 0.6) * up;
-  p[C.NZ] = 0.15 * up;
-  p[C.NY] = -0.1 * up;
-  p[C.HROLL] -= 0.04 * up;
+  p[C.RFG] = 0.35 * (1 - up);
+  p[C.NZ] += 0.15 * up;
+  p[C.NY] += -0.1 * up;
+  p[C.SZ] -= 0.05 * up;
   p[C.HAPPY] = up;
   p[C.SMILE] = 1;
   p[C.MOUTH] = 0.25 * up;
   p[C.BROW] = 0.6;
 }
 
-function danceMove(p: Pose, c: PoseCtx, move: number, b: number) {
+function danceMove(p: Pose, move: number, b: number) {
   // b = beat phase (radians, one beat = 2pi)
   const s = Math.sin(b / 2), bc = 0.5 + 0.5 * Math.cos(b);
-  const bounce = Math.abs(Math.sin(b / 2));
   switch (move) {
     case 0: {
       // bounce + alternating fist pumps ("raise the roof")
-      p[C.HY] = -0.05 * bc;
-      p[C.LK] = p[C.RK] = 0.15 + 0.28 * bc;
-      p[C.LTX] = p[C.RTX] = 0.08 + 0.14 * bc;
-      p[C.LF] = p[C.RF] = -0.1 - 0.14 * bc;
+      const k = 0.12 + 0.3 * bc;
+      p[C.LK] = p[C.RK] = k;
+      p[C.LTX] = p[C.RTX] = k * 0.5;
+      p[C.LF] = p[C.RF] = -k * 0.5;
       p[C.HROLL] = 0.1 * s;
       p[C.HXP] = 0.04 * s;
-      p[C.SZ] = -0.08 * s;
-      p[C.SX] = -0.05;
+      p[C.SZ] = -0.1 * s;
+      p[C.SX] = -0.06;
       p[C.LSA] = 1.0 + 0.5 * Math.max(0, -s);
       p[C.RSA] = 1.0 + 0.5 * Math.max(0, s);
       p[C.LST] = -1.2;
@@ -483,76 +720,74 @@ function danceMove(p: Pose, c: PoseCtx, move: number, b: number) {
       p[C.RE] = 1.5 - 0.6 * Math.max(0, s);
       p[C.LSX] = 0.2;
       p[C.RSX] = 0.2;
+      p[C.LFG] = p[C.RFG] = 1.5;
       p[C.NX] = 0.1 * Math.cos(b);
       p[C.NZ] = -0.12 * s;
       break;
     }
     case 1: {
       // disco point: right arm up-right / down-left, left hand on hip, hip swing
-      const up = Math.sin(b / 2) > 0 ? 1 : 0;
-      const sm = 0.5 + 0.5 * Math.sin(b / 2 - Math.PI / 2 + Math.PI / 2);
-      void up;
-      p[C.HY] = -0.035 * bc;
-      p[C.LK] = p[C.RK] = 0.12 + 0.2 * bc;
+      const sm = 0.5 + 0.5 * Math.sin(b / 2);
+      const k = 0.1 + 0.22 * bc;
+      p[C.LK] = p[C.RK] = k;
+      p[C.LTX] = p[C.RTX] = k * 0.5;
+      p[C.LF] = p[C.RF] = -k * 0.5;
       p[C.HROLL] = 0.12 * s;
       p[C.HXP] = 0.06 * s;
-      p[C.SZ] = -0.14 * s;
+      p[C.SZ] = -0.15 * s;
       p[C.RSA] = 0.4 + 2.0 * sm;
       p[C.RSX] = 0.6 - 0.4 * sm;
       p[C.RE] = 0.1;
-      p[C.RST] = 0;
+      p[C.RFG] = 1.2;
       p[C.LSA] = 0.75;
       p[C.LSX] = -0.15;
       p[C.LE] = 1.9;
       p[C.LST] = 1.5;
       p[C.NY] = -0.3 * sm + 0.1;
       p[C.NX] = 0.25 * sm - 0.05;
-      p[C.LTA] = 0.1 + 0.08 * Math.max(0, -s);
-      p[C.RTA] = 0.1 + 0.08 * Math.max(0, s);
       break;
     }
     default: {
       // floss: straight arms swing side to side together, alternating front/back; hips swing the other way
       const sw = Math.sin(b / 2);
-      const fb = Math.cos(b / 2) >= 0 ? 1 : -1;
-      const fbs = Math.cos(b / 2) * 1.0;
-      void fb;
+      const fbs = Math.cos(b / 2);
       p[C.HXP] = -0.07 * sw;
       p[C.HROLL] = -0.12 * sw;
-      p[C.SZ] = 0.1 * sw;
-      p[C.HY] = -0.03 * bounce;
-      p[C.LK] = p[C.RK] = 0.15;
+      p[C.SZ] = 0.12 * sw;
+      p[C.LK] = p[C.RK] = 0.15 + 0.1 * Math.abs(sw);
+      p[C.LTX] = p[C.RTX] = 0.08;
+      p[C.LF] = p[C.RF] = -0.08;
       p[C.RSA] = 0.35 + 0.35 * sw;
       p[C.LSA] = 0.35 - 0.35 * sw;
       p[C.RSX] = 0.45 * fbs;
       p[C.LSX] = -0.45 * fbs;
       p[C.RE] = 0.05;
       p[C.LE] = 0.05;
+      p[C.LFG] = p[C.RFG] = 1.3;
       p[C.SY] = 0.15 * fbs;
       p[C.NZ] = 0.08 * sw;
-      p[C.LTA] = 0.06 + 0.06 * Math.max(0, sw);
-      p[C.RTA] = 0.06 + 0.06 * Math.max(0, -sw);
     }
   }
 }
 const dTmp = new Float32Array(POSE_N);
 function dance(p: Pose, c: PoseCtx) {
-  rest(p);
   const bpm = 124;
   const beat = (c.t * bpm) / 60;
   const b = beat * Math.PI * 2;
   const bar = 8; // beats per move
   const mv = Math.floor(beat / bar) % 3;
-  danceMove(p, c, mv, b);
+  rest(p, c);
+  danceMove(p, mv, b);
   // blend into the next move over the last half beat
   const into = (beat % bar) - (bar - 0.5);
   if (into > 0) {
     dTmp.set(p);
-    rest(p);
-    danceMove(p, c, (mv + 1) % 3, b);
+    rest(p, c);
+    danceMove(p, (mv + 1) % 3, b);
     const k = smooth(into / 0.5);
     for (let i = 0; i < POSE_N; i++) p[i] = dTmp[i] + (p[i] - dTmp[i]) * k;
   }
+  plant(p);
   p[C.HAPPY] = 1;
   p[C.SMILE] = 1;
   p[C.MOUTH] = 0.2;
@@ -562,21 +797,23 @@ function dance(p: Pose, c: PoseCtx) {
 }
 
 function cheer(p: Pose, c: PoseCtx) {
-  rest(p);
+  rest(p, c);
   const t = c.t;
   const up = key(t, [0, 0, 0.18, 1]);
   const pump = Math.sin(t * 8);
   const hop = Math.max(0, Math.sin(t * 8));
-  p[C.HY] = 0.05 * hop * up - 0.03;
-  p[C.LK] = p[C.RK] = 0.1 + 0.2 * (1 - hop);
-  p[C.LTX] = p[C.RTX] = 0.06 + 0.1 * (1 - hop);
-  p[C.LF] = p[C.RF] = -0.08 - 0.12 * (1 - hop);
+  const k = 0.12 + 0.25 * (1 - hop);
+  p[C.LK] = p[C.RK] = k;
+  p[C.LTX] = p[C.RTX] = k * 0.5;
+  p[C.LF] = p[C.RF] = -k * 0.5 - 0.3 * hop * up;
+  p[C.HY] = 0.05 * hop * up;
   p[C.LSA] = 0.1 + (2.45 + 0.15 * pump) * up;
   p[C.RSA] = 0.1 + (2.45 + 0.15 * pump) * up;
   p[C.LSX] = 0.25 * up;
   p[C.RSX] = 0.25 * up;
   p[C.LE] = 0.25 + 0.25 * pump;
   p[C.RE] = 0.25 + 0.25 * pump;
+  p[C.LFG] = p[C.RFG] = 1.5;
   p[C.NX] = 0.25 * up;
   p[C.SX] = 0.08 * up;
   p[C.HAPPY] = up;
@@ -593,15 +830,15 @@ function clap(p: Pose, c: PoseCtx) {
   const o = 0.5 + 0.5 * Math.cos(t * 10);
   p[C.LSX] = 0.95 * up;
   p[C.RSX] = 0.95 * up;
-  p[C.LE] = 0.12 + 1.15 * up;
-  p[C.RE] = 0.12 + 1.15 * up;
+  p[C.LE] = 0.15 + 1.15 * up;
+  p[C.RE] = 0.15 + 1.15 * up;
   p[C.LST] = 0.9 * up;
   p[C.RST] = 0.9 * up;
-  p[C.LSA] = 0.08 + (-0.2 + 0.45 * o) * up;
-  p[C.RSA] = 0.08 + (-0.2 + 0.45 * o) * up;
-  p[C.NX] = 0.05;
-  p[C.NZ] = 0.06 * Math.sin(t * 2.5);
-  p[C.HY] -= 0.012 * (1 - o);
+  p[C.LSA] = 0.08 + (-0.22 + 0.45 * o) * up;
+  p[C.RSA] = 0.08 + (-0.22 + 0.45 * o) * up;
+  p[C.LFG] = p[C.RFG] = 0.1;
+  p[C.NX] += 0.05;
+  p[C.NZ] += 0.06 * Math.sin(t * 2.5);
   p[C.HAPPY] = 0.9 * up;
   p[C.SMILE] = 1;
   p[C.MOUTH] = 0.3;
@@ -612,18 +849,19 @@ function point(p: Pose, c: PoseCtx) {
   locomotion(p, { ...c, speed: 0 });
   const t = c.t;
   const up = key(t, [0, 0, 0.18, 1]);
-  const jab = Math.sin(t * 6) * 0.04 * up;
-  p[C.RSX] = 1.5 * up + jab;
+  const jb = Math.sin(t * 6) * 0.04 * up;
+  p[C.RSX] = 1.5 * up + jb;
   p[C.RSA] = 0.1;
   p[C.RE] = 0.05;
   p[C.RST] = -0.3 * up;
+  p[C.RFG] = 0.35 + 0.9 * up;
   p[C.LSA] = 0.1 + 0.6 * up;
   p[C.LSX] = -0.15 * up;
-  p[C.LE] = 0.12 + 1.75 * up;
+  p[C.LE] = 0.15 + 1.75 * up;
   p[C.LST] = 1.5 * up;
   p[C.SY] = 0.12 * up;
   p[C.NY] = -0.1 * up;
-  p[C.NX] = 0.06 * up;
+  p[C.NX] += 0.06 * up;
   p[C.BROW] = 0.8;
   p[C.MOUTH] = 0.35 * up;
   p[C.SMILE] = 0.8;
@@ -636,13 +874,14 @@ function laugh(p: Pose, c: PoseCtx) {
   const back = key(cyc, [0, 0, 0.2, 1, 1.1, 1, 1.35, 0, 2.2, 0, 2.4, 0]);
   const fwd = key(cyc, [1.1, 0, 1.35, 1, 2.15, 1, 2.4, 0]);
   const shake = Math.sin(t * 22) * 0.035;
-  p[C.SX] = 0.28 * back - 0.45 * fwd + shake;
-  p[C.NX] = 0.35 * back - 0.1 * fwd + shake;
-  p[C.HY] -= 0.04 * fwd;
+  p[C.SX] = 0.24 * back - 0.45 * fwd + shake;
+  p[C.NX] = 0.35 * back - 0.05 * fwd + shake;
   p[C.LK] += 0.3 * fwd;
   p[C.RK] += 0.3 * fwd;
-  p[C.LTX] += 0.2 * fwd;
-  p[C.RTX] += 0.2 * fwd;
+  p[C.LTX] += 0.15 * fwd;
+  p[C.RTX] += 0.15 * fwd;
+  p[C.LF] -= 0.15 * fwd;
+  p[C.RF] -= 0.15 * fwd;
   // left hand on belly, right hand slaps the knee when folding forward
   p[C.LSX] = 0.45;
   p[C.LE] = 1.65;
@@ -651,6 +890,7 @@ function laugh(p: Pose, c: PoseCtx) {
   p[C.RSA] = 0.25 + 0.2 * back;
   p[C.RSX] = 0.25 * back + 0.35 * fwd;
   p[C.RE] = 0.35 + 0.2 * back;
+  p[C.LFG] = p[C.RFG] = 0.2;
   p[C.HAPPY] = 1;
   p[C.MOUTH] = 0.75 + 0.25 * Math.abs(Math.sin(t * 14));
   p[C.SMILE] = 1;
@@ -666,14 +906,12 @@ function flex(p: Pose, c: PoseCtx) {
   p[C.RSA] = 0.08 + 1.4 * up;
   p[C.LST] = -1.4 * up;
   p[C.RST] = -1.4 * up;
-  p[C.LE] = 0.12 + (1.7 + 0.35 * pulse) * up;
-  p[C.RE] = 0.12 + (1.7 + 0.35 * pulse) * up;
+  p[C.LE] = 0.15 + (1.7 + 0.35 * pulse) * up;
+  p[C.RE] = 0.15 + (1.7 + 0.35 * pulse) * up;
   p[C.LSX] = 0.1 * up;
   p[C.RSX] = 0.1 * up;
+  p[C.LFG] = p[C.RFG] = 0.35 + 1.2 * up;
   p[C.SX] = 0.06 * up;
-  p[C.HY] -= 0.02 * up;
-  p[C.LTA] = 0.12;
-  p[C.RTA] = 0.12;
   p[C.NX] = 0.1 * up;
   p[C.NY] = 0.3 * Math.sin(t * 1.5) * up;
   p[C.BROW] = -0.4 + 1.2 * pulse;
@@ -717,6 +955,9 @@ export function computePose(anim: AnimState, p: Pose, c: PoseCtx) {
     case "sit":
       sit(p, c);
       break;
+    case "ride":
+      ride(p, c);
+      break;
     case "talk":
       talk(p, c);
       break;
@@ -759,5 +1000,6 @@ export function fadeTime(from: AnimState, to: AnimState): number {
   if (to === "knocked") return 0.1;
   if (to === "crawl" || from === "crawl") return 0.3;
   if (to === "sit" || from === "sit") return 0.35;
+  if (to === "ride" || from === "ride") return 0.25;
   return 0.2;
 }

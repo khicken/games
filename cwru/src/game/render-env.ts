@@ -11,7 +11,25 @@ export const ENV = {
   wet: { value: 0 }, // 0..1 rain wetness (darker, glossier ground)
   sunDir: { value: new THREE.Vector3(0, 1, 0) }, // unit vector toward the sun (or moon at night)
   fogColor: { value: new THREE.Color(0xb0c4d8) },
+  camPos: { value: new THREE.Vector3() }, // camera position (grass fade, snow glints)
 };
+
+export type Season = "spring" | "summer" | "fall" | "winter";
+
+/** Season for trees and lawns: the real Cleveland calendar, or ?season=summer|fall|winter|spring to preview. */
+export function currentSeason(): Season {
+  try {
+    const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("season") : null;
+    if (q === "spring" || q === "summer" || q === "fall" || q === "winter") return q;
+  } catch {
+    // ignore
+  }
+  const d = new Date(), m = d.getMonth(), day = d.getDate();
+  if (m === 11 || m <= 2) return "winter"; // Dec..Mar: bare trees
+  if (m === 3 || (m === 4 && day < 10)) return "spring";
+  if (m <= 8 || (m === 9 && day < 8)) return "summer";
+  return "fall"; // Oct..Nov: color
+}
 
 /** GLSL snippet: snow factor for a world-space normal (call in fragment). Needs `uniform float uSnow;` */
 export const SNOW_GLSL = /* glsl */ `

@@ -1,6 +1,7 @@
 "use client";
 
-// Small shared UI pieces: key chips that follow the input device, glass panels, buttons, sliders, modal shell.
+// Small shared UI pieces in the calm style: frosted CWRU-blue glass, thin letter-spaced uppercase labels,
+// outlined keycaps that follow the input device, quiet buttons, sliders, and the glass sheet shell.
 
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { playUi } from "@/game/audio";
@@ -50,35 +51,33 @@ export function glyph(key: string, device: Device) {
   return key;
 }
 
-/** A key chip like a keycap. On gamepad shows the face button; on touch the on-screen button name. */
-export function Key({ k, device = "keyboard", className, dark }: { k: string; device?: Device; className?: string; dark?: boolean }) {
+/** A thin outlined keycap. On gamepad shows the face button (round, in its color); on touch the button name. */
+export function Key({ k, device = "keyboard", className }: { k: string; device?: Device; className?: string; dark?: boolean }) {
   const g = glyph(k, device);
   const pad = device === "gamepad" && PAD_COLOR[g];
   return (
-    <kbd
-      className={cx(
-        "inline-grid h-[1.7em] min-w-[1.7em] place-items-center px-[.45em] font-sans text-[.78em] font-extrabold leading-none not-italic",
-        pad ? "rounded-full text-white" : "rounded-[.4em] border-b-[.16em]",
-        !pad && (dark ? "border-navy/40 bg-navy text-white" : "border-sky/60 bg-white text-navy"),
-        className,
-      )}
-      style={pad ? { background: PAD_COLOR[g] } : undefined}
-    >
+    <kbd className={cx("kcap not-italic", pad && "rounded-full border-0", className)} style={pad ? { background: PAD_COLOR[g] } : undefined}>
       {g}
     </kbd>
   );
 }
 
+/** Thin uppercase label. */
+export function Lbl({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cx("lbl text-white/55", className)}>{children}</div>;
+}
+
 export function Glass({ className, children, ...p }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cx("rounded-[1rem] border border-line bg-glass shadow-[0_.6rem_2rem_rgb(0_0_0/.25)] backdrop-blur-md", className)} {...p}>
+    <div className={cx("glass rounded-[1.1rem]", className)} {...p}>
       {children}
     </div>
   );
 }
 
-type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "light" | "danger"; size?: "sm" | "md" | "lg" };
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "light" | "danger" | "text"; size?: "sm" | "md" | "lg" };
 
+/** Pill button with a letter-spaced uppercase label. "primary" is the lit glass pill, "ghost" an outline. */
 export function Btn({ variant = "ghost", size = "md", className, onClick, children, ...p }: BtnProps) {
   return (
     <button
@@ -89,15 +88,16 @@ export function Btn({ variant = "ghost", size = "md", className, onClick, childr
         onClick?.(e);
       }}
       className={cx(
-        "inline-flex cursor-pointer items-center justify-center gap-[.5em] rounded-[.8rem] font-display font-bold tracking-[.01em] transition duration-150 ease-out select-none",
-        "active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky",
-        size === "lg" && "h-[3.4rem] px-[1.6rem] text-[1.25rem]",
-        size === "md" && "h-[2.6rem] px-[1.1rem] text-[1rem]",
-        size === "sm" && "h-[2rem] px-[.8rem] text-[.85rem]",
-        variant === "primary" && "bg-force text-white shadow-[0_.5rem_1.6rem_rgb(35_89_239/.45)] hover:-translate-y-[1px] hover:bg-[#3a6cff]",
-        variant === "ghost" && "border border-white/20 bg-white/8 text-white hover:border-white/35 hover:bg-white/15",
-        variant === "light" && "bg-white text-cwru shadow-[0_.4rem_1.2rem_rgb(0_0_0/.18)] hover:-translate-y-[1px] hover:bg-sky/40",
-        variant === "danger" && "border border-copper/50 bg-copper/15 text-white hover:bg-copper/30",
+        "inline-flex cursor-pointer items-center justify-center gap-[.6em] rounded-full font-display font-semibold tracking-[.2em] uppercase transition duration-200 ease-out select-none",
+        "active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-sky",
+        size === "lg" && "h-[3rem] px-[1.6rem] text-[.86rem]",
+        size === "md" && "h-[2.5rem] px-[1.2rem] text-[.74rem]",
+        size === "sm" && "h-[2rem] px-[.9rem] text-[.66rem]",
+        variant === "primary" && "border border-white/35 bg-[linear-gradient(180deg,rgb(255_255_255/.2),rgb(166_210_230/.1))] text-white shadow-[inset_0_1px_0_rgb(255_255_255/.2),0_.5rem_1.6rem_rgb(0_48_113/.35)] hover:border-white/55 hover:bg-white/22",
+        variant === "ghost" && "border border-white/16 bg-white/[.04] text-white/85 hover:border-white/32 hover:bg-white/10 hover:text-white",
+        variant === "light" && "bg-white text-cwru hover:bg-sky",
+        variant === "danger" && "border border-copper/45 bg-copper/10 text-white/90 hover:bg-copper/25",
+        variant === "text" && "text-white/70 hover:text-white",
         className,
       )}
       {...p}
@@ -107,7 +107,7 @@ export function Btn({ variant = "ghost", size = "md", className, onClick, childr
   );
 }
 
-/** Round icon button with a label tooltip (every HUD icon is named). */
+/** Round icon button with a named tooltip (every HUD icon is named). */
 export function IconBtn({ label, hotkey, onClick, children, active, className }: { label: string; hotkey?: string; onClick: () => void; children: ReactNode; active?: boolean; className?: string }) {
   return (
     <button
@@ -120,15 +120,15 @@ export function IconBtn({ label, hotkey, onClick, children, active, className }:
         onClick();
       }}
       className={cx(
-        "group relative grid h-[2.6rem] w-[2.6rem] cursor-pointer place-items-center rounded-full border text-[1.2rem] backdrop-blur-md transition duration-150",
-        active ? "border-sky/70 bg-force text-white" : "border-line bg-glass text-white hover:bg-cwru",
+        "group relative grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full text-[1.05rem] transition duration-200",
+        active ? "border border-sky/60 bg-sky/20 text-white" : "glass-soft text-white/85 hover:bg-white/12 hover:text-white",
         className,
       )}
     >
       {children}
-      <span className="pointer-events-none absolute top-[115%] right-0 z-10 flex translate-y-[-.2rem] items-center gap-[.4rem] rounded-[.5rem] bg-navy/95 px-[.55rem] py-[.3rem] font-sans text-[.72rem] font-semibold whitespace-nowrap opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
+      <span className="lbl pointer-events-none absolute top-[118%] right-0 z-10 flex translate-y-[-.2rem] items-center gap-[.5rem] rounded-full bg-navy/80 px-[.7rem] py-[.35rem] text-[.6rem] whitespace-nowrap text-white/85 opacity-0 backdrop-blur-md transition group-hover:translate-y-0 group-hover:opacity-100">
         {label}
-        {hotkey && <Key k={hotkey} className="text-[.9em]" />}
+        {hotkey && <Key k={hotkey} className="text-[1.1em]" />}
       </span>
     </button>
   );
@@ -137,10 +137,10 @@ export function IconBtn({ label, hotkey, onClick, children, active, className }:
 export function Slider({ value, min, max, step, onChange, label, fmt }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; label: string; fmt?: (v: number) => string }) {
   const pct = ((value - min) / (max - min)) * 100;
   return (
-    <label className="flex flex-col gap-[.45rem]">
-      <span className="flex justify-between text-[.85rem] font-semibold text-white/80">
-        {label}
-        <span className="font-display font-bold text-white tabular-nums">{fmt ? fmt(value) : value}</span>
+    <label className="flex flex-col gap-[.6rem]">
+      <span className="flex items-baseline justify-between">
+        <span className="lbl text-white/60">{label}</span>
+        <span className="font-display text-[.85rem] font-light tracking-[.08em] text-white tabular-nums">{fmt ? fmt(value) : value}</span>
       </span>
       <input
         type="range"
@@ -150,7 +150,7 @@ export function Slider({ value, min, max, step, onChange, label, fmt }: { value:
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         className="cwru-range"
-        style={{ background: `linear-gradient(90deg,var(--color-force) ${pct}%,rgb(255 255 255/.15) ${pct}%)` }}
+        style={{ background: `linear-gradient(90deg,var(--color-sky) ${pct}%,rgb(255 255 255/.14) ${pct}%)` }}
       />
     </label>
   );
@@ -164,11 +164,11 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
         click();
         onChange(!on);
       }}
-      className="flex cursor-pointer items-center justify-between gap-4 text-left text-[.85rem] font-semibold text-white/80"
+      className="flex cursor-pointer items-center justify-between gap-4 text-left"
     >
-      {label}
-      <span className={cx("relative h-[1.4rem] w-[2.5rem] rounded-full transition", on ? "bg-force" : "bg-white/15")}>
-        <span className={cx("absolute top-[.2rem] h-[1rem] w-[1rem] rounded-full bg-white shadow transition-all", on ? "left-[1.3rem]" : "left-[.2rem]")} />
+      <span className="lbl text-white/60">{label}</span>
+      <span className={cx("relative h-[1.25rem] w-[2.3rem] rounded-full border transition", on ? "border-sky/70 bg-sky/35" : "border-white/20 bg-white/5")}>
+        <span className={cx("absolute top-[.15rem] h-[.82rem] w-[.82rem] rounded-full bg-white shadow transition-all", on ? "left-[1.25rem]" : "left-[.18rem] opacity-70")} />
       </span>
     </button>
   );
@@ -176,9 +176,9 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string; hint?: string }[]; onChange: (v: T) => void; label?: string }) {
   return (
-    <div className="flex flex-col gap-[.45rem]">
-      {label && <span className="text-[.85rem] font-semibold text-white/80">{label}</span>}
-      <div className="flex rounded-[.7rem] bg-white/8 p-[.2rem]">
+    <div className="flex flex-col gap-[.6rem]">
+      {label && <span className="lbl text-white/60">{label}</span>}
+      <div className="flex gap-[.3rem] rounded-full border border-white/12 bg-white/[.03] p-[.22rem]">
         {options.map((o) => (
           <button
             key={o.v}
@@ -189,8 +189,8 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
               onChange(o.v);
             }}
             className={cx(
-              "flex-1 cursor-pointer rounded-[.55rem] px-[.6rem] py-[.4rem] font-display text-[.85rem] font-bold capitalize transition",
-              value === o.v ? "bg-white text-cwru shadow" : "text-white/70 hover:text-white",
+              "lbl flex-1 cursor-pointer rounded-full px-[.4rem] py-[.5rem] text-[.62rem] transition",
+              value === o.v ? "bg-white/18 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/.3)]" : "text-white/55 hover:text-white",
             )}
           >
             {o.label}
@@ -201,20 +201,29 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   );
 }
 
-/** Full-screen dimmed sheet with a centered card. Esc closes it (handled by the app). */
+/** Dimmed backdrop with a centered frosted card. Esc closes it (handled by the app). */
 export function Sheet({ title, onClose, children, className, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; className?: string; wide?: boolean }) {
   return (
-    <div className="cwru-fade absolute inset-0 z-40 grid place-items-center bg-navy/55 p-[1rem] backdrop-blur-[6px]" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={cx("cwru-pop relative flex max-h-full w-full flex-col overflow-hidden rounded-[1.3rem] border border-line bg-[#0c1a48]/95 shadow-[0_1.5rem_4rem_rgb(0_0_0/.5)]", wide ? "max-w-[64rem]" : "max-w-[30rem]", className)}>
-        <div className="flex items-center justify-between gap-4 border-b border-line px-[1.4rem] py-[1rem]">
-          <h2 className="font-display text-[1.5rem] leading-none font-black tracking-[-.01em]">{title}</h2>
-          <button type="button" aria-label="Close" onClick={() => (click(), onClose())} className="grid h-[2.2rem] w-[2.2rem] cursor-pointer place-items-center rounded-full bg-white/10 text-[1.1rem] hover:bg-white/20">
-            <IClose />
+    <div className="cwru-fade absolute inset-0 z-40 grid place-items-center bg-navy/35 p-[1rem] backdrop-blur-[3px]" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={cx("cwru-pop glass relative flex max-h-full w-full flex-col overflow-hidden rounded-[1.3rem]", wide ? "max-w-[64rem]" : "max-w-[28rem]", className)}>
+        <div className="flex items-center justify-between gap-4 px-[1.5rem] pt-[1.3rem] pb-[.4rem]">
+          <h2 className="lbl text-[.8rem] text-white/80">{title}</h2>
+          <button type="button" aria-label="Close" onClick={() => (click(), onClose())} className="lbl cursor-pointer text-[.62rem] text-white/50 transition hover:text-white">
+            Close
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+        <div className="cwru-scroll min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
     </div>
+  );
+}
+
+/** A small close (x) icon button for glass panels. */
+export function CloseX({ onClick, label = "Close" }: { onClick: () => void; label?: string }) {
+  return (
+    <button type="button" aria-label={label} onClick={() => (click(), onClick())} className="grid h-[2rem] w-[2rem] cursor-pointer place-items-center rounded-full text-[1rem] text-white/60 transition hover:bg-white/10 hover:text-white">
+      <IClose />
+    </button>
   );
 }
 
@@ -237,4 +246,16 @@ export function useIsTouch() {
     return () => m.removeEventListener("change", f);
   }, []);
   return t;
+}
+
+/** True when the viewport is taller than wide (phones held upright). */
+export function usePortrait() {
+  const [p, setP] = useState(false);
+  useEffect(() => {
+    const f = () => setP(window.innerHeight > window.innerWidth * 1.05);
+    f();
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+  return p;
 }
