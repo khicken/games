@@ -13,8 +13,8 @@ export const REDSTONE_BLOCKS: BlockSpec[] = [
   b("comparator", { ...FLAT, shape: "comparator", solid: true, sound: "wood", textures: { top: "comparator", side: "smooth_stone" } }),
   b("powered_comparator", { ...FLAT, shape: "comparator", solid: true, sound: "wood", item: "comparator", drops: "comparator", textures: { top: "comparator_on", side: "smooth_stone" } }),
   b("lever", { ...FLAT, shape: "lever", hardness: 0.5, blastResistance: 0.5, textures: { all: "lever", side: "cobblestone" } }),
-  b("stone_button", { ...FLAT, shape: "button", hardness: 0.5, blastResistance: 0.5, textures: tex("stone"), tags: ["buttons", "stone_buttons"] }),
-  b("polished_blackstone_button", { ...FLAT, shape: "button", hardness: 0.5, blastResistance: 0.5, textures: tex("polished_blackstone"), tags: ["buttons", "stone_buttons"] }),
+  b("stone_button", { ...FLAT, shape: "button", hardness: 0.5, blastResistance: 0.5, textures: tex("stone"), tool: "pickaxe", tags: ["buttons", "stone_buttons"] }),
+  b("polished_blackstone_button", { ...FLAT, shape: "button", hardness: 0.5, blastResistance: 0.5, textures: tex("polished_blackstone"), tool: "pickaxe", tags: ["buttons", "stone_buttons"] }),
   b("stone_pressure_plate", { ...FLAT, shape: "pressure_plate", hardness: 0.5, blastResistance: 0.5, tool: "pickaxe", toolTier: 0, textures: tex("stone"), tags: ["pressure_plates"] }),
   b("polished_blackstone_pressure_plate", {
     ...FLAT, shape: "pressure_plate", hardness: 0.5, blastResistance: 0.5, tool: "pickaxe", toolTier: 0, textures: tex("polished_blackstone"), tags: ["pressure_plates"],

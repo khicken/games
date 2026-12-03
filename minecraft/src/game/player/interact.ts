@@ -164,7 +164,7 @@ export function createInteraction(p: PlayerState, input: InputApi): Interaction 
       }
       statMined(def.name);
       if (def.name.startsWith("infested_") && !silk) ctx.entities.spawn("silverfish", x + 0.5, y, z + 0.5);
-      if (tool && def.hardness !== 0) damageSlot(ctx, ctx.inventory.selected, tool.kind === "sword" ? 2 : 1);
+      if ((tool || held?.item === "trident" || held?.item === "mace") && def.hardness !== 0) damageSlot(ctx, ctx.inventory.selected, tool && tool.kind !== "sword" ? 1 : 2);
       addExhaustion(p, 0.005);
     }
   }

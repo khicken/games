@@ -130,9 +130,8 @@ export function tooltipLines(stack: ItemStack, advanced = false): string[] {
   if (stored) for (const [id, lvl] of Object.entries(stored)) lines.push(`${ENCHANTS[id]?.curse ? "§c" : "§7"}${enchantName(id, lvl)}`);
   const melee = def?.tool && def.tool.kind !== "shears" ? def.tool : WEAPON_STATS[stack.item];
   if (melee) {
-    const sharp = ench.sharpness ? 0.5 * ench.sharpness + 0.5 : 0;
     const fmt = (v: number) => String(Math.round(v * 100) / 100);
-    lines.push("", "§7When in Main Hand:", `§2 ${fmt(melee.attackDamage + sharp)} Attack Damage`, `§2 ${fmt(melee.attackSpeed)} Attack Speed`);
+    lines.push("", "§7When in Main Hand:", `§2 ${fmt(melee.attackDamage)} Attack Damage`, `§2 ${fmt(melee.attackSpeed)} Attack Speed`);
   }
   const layers = Array.isArray(stack.data?.patterns) ? (stack.data!.patterns as { pattern: string; color: string }[]) : [];
   for (const l of layers) lines.push(`§7${titleCase(l.color)} ${PATTERN_NAMES[l.pattern] ?? l.pattern}`);
