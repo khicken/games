@@ -1,103 +1,89 @@
 import { def, texOf } from "./defs";
 import { S, Tex, makeRng, mix, noiseFill, speckle, type Color } from "./paint";
-import { bricks, ore } from "./patterns";
+import { bricks, ore, pebbles } from "./patterns";
 
-const ORES: Record<string, Color[]> = {
-  coal: [0x161616, 0x262626, 0x363636, 0x464646],
-  iron: [0x8a6a52, 0xaf8e77, 0xd8af93, 0xe8c7ae],
-  copper: [0x7d3f22, 0xb05a32, 0xe0734d, 0xf09a6a],
-  gold: [0xa36d0a, 0xe6a91b, 0xfcee4b, 0xfffa9e],
-  redstone: [0x6a0000, 0xaa0000, 0xff0000, 0xff6262],
-  emerald: [0x00632a, 0x169c48, 0x40f386, 0xb4ffdb],
-  lapis: [0x0e2f7a, 0x1c48a6, 0x345ec3, 0x6e90e8],
-  diamond: [0x0d6f6c, 0x1aaaa7, 0x4aedd9, 0xd5fff6],
-};
+const NETHER_GOLD: Color[] = [0xa36d0a, 0xe6a91b, 0xfcee4b, 0xfffa9e];
 
-const BLOB_SHAPES: (readonly (readonly [number, number])[])[] = [
-  ".XX|XX.",
-  "XX|XX",
-  "XX.|.XX",
-  ".X.|XXX",
-  "XX.|XXX",
-  ".XX|XXX|.X.",
-  "XXX|XX.",
-  "X..|XXX|.XX",
+// Cluster shapes, 5-8 pixels each.
+const CLUSTERS: (readonly (readonly [number, number])[])[] = [
   ".XX|XXX|XX.",
   "XX.|XXX|.XX",
-  "X.|XX|.X",
-  "XXX|.XX",
+  ".X.|XXX|.XX",
+  "XXX|XX.|X..",
+  ".XX.|XXXX|.X..",
+  "XX..|XXXX|..X.",
+  "XXX|XXX",
+  ".XX|XXX|.X.",
 ].map((p) => p.split("|").flatMap((row, y) => [...row].flatMap((ch, x) => (ch === "X" ? [[x, y] as const] : []))));
 
-// Vanilla-style ore blobs: irregular 4-7 pixel clumps, light top-left, dark bottom-right rim,
-// and a soft shadow cast onto the stone below and right.
-function oreBlobs(t: Tex, c: readonly Color[], seed: number, count: number, size: [number, number], shadow: number): void {
+// [outline, dark, mid, light, highlight], cluster count.
+const ORE_LOOK: Record<string, [Color[], number]> = {
+  coal: [[0x505050, 0x121212, 0x1f1f1f, 0x2e2e2e, 0x4c4c4c], 5],
+  iron: [[0x6a4f3c, 0xa57f62, 0xcfa383, 0xe2bf9f, 0xf6e2cc], 4],
+  copper: [[0x5e2c18, 0xa84c28, 0xd96c38, 0xf08f55, 0xffbd8e], 4],
+  gold: [[0x6e4204, 0xc98610, 0xf2c21f, 0xfde150, 0xfffbc2], 4],
+  redstone: [[0x4e0000, 0x990000, 0xd80808, 0xff2e2e, 0xff9c9c], 5],
+  lapis: [[0x0a1a4e, 0x183891, 0x2354c0, 0x3b74e2, 0x9cbaff], 5],
+  diamond: [[0x0a4c49, 0x1f9f98, 0x45d7cb, 0x8af0e5, 0xeafffd], 4],
+  emerald: [[0x003f1a, 0x0b8a36, 0x1bc457, 0x58ee8a, 0xd4ffe3], 3],
+};
+const COPPER_TEAL = [0x3f9e7c, 0x6fd0aa];
+
+// Ore clusters: outlined in a dark tone, lit on the top-left, shaded bottom-right, one bright pixel each.
+function oreClusters(t: Tex, c: readonly Color[], seed: number, count: number, teal: boolean): void {
   const r = makeRng(seed * 13 + 5);
   const placed: [number, number][] = [];
-  for (let tries = 0; tries < count * 20 && placed.length < count; tries++) {
-    const cx = 1 + Math.floor(r() * 12);
-    const cy = 1 + Math.floor(r() * 12);
-    if (placed.some(([px, py]) => Math.abs(px - cx) < 4 && Math.abs(py - cy) < 4)) continue;
+  const all = new Set<string>();
+  const groups: [number, number][][] = [];
+  for (let tries = 0; tries < count * 40 && placed.length < count; tries++) {
+    let shape = CLUSTERS[Math.floor(r() * CLUSTERS.length)];
+    const w = Math.max(...shape.map(([x]) => x)) + 1;
+    const h = Math.max(...shape.map(([, y]) => y)) + 1;
+    if (r() < 0.5) shape = shape.map(([x, y]) => [w - 1 - x, y] as const);
+    const ox = 1 + Math.floor(r() * (15 - w));
+    const oy = 1 + Math.floor(r() * (15 - h));
+    const cx = ox + w / 2;
+    const cy = oy + h / 2;
+    if (placed.some(([px, py]) => Math.abs(px - cx) < 5 && Math.abs(py - cy) < 5)) continue;
     placed.push([cx, cy]);
-    const pool = BLOB_SHAPES.filter((sh) => sh.length >= size[0] && sh.length <= size[1]);
-    let shape = pool[Math.floor(r() * pool.length)];
-    if (r() < 0.5) shape = shape.map(([x, y]) => [2 - x, y] as const);
-    const list = shape.map(([x, y]) => [cx + x - 1, cy + y - 1] as [number, number]);
-    const cells = new Set(list.map(([x, y]) => `${x},${y}`));
-    const has = (x: number, y: number) => cells.has(`${x},${y}`);
+    const list = shape.map(([x, y]) => [ox + x, oy + y] as [number, number]);
+    groups.push(list);
+    for (const [x, y] of list) all.add(`${x},${y}`);
+  }
+  const has = (x: number, y: number) => all.has(`${x},${y}`);
+  for (const list of groups)
     for (const [x, y] of list)
-      for (const [sx, sy] of [[1, 0], [0, 1], [1, 1]] as const) if (!has(x + sx, y + sy)) t.shade(x + sx, y + sy, shadow);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const)
+        if (!has(x + dx, y + dy)) t.set(x + dx, y + dy, c[0]);
+  for (const list of groups) {
     for (const [x, y] of list) {
-      const top = !has(x, y - 1);
-      const left = !has(x - 1, y);
-      const bottom = !has(x, y + 1);
-      const right = !has(x + 1, y);
-      let k = 1;
-      if ((bottom && right) || (bottom && !top)) k = 0;
-      else if (top && left) k = 3;
-      else if (top || left) k = 2;
-      t.set(x, y, c[k]);
+      const lit = !has(x, y - 1) || !has(x - 1, y);
+      const shade = !has(x, y + 1) || !has(x + 1, y);
+      t.set(x, y, lit && !shade ? c[3] : shade && !lit ? c[1] : c[2]);
+    }
+    const top = list.reduce((a, b) => (b[0] + b[1] < a[0] + a[1] ? b : a));
+    t.set(top[0], top[1], c[4]);
+    if (teal) {
+      const [x, y] = list[1 + Math.floor(r() * (list.length - 1))];
+      t.set(x, y, COPPER_TEAL[Math.floor(r() * 2)]);
     }
   }
 }
 
-// [dark, mid, light, highlight], blob count, blob size range.
-const ORE_LOOK: Record<string, [number, [number, number]]> = {
-  coal: [7, [5, 7]],
-  iron: [6, [4, 6]],
-  gold: [6, [4, 6]],
-  redstone: [7, [4, 6]],
-  emerald: [4, [3, 5]],
-  lapis: [7, [4, 6]],
-  diamond: [5, [4, 6]],
-};
-const ORE_COLORS: Record<string, Color[]> = {
-  coal: [0x101010, 0x262626, 0x3a3a3a, 0x505050],
-  iron: [0x9b7a62, 0xc49c80, 0xd8af93, 0xeccbb2],
-  gold: [0xc07a0e, 0xe6a91b, 0xfcee4b, 0xfffcb4],
-  redstone: [0x8a0000, 0xc40000, 0xff0000, 0xff7a7a],
-  emerald: [0x007a2c, 0x17b553, 0x41f384, 0xb5ffd6],
-  lapis: [0x102a7e, 0x1c48a6, 0x345ec3, 0x7ea0f0],
-  diamond: [0x0f7e7a, 0x1fb7b1, 0x4aedd9, 0xd5fff6],
-};
-
-for (const [name, c] of Object.entries(ORES)) {
-  const look = ORE_LOOK[name];
+for (const [name, [c, count]] of Object.entries(ORE_LOOK)) {
   def(`${name}_ore`, (t, _r, s) => {
     t.copyFrom(texOf("stone"));
-    if (look) oreBlobs(t, ORE_COLORS[name], s, look[0], look[1], 0.78);
-    else ore(t, c, s, 7);
-    if (name === "copper") speckle(t, makeRng(s), 0x5aa883, 0.02);
+    oreClusters(t, c, s, count, name === "copper");
   });
   def(`deepslate_${name}_ore`, (t, _r, s) => {
     t.copyFrom(texOf("deepslate"));
-    if (look) oreBlobs(t, ORE_COLORS[name], s, look[0], look[1], 0.72);
-    else ore(t, c, s, 7, 0.6);
-    if (name === "copper") speckle(t, makeRng(s), 0x4e957a, 0.02);
+    // Black coal needs a lighter rim to stand out on dark deepslate.
+    oreClusters(t, name === "coal" ? [0x6a6b74, ...c.slice(1)] : c, s, count, name === "copper");
   });
 }
 def("nether_gold_ore", (t, _r, s) => {
   t.copyFrom(texOf("netherrack"));
-  ore(t, ORES.gold, s, 8);
+  ore(t, NETHER_GOLD, s, 8);
 });
 def("nether_quartz_ore", (t, _r, s) => {
   t.copyFrom(texOf("netherrack"));
@@ -198,18 +184,26 @@ def("netherite_block", (t, _r, s) => {
   t.hline(2, 13, 7, 0x312c2d).hline(2, 13, 8, 0x564e4f);
 });
 
+// Raw ore block: tightly packed rounded lumps of the material with dark creases.
 function raw(t: Tex, c: readonly Color[], seed: number): void {
-  const r = makeRng(seed);
-  noiseFill(t, c.slice(1, 4), seed, { cells: 4, grain: 0.6, contrast: 1.4 });
-  for (let k = 0; k < 10; k++) {
-    const x = Math.floor(r() * S);
-    const y = Math.floor(r() * S);
-    t.set(x, y, c[4]).set(x + 1, y, c[3]).set(x, y + 1, c[0]).set(x + 1, y + 1, c[1]);
-  }
+  pebbles(t, {
+    grid: 4,
+    extra: 3,
+    gap: 0.6,
+    gapColors: [c[0]],
+    colors: c.slice(1, 4),
+    light: 1.12,
+    dark: 0.85,
+    round: 0.3,
+    grain: 0.1,
+    seed,
+  });
+  const r = makeRng(seed + 1);
+  for (let k = 0; k < 8; k++) t.set(Math.floor(r() * S), Math.floor(r() * S), c[4]);
 }
-def("raw_iron_block", (t, _r, s) => raw(t, [0x6e5341, 0x9a7a62, 0xb89a80, 0xd5b79c, 0xe9d4bf], s));
-def("raw_copper_block", (t, _r, s) => raw(t, [0x7a3b20, 0x9a5032, 0xc06b45, 0xd88d62, 0xeba987], s));
-def("raw_gold_block", (t, _r, s) => raw(t, [0x9a5d06, 0xc98a12, 0xe6b52a, 0xf7d64c, 0xfff08e], s));
+def("raw_iron_block", (t, _r, s) => raw(t, [0x7a5c47, 0xa9876b, 0xc4a284, 0xd6b799, 0xeedac4], s));
+def("raw_copper_block", (t, _r, s) => raw(t, [0x6a301a, 0xb4582f, 0xcf6d40, 0xe08752, 0x4fb08c], s));
+def("raw_gold_block", (t, _r, s) => raw(t, [0x8a5404, 0xd99a14, 0xeeb825, 0xf8d23e, 0xfff3a0], s));
 
 const AMETHYST = [0x4e3083, 0x6a48a8, 0x8562c2, 0x9a7ad5, 0xb99cea, 0xdcc8fb];
 def("amethyst_block", (t, r, s) => {

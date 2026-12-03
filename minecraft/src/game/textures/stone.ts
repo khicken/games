@@ -1,6 +1,6 @@
 import { def, texOf } from "./defs";
-import { S, Tex, makeRng, mix, noiseFill, scale, speckle, type Color } from "./paint";
-import { bricks, chiseledFrame, cobble, cracks, moss, polished, streaks, tiles } from "./patterns";
+import { S, Tex, fbm, makeRng, mix, noiseFill, scale, speckle, type Color } from "./paint";
+import { bricks, chiseledFrame, cobble, cracks, moss, pebbles, polished, streaks, tiles } from "./patterns";
 
 export const STONE = [0x686868, 0x747474, 0x7f7f7f, 0x8a8a8a, 0x969696];
 const COBBLE = [0x5f5f5f, 0x6f6f6f, 0x7f7f7f, 0x8e8e8e, 0x9e9e9e, 0xadadad];
@@ -25,8 +25,34 @@ function speckled(t: Tex, c: readonly Color[], seed: number, p = 0.1): void {
   speckle(t, r, c[0], p * 0.6);
 }
 
-def("stone", (t, _r, s) => stoneNoise(t, STONE, s));
-def("cobblestone", (t, _r, s) => cobble(t, COBBLE.slice(1), s, 0x4a4a4a, 10));
+// Flat mid grey with soft low-contrast blotches and a few short darker dashes.
+def("stone", (t, r, s) => {
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const v = fbm(s, x, y, 4, 2) + (r() - 0.5) * 0.16;
+      t.set(x, y, v < 0.36 ? STONE[1] : v > 0.64 ? STONE[3] : STONE[2]);
+    }
+  for (let k = 0; k < 9; k++) {
+    const x = Math.floor(r() * S);
+    const y = Math.floor(r() * S);
+    const dark = k < 6;
+    const len = 1 + Math.floor(r() * 3);
+    for (let i = 0; i < len; i++) t.set((x + i) % S, y, dark ? STONE[0] : STONE[4]);
+  }
+});
+def("cobblestone", (t, _r, s) =>
+  void pebbles(t, {
+    grid: 3,
+    extra: 3,
+    gap: 1.15,
+    gapColors: [0x3e3e3e, 0x464646, 0x525252],
+    colors: [0x6c6c6c, 0x777777, 0x828282, 0x8c8c8c, 0x969696],
+    light: 1.25,
+    dark: 0.78,
+    round: 0.12,
+    seed: s,
+  }),
+);
 def("mossy_cobblestone", (t, _r, s) => {
   t.copyFrom(texOf("cobblestone"));
   moss(t, s, MOSS, 0.45);
@@ -84,7 +110,24 @@ def("andesite", (t, r, s) => {
 });
 def("polished_andesite", (t, _r, s) => polished(t, ANDESITE, s));
 
-def("deepslate", (t, _r, s) => streaks(t, DEEPSLATE.slice(0, 5), s, true));
+// Blue-grey with horizontal layers: each row has its own tone, broken by short light and dark dashes.
+const DEEPSLATE_LAYERS = [0x2e2f36, 0x393a42, 0x43444d, 0x4d4e57, 0x5a5b65];
+def("deepslate", (t, r, s) => {
+  for (let y = 0; y < S; y++) {
+    const band = fbm(s, 0, y, 8, 1);
+    for (let x = 0; x < S; x++) {
+      const v = band * 0.75 + fbm(s + 7, x, y * 4, 4, 2) * 0.25 + (r() - 0.5) * 0.12;
+      t.set(x, y, DEEPSLATE_LAYERS[Math.max(0, Math.min(3, Math.floor(v * 4.2 - 0.1)))]);
+    }
+  }
+  for (let k = 0; k < 14; k++) {
+    const x = Math.floor(r() * S);
+    const y = Math.floor(r() * S);
+    const len = 2 + Math.floor(r() * 5);
+    const c = k % 2 ? DEEPSLATE_LAYERS[0] : DEEPSLATE_LAYERS[4];
+    for (let i = 0; i < len; i++) t.set((x + i) % S, y, c);
+  }
+});
 def("deepslate_top", (t, _r, s) => stoneNoise(t, DEEPSLATE.slice(0, 5), s));
 def("cobbled_deepslate", (t, _r, s) => cobble(t, DEEPSLATE.slice(1), s, 0x26262a, 12));
 def("polished_deepslate", (t, _r, s) => polished(t, DEEPSLATE, s));

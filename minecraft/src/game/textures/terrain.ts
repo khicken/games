@@ -1,6 +1,6 @@
 import { def, texOf } from "./defs";
 import { S, Tex, fbm, makeRng, mix, noiseFill, speckle, type Color, type Rng } from "./paint";
-import { cobble, cracks } from "./patterns";
+import { cracks, pebbles } from "./patterns";
 
 export const DIRT = [0x593d29, 0x6c4a32, 0x79553a, 0x8b6143, 0x966c4a, 0xb9855c];
 export const GRASS_GRAY = [0x6e6e6e, 0x7d7d7d, 0x8c8c8c, 0x9a9a9a, 0xa8a8a8, 0xb8b8b8];
@@ -132,11 +132,21 @@ const RED_SAND = [0x93460f, 0xae5a1d, 0xbe6621, 0xc96f28, 0xd8853c];
 def("sand", (t, _r, s) => sand(t, s, SAND));
 def("red_sand", (t, _r, s) => sand(t, s, RED_SAND));
 
-const GRAVEL = [0x4f4848, 0x6a6363, 0x7f7a7a, 0x8f8787, 0xa49c9c];
-def("gravel", (t, r, s) => {
-  cobble(t, GRAVEL.slice(1), s, GRAVEL[0], 26);
-  speckle(t, r, 0x9a8a84, 0.05);
-});
+// Packed small pebbles in grey, light grey and brownish grey with dark gaps.
+def("gravel", (t, _r, s) =>
+  void pebbles(t, {
+    grid: 5,
+    extra: 6,
+    gap: 0.75,
+    gapColors: [0x403a3a, 0x4a4444, 0x575050],
+    colors: [0x6e6a6a, 0x7c7a7a, 0x8a8686, 0x9a9796, 0xa29f9c, 0x84746a, 0x93857b, 0x6b5f58],
+    light: 1.15,
+    dark: 0.8,
+    round: 0.1,
+    grain: 0.1,
+    seed: s,
+  }),
+);
 
 function suspicious(t: Tex, base: string, stage: number, seed: number): void {
   t.copyFrom(texOf(base));
