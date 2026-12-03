@@ -22,6 +22,7 @@ import { leadInteract } from "../systems/features/leads";
 import { mobEffectDeath, mobEffectHurt } from "../systems/brewing/effects";
 import { seatTick } from "./riding";
 import { linksFromSave, linksToSave } from "./links";
+import { chunkKey } from "../world/store";
 
 const MISC_SIZE: Record<string, [number, number]> = {
   item: [0.25, 0.25],
@@ -115,6 +116,9 @@ export type MirrorEntities = EntityApi & { tickMirror(): void; create(type: stri
 export function createEntities(getCtx: () => GameCtx): MirrorEntities {
   const list: Entity[] = [];
   const byId = new Map<number, Entity>();
+  const stash = new Map<number, EntitySave[]>();
+  const STASH_EVERY = 20;
+  let stashClock = 0;
   const grid = new Map<number, Entity[]>();
   const spare: Entity[][] = [];
   let nextId = 1;
@@ -588,6 +592,10 @@ export function createEntities(getCtx: () => GameCtx): MirrorEntities {
     },
     tick(ctx) {
       simCenters(ctx);
+      if (++stashClock % STASH_EVERY === 0) {
+        stashUnloaded(ctx);
+        reviveLoaded(ctx);
+      }
       const n = list.length;
       for (let i = 0; i < n && i < list.length; i++) {
         const e = list[i];
@@ -634,21 +642,8 @@ export function createEntities(getCtx: () => GameCtx): MirrorEntities {
       rebuildGrid();
     },
     save() {
-      const out: EntitySave[] = [];
-      const kept = list.filter((e) => !e.dead && !e.data._remove);
-      const copies = kept.map((e) => ({ e, data: stripData(e.data) }));
-      linksToSave(new Map(kept.map((e) => [e.id, e])), copies);
-      for (const { e, data } of copies) {
-        if (isMob(e.type)) {
-          data.health = e.health;
-          if (e.effects.length) data.effects = e.effects.map((f) => ({ ...f }));
-        }
-        if (PROJECTILES.has(e.type) || e.type === "tnt" || e.type === "falling_block" || e.type === "item" || e.type === "xp_orb") {
-          data.vel = [e.body.vel.x, e.body.vel.y, e.body.vel.z];
-          data.age = e.age;
-        }
-        out.push({ type: e.type, x: e.body.pos.x, y: e.body.pos.y, z: e.body.pos.z, yaw: e.yaw, data });
-      }
+      const out = toSaves(list.filter((e) => !e.dead && !e.data._remove));
+      for (const saves of stash.values()) out.push(...saves);
       out.push({ type: "__spawned", x: 0, y: 0, z: 0, data: { chunks: [...spawner.visited] } });
       return out;
     },
@@ -656,34 +651,125 @@ export function createEntities(getCtx: () => GameCtx): MirrorEntities {
       for (const e of list) e.data._remove = true;
       purge();
       views.clear();
-      const loaded: Entity[] = [];
+      stash.clear();
+      const rest: EntitySave[] = [];
       for (const s of saves) {
-        if (s.type === "__spawned") {
-          spawner.visited.clear();
-          for (const k of (s.data?.chunks as number[]) ?? []) spawner.visited.add(k);
+        if (s.type !== "__spawned") {
+          rest.push(s);
           continue;
         }
-        const data = { ...(s.data ?? {}) };
-        const age = typeof data.age === "number" && !isMob(s.type) ? data.age : 0;
-        if (!isMob(s.type)) delete data.age;
-        const e = spawn(s.type, s.x, s.y, s.z, { ...data, yaw: s.yaw });
-        if (!e) continue;
-        loaded.push(e);
-        e.age = age;
-        if (typeof s.yaw === "number") {
-          e.yaw = s.yaw;
-          e.headYaw = s.yaw;
-        }
+        spawner.visited.clear();
+        for (const k of (s.data?.chunks as number[]) ?? []) spawner.visited.add(k);
       }
-      linksFromSave(loaded);
+      fromSaves(rest);
       rebuildGrid();
+    },
+    stashed: () => {
+      let n = 0;
+      for (const saves of stash.values()) n += saves.length;
+      return n;
     },
     dispose() {
       views.dispose();
       list.length = 0;
       byId.clear();
       grid.clear();
+      stash.clear();
     },
   };
+
+  function toSaves(kept: Entity[]): EntitySave[] {
+    const out: EntitySave[] = [];
+    const copies = kept.map((e) => ({ e, data: stripData(e.data) }));
+    linksToSave(new Map(kept.map((e) => [e.id, e])), copies);
+    for (const { e, data } of copies) {
+      if (isMob(e.type)) {
+        data.health = e.health;
+        if (e.effects.length) data.effects = e.effects.map((f) => ({ ...f }));
+      }
+      if (PROJECTILES.has(e.type) || e.type === "tnt" || e.type === "falling_block" || e.type === "item" || e.type === "xp_orb") {
+        data.vel = [e.body.vel.x, e.body.vel.y, e.body.vel.z];
+        data.age = e.age;
+      }
+      out.push({ type: e.type, x: e.body.pos.x, y: e.body.pos.y, z: e.body.pos.z, yaw: e.yaw, data });
+    }
+    return out;
+  }
+
+  function fromSaves(saves: EntitySave[]): Entity[] {
+    const loaded: Entity[] = [];
+    for (const s of saves) {
+      const data = { ...(s.data ?? {}) };
+      const age = typeof data.age === "number" && !isMob(s.type) ? data.age : 0;
+      if (!isMob(s.type)) delete data.age;
+      const e = spawn(s.type, s.x, s.y, s.z, { ...data, yaw: s.yaw });
+      if (!e) continue;
+      loaded.push(e);
+      e.age = age;
+      if (typeof s.yaw === "number") {
+        e.yaw = s.yaw;
+        e.headYaw = s.yaw;
+      }
+    }
+    linksFromSave(loaded);
+    return loaded;
+  }
+
+  // Like vanilla's chunk entity storage: an entity whose chunk unloads is kept as a save record and
+  // comes back when the chunk loads again. Live entities in unloaded chunks never despawn or age,
+  // so walking in one direction used to pile up every animal and dropped item it passed.
+  function stashUnloaded(ctx: GameCtx) {
+    let linked: Set<number> | null = null;
+    const groups = new Map<number, Entity[]>();
+    for (const e of list) {
+      if (e.data._remove || e.dead || e.data._fly !== undefined || e.type === "player") continue;
+      const x = Math.floor(e.body.pos.x), z = Math.floor(e.body.pos.z);
+      if (ctx.world.isLoaded(x, z)) continue;
+      if (!linked) linked = linkedIds(ctx);
+      if (linked.has(e.id) || hasLink(e)) continue;
+      const k = chunkKey(x >> 4, z >> 4);
+      let g = groups.get(k);
+      if (!g) groups.set(k, (g = []));
+      g.push(e);
+    }
+    if (!groups.size) return;
+    for (const [k, g] of groups) {
+      const saves = toSaves(g);
+      const had = stash.get(k);
+      if (had) had.push(...saves);
+      else stash.set(k, saves);
+      for (const e of g) e.data._remove = true;
+    }
+    purge();
+    rebuildGrid();
+  }
+
+  function reviveLoaded(ctx: GameCtx) {
+    let any = false;
+    for (const [k, saves] of stash) {
+      const s = saves[0];
+      if (!ctx.world.isLoaded(Math.floor(s.x), Math.floor(s.z))) continue;
+      stash.delete(k);
+      fromSaves(saves);
+      any = true;
+    }
+    if (any) rebuildGrid();
+  }
+
+  function hasLink(e: Entity) {
+    const d = e.data;
+    return d.mount !== undefined || d.hooked !== undefined || d.caravanHead !== undefined || d.leash !== undefined;
+  }
+
+  function linkedIds(ctx: GameCtx) {
+    const out = new Set<number>();
+    const everyone = (ctx as GameCtx & { playersAll?: () => GameCtx["player"][] }).playersAll?.() ?? [ctx.player];
+    for (const pl of everyone) if (typeof pl.vehicle === "number") out.add(pl.vehicle);
+    for (const e of list) {
+      const d = e.data;
+      for (const v of [d.mount, d.hooked, d.caravanHead, (d.leash as { entity?: unknown } | undefined)?.entity]) if (typeof v === "number") out.add(v);
+    }
+    return out;
+  }
 }
 
