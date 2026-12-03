@@ -1,4 +1,4 @@
-import { SOLID } from "../blocks/registry";
+import { BLOCKS, SOLID } from "../blocks/registry";
 import { IMPLICIT_WATER, WATER_ID, WATER_SOURCE } from "../blocks/waterlog";
 import { occludes, resetT } from "./box";
 import { M, OFF, OPP, PX, PY, PZ, SHADE } from "./ctx";
@@ -11,6 +11,11 @@ export const FLAG_STILL = 2;
 export const FLAG_LAVA = 4;
 
 let group = 0;
+
+// Ice is translucent and not a full-cube occluder, but a fluid face against it would sit in the same plane as the ice
+// face and blend over it at grazing angles, so fluid skips faces that touch ice.
+export const ICE_LIKE = new Uint8Array(4096);
+for (const d of BLOCKS) if (d.name === "ice" || d.name === "frosted_ice") ICE_LIKE[d.id] = 1;
 
 export function levelHeight(meta: number): number {
   if (meta === 0) return 8 / 9;
@@ -140,17 +145,19 @@ export function meshFluid() {
     put(1, 0, sw - e, 1, uv[2], uv[3]);
     put(2, 1, se - e, 1, uv[4], uv[5]);
     put(3, 1, ne - e, 0, uv[6], uv[7]);
-    for (let k = 0; k < 4; k++) lightMax(pi, pi + PY, k);
-    setColor(flowing ? flow : still, (flowing ? FLAG_SCROLL : FLAG_STILL) | lava, 1);
-    emitQuad(b);
-    emitQuad(b, true);
+    if (!ICE_LIKE[blocks[pi + PY] & 0xfff]) {
+      for (let k = 0; k < 4; k++) lightMax(pi, pi + PY, k);
+      setColor(flowing ? flow : still, (flowing ? FLAG_SCROLL : FLAG_STILL) | lava, 1);
+      emitQuad(b);
+      emitQuad(b, true);
+    }
   }
   for (let f = 0; f < 6; f++) {
     if (f === 2) continue;
     const npi = pi + OFF[f];
     const ns = blocks[npi];
     if (groupAt(npi) === group) continue;
-    if (occludes(ns, OPP[f])) continue;
+    if (occludes(ns, OPP[f]) || ICE_LIKE[ns & 0xfff]) continue;
     for (let k = 0; k < 4; k++) lightMax(pi, npi, k);
     if (f === 3) {
       put(0, 0, 0, 1, 0, 16);
