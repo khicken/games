@@ -31,6 +31,9 @@ const PAD: Record<string, string> = {
   WASD: "LS",
   Mouse: "RS",
   "1-8": "D←",
+  B: "R3",
+  Q: "L3",
+  K: "LB",
 };
 const TOUCH: Record<string, string> = {
   E: "Use",
@@ -42,6 +45,9 @@ const TOUCH: Record<string, string> = {
   C: "Crouch",
   WASD: "Stick",
   Mouse: "Drag",
+  B: "Bike",
+  K: "Board",
+  Q: "Bell",
 };
 const PAD_COLOR: Record<string, string> = { A: "#61a530", B: "#d63d1f", X: "#2359ef", Y: "#ff9239" };
 

@@ -211,6 +211,7 @@ export interface InputState {
   device: "keyboard" | "gamepad" | "touch";
   // Activities (bike, Spartan Dash, tag, nearby chat). Optional so older constructors still type-check.
   bike?: boolean; // B / R3 pressed this frame: summon, mount or get off the bike
+  board?: boolean; // K / LB pressed this frame: skateboard on (drop it and hop on) or off (pick it up)
   bell?: boolean; // Q / L3 pressed this frame: ring the bike bell
   tag?: boolean; // T / D-pad left pressed this frame: challenge, accept or join a tag game
   no?: boolean; // N / D-pad down pressed this frame: "Not now" on a tag invite
@@ -218,7 +219,7 @@ export interface InputState {
   nearChat?: boolean; // "/" pressed this frame: UI opens the chat box in nearby mode
 }
 
-export type TouchButton = "jump" | "primary" | "guard" | "interact" | "grab" | "run" | "crawl" | "bike" | "bell" | "tag" | "no" | "giveUp";
+export type TouchButton = "jump" | "primary" | "guard" | "interact" | "grab" | "run" | "crawl" | "bike" | "board" | "bell" | "tag" | "no" | "giveUp";
 
 export interface Input {
   readonly state: InputState;
@@ -272,7 +273,15 @@ export type AnimState =
   | "knocked"
   | "talk"
   | "ride" // on a bike: seated, hands on bars, legs pedal with the speed phase
+  | "scoot" // on an e-scooter: standing, both hands on the T-bar, left foot forward on the deck
+  | "skate" // on a skateboard: side stance (regular, left foot forward), knees bent, arms out for balance
+  | "push" // on a skateboard: front foot on the board, back foot kicks the ground
   | EmoteId;
+
+/** What a player rides. "none" = on foot. */
+export type Vehicle = "none" | "bike" | "scooter" | "skate";
+/** Spartan Dash leaderboard a run counts on: the fastest thing ridden during the run. */
+export type DashMode = "foot" | "skate" | "scooter" | "bike";
 
 export interface Avatar {
   readonly root: THREE.Group; // feet at local origin, faces -z
@@ -343,7 +352,7 @@ export interface NetPlayerSnap {
   speed: number;
   anim: AnimState;
   held: Held;
-  bike?: boolean; // riding a bike (state byte 27; absent from older clients = false)
+  veh?: Vehicle; // what they ride (state byte 27: bit 0 = bike, bits 1-2 = 1 scooter / 2 skateboard; absent = on foot)
 }
 
 export interface RemotePlayer extends NetPlayerSnap {
@@ -364,7 +373,7 @@ export type NetEvent =
   // Activities. Every one is validated in net-wire.ts cleanEvent.
   | { t: "near"; text: string } // nearby chat: sent only to peers within NEAR_CHAT_M; receivers check the distance again
   | { t: "bell"; x: number; z: number } // bike bell, heard nearby
-  | { t: "dash"; ms: number; bike: boolean } // finished the Spartan Dash: everyone shows a system line
+  | { t: "dash"; ms: number; bike: boolean; mode?: DashMode } // finished the Spartan Dash: everyone shows a system line (bike kept for older clients)
   | { t: "tagInvite"; to: string; rid: string } // challenge `to` to a round of tag (rid: round id chosen by the inviter)
   | { t: "tagReply"; to: string; rid: string; ok: boolean }
   | { t: "tagJoin"; rid: string } // a nearby player asks to join a running round
@@ -480,7 +489,9 @@ export type GameEvent =
   | { t: "say"; who: string; text: string; x: number; y: number; z: number } // NPC speech bubble
   | { t: "shake"; amount: number }
   // Activities
-  | { t: "bike"; kind: "summon" | "mount" | "dismount" | "bell" | "brake" | "crash"; x: number; z: number; far?: boolean }
+  | { t: "bike"; kind: "summon" | "mount" | "dismount" | "bell" | "brake" | "crash"; x: number; z: number; far?: boolean; veh?: Vehicle }
+  // Racks, scooters and skateboards: take / dock at a rack, board down / picked up, ollie pop, landing clack, kerb bump
+  | { t: "ride"; kind: "take" | "dock" | "board" | "pickup" | "pop" | "clack" | "bump"; veh: Vehicle; x: number; z: number }
   | { t: "dash"; kind: "count" | "go" | "check" | "finish" | "best" | "quit" }
   | { t: "tag"; kind: "invite" | "start" | "it" | "tagged" | "end" | "win" | "lose" | "no" };
 
@@ -493,6 +504,8 @@ export interface Audio {
   setAmbience(o: { hours: number; weather: Weather; zone: string | null; crowd: number }): void;
   setVolume(master: number): void;
   ui(kind: "click" | "hover" | "open" | "close" | "chat" | "join" | "leave" | "xp"): void;
+  /** Continuous ride sound for the local player: e-scooter whine, skateboard wheel roll. Call every frame. */
+  ride?(veh: Vehicle, speed: number, grounded: boolean): void;
   dispose(): void;
 }
 // export function createAudio(): Audio
@@ -543,7 +556,7 @@ export interface DashCheck {
 }
 
 export interface ActivityHud {
-  bike: { riding: boolean; parkedNear: boolean; speed: number }; // speed m/s
+  bike: { riding: boolean; parkedNear: boolean; speed: number; kind?: Vehicle }; // speed m/s; kind = what is ridden
   chatMode: "campus" | "near";
   // Spartan Dash. null = not running and not near the start pad.
   dash: {
@@ -556,6 +569,7 @@ export interface ActivityHud {
     checks: DashCheck[];
     best: number | null; // personal best (seconds) for the current mode
     bike: boolean; // this run counts on the bike board
+    mode?: DashMode; // the board this run counts on
     giveUp: number; // 0..1 while H is held
     result: { t: number; best: boolean; prev: number | null } | null; // in "done"
   } | null;
@@ -579,6 +593,7 @@ export interface ActivityHud {
 // Commands from the activities UI (buttons) into the game.
 export type ActivityCmd =
   | { t: "bike" }
+  | { t: "board" }
   | { t: "tagAccept" }
   | { t: "tagDecline" }
   | { t: "dashStart" }

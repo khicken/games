@@ -1,11 +1,12 @@
 // Spartan Dash: a timed run across campus through six real CWRU checkpoints, in order.
 // Start on the glowing pad on the Case Quad (E), or from a menu (start() walks you to the pad).
 // 3-2-1, go; a CWRU-blue beam marks the next checkpoint and a thin one the checkpoint after it.
-// Hold H to give up. Separate personal bests on foot and on a bike (a run counts as a bike run if
-// you ride at any point), saved in localStorage. A finish is broadcast as a system chat line.
+// Hold H to give up. Separate personal bests on foot, skateboard, scooter and bike (a run counts on the board of
+// the fastest thing you rode at any point: bike > scooter > skateboard > foot), saved in localStorage.
+// A finish is broadcast as a system chat line.
 
 import * as THREE from "three";
-import type { DashCheck, GameEvent, InputState, World } from "./contracts";
+import type { DashCheck, DashMode, GameEvent, InputState, Vehicle, World } from "./contracts";
 import { anchorNear, findZone } from "./life-places";
 import type { PlayerX } from "./player";
 
@@ -27,18 +28,18 @@ const GIVE_UP_S = 1;
 const DONE_S = 7;
 const STORE = "cwru-dash-v1";
 
-export interface DashBest {
-  foot: number | null;
-  bike: number | null;
-}
+// Same store as before: older saves ({foot, bike}) load as-is, the new boards start empty.
+export type DashBest = Record<DashMode, number | null>;
+const RANK: Record<DashMode, number> = { foot: 0, skate: 1, scooter: 2, bike: 3 };
+const modeOf = (v: Vehicle): DashMode => (v === "none" ? "foot" : v);
 
 function loadBest(): DashBest {
   try {
     const j = JSON.parse(localStorage.getItem(STORE) || "null") as Partial<DashBest> | null;
     const ok = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 10 && n < 36000 ? n : null);
-    return { foot: ok(j?.foot), bike: ok(j?.bike) };
+    return { foot: ok(j?.foot), skate: ok(j?.skate), scooter: ok(j?.scooter), bike: ok(j?.bike) };
   } catch {
-    return { foot: null, bike: null };
+    return { foot: null, skate: null, scooter: null, bike: null };
   }
 }
 function saveBest(b: DashBest) {
@@ -173,6 +174,7 @@ export interface DashHud {
   checks: DashCheck[];
   best: number | null;
   bike: boolean;
+  mode: DashMode;
   giveUp: number;
   result: { t: number; best: boolean; prev: number | null } | null;
 }
@@ -190,10 +192,10 @@ export interface Dash {
   /** Start now (from a menu or E on the pad): walks you to the pad if you are elsewhere. */
   start(): void;
   quit(): void;
-  /** Reads interact (E on the pad; cleared when used) and giveUp. riding: on a bike this frame. */
-  update(dt: number, input: InputState, riding: boolean, giveUpUi: boolean): GameEvent[];
+  /** Reads interact (E on the pad; cleared when used) and giveUp. veh: what you ride this frame. */
+  update(dt: number, input: InputState, veh: Vehicle, giveUpUi: boolean): GameEvent[];
   /** A finished run to broadcast, once. */
-  takeFinish(): { ms: number; bike: boolean } | null;
+  takeFinish(): { ms: number; bike: boolean; mode: DashMode } | null;
   /** XP earned by the last finish, once. */
   takeXp(): number;
   hud(): DashHud | null;
@@ -239,11 +241,11 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
   let t = 0;
   let next = 0;
   let splits: (number | null)[] = ROUTE.map(() => null);
-  let bikeRun = false;
+  let runMode: DashMode = "foot";
   let hold = 0;
   let doneT = 0;
   let result: DashHud["result"] = null;
-  let finish: { ms: number; bike: boolean } | null = null;
+  let finish: { ms: number; bike: boolean; mode: DashMode } | null = null;
   let xp = 0;
   let best = loadBest();
   let lastCount = 0;
@@ -275,7 +277,7 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
     next = 0;
     hold = 0;
     splits = ROUTE.map(() => null);
-    bikeRun = player.riding;
+    runMode = modeOf(player.vehicle);
     result = null;
     placeMarkers();
   };
@@ -309,7 +311,7 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
       ev.push({ t: "dash", kind: "quit" });
       ev.push({ t: "toast", text: "Spartan Dash: you gave up", icon: "🏳️" });
     },
-    update(dt, input, riding, giveUpUi) {
+    update(dt, input, veh, giveUpUi) {
       const drain = () => {
         const o = ev.slice();
         ev.length = 0;
@@ -349,9 +351,10 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
         }
       } else if (phase === "run") {
         t += dt;
-        if (riding) bikeRun = true;
+        const vm = modeOf(veh);
+        if (RANK[vm] > RANK[runMode]) runMode = vm;
         const c = checkpoints[next];
-        const r = riding ? CHECK_R_BIKE : CHECK_R;
+        const r = veh !== "none" ? CHECK_R_BIKE : CHECK_R;
         if (c && Math.hypot(P.x - c.x, P.z - c.z) < r && Math.abs(P.y - world.heightAt(c.x, c.z)) < 6) {
           splits[next] = t;
           next++;
@@ -360,7 +363,7 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
             doneT = 0;
             nextMarker.hide();
             afterMarker.hide();
-            const key = bikeRun ? "bike" : "foot";
+            const key = runMode;
             const prev = best[key];
             const isBest = prev == null || t < prev;
             if (isBest) {
@@ -368,7 +371,7 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
               saveBest(best);
             }
             result = { t, best: isBest, prev };
-            finish = { ms: Math.round(t * 1000), bike: bikeRun };
+            finish = { ms: Math.round(t * 1000), bike: runMode === "bike", mode: runMode };
             xp = 50 + (isBest ? 50 : 0);
             ev.push({ t: "dash", kind: isBest ? "best" : "finish" });
           } else {
@@ -404,7 +407,7 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
       const padD = Math.hypot(P.x - pad.x, P.z - pad.z);
       if (phase === "idle" && padD > PAD_NEAR) return null;
       const target = phase === "idle" ? pad : phase === "done" ? null : checkpoints[next] ?? null;
-      const mode = phase === "idle" ? (player.riding ? "bike" : "foot") : bikeRun ? "bike" : "foot";
+      const mode = phase === "idle" ? modeOf(player.vehicle) : runMode;
       return {
         phase: phase === "idle" ? "start" : phase,
         count: Math.max(1, Math.ceil(count)),
@@ -415,6 +418,7 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
         checks: checkpoints.map((c, i) => ({ name: c.name, done: splits[i] != null, split: splits[i] })),
         best: best[mode],
         bike: mode === "bike",
+        mode,
         giveUp: Math.min(1, hold / GIVE_UP_S),
         result: phase === "done" ? result : null,
       };

@@ -5,8 +5,11 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { GameEvent, InputState, RemotePlayer, World } from "./contracts";
-import type { PlayerX } from "./player";
+import type { GameEvent, InputState, RemotePlayer, Vehicle, World } from "./contracts";
+import { RIDE_SPECS, type PlayerX } from "./player";
+import { createVehicleMesh, type VehicleMesh } from "./life-vehicles";
+import { createRacks, type RackNear, type Racks } from "./life-racks";
+import { Kit } from "./world-kit";
 
 // Bike frame, in bike space: origin on the ground under the saddle, -z forward (the rider's avatar root sits here).
 const WHEEL_R = 0.34;
@@ -107,6 +110,28 @@ function build(): { m: Mats; g: Geos } {
   return { m, g: { frame, accent, metal, dark, tire, rim, crank, stand, red, lamp } };
 }
 
+/** One parked bike (upright, no stand) as a single vertex-colored geometry, for the instanced bikes in the racks. */
+export function bikeKitGeo(): THREE.BufferGeometry {
+  const { m, g } = build();
+  const col = (mat: THREE.Material) => (mat as THREE.MeshStandardMaterial).color;
+  const k = new Kit();
+  const mt = new THREE.Matrix4();
+  k.add(g.frame.clone(), col(m.frame));
+  k.add(g.accent.clone(), col(m.accent));
+  k.add(g.metal.clone(), col(m.metal));
+  k.add(g.dark.clone(), col(m.dark));
+  k.add(g.red.clone(), col(m.red));
+  k.add(g.lamp.clone(), col(m.lamp));
+  for (const z of [REAR_Z, FRONT_Z]) {
+    k.add(g.tire.clone(), col(m.tire), mt.makeTranslation(0, WHEEL_R, z));
+    k.add(g.rim.clone(), col(m.metal), mt.makeTranslation(0, WHEEL_R, z));
+  }
+  k.add(g.crank.clone(), col(m.metal), mt.makeTranslation(BB.x, BB.y, BB.z));
+  for (const x of Object.values(g)) x.dispose();
+  for (const x of Object.values(m)) x.dispose();
+  return k.build();
+}
+
 function acquire() {
   if (!shared) shared = { ...build(), refs: 0 };
   shared.refs++;
@@ -181,43 +206,71 @@ export interface BikeHud {
   riding: boolean;
   parkedNear: boolean;
   speed: number;
+  kind: Vehicle;
 }
 
 export interface Bikes {
   readonly group: THREE.Group;
-  /** Local bike. Reads input.bike / bell / interact (clears interact when it uses it). */
+  readonly racks: Racks;
+  /** Local vehicle. Reads input.bike / board / bell / interact (clears interact when it uses it). */
   update(dt: number, input: InputState, blocked: boolean): GameEvent[];
-  /** Bikes under remote riders; lean comes from their turn rate. setRoll writes the rider's roll. */
+  /** Vehicles under remote riders (by their net `veh`); lean comes from their turn rate. setRoll writes the rider's roll. */
   syncRemotes(dt: number, rp: ReadonlyMap<string, RemotePlayer>, setRoll: (id: string, roll: number) => void): void;
   hud(): BikeHud;
+  /** Rack prompt for E ("Take scooter · 3/5", "Dock bike"), or null. */
+  prompt(): string | null;
   dispose(): void;
 }
+
+type Kind = Exclude<Vehicle, "none">;
+const RACK_R = 2.4; // m: E takes / docks this close to a rack slot
+const ABANDON_T = 45; // s: a rack vehicle left lying around goes back to its rack
+const NAMES: Record<Kind, string> = { bike: "bike", scooter: "scooter", skate: "skateboard" };
 
 export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): Bikes {
   const group = new THREE.Group();
   group.name = "bikes";
   scene.add(group);
-  const mine = createBikeMesh();
-  mine.root.visible = false;
-  group.add(mine.root);
+  const racks = createRacks(scene, world);
+  let mine: VehicleMesh | null = null;
+  let kind: Kind | null = null;
+  let src: { rack: number; slot: number } | null = null; // where a rack vehicle came from
   const ev: GameEvent[] = [];
 
   type Mode = "none" | "rolling" | "parked" | "ridden";
   let mode: Mode = "none";
-  let bx = 0, by = 0, bz = 0, byaw = 0, blean = 0;
+  let bx = 0, by = 0, bz = 0, byaw = 0, blean = 0, bpitch = 0;
   let fromX = 0, fromZ = 0, rollT = 0, rollMax = ROLL_T;
-  let farT = 0;
+  let farT = 0, idleT = 0;
   let lastX = 0, lastZ = 0;
   let brakeCd = 0, bellCd = 0;
   let wasBraking = false;
   const probe = new THREE.Vector3();
-  const remoteBikes = new Map<string, { mesh: BikeMesh; x: number; z: number; yaw: number; lean: number }>();
+  const remoteBikes = new Map<string, { mesh: VehicleMesh; x: number; z: number; yaw: number; lean: number }>();
 
   const open = (x: number, z: number) => {
     probe.set(x, world.heightAt(x, z) + 0.1, z);
     if (world.collide(probe, 0.5, 1.5)) return false;
     const s = world.surfaceAt(x, z);
     return s !== "water";
+  };
+  const useMesh = (k: Kind) => {
+    if (mine && mine.kind === k) return mine;
+    mine?.dispose();
+    mine = createVehicleMesh(k);
+    group.add(mine.root);
+    return mine;
+  };
+  const hide = () => {
+    if (mine) mine.root.visible = false;
+  };
+  /** The current vehicle goes away: a rack vehicle back to its slot, a summoned bike / board just vanishes. */
+  const vanish = () => {
+    if (src) racks.restore(src.rack, src.slot);
+    src = null;
+    kind = null;
+    mode = "none";
+    hide();
   };
 
   const summon = () => {
@@ -241,34 +294,41 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
       sx = tx - fx * SUMMON_FROM * 0.5 + rx * SUMMON_FROM * k;
       sz = tz - fz * SUMMON_FROM * 0.5 + rz * SUMMON_FROM * k;
     }
-    const inSight = mode === "parked" && Math.hypot(bx - P.x, bz - P.z) < 45;
+    const inSight = kind === "bike" && mode === "parked" && Math.hypot(bx - P.x, bz - P.z) < 45;
     if (inSight) {
       // your parked bike is in sight: it rolls over from where it is
       sx = bx;
       sz = bz;
+    } else {
+      vanish();
+      kind = "bike";
     }
+    useMesh("bike").root.visible = true;
     fromX = sx;
     fromZ = sz;
     bx = sx;
     bz = sz;
     by = world.heightAt(sx, sz);
     byaw = Math.atan2(-(tx - sx), -(tz - sz));
+    bpitch = 0;
     rollT = 0;
     rollMax = Math.min(2.2, Math.max(0.7, Math.hypot(tx - sx, tz - sz) / 9));
     mode = "rolling";
-    mine.root.visible = true;
-    ev.push({ t: "bike", kind: "summon", x: sx, z: sz });
+    ev.push({ t: "bike", kind: "summon", x: sx, z: sz, veh: "bike" });
   };
 
   const mount = () => {
+    if (!kind) return;
     const P = player.state;
-    // hop on: the saddle is where the bike stands
+    // hop on: the rider stands / sits where the vehicle stands
     player.teleport(bx, bz, byaw);
-    player.ride(true, byaw);
+    player.ride(true, byaw, kind);
+    useMesh(kind).root.visible = true;
     mode = "ridden";
+    idleT = 0;
     lastX = P.x;
     lastZ = P.z;
-    ev.push({ t: "bike", kind: "mount", x: bx, z: bz });
+    ev.push({ t: "bike", kind: "mount", x: bx, z: bz, veh: kind });
   };
 
   const getOff = (fallen: boolean) => {
@@ -277,44 +337,146 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
     by = P.y;
     bz = P.z;
     byaw = P.yaw;
-    blean = fallen ? FALLEN_LEAN : PARK_LEAN;
+    bpitch = 0;
+    blean = kind === "skate" ? 0 : fallen ? FALLEN_LEAN : kind === "scooter" ? 0.12 : PARK_LEAN;
     if (player.riding) player.ride(false);
+    by = world.heightAt(bx, bz) > by - 0.3 ? Math.max(world.heightAt(bx, bz), Math.min(by, world.floorAt(bx, bz, by + 0.2, 0.3))) : by;
     mode = "parked";
     farT = 0;
-    if (!fallen) ev.push({ t: "bike", kind: "dismount", x: bx, z: bz });
+    idleT = 0;
+    if (!fallen) ev.push({ t: "bike", kind: "dismount", x: bx, z: bz, veh: kind ?? "bike" });
+  };
+
+  const canAct = () => {
+    const P = player.state;
+    return P.stunned <= 0 && P.grounded && !player.crawling;
+  };
+
+  /** Rack action E would do now: dock what you ride, or take one out. */
+  const rackAction = (): { act: "dock" | "take"; near: RackNear } | null => {
+    const P = player.state;
+    if (mode === "ridden") {
+      if (!src || (kind !== "bike" && kind !== "scooter")) return null;
+      const near = racks.nearest(P.x, P.z, RACK_R + 0.6, kind);
+      return near && near.open > 0 ? { act: "dock", near } : null;
+    }
+    const near = racks.nearest(P.x, P.z, RACK_R);
+    return near && near.free > 0 ? { act: "take", near } : null;
+  };
+
+  const take = (near: RackNear) => {
+    const P = player.state;
+    const r = near.rack;
+    // whatever you had goes away (rack vehicles go home)
+    if (mode !== "none") vanish();
+    const s = racks.take(r.i, P.x, P.z);
+    if (s === null) return;
+    const sl = r.slots[s];
+    // wheel it out of the slot and turn it around, facing away from the rack
+    const ox = Math.sin(sl.yaw), oz = Math.cos(sl.yaw);
+    let x = sl.x + ox * 1.3, z = sl.z + oz * 1.3;
+    if (!open(x, z)) (x = sl.x + ox * 0.7), (z = sl.z + oz * 0.7);
+    kind = r.kind;
+    src = { rack: r.i, slot: s };
+    bx = x;
+    bz = z;
+    by = world.heightAt(x, z);
+    byaw = sl.yaw + Math.PI;
+    useMesh(kind);
+    ev.push({ t: "ride", kind: "take", veh: kind, x, z });
+    mount();
+  };
+
+  const dock = (near: RackNear) => {
+    const P = player.state;
+    const s = racks.dock(near.rack.i, P.x, P.z);
+    if (s === null) return;
+    const k = kind ?? "bike";
+    if (player.riding) player.ride(false);
+    // step back from the rack a little so you are not inside the parked vehicle
+    const sl = near.rack.slots[s];
+    const ox = Math.sin(sl.yaw), oz = Math.cos(sl.yaw);
+    player.teleport(sl.x + ox * 1.1, sl.z + oz * 1.1, sl.yaw);
+    src = null;
+    kind = null;
+    mode = "none";
+    hide();
+    ev.push({ t: "ride", kind: "dock", veh: k, x: sl.x, z: sl.z });
+  };
+
+  const board = () => {
+    const P = player.state;
+    if (mode !== "none") vanish();
+    kind = "skate";
+    src = null;
+    bx = P.x;
+    bz = P.z;
+    by = P.y;
+    byaw = P.yaw;
+    useMesh("skate");
+    ev.push({ t: "ride", kind: "board", veh: "skate", x: P.x, z: P.z });
+    mount();
   };
 
   return {
     group,
+    racks,
     update(dt, input, blocked) {
       ev.length = 0;
       const P = player.state;
       brakeCd -= dt;
       bellCd -= dt;
+      racks.update(dt);
 
-      // thrown off (crash, knocked by a snowball or a jab): the bike falls over where it was
+      // thrown off (crash, knocked by a snowball or a jab): it falls over where it was
       if (mode === "ridden" && !player.riding) getOff(true);
 
+      if (input.interact && !blocked) {
+        const ra = rackAction();
+        if (ra) {
+          input.interact = false;
+          if (ra.act === "dock") dock(ra.near);
+          else if (canAct()) take(ra.near);
+        } else if (mode === "ridden") {
+          input.interact = false; // E gets off (not "talk")
+          getOff(false);
+        } else if (mode === "parked" && src && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R && canAct()) {
+          input.interact = false;
+          if (Math.abs(blean) > 1 || kind === "skate") byaw = P.yaw;
+          mount();
+        }
+      }
       if (input.bike && !blocked) {
         if (mode === "ridden") getOff(false);
-        else if (P.stunned <= 0 && P.grounded && !player.crawling) {
-          if (mode === "parked" && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R) {
+        else if (canAct()) {
+          if (mode === "parked" && kind === "bike" && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R) {
             // stand it up first if it fell
             byaw = Math.abs(blean) > 1 ? P.yaw : byaw;
             mount();
           } else if (mode !== "rolling") summon();
         }
       }
-      if (mode === "ridden" && input.interact) {
-        input.interact = false; // E gets off (not "talk")
-        getOff(false);
+      if (input.board && !blocked) {
+        if (mode === "ridden" && kind === "skate") {
+          // step off and pick the board up
+          player.ride(false);
+          ev.push({ t: "ride", kind: "pickup", veh: "skate", x: P.x, z: P.z });
+          vanish();
+        } else if (mode === "ridden") {
+          getOff(false);
+          vanish();
+          if (canAct()) board();
+        } else if (canAct()) {
+          if (mode === "parked" && kind === "skate" && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R) mount();
+          else board();
+        }
       }
-      if (input.bell && bellCd <= 0 && (mode === "ridden" || (mode === "parked" && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R))) {
+      if (input.bell && bellCd <= 0 && kind !== "skate" && (mode === "ridden" || (mode === "parked" && kind === "bike" && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R))) {
         bellCd = 0.35;
-        ev.push({ t: "bike", kind: "bell", x: P.x, z: P.z });
+        ev.push({ t: "bike", kind: "bell", x: P.x, z: P.z, veh: kind ?? "bike" });
       }
 
-      if (mode === "rolling") {
+      if (mode === "rolling" && mine) {
         rollT += dt;
         const k = Math.min(1, rollT / rollMax);
         // ease out: fast in, settles beside you
@@ -338,52 +500,60 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
             mode = "parked";
           }
         }
-      } else if (mode === "ridden") {
+      } else if (mode === "ridden" && mine) {
         const d = Math.hypot(P.x - lastX, P.z - lastZ);
-        mine.spin(player.bike.v >= 0 ? d : -d);
+        const B = player.bike;
+        mine.spin(B.v >= 0 ? d : -d);
         bx = P.x;
         by = P.y;
         bz = P.z;
         byaw = P.yaw;
-        blean = player.bike.lean;
-        const br = player.bike.braking && player.bike.v > 4;
-        if (br && !wasBraking && brakeCd <= 0) {
-          brakeCd = 0.8;
-          ev.push({ t: "bike", kind: "brake", x: P.x, z: P.z });
+        blean = B.lean;
+        // skateboard ollie: tail pops, nose rises, levels out before the landing
+        const air = kind === "skate" && !B.grounded ? B.airT : 0;
+        const goal = air > 0 ? 0.34 * Math.sin(Math.PI * Math.min(1, air / 0.5)) : 0;
+        bpitch += (goal - bpitch) * (1 - Math.exp(-dt * 22));
+        if (kind !== "skate") {
+          const br = B.braking && B.v > 4;
+          if (br && !wasBraking && brakeCd <= 0) {
+            brakeCd = 0.8;
+            ev.push({ t: "bike", kind: "brake", x: P.x, z: P.z, veh: kind ?? "bike" });
+          }
+          wasBraking = br;
         }
-        wasBraking = br;
       } else if (mode === "parked") {
-        farT = Math.hypot(bx - P.x, bz - P.z) > DESPAWN_D ? farT + dt : 0;
-        if (farT > DESPAWN_T) {
-          mode = "none";
-          mine.root.visible = false;
-        }
+        const far = Math.hypot(bx - P.x, bz - P.z);
+        farT = far > (kind === "skate" ? 40 : src ? 120 : DESPAWN_D) ? farT + dt : 0;
+        idleT += dt;
+        if (farT > (src ? 8 : kind === "skate" ? 10 : DESPAWN_T) || (src && idleT > ABANDON_T && far > 6)) vanish();
       }
       lastX = P.x;
       lastZ = P.z;
-      if (mode !== "none") mine.set(bx, by, bz, byaw, blean, mode === "parked");
+      if (mode !== "none" && mine) mine.set(bx, by, bz, byaw, blean, mode === "parked" && kind !== "skate", bpitch);
       return ev;
     },
     syncRemotes(dt, rp, setRoll) {
       for (const [id, r] of remoteBikes) {
         const p = rp.get(id);
-        if (!p || !p.bike) {
+        if (!p || !p.veh || p.veh === "none" || p.veh !== r.mesh.kind) {
           r.mesh.dispose();
           remoteBikes.delete(id);
           setRoll(id, 0);
         }
       }
       for (const p of rp.values()) {
-        if (!p.bike) continue;
+        const k = p.veh;
+        if (!k || k === "none") continue;
         let r = remoteBikes.get(p.id);
         if (!r) {
-          r = { mesh: createBikeMesh(), x: p.x, z: p.z, yaw: p.yaw, lean: 0 };
+          r = { mesh: createVehicleMesh(k), x: p.x, z: p.z, yaw: p.yaw, lean: 0 };
           group.add(r.mesh.root);
           remoteBikes.set(p.id, r);
         }
+        const S = RIDE_SPECS[k];
         const dyaw = Math.atan2(Math.sin(p.yaw - r.yaw), Math.cos(p.yaw - r.yaw));
         const rate = dt > 0 ? dyaw / dt : 0;
-        const goal = Math.max(-0.42, Math.min(0.42, rate * p.speed * 0.055));
+        const goal = Math.max(-S.leanMax, Math.min(S.leanMax, rate * p.speed * S.leanK));
         r.lean += (goal - r.lean) * (1 - Math.exp(-dt * 6));
         const d = Math.hypot(p.x - r.x, p.z - r.z);
         const fwd = -Math.sin(p.yaw) * (p.x - r.x) - Math.cos(p.yaw) * (p.z - r.z);
@@ -391,7 +561,8 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
         r.x = p.x;
         r.z = p.z;
         r.yaw = p.yaw;
-        r.mesh.set(p.x, p.y, p.z, p.yaw, r.lean, false);
+        const up = k === "skate" ? p.y - world.heightAt(p.x, p.z) : 0;
+        r.mesh.set(p.x, p.y, p.z, p.yaw, r.lean, false, up > 0.06 ? Math.min(0.3, up * 0.8) : 0);
         setRoll(p.id, r.lean);
       }
     },
@@ -401,12 +572,20 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
         riding: mode === "ridden",
         parkedNear: mode === "parked" && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R,
         speed: mode === "ridden" ? Math.abs(player.bike.v) : 0,
+        kind: kind ?? "none",
       };
     },
+    prompt() {
+      const ra = rackAction();
+      if (!ra) return null;
+      const r = ra.near.rack;
+      return ra.act === "dock" ? `Dock ${NAMES[r.kind]}` : `Take ${NAMES[r.kind]} · ${ra.near.free}/${r.slots.length}`;
+    },
     dispose() {
-      mine.dispose();
+      mine?.dispose();
       for (const r of remoteBikes.values()) r.mesh.dispose();
       remoteBikes.clear();
+      racks.dispose();
       scene.remove(group);
     },
   };

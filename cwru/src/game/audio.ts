@@ -6,6 +6,7 @@ import type { Audio, GameEvent, Weather } from "./contracts";
 import { type Core, createCore } from "./audio-core";
 import { playEvent, uiSound } from "./audio-sfx";
 import { createAmbience, type AmbState } from "./audio-amb";
+import { createRideLoop, type RideLoop } from "./audio-ride";
 
 type UiKind = Parameters<Audio["ui"]>[0];
 
@@ -83,6 +84,8 @@ export function setMasterVolume(v: number) {
 export function createAudio(): Audio {
   listen();
   let amb: ReturnType<typeof createAmbience> | null = null;
+  let rideLoop: RideLoop | null = null;
+  let rideOn = false;
   let disposed = false;
   let ambState: AmbState = { hours: 15, weather: "snow" as Weather, zone: null, crowd: 0 };
 
@@ -116,6 +119,18 @@ export function createAudio(): Audio {
       }
     },
     setVolume: setMasterVolume,
+    ride(veh, speed, grounded) {
+      try {
+        if (veh === "none" && !rideOn) return; // nothing playing: no work on foot
+        const c = core();
+        if (!c) return;
+        if (!rideLoop) rideLoop = createRideLoop(c);
+        rideLoop.set(veh, speed, grounded);
+        rideOn = veh !== "none";
+      } catch {
+        /* never throw */
+      }
+    },
     ui(kind) {
       try {
         const c = core();
@@ -132,6 +147,12 @@ export function createAudio(): Audio {
         /* ignore */
       }
       amb = null;
+      try {
+        rideLoop?.dispose();
+      } catch {
+        /* ignore */
+      }
+      rideLoop = null;
     },
   };
 }

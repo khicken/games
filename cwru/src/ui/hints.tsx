@@ -25,6 +25,8 @@ export const HINTS: Hint[] = [
   { id: "emote", keys: ["1-8"], label: "Emote", codes: ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8"] },
   { id: "primary", keys: ["F"], label: "Jab / throw", codes: ["KeyF"] },
   { id: "crawl", keys: ["C"], label: "Crouch", codes: ["KeyC"] },
+  { id: "bike", keys: ["B"], label: "Bike", codes: ["KeyB"] },
+  { id: "board", keys: ["K"], label: "Skateboard", codes: ["KeyK"] },
 ];
 
 const MAX_SHOWN = 4;
@@ -94,7 +96,10 @@ const ROWS: { k: string[]; label: string }[] = [
   { k: ["Shift"], label: "Run (hold)" },
   { k: ["Space"], label: "Jump" },
   { k: ["C"], label: "Crouch / crawl" },
-  { k: ["E"], label: "Use: talk, feed, sit, buy" },
+  { k: ["E"], label: "Use: talk, feed, sit, buy; take / dock at a bike or scooter rack" },
+  { k: ["B"], label: "Bike: call it, get on / off" },
+  { k: ["K"], label: "Skateboard: drop it and ride, pick it up" },
+  { k: ["Q"], label: "Bell (on a bike or scooter)" },
   { k: ["R"], label: "Grab: snowball, frisbee, drop" },
   { k: ["F"], label: "Jab, or throw what you hold" },
   { k: ["G"], label: "Block (hold)" },

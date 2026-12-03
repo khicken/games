@@ -12,6 +12,7 @@ import type {
   NetEvent,
   NetPlayerSnap,
   TopStyle,
+  Vehicle,
 } from "./contracts";
 import { ROOM_WORDS } from "./net-words";
 
@@ -21,6 +22,9 @@ export const ANIMS: readonly AnimState[] = [
   "idle", "walk", "run", "jump", "fall", "crouch", "crawl", "sit", "jab", "guard", "throw", "hit", "knocked", "talk",
   ...EMOTES,
   "ride",
+  "scoot",
+  "skate",
+  "push",
 ];
 export const HELDS: readonly Held[] = ["none", "frisbee", "snowball", "coffee", "book", "phone"];
 const HAIRS: readonly HairStyle[] = ["buzz", "short", "curly", "afro", "long", "bun", "ponytail", "bald"];
@@ -201,7 +205,9 @@ export function cleanEvent(raw: unknown): NetEvent | null {
     case "dash": {
       const ms = num(e.ms, 0, 3600e3, -1);
       // a run under 20 s is not possible on foot or bike: drop it
-      return ms >= 20000 ? { t: "dash", ms: Math.round(ms), bike: e.bike === true } : null;
+      if (ms < 20000) return null;
+      const mode = e.mode === "foot" || e.mode === "skate" || e.mode === "scooter" || e.mode === "bike" ? e.mode : e.bike === true ? "bike" : "foot";
+      return { t: "dash", ms: Math.round(ms), bike: mode === "bike", mode };
     }
     case "tagInvite":
       return validId(e.to) && validRid(e.rid) ? { t: "tagInvite", to: e.to, rid: e.rid } : null;
@@ -227,7 +233,8 @@ export function cleanEvent(raw: unknown): NetEvent | null {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Position snapshot: 28 bytes, latest wins. Byte 27 is flags (bit 0: on a bike); older 27-byte frames read as 0.
+// Position snapshot: 28 bytes, latest wins. Byte 27 is the vehicle: bit 0 = bike (what older clients read), bits 1-2 =
+// 1 scooter / 2 skateboard (older clients see those players on foot). Older 27-byte frames read as on foot.
 // t is the sender's own clock (ms), only compared to itself.
 // ---------------------------------------------------------------------------------------------
 
@@ -238,7 +245,16 @@ const YAW_Q = 32767 / Math.PI;
 
 export type StateFrame = NetPlayerSnap & { t: number };
 
-export const newFrame = (): StateFrame => ({ t: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", bike: false });
+export const newFrame = (): StateFrame => ({ t: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", veh: "none" });
+
+export function vehByte(v: Vehicle | undefined): number {
+  return v === "bike" ? 1 : v === "scooter" ? 2 : v === "skate" ? 4 : 0;
+}
+export function byteVeh(b: number): Vehicle {
+  if (b & 1) return "bike";
+  const k = (b >> 1) & 3;
+  return k === 1 ? "scooter" : k === 2 ? "skate" : "none";
+}
 
 export function wrapAngle(a: number): number {
   a = (a + Math.PI) % (Math.PI * 2);
@@ -256,7 +272,7 @@ export function packState(out: DataView, t: number, s: NetPlayerSnap): void {
   out.setUint16(23, Math.round(num(s.speed, 0, 60) * 1000));
   out.setUint8(25, Math.max(0, ANIMS.indexOf(s.anim)));
   out.setUint8(26, Math.max(0, HELDS.indexOf(s.held)));
-  if (out.byteLength > 27) out.setUint8(27, s.bike ? 1 : 0);
+  if (out.byteLength > 27) out.setUint8(27, vehByte(s.veh));
 }
 
 export function unpackState(v: DataView, f: StateFrame): boolean {
@@ -272,7 +288,7 @@ export function unpackState(v: DataView, f: StateFrame): boolean {
   f.speed = Math.min(60, v.getUint16(23) / 1000);
   f.anim = ANIMS[v.getUint8(25)] ?? "idle";
   f.held = HELDS[v.getUint8(26)] ?? "none";
-  f.bike = v.byteLength > 27 ? (v.getUint8(27) & 1) === 1 : false;
+  f.veh = v.byteLength > 27 ? byteVeh(v.getUint8(27)) : "none";
   return true;
 }
 

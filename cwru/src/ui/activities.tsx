@@ -5,7 +5,7 @@
 // #003071 and force blue #2359EF) so it sits on top of whatever the rest of the HUD looks like.
 
 import type { CSSProperties, ReactNode } from "react";
-import type { ActivityHud, Game, HudState } from "@/game/contracts";
+import type { ActivityHud, DashMode, Game, HudState } from "@/game/contracts";
 import { playUi } from "@/game/audio";
 
 const NAVY = "#003071";
@@ -85,14 +85,17 @@ function Arrow({ bearing }: { bearing: number }) {
   );
 }
 
+const MODE_NAME: Record<DashMode, string> = { foot: "on foot", skate: "skateboard", scooter: "scooter", bike: "bike" };
+const MODE_TAG: Record<DashMode, string> = { foot: "", skate: " · Skateboard", scooter: " · Scooter", bike: " · Bike" };
+
 function DashCard({ d, game, touch }: { d: NonNullable<ActivityHud["dash"]>; game: Game; touch: boolean }) {
   if (d.phase === "start") {
     return (
       <div style={{ ...glass, borderRadius: "1.1rem", padding: ".9rem 1.1rem", width: "17rem" }}>
         <div style={{ ...lbl, color: "#a6d2e6" }}>Spartan Dash</div>
-        <div style={{ fontSize: ".86rem", fontWeight: 300, marginTop: ".35rem", lineHeight: 1.35 }}>Six checkpoints from the Quad to PBL. On foot or on a bike.</div>
+        <div style={{ fontSize: ".86rem", fontWeight: 300, marginTop: ".35rem", lineHeight: 1.35 }}>Six checkpoints from the Quad to PBL. On foot, skateboard, scooter or bike.</div>
         <div style={{ display: "flex", gap: "1rem", marginTop: ".55rem", ...lbl, fontSize: ".52rem", color: "rgba(255,255,255,.7)" }}>
-          <span>Best {d.bike ? "bike" : "on foot"} · {d.best != null ? fmt(d.best) : "—"}</span>
+          <span>Best {MODE_NAME[d.mode ?? (d.bike ? "bike" : "foot")]} · {d.best != null ? fmt(d.best) : "—"}</span>
           {d.dist != null && d.dist > 2.5 && <span>Pad {fmtM(d.dist)}</span>}
         </div>
         <div style={{ marginTop: ".7rem" }}>
@@ -107,7 +110,7 @@ function DashCard({ d, game, touch }: { d: NonNullable<ActivityHud["dash"]>; gam
   return (
     <div style={{ ...glass, borderRadius: "1.1rem", padding: ".8rem 1.1rem", width: "17rem" }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-        <span style={{ ...lbl, color: "#a6d2e6" }}>Spartan Dash{d.bike ? " · Bike" : ""}</span>
+        <span style={{ ...lbl, color: "#a6d2e6" }}>Spartan Dash{MODE_TAG[d.mode ?? (d.bike ? "bike" : "foot")]}</span>
         <span style={{ ...lbl, fontSize: ".5rem", color: "rgba(255,255,255,.6)" }}>Best {d.best != null ? fmt(d.best) : "—"}</span>
       </div>
       <div data-dash-time style={{ fontSize: "2rem", fontWeight: 200, fontVariantNumeric: "tabular-nums", letterSpacing: ".02em", lineHeight: 1.1, marginTop: ".2rem" }}>
@@ -278,7 +281,7 @@ export function Activities({ hud, game }: { hud: HudState; game: Game }) {
                 type="button"
                 onPointerDown={(e) => {
                   e.stopPropagation();
-                  const b = c.key === "Bike" ? "bike" : c.key === "Bell" ? "bell" : c.key === "Tag" ? "tag" : null;
+                  const b = c.key === "Bike" ? "bike" : c.key === "Board" ? "board" : c.key === "Bell" ? "bell" : c.key === "Tag" ? "tag" : null;
                   if (b) {
                     game.touch.setTouchButton(b, true);
                     setTimeout(() => game.touch.setTouchButton(b, false), 60);
