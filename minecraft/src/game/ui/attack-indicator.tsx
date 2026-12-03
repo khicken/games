@@ -18,11 +18,21 @@ const swordUrl = (on: boolean) =>
 export function AttackIndicator({ state, width, height }: { state: HudState; width: number; height: number }) {
   const mode = activeSettings().attackIndicator;
   const f = state.attack ?? 1;
-  if (mode === "off" || f >= 1 || state.gameMode === "spectator" || state.dead) return null;
+  const ready = mode === "crosshair" && !!state.attackReady && !state.thirdPerson;
+  if (mode === "off" || (f >= 1 && !ready) || state.gameMode === "spectator" || state.dead) return null;
   const cx = Math.floor(width / 2);
   if (mode === "crosshair") {
     if (state.thirdPerson) return null;
     const x = cx - 8, y = Math.floor(height / 2) - 7 + 16;
+    // Vanilla crosshair_attack_indicator_full: a solid bar with a notch pointing down, shown over a target at full charge.
+    if (f >= 1) {
+      return (
+        <>
+          <div style={{ position: "absolute", left: x, top: y, width: 16, height: 4, background: "#ffffff" }} />
+          <div style={{ position: "absolute", left: x + 6, top: y + 4, width: 4, height: 2, background: "#ffffff" }} />
+        </>
+      );
+    }
     return (
       <>
         <div style={{ position: "absolute", left: x, top: y, width: 16, height: 4, background: "rgba(150,150,150,0.65)" }} />

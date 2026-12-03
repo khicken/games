@@ -2,6 +2,7 @@ import type { ContainerView, Dim, EntityApi, GameCtx, GameEvent, HudState, Quali
 import { AIR, DAY_TICKS, MIN_Y, idOf, stateOf } from "./contracts";
 import { BLOCKS, blockDef, blockId } from "./blocks/registry";
 import { itemDef } from "./items/registry";
+import { mobDef } from "./entities/registry";
 import { isPotionItem, potionItemName, potionOf } from "./items/potions";
 import { createAudio, type GameAudio } from "./audio";
 import { createEntities } from "./entities";
@@ -13,7 +14,7 @@ import { portalArrived } from "./mechanics/portal";
 import { buildPortal as forcePortal, forgetPortal, nearestKnown, scanPortal } from "./mechanics/portal-link";
 import { createInput, createPlayer } from "./player";
 import { setKeyBinds } from "./player/input";
-import { attackStats, attackStrength } from "./player/stats";
+import { attackReady, attackStats, attackStrength } from "./player/stats";
 import { createTouchControls, isTouchDevice } from "./player/touch";
 import { CAVE_CULL } from "./render/cave-cull";
 import { createRenderer } from "./render";
@@ -766,10 +767,16 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       mountJump: player.mountJump(),
       mountJumpCooldown: player.vehicle != null && Number(entities.get(player.vehicle)?.data.dashCd ?? 0) > 0,
       thirdPerson: player.thirdPerson,
-      attack: attackStrength((player as typeof player & { attackTicker: number }).attackTicker, attackStats(held).speed),
+      attack: attackStrength((player as typeof player & { attackTicker: number }).attackTicker, attackStats(held).speed, 0),
+      attackReady: attackReady((player as typeof player & { attackTicker: number }).attackTicker, attackStats(held).speed, livingTarget()),
     };
     if (debugOn) h.debug = debugLines();
     return h;
+  }
+
+  function livingTarget() {
+    const t = player.targetEntity && entities.get(player.targetEntity.id);
+    return !!t && !t.dead && !!mobDef(t.type);
   }
 
   let gpu = "";

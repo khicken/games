@@ -61,6 +61,7 @@ export function createInteraction(p: PlayerState, input: InputApi): Interaction 
   let rightDelay = 0;
   let lastTarget: RaycastHit | null = null;
   let targetPlayer: number | null = null; // another player in multiplayer, picked like an entity
+  let lastHeld: string | null | undefined; // vanilla Player.lastItemInMainHand: another item in hand restarts the attack charge
 
   const reach = () => BLOCK_REACH + (p.gameMode === "creative" ? CREATIVE_REACH_BONUS : 0);
   const entityReach = () => ENTITY_REACH + (p.gameMode === "creative" ? CREATIVE_ENTITY_BONUS : 0);
@@ -392,6 +393,9 @@ export function createInteraction(p: PlayerState, input: InputApi): Interaction 
       rightDelay = 0;
     },
     tick(ctx) {
+      const heldItem = ctx.inventory.held()?.item ?? null;
+      if (lastHeld !== undefined && heldItem !== lastHeld) p.attackTicker = 0;
+      lastHeld = heldItem;
       p.attackTicker++;
       if (rightDelay > 0) rightDelay--;
       if (p.dead || !input.enabled) {
