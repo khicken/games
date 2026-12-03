@@ -18,6 +18,8 @@ const CORRUPT: Record<string, string> = {
   swiftness: "slowness", long_swiftness: "long_slowness", leaping: "slowness", long_leaping: "long_slowness",
   healing: "harming", strong_healing: "strong_harming", poison: "harming", long_poison: "harming", strong_poison: "strong_harming",
   night_vision: "invisibility", long_night_vision: "long_invisibility",
+  water_breathing: "harming", long_water_breathing: "harming",
+  slow_falling: "slowness", long_slow_falling: "long_slowness",
 };
 
 const TYPES = new Set<string>(POTION_TYPES);
