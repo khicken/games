@@ -393,7 +393,8 @@ function sleepTick(e: Entity, ctx: GameCtx, bed: P3 | null, night: boolean): boo
 const SLEPT_WINDOW = 24000;
 const slept = (v: Entity, ctx: GameCtx) => v.data._lastSlept !== undefined && ctx.time.tick - num(v, "_lastSlept") < SLEPT_WINDOW;
 
-// Vanilla Villager.spawnGolemIfNeeded: at least 5 villagers within 10 blocks that slept in the last day, no golem seen lately.
+// Vanilla Villager.spawnGolemIfNeeded: villagers within 10 blocks that slept in the last day, no golem seen lately.
+// Gossip needs 5 of them, a panicking villager (VillagerPanicTrigger) only 3.
 export function golemTick(e: Entity, ctx: GameCtx) {
   if (num(e, "_golemCd") > 0 || e.age % 20 !== 0 || !slept(e, ctx)) return;
   const p = e.body.pos;
@@ -410,7 +411,7 @@ export function golemTick(e: Entity, ctx: GameCtx) {
     e.data._golemCd = 600;
     return;
   }
-  if (group.length < 5) return;
+  if (group.length < ((e.data._panic as number) > 0 ? 3 : 5)) return;
   const spot = randomSpot(ctx, e, 8, 6);
   if (!spot) return;
   for (const v of group) v.data._golemCd = 600;

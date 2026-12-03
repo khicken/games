@@ -37,13 +37,16 @@ test("five villagers within 10 blocks that slept in the last day spawn an iron g
   assert.ok(vs.every((v) => v.data._golemCd === 600));
 });
 
-test("three panicking villagers, or five that never slept, spawn no golem", () => {
-  const panicking = [0, 1, 2].map((x) => villager(x, { ...slept, _panic: 40 }));
+test("three panicking villagers that slept spawn a golem, but three calm ones or five that never slept do not", () => {
   const spawned: string[] = [];
-  golemTick(panicking[0], scene(panicking, spawned));
+  const calm = [0, 1, 2].map((x) => villager(x, { ...slept }));
+  golemTick(calm[0], scene(calm, spawned));
   const bedless = [0, 1, 2, 3, 4].map((x) => villager(x, { _panic: 40 }));
   golemTick(bedless[0], scene(bedless, spawned));
   assert.deepEqual(spawned, []);
+  const panicking = [0, 1, 2].map((x) => villager(x, { ...slept, _panic: 40 }));
+  golemTick(panicking[0], scene(panicking, spawned));
+  assert.deepEqual(spawned, ["iron_golem"]);
 });
 
 test("villagers that last slept over a day ago do not count, and an existing golem stops the spawn", () => {
