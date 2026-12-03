@@ -423,6 +423,12 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       systems.stage();
     }
     setPhase("playing", 1);
+    // Loaded from a save made on the death screen: show it again, or nothing can respawn the player.
+    if (player.dead) {
+      input.enabled = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+      ui.died((player as { deathMessage?: string }).deathMessage || "You died");
+    }
     resume();
     grabFocus();
   }
@@ -910,6 +916,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       else resume();
     },
     lock() {
+      if (player.dead) return; // the death screen needs the mouse
       if (!touch) canvas.focus({ preventScroll: true });
       input.requestLock();
     },
