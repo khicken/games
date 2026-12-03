@@ -206,7 +206,15 @@ function pickPlace(slot: Slot, right: boolean, env: MenuEnv): void {
     return;
   }
   if (canStack(c, s)) {
-    if (!mayPlace(slot, c)) return;
+    if (!mayPlace(slot, c)) {
+      // Take-only slot (furnace output): pull matching items onto the cursor up to the stack limit.
+      const n = Math.min(s.count, maxStack(c.item) - c.count);
+      if (n <= 0 || !mayPickup(slot)) return;
+      env.cursor = { ...c, count: c.count + n };
+      slot.set(s.count > n ? { ...s, count: s.count - n } : null);
+      slot.onTake?.(copyStack(s, n));
+      return;
+    }
     const room = limitOf(slot, s) - s.count;
     const n = Math.min(right ? 1 : c.count, room);
     if (n <= 0) return;

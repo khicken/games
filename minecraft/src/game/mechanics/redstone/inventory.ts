@@ -88,12 +88,15 @@ function canExtract(be: BlockEntityData, slot: number, st: ItemStack): boolean {
   return true;
 }
 
+const slotLimit = (be: BlockEntityData, i: number, item: string) =>
+  be.type === "brewing_stand" && i < 3 ? 1 : maxStack(item);
+
 export function insertOne(be: BlockEntityData, face: Face, stack: ItemStack): boolean {
   const slots = insertSlots(be, face, stack);
   const items = be.items!;
   for (const i of slots) {
     const cur = items[i];
-    if (cur && sameItem(cur, stack) && cur.count < maxStack(cur.item)) {
+    if (cur && sameItem(cur, stack) && cur.count < slotLimit(be, i, cur.item)) {
       cur.count++;
       return true;
     }
@@ -112,7 +115,7 @@ export function canInsertOne(be: BlockEntityData, face: Face, stack: ItemStack):
   const items = be.items!;
   for (const i of insertSlots(be, face, stack)) {
     const cur = items[i];
-    if (!cur || (sameItem(cur, stack) && cur.count < maxStack(cur.item))) return true;
+    if (!cur || (sameItem(cur, stack) && cur.count < slotLimit(be, i, cur.item))) return true;
   }
   return false;
 }

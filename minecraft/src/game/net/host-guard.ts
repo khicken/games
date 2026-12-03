@@ -46,7 +46,7 @@ export function createGuard(save: unknown, xpTotal: number) {
   let wholeSeq = 0;
   let base: Counts = invCounts(save);
   let last: unknown = save;
-  let log: { seq: number; key: string; n: number }[] = [];
+  let log: { seq: number; key: string; n: number; stack: ItemStack }[] = [];
   let xpCap = Math.max(0, xpTotal);
   let deathXp = true;
   const breaks: Break[] = [];
@@ -112,9 +112,11 @@ export function createGuard(save: unknown, xpTotal: number) {
     },
     gave(stack: ItemStack): number {
       seq++;
-      log.push({ seq, key: stackKey(stack), n: stack.count });
+      log.push({ seq, key: stackKey(stack), n: stack.count, stack: { ...stack } });
       return seq;
     },
+    // Items given since the last inventory save the client confirmed.
+    unconfirmed: (): ItemStack[] => log.map((e) => ({ ...e.stack })),
     // A client inventory that has seen host events up to `at`.
     check(s: unknown, at: number, exempt: boolean, now = performance.now()): SaveCheck {
       if (!(at >= wholeSeq)) return { stale: true, save: null, clamped: false, used: new Map() };

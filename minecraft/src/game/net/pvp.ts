@@ -1,10 +1,11 @@
 import * as THREE from "three";
+import { HEIGHT } from "../contracts";
 import type { DamageSource, Dim, Entity, GameCtx, GameEvent, GameMode, ItemStack, PlayerApi, Rules } from "../contracts";
 import { knockBody, playerKbResist } from "../entities/combat";
 import { segmentBox } from "../entities/geom";
 import type { PlayerState } from "../player/state";
 import { mobDef } from "../entities/registry";
-import { CREATIVE_ENTITY_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, attackStats, attackStrength, ench, enchantDamageBonus, toolOf } from "../player/stats";
+import { CREATIVE_ENTITY_BONUS, ENTITY_REACH, EYE_SNEAK, EYE_STAND, POTIONS, attackStats, attackStrength, ench, enchantDamageBonus, maceBonus, toolOf } from "../player/stats";
 import type { Health } from "./host-health";
 import type { GameInternals, Inventory } from "./index";
 import { INTERP_DELAY_MS } from "./interp";
@@ -120,6 +121,17 @@ export function meleeVerdict(a: Fighter, t: Fighter, o: { pvp: boolean; tick: nu
   const sweepBase = charged && !crit && !sprint && (a.f & F.ground) !== 0 && sword ? 1 + dmg * (ratio / (ratio + 1)) : 0;
   const sweep = sweepBase > 0 ? (sweepBase + enchantDamageBonus(held, "player")) * s : 0;
   return { ok: true, s, total: dmg + bonus, crit, sprint, sweep, sweepBase, knock: ench(held, "knockback") + (sprint ? 1 : 0) };
+}
+
+// Java max for a client-forwarded mob hit. The host cannot see fall distance, so a mace smash assumes the whole build height.
+export function maxHitDamage(held: ItemStack | null, targetType: string, source: DamageSource, effect: (id: string) => number): number {
+  const st = attackStats(held);
+  const dmg = Math.max(0, st.damage + effect("strength") * 3 - effect("weakness") * 4);
+  const bonus = enchantDamageBonus(held, targetType);
+  if (source === "trident") return dmg + bonus;
+  const smash = source === "mace" && held?.item === "mace" ? maceBonus(HEIGHT, ench(held, "density")) : 0;
+  const sweep = toolOf(held)?.kind === "sword" ? 1 + dmg : 0;
+  return Math.max((dmg + smash) * 1.5, sweep) + bonus;
 }
 
 // Lag compensation: attackers aim at where they saw the target, INTERP_DELAY_MS plus a round trip ago.

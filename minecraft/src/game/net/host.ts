@@ -24,6 +24,7 @@ import { saveMeta, type WorldMeta } from "../world/save";
 import { findSpawn } from "../worldgen";
 import { packChunk } from "./codec";
 import { closeDim, openDim, tickDim, type DimState } from "./host-dims";
+import { createRide, rideInput, type Ride } from "./host-ride";
 import { createTracker, type EntityTracker } from "./host-sync";
 import type { GameInternals, Inventory, NetLink } from "./index";
 import { playerName } from "./profile";
@@ -34,8 +35,8 @@ import { createAvatars } from "./avatars";
 import { setAdvancementSink } from "../systems/advancements";
 import { claimEffects, eatCredit, exhaust, foodDelta, grantEffect, healBy, hostDamage, newHealth, resetHealth, tickHealth, type Health, type HealthOwner } from "./host-health";
 import { cleanLook, localLook, onLocalLook, type Look } from "./skins";
-import type { Counts } from "./inv-guard";
-import { createHostPvp, remoteHeld } from "./pvp";
+import { intake, type Counts } from "./inv-guard";
+import { createHostPvp, maxHitDamage, remoteHeld } from "./pvp";
 import { fireAspectHit, remoteFire } from "./host-fire";
 import { setPvpHook } from "./pvp-hook";
 import { SHOT_TYPES, checkShot, newShotState, type ShotState } from "./shot-guard";
@@ -70,6 +71,7 @@ interface Remote {
   lastMove: number;
   token: string | null;
   mover: Mover;
+  ride: Ride;
   joinedAt: number;
   arrive: Arrival | null;
   respawnTick: number;
@@ -167,6 +169,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     worldId: meta.id,
     ctxFor,
     emit: (d: Dim, e: GameEvent) => onEvent(d, e),
+    track: (d: Dim, x: number, y: number, z: number) => trackIn(d, x, y, z),
   };
 
   function makeProxy(r: Remote): Remote["proxy"] {
@@ -330,17 +333,15 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
   // Host code that ticks against a remote player reads its inventory; items it hands over go to the client.
   function remoteInv(r: Remote): Inventory {
     const v = Object.create(r.inv) as Inventory;
-    v.add = (stack) => {
-      if (stack && stack.count > 0) give(r, stack);
-      return null;
-    };
+    v.add = (stack) => (stack && stack.count > 0 ? give(r, stack) : null);
     return v;
   }
 
-  // The host copy gets the item too, so a later full inventory send still has it.
-  function give(r: Remote, stack: ItemStack) {
-    r.inv.add({ ...stack });
-    send(r, { t: "give", stack: { ...stack }, seq: r.guard.gave(stack) });
+  // The host copy gets the item too, so a later full inventory send still has it. Returns what did not fit; the client is sent only the rest.
+  function give(r: Remote, stack: ItemStack): ItemStack | null {
+    const { sent, rest } = intake((s) => r.inv.add(s), stack);
+    if (sent) send(r, { t: "give", stack: sent, seq: r.guard.gave(sent) });
+    return rest;
   }
 
   function everyone(d: Dim): PlayerApi[] {
@@ -441,7 +442,8 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     x.netGive = (p: PlayerApi, stack: ItemStack) => {
       for (const r of remotes.values()) {
         if (r.proxy !== p) continue;
-        give(r, stack);
+        const rest = give(r, stack);
+        if (rest) entsOf(r.dim)?.dropItem(rest, r.pos.x, r.pos.y + 1.3, r.pos.z);
         return true;
       }
       return false;
@@ -519,7 +521,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     const r: Remote = {
       peer, num: nextNum++, name, skin: 0, look: null, dim: record.dim, pos, speed: 0, pair: null, yaw: 0, pitch: 0, f: 0, sw: 0,
       eq: { held: null, off: null, armor: [null, null, null, null] }, center: null, reqs: new Map(), tracker: createTracker(),
-      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, mover: createMover(pos, tick), joinedAt: performance.now(), arrive: null, respawnTick: -1e9, want: saved?.pos ? null : { since: tick, join: true }, awaitTp: null,
+      inv: createInventory(() => active ?? g.ctx), proxy: null!, record, viewJson: "", lastMove: performance.now(), token: validToken(m.tok) ? m.tok : null, mover: createMover(pos, tick), ride: createRide(), joinedAt: performance.now(), arrive: null, respawnTick: -1e9, want: saved?.pos ? null : { since: tick, join: true }, awaitTp: null,
       hp: newHealth(), owner: null!, shot: newShotState(), lastHit: null, guard: createGuard(record.inventory, Number((record.player as { xpTotal?: number } | undefined)?.xpTotal) || 0),
     };
     r.owner = {
@@ -601,11 +603,27 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     const r = remotes.get(peer);
     if (!r) return;
     if (r.inv.view()) withPlayer(r, () => r.inv.close());
+    endRide(r, false);
+    keepUnconfirmed(r);
     store(r);
     remotes.delete(peer);
     for (const ents of [g.entities, ...[...dims.values()].map((st) => st.entities)]) for (const e of ents.all()) if (e.data._hitter === r.proxy) e.data._hitter = undefined;
     if (!quiet) say(`§e${r.name} left the game`);
     void saveMeta(meta).catch(() => {});
+  }
+
+  // Gives after the client's last confirmed save would vanish with it: put them in the record, or on the ground if full.
+  function keepUnconfirmed(r: Remote) {
+    const lost = r.guard.unconfirmed();
+    if (!lost.length) return;
+    if (r.record.inventory) {
+      r.inv.load(r.record.inventory);
+      for (const s of lost) {
+        const rest = r.inv.add(s);
+        if (rest && rest.count > 0) entsOf(r.dim)?.dropItem(rest, r.pos.x, r.pos.y + 1.3, r.pos.z);
+      }
+    }
+    r.record.inventory = r.inv.save();
   }
 
   function store(r: Remote) {
@@ -655,6 +673,23 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     return boxDistSq(r.pos.x, r.pos.y + (r.f & F.sneak ? EYE_SNEAK : EYE_STAND), r.pos.z, e.body) < range * range;
   }
 
+  // The vehicle may already be gone. tell: the client still thinks it rides.
+  function endRide(r: Remote, tell: boolean) {
+    if (r.ride.id === null) return;
+    r.ride.leave(entsOf(r.dim)?.get(r.ride.id));
+    r.proxy.vehicle = null;
+    r.mover.arrive(tick);
+    if (tell) send(r, { t: "ride", id: null });
+  }
+
+  function rideTick(r: Remote) {
+    if (r.ride.id === null) return;
+    const c = ctxFor(r.dim);
+    const v = entsOf(r.dim)?.get(r.ride.id);
+    if (!c || !v || r.ride.lost(v)) return endRide(r, true);
+    r.ride.seat(c, v, r.pos);
+  }
+
   function correct(r: Remote, w: World, x: number, y: number, z: number) {
     send(r, { t: "blocks", dim: r.dim, list: [x, y, z, w.getBlock(x, y, z)] });
   }
@@ -680,6 +715,14 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           r.awaitTp = null;
         }
         if (m.dim !== r.dim) return;
+        if (r.ride.id !== null) {
+          r.yaw = num(m.yaw) ?? r.yaw;
+          r.pitch = num(m.pitch, -2, 2) ?? r.pitch;
+          r.f = m.f | 0;
+          r.sw = m.sw | 0;
+          r.lastMove = performance.now();
+          return;
+        }
         const fast = r.proxy.gameMode === "creative" || r.proxy.gameMode === "spectator";
         const ox = r.pos.x, oz = r.pos.z;
         const excused = () => performance.now() - r.joinedAt <= 5000 || (r.dim === "end" && gatewayNear((bx, by, bz) => worldOf(r.dim)?.getBlock(bx, by, bz) ?? 0, ox, r.pos.y, oz));
@@ -704,6 +747,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           const arrive = dimExit(r, m.dim, cx, cz);
           if (arrive === false) return;
           if (r.inv.view()) withPlayer(r, () => r.inv.close());
+          endRide(r, true);
           r.dim = m.dim;
           r.arrive = arrive;
           r.respawnTick = -1e9;
@@ -846,7 +890,9 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           // The hitter has no local copy of the mob's hurt or death sound, so it must hear the host's.
           origin = null;
           const hp = target.health;
-          entsOf(r.dim)?.damage(m.id, Math.min(200, Math.max(0, +m.amount || 0)), source, "player");
+          const f = pvp.fighter(r.num);
+          const cap = f ? maxHitDamage(f.held, target.type, source, f.effect) : 0;
+          entsOf(r.dim)?.damage(m.id, Math.min(cap, Math.max(0, +m.amount || 0)), source, "player");
           if (source !== "trident") fireAspectHit(remoteHeld(r), target, target.dead || target.health < hp);
         });
         return;
@@ -879,10 +925,23 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         if (limited(r, "open") || !target || !canReach(r, target)) return;
         const inv = m.inv ? takeInv(r, m.inv, m.seq) : null;
         if (inv) r.inv.load(inv);
+        const riding = r.ride.id !== null;
         withPlayer(r, () => entsOf(r.dim)?.interact(m.id, r.inv.held()));
+        if (!riding && r.proxy.vehicle != null) {
+          if (r.proxy.vehicle === m.id && r.ride.board(target, r.num, g.ctx.player.vehicle)) send(r, { t: "ride", id: m.id });
+          else r.proxy.vehicle = null;
+        }
         sendView(r);
         return;
       }
+      case "steer": {
+        const v = r.ride.id === null ? undefined : entsOf(r.dim)?.get(r.ride.id);
+        if (v) r.ride.steer(v, rideInput(m as unknown as Record<string, unknown>));
+        return;
+      }
+      case "dismount":
+        endRide(r, false);
+        return;
       case "explode":
         if (nearPos(r, m, 16) && !limited(r, "explode")) withPlayer(r, () => entsOf(r.dim)?.explode(m.x, m.y, m.z, Math.min(exempt(r) ? 8 : 5, +m.power || 0), !!m.fire));
         return;
@@ -1150,9 +1209,14 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       if (e.type === "item") {
         const delay = (e.data.pickupDelay as number) ?? 0;
         if (delay > 0) continue;
-        const stack = e.data.stack as { item: string; count: number } | undefined;
+        const stack = e.data.stack as ItemStack | undefined;
         if (!stack) continue;
-        give(r, stack);
+        const rest = give(r, stack);
+        if (rest) {
+          // A full inventory takes what fits and leaves the remainder lying there.
+          stack.count = rest.count;
+          continue;
+        }
         e.dead = true;
         e.data._fly = 3;
         // The picker hears its own pickup from the "give" handler; others only in the same dimension.
@@ -1278,6 +1342,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       const tm = g.ctx.time;
       const playersMsg: HostMsg = { t: "players", list: players, at: g.ctx.tickAt ?? performance.now() };
       for (const r of remotes.values()) {
+        rideTick(r);
         const hc = ctxFor(r.dim);
         if (hc) tickHealth(r.owner, hc, hc.rules, tick);
         const v = r.proxy.body.vel;

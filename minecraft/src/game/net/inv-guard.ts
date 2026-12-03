@@ -217,3 +217,11 @@ export function breakDrops(state: BlockState, held: string | null): Counts {
   }
   return out;
 }
+
+// Puts a stack in an inventory. sent is what it took; rest is what did not fit.
+export function intake(add: (s: ItemStack) => ItemStack | null, stack: ItemStack): { sent: ItemStack | null; rest: ItemStack | null } {
+  const left = add({ ...stack });
+  const rest = left && left.count > 0 ? left : null;
+  const n = stack.count - (rest?.count ?? 0);
+  return { sent: n > 0 ? { ...stack, count: n } : null, rest };
+}

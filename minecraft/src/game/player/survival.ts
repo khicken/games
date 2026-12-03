@@ -142,6 +142,10 @@ const ruleOff = (ctx: GameCtx, source: DamageSource) =>
   (source === "freeze" && ctx.rules.freezeDamage === false) ||
   ((source === "fire" || source === "lava") && ctx.rules.fireDamage === false);
 
+// Java damage types with exhaustion 0.1; fall, fire, drowning, starving, void, magic, wither, etc. add none.
+const EXHAUSTING = new Set<DamageSource>(["lava", "cactus", "explosion", "mob", "player", "arrow", "lightning", "thorns", "mace", "trident"]);
+export const damageExhaustion = (source: DamageSource) => (EXHAUSTING.has(source) ? 0.1 : 0);
+
 export function damage(p: PlayerState, amount: number, source: DamageSource, attacker?: Entity): void {
   const ctx = p.ctx();
   if (p.dead || amount <= 0) return;
@@ -179,7 +183,7 @@ export function damage(p: PlayerState, amount: number, source: DamageSource, att
   const absorbed = Math.min(p.absorption, dealt);
   p.absorption -= absorbed;
   dealt -= absorbed;
-  addExhaustion(p, 0.1);
+  addExhaustion(p, damageExhaustion(source));
   p.lastSource = source;
   p.lastAttacker = attacker?.type;
   p.attackedBy = attacker;

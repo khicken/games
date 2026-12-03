@@ -136,6 +136,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
   const pending: Entity[] = [];
   const toLocal = new Map<number, Entity>();
   const toHost = new Map<number, number>();
+  let rode: number | null = null; // host id of the vehicle the host seated this client on
   const mobs = createMobInterps();
   const scratch: EntMove[] = [];
   const mobPose: MobPose = { x: 0, y: 0, z: 0, yaw: 0, headYaw: 0, pitch: 0 };
@@ -261,6 +262,18 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
   function clearMirrors() {
     for (const id of [...toLocal.keys()]) mirrorGone(id);
     mobs.clear();
+  }
+
+  // The player's own riding code writes the steering into the mirror; the host's vehicle takes it from here.
+  function steerVehicle(vehicle: number | null | undefined) {
+    const v = vehicle == null ? undefined : raw?.get(vehicle);
+    if (!v) {
+      if (rode !== null) send({ t: "dismount" });
+      rode = null;
+      return;
+    }
+    const c = v.data._ctl as { forward: number; strafe: number; jump: boolean; sprint: boolean; yaw: number; pitch: number; jumpCharge: number } | undefined;
+    if (c) send({ t: "steer", forward: c.forward, strafe: c.strafe, jump: c.jump, sprint: c.sprint, yaw: c.yaw, pitch: c.pitch, jumpCharge: c.jumpCharge });
   }
 
   function applyMoves() {
@@ -437,6 +450,20 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
       case "fire":
         catchFire(ctx, g.player as unknown as PlayerState, m.ticks);
         return;
+      case "ride": {
+        const v = m.id === null ? undefined : toLocal.get(m.id);
+        if (v) {
+          g.player.vehicle = v.id;
+          g.player.flying = false;
+          v.data._ctl = undefined;
+          v.data._mine = true;
+          rode = m.id;
+        } else {
+          if (g.player.vehicle != null) g.player.vehicle = null;
+          rode = null;
+        }
+        return;
+      }
       case "tp":
         if (tps.take(m, g.dim)) g.player.teleport(m.x, m.y, m.z);
         return;
@@ -712,6 +739,7 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
       // The host grants food and effects from what left the inventory, so it must see the inventory first.
       if (inv && inv.version !== invVer && gained(p as unknown as PlayerState)) sendInv(now);
       syncHealth(p as unknown as PlayerState);
+      steerVehicle(p.vehicle);
       send({ t: "move", x: p.body.pos.x, y: p.body.pos.y, z: p.body.pos.z, yaw: p.yaw, pitch: p.pitch, f: flags(), sw, dim: g.dim, tp: tps.ack });
       const eq = equip();
       const j = JSON.stringify(eq);

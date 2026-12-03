@@ -43,6 +43,11 @@ export function createRiding() {
   let charge = 0;
   let sneakWas = true;
   let followYaw = NaN;
+  // A boat of a LAN client: snapshots arrive late and uneven, so the camera follows the boat yaw the client's own
+  // steering predicts (the host's boat turns by the same rule) and eases toward the snapshots.
+  let predYaw = NaN;
+  let prevPred = NaN;
+  let predRot = 0;
 
   function seatOf(v: Entity) {
     return mobDef(v.type)?.seat ?? 0;
@@ -50,6 +55,8 @@ export function createRiding() {
 
   function dismount(p: PlayerState, ctx: GameCtx, v: Entity | undefined) {
     p.vehicle = null;
+    predYaw = NaN;
+    predRot = 0;
     chargeTicks = 0;
     charge = 0;
     if (!v) return;
@@ -84,10 +91,12 @@ export function createRiding() {
       const v = p.vehicle != null ? ctx.entities.get(p.vehicle) : undefined;
       if (!v || !BOATS.has(v.type)) {
         followYaw = NaN;
+        predYaw = NaN;
         return;
       }
-      const prev = (v.data._pyaw as number) ?? v.yaw;
-      const vy = prev + wrap(v.yaw - prev) * pt;
+      const mine = v.data._mine === true && !Number.isNaN(predYaw);
+      const prev = mine ? prevPred : (v.data._pyaw as number) ?? v.yaw;
+      const vy = prev + wrap((mine ? predYaw : v.yaw) - prev) * pt;
       if (!Number.isNaN(followYaw)) p.yaw += wrap(vy - followYaw);
       followYaw = vy;
       const d = wrap(p.yaw - vy);
@@ -131,6 +140,12 @@ export function createRiding() {
       ctl.pitch = p.pitch;
       ctl.jumpCharge = jumpCharge;
       v.data._ctl = ctl;
+      if (v.data._mine === true && BOATS.has(v.type)) {
+        if (Number.isNaN(predYaw)) predYaw = v.yaw;
+        prevPred = predYaw;
+        predRot = predRot * 0.9 + (ctl.strafe < 0 ? 1 : 0) - (ctl.strafe > 0 ? 1 : 0);
+        predYaw += (predRot * Math.PI) / 180 + wrap(v.yaw - predYaw) * 0.1;
+      }
       const [seat, fwd] = playerSeat(ctx, v, seatOf(v));
       const fx = -Math.sin(v.yaw) * fwd, fz = -Math.cos(v.yaw) * fwd;
       const b = p.body;

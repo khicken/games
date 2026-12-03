@@ -1,6 +1,6 @@
 # Minecraft LAN: movement checks and teleports
 
-Last updated: 2026-12-02
+Last updated: 2026-12-02 (riding added)
 
 ## Bug
 "Random glitches jump my position back to a previous state" on LAN.
@@ -19,5 +19,10 @@ Last updated: 2026-12-02
 - PROTOCOL is 2: `move` carries `tp` (ack), `tp` carries `id` and `dim`.
 
 ## Open
-- Boat riding turns the camera with the mirrored boat yaw (`player/riding.ts` frame). A jumpy boat snapshot would turn the camera.
+- Vehicle-ejects of a client rider (rearing horse, sunk boat, activator rail) go through `data._eject`; a one-tick horse jump pulse can be lost if two steer messages land between host ticks.
 - Pointer lock can report spurious large `movementX` in Chrome; `player/input.ts` does not filter spikes.
+
+## Client riding (PROTOCOL 3)
+- Cause: a client interact mounted the host-side proxy (`proxy.vehicle`) but nothing told the client, and vehicle code reads `ctx.player.vehicle` (the host player) in `entities/riding.ts` `rider()`, so nothing steered it.
+- Now: `net/host-ride.ts`. Host validates (reach, seat free), sends `ride {id}`; client sets its vehicle to the mirror, sends `steer` each tick (from the `_ctl` its own riding code writes), `dismount` when it sneaks off. Vehicle runs on the host from `data._netRider`/`_ctl`; host ignores the rider's position (sets it from the seat), so no snap-back. Dismount, dim change, death of the vehicle: `mover.arrive` frees the next move.
+- Decided: host-authoritative vehicle physics (entities only tick on the host), not Java's client-authoritative vehicle. Boat camera follows a locally predicted yaw (`riding.ts` predYaw) eased to snapshots.

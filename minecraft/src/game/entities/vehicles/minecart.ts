@@ -150,7 +150,7 @@ function onRail(e: Entity, ctx: GameCtx, bx: number, by: number, bz: number, s: 
     }
   }
   if (name === "activator_rail" && powered) {
-    if (ctl) dismountPlayer(ctx);
+    if (ctl) dismountPlayer(ctx, e);
     if (e.type === "tnt_minecart" && e.data.fuse === undefined) prime(e, ctx, 80);
   }
   const x0 = bx + 0.5 + ex[0] * 0.5, z0 = bz + 0.5 + ex[2] * 0.5;
