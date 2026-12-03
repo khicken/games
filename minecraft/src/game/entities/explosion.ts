@@ -186,9 +186,10 @@ function wind(e: Entity) {
   return e.type === "wind_charge";
 }
 
-function blastProtection(inv: GameCtx["inventory"]) {
+export function blastProtection(inv: GameCtx["inventory"]) {
+  // 1.21: each armor piece adds -0.15 per level to explosion_knockback_resistance; the attribute sums over pieces.
   let lvl = 0;
-  for (let i = 36; i < 40; i++) lvl = Math.max(lvl, inv.slots[i]?.ench?.blast_protection ?? 0);
+  for (let i = 36; i < 40; i++) lvl += inv.slots[i]?.ench?.blast_protection ?? 0;
   return Math.min(1, lvl * 0.15);
 }
 

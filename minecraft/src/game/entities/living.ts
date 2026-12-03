@@ -4,6 +4,7 @@ import { OPAQUE, SOLID, blockDef } from "../blocks/registry";
 import { inPowderSnow, isWater, rainAt } from "./ai";
 import { fluidState } from "../blocks/waterlog";
 import { isBaby } from "./geom";
+import { UNDEAD } from "../systems/brewing/effects";
 
 const COOKED: Record<string, string> = {
   beef: "cooked_beef",
@@ -178,16 +179,23 @@ function breathe(e: Entity, ctx: GameCtx, def: MobDef) {
   e.data._air = air;
 }
 
-function effects(e: Entity, ctx: GameCtx) {
+export function effects(e: Entity, ctx: GameCtx) {
   if (!e.effects.length) return;
   for (let i = e.effects.length - 1; i >= 0; i--) {
     const f = e.effects[i];
     const amp = f.amplifier;
+    // Vanilla MobEffects: undead are healed by harming and hurt by healing; regeneration and poison do nothing to them (arrow-applied effects land here raw).
+    const undead = UNDEAD.has(e.type);
+    const id = undead ? (f.id === "instant_health" ? "instant_damage" : f.id === "instant_damage" ? "instant_health" : f.id) : f.id;
+    if (undead && (f.id === "regeneration" || f.id === "poison")) {
+      if (--f.ticks <= 0) e.effects.splice(i, 1);
+      continue;
+    }
     if (f.id === "regeneration" && e.age % Math.max(1, 50 >> amp) === 0 && e.health < e.maxHealth) e.health = Math.min(e.maxHealth, e.health + 1);
     else if (f.id === "poison" && e.age % Math.max(1, 25 >> amp) === 0 && e.health > 1) ctx.entities.damage(e.id, 1, "magic");
     else if (f.id === "wither" && e.age % Math.max(1, 40 >> amp) === 0) ctx.entities.damage(e.id, 1, "wither");
-    else if (f.id === "instant_health") e.health = Math.min(e.maxHealth, e.health + (4 << amp));
-    else if (f.id === "instant_damage") ctx.entities.damage(e.id, 6 << amp, "magic");
+    else if (id === "instant_health") e.health = Math.min(e.maxHealth, e.health + (4 << amp));
+    else if (id === "instant_damage") ctx.entities.damage(e.id, 6 << amp, "magic");
     if (f.id === "instant_health" || f.id === "instant_damage" || --f.ticks <= 0) e.effects.splice(i, 1);
   }
 }
