@@ -2,7 +2,7 @@ import type { BlockState, GameCtx, WorldApi } from "../contracts";
 import { AIR, Face, idOf, metaOf } from "../contracts";
 import { BLOCKS, blockDef } from "../blocks/registry";
 import {
-  FX, FY, FZ, H_FACE, HX, HZ, OPP, breakBlock, creative, def, isName, isSolid, nameOf, rawBrightness, sturdy, supportsCenter, tag,
+  FX, FY, FZ, H_FACE, HX, HZ, OPP, breakBlock, creative, def, isFluid, isName, isSolid, nameOf, rawBrightness, sturdy, supportsCenter, tag,
 } from "./util";
 
 export const enum Sup {
@@ -156,7 +156,7 @@ export function canSurviveAt(ctx: GameCtx, x: number, y: number, z: number, s: B
         if (isSolid(n) || isName(n, "lava")) return false;
       }
       const b = below();
-      return (idOf(b) === idOf(s) || isSandLike(b)) && !isName(above(), "lava");
+      return (idOf(b) === idOf(s) || isSandLike(b)) && !isFluid(above());
     }
     case Sup.Bamboo: {
       const b = below();
