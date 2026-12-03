@@ -37,15 +37,23 @@ function band(path: readonly (readonly [number, number])[], w = 3): string[] {
       for (let dx = -1; dx < w - 1; dx++) if (x + dx >= 0 && x + dx < 16 && y + dy >= 0 && y + dy < 16) g[y + dy][x + dx] = "#";
   return g.map((r) => r.join(""));
 }
-// Pickaxe head: a crescent around the handle's base, thickest where it meets the handle top and tapering to both tips.
-const PICKAXE = Array.from({ length: 16 }, (_, y) =>
-  Array.from({ length: 16 }, (_, x) => {
-    const dx = x + 0.5 - 2, dy = 13.5 - (y + 0.5);
-    const ang = Math.atan2(dy, dx) / (Math.PI / 2);
-    if (ang < 0.06 || ang > 0.94) return ".";
-    const half = 2.2 - Math.abs(ang - 0.5) * 2.2;
-    return Math.abs(Math.hypot(dx, dy) - 11.6) <= half ? "#" : ".";
-  }).join(""),
+// Turns a pixel mask into a flat-toned grid: edge pixels (any 4-neighbour outside) get the outline tone 0,
+// inner pixels get the tone digit from `tone`.
+function flat(inside: (x: number, y: number) => boolean, tone: (x: number, y: number) => number): string[] {
+  const at = (x: number, y: number) => x >= 0 && x < 16 && y >= 0 && y < 16 && inside(x, y);
+  return Array.from({ length: 16 }, (_, y) =>
+    Array.from({ length: 16 }, (_, x) => {
+      if (!at(x, y)) return ".";
+      return at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1) ? String(tone(x, y)) : "0";
+    }).join(""),
+  );
+}
+// Pickaxe head: a thin arc (2px core) around the handle's base, outer edge light and inner edge dark.
+const arcD = (x: number, y: number) => Math.hypot(x + 0.5 - 2, 13.5 - (y + 0.5)) - 11.2;
+const arcA = (x: number, y: number) => Math.atan2(13.5 - (y + 0.5), x + 0.5 - 2) / (Math.PI / 2);
+const PICKAXE = flat(
+  (x, y) => Math.abs(arcD(x, y)) <= 1.75 && arcA(x, y) > 0.02 && arcA(x, y) < 0.98,
+  (x, y) => (arcD(x, y) > 0 ? (Math.abs(arcA(x, y) - 0.5) < 0.18 ? 4 : 3) : 2),
 );
 
 const AXE = [
@@ -59,14 +67,16 @@ const AXE = [
   "....####........",
   ".....##.........",
 ];
-// Spade blade along the handle's diagonal, rounded at the tip.
-const SHOVEL = Array.from({ length: 16 }, (_, y) =>
-  Array.from({ length: 16 }, (_, x) => {
-    const along = (x - 11 - (y - 4)) / Math.SQRT2, across = (x - 11 + (y - 4)) / Math.SQRT2;
-    const tip = Math.max(0, along - 0.8);
-    return along > -3.4 && Math.abs(across) <= 3.3 - tip * tip * 0.3 ? "#" : ".";
-  }).join(""),
-);
+const SHOVEL = [
+  "................",
+  "..........00000.",
+  ".........044440.",
+  "........0443330.",
+  "........0433320.",
+  "........0333220.",
+  "........032220..",
+  "........00000...",
+];
 const HOE = band([[2, 5], [2, 4], [3, 3], [4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2], [11, 2], [12, 3]], 4);
 
 export function stick(p: Uint8ClampedArray, x: number, y: number, n: number, pal = {}) {
