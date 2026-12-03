@@ -225,6 +225,9 @@ export function cleanName(s: string): string {
   return n in Object.prototype ? "" : n;
 }
 
+// Vanilla StringUtil.isAllowedChatCharacter: no section sign (formatting), no control characters (newlines fake other players' lines).
+export const cleanChat = (s: unknown, max: number): string => String(s).replace(/[\u0000-\u001f\u007f\u00a7]/g, "").slice(0, max);
+
 // Block uses the host runs for clients, so items going in or out stay on the host's ledger.
 const HOST_USES = new Set([
   "flower_pot", "cauldron", "water_cauldron", "lava_cauldron", "powder_snow_cauldron", "composter", "decorated_pot", "lectern", "chiseled_bookshelf", "jukebox",

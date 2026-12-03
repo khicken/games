@@ -38,3 +38,10 @@ test("a rejected edit sends the block entity back too", async () => {
   assert.deepEqual(correction("overworld", 1, 2, 3, 77, sign), { t: "blocks", dim: "overworld", list: [1, 2, 3, 77], be: [{ x: 1, y: 2, z: 3, be: sign }] });
   assert.equal((correction("overworld", 1, 2, 3, 0, undefined) as { be: { be: unknown }[] }).be[0].be, null);
 });
+
+test("remote chat cannot carry formatting codes or fake lines", async () => {
+  const { cleanChat } = await import("../src/game/net/protocol");
+  assert.equal(cleanChat("hello \u00a74red\n<Host> hi\r\u0000", 256), "hello 4red<Host> hi");
+  assert.equal(cleanChat("x".repeat(500), 256).length, 256);
+  assert.equal(cleanChat(undefined, 9), "undefined");
+});

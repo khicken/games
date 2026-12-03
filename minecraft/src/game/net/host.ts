@@ -29,7 +29,7 @@ import { createTracker, type EntityTracker } from "./host-sync";
 import type { GameInternals, Inventory, NetLink } from "./index";
 import { playerName } from "./profile";
 import { createMover, type Mover } from "./host-move";
-import { cleanName, F, MAX_PLAYERS, PROTOCOL, hostUse, int, isDim, newRoomCode, num, type ClientMsg, type Equip, type HostMsg, type PlayerListEntry, type PlayerRecord, type PlayerSnap } from "./protocol";
+import { cleanChat, cleanName, F, MAX_PLAYERS, PROTOCOL, hostUse, int, isDim, newRoomCode, num, type ClientMsg, type Equip, type HostMsg, type PlayerListEntry, type PlayerRecord, type PlayerSnap } from "./protocol";
 import { createTransport, type Transport } from "./transport";
 import { createAvatars } from "./avatars";
 import { setAdvancementSink } from "../systems/advancements";
@@ -1017,13 +1017,13 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       }
       case "chat": {
         if (limited(r, "chat")) return;
-        const text = String(m.text).slice(0, 256);
+        const text = cleanChat(m.text, 256);
         if (text) say(`<${r.name}> ${text}`);
         return;
       }
       case "adv": {
         if (limited(r, "chat")) return;
-        const text = String(m.text).slice(0, 200);
+        const text = cleanChat(m.text, 200);
         if (!text.startsWith(`${r.name} has `)) return;
         g.chat(text);
         for (const o of remotes.values()) if (o !== r) send(o, { t: "chat", text });
@@ -1031,7 +1031,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       }
       case "died": {
         if (limited(r, "chat")) return;
-        const text = String(m.msg).slice(0, 200);
+        const text = cleanChat(m.msg, 200);
         if (text.startsWith(`${r.name} `)) say(text);
         return;
       }
