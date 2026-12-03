@@ -1,14 +1,40 @@
 import { type Painter, type Px, type Ramp, DYE as DYE_COLORS, T, rampOf, set, mix, COLORS } from "./items-paint";
-import { BALL, BOOK, DYE, EMERALD, GEM, INGOT, LUMP, NUGGET, PILE, RAW, ROD, SHARD, SHEET, STAR, TEAR, blob, speckle } from "./items-shapes";
+import { BALL, BOOK, DYE, EMERALD, GEM, INGOT, LUMP, NUGGET, PILE, ROD, SHARD, SHEET, STAR, TEAR, blob, speckle } from "./items-shapes";
 import { MAT, stick } from "./items-tools";
 
 const COPPER: Ramp = ["#4a1e10", "#9a4a2c", "#c86a43", "#e7895f", "#fcae86"];
 const NETH: Ramp = ["#120e10", "#2e2729", "#433b3d", "#5d555a", "#7c7278"];
 
 const ingot = (m: Ramp): Painter => (p) => T(p, INGOT, { A: m });
+// Raw ore chunk: overlapping round lumps, each lit top-left and shaded bottom-right, with dark creases between them.
+const RAW_LUMPS: readonly [number, number, number][] = [
+  [6, 6, 3.4], [10.2, 5.6, 3], [6.8, 10.4, 3.4], [11, 10.2, 3], [3.6, 9, 2.2], [13, 8, 2],
+];
 const raw = (m: Ramp, fleck: string): Painter => (p) => {
-  T(p, RAW, { A: m }, 81);
-  speckle(p, fleck, 6, 82);
+  const depth = (x: number, y: number) => {
+    let a = -1, b = -1, g = 0;
+    for (const [cx, cy, rr] of RAW_LUMPS) {
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+      const d = rr - Math.sqrt(dx * dx + dy * dy);
+      if (d > a) [a, b, g] = [d, a, (dx + dy) / rr];
+      else if (d > b) b = d;
+    }
+    return [a, b, g];
+  };
+  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < 16 && y < 16 && depth(x, y)[0] > 0;
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 16; x++) {
+      const [a, b, g] = depth(x, y);
+      if (a <= 0) continue;
+      let c = m[2];
+      if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) c = m[0];
+      else if (b > 0 && a - b < 0.8 && g > -0.2) c = m[1];
+      else if (g < -0.75) c = m[4];
+      else if (g < -0.15) c = m[3];
+      else if (g > 0.65) c = m[1];
+      set(p, x, y, c);
+    }
+  speckle(p, fleck, 4, 82);
 };
 const nugget = (m: Ramp): Painter => (p) => T(p, NUGGET, { A: m });
 const pile = (m: Ramp | string, fleck?: string, seed = 83): Painter => (p) => {
