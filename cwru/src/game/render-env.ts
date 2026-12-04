@@ -12,6 +12,7 @@ export const ENV = {
   sunDir: { value: new THREE.Vector3(0, 1, 0) }, // unit vector toward the sun (or moon at night)
   fogColor: { value: new THREE.Color(0xb0c4d8) },
   camPos: { value: new THREE.Vector3() }, // camera position (grass fade, snow glints)
+  haze: { value: 0 }, // 0 clear .. 1 thick weather haze (eases with weather): distant skyline visibility
 };
 
 export type Season = "spring" | "summer" | "fall" | "winter";

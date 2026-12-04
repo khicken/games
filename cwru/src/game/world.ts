@@ -8,6 +8,7 @@ import { ENV } from "./render-env";
 import { QUALITY } from "./render";
 import { createGround, SURF } from "./world-ground";
 import { createGrass } from "./world-grass";
+import { createHorizon } from "./world-horizon";
 import { createPaths } from "./world-paths";
 import { createProps } from "./world-props";
 import { createTerrain, pointInPoly } from "./world-geom";
@@ -39,7 +40,8 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
   const props = createProps(data.props, terrain, quality);
   const qq = QUALITY[quality];
   const grass = createGrass(data, terrain, ground, qq.grass, qq.grassSpacing);
-  group.add(ground.group, paths.group, water.group, trees.group, props.group);
+  const horizon = createHorizon(terrain, extra.far, ground.farAt, quality);
+  group.add(ground.group, paths.group, water.group, trees.group, props.group, horizon.group);
   if (grass.mesh) group.add(grass.mesh);
   scene.add(group);
 
@@ -300,6 +302,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
       trees.dispose();
       props.dispose();
       grass.dispose();
+      horizon.dispose();
     },
     waterAt: (x, z) => water.levelAt(x, z),
     colliderCount: () => boxes.length,

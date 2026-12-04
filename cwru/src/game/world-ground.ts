@@ -7,6 +7,7 @@ import type { Area, CampusData } from "./contracts";
 import { currentSeason, ENV } from "./render-env";
 import { asphaltTexture, brickPathTexture, dirtTexture, grassTexture, noiseTexture, plazaTexture, snowTexture } from "./textures";
 import { ringArea, type Terrain } from "./world-geom";
+import { SUBURB_GLSL } from "./world-horizon";
 
 // Surface ids in the CPU map (also the splat channel order).
 export const SURF = { grass: 0, plaza: 1, parking: 2, dirt: 3, track: 4, turf: 5, brick: 6, water: 7 } as const;
@@ -15,6 +16,8 @@ export interface Ground {
   group: THREE.Group;
   /** Surface id at a point (SURF.*), from the 1 m splat map. */
   surf(x: number, z: number): number;
+  /** Height of the far-field mesh (exactly on its triangles) at a point beyond the map, NaN where it has none. */
+  farAt(x: number, z: number): number;
   dispose(): void;
 }
 
@@ -153,7 +156,11 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
       uWet: ENV.wet,
       uCam: ENV.camPos,
       uSeason: { value: seasonTint },
-      uFarCrown: { value: farCrown },
+      uCrA: { value: farPal[0] },
+      uCrB: { value: farPal[1] },
+      uCrC: { value: farPal[2] },
+      uFarLawn: { value: farPal[3] },
+      uFarBare: { value: season === "winter" ? 1 : 0 },
     });
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vGW;\n#ifdef FAR_FIELD\nattribute float aLake;\nvarying float vLake;\n#endif")
@@ -170,13 +177,9 @@ uniform vec3 uCam;
 uniform vec4 uSeason; // rgb lawn tint, a = leaf litter amount under trees
 #ifdef FAR_FIELD
 varying float vLake;
-uniform vec3 uFarCrown;
-float farHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float farNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(farHash(i), farHash(i + vec2(1.0, 0.0)), f.x), mix(farHash(i + vec2(0.0, 1.0)), farHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+uniform vec3 uCrA, uCrB, uCrC, uFarLawn; // crown colours (shadow, mid, accent) and the lawn tint, per season
+uniform float uFarBare; // 1 in winter: bare crowns let the ground show through
+${SUBURB_GLSL}
 #endif
 `,
       )
@@ -201,21 +204,56 @@ float farNoise(vec2 p) {
   gr = mix(gr, gr * vec3(1.06, 1.03, 0.82), smoothstep(0.62, 0.88, macro2) * 0.3);
   gr *= uSeason.rgb;
   vec3 col = gr;
+  float farCover = 0.0;
 #ifdef FAR_FIELD
-  // Cleveland Heights from afar: mostly tree crowns, with lawns and roofs showing through in soft patches. Only
-  // low-frequency inputs here (the lawn texture's average colour, coarse noise), so nothing shimmers at range.
-  vec3 lawnAvg = texture2D(tGrass, vGW.xz / 8.0, 12.0).rgb * uSeason.rgb;
-  // procedural value noise, not the noise texture: at grazing range the texture mips down to its flat average
-  float n1 = farNoise(vGW.xz / 420.0) * 2.0 - 1.0;
-  float n2 = farNoise(vGW.xz / 1500.0 + 7.3) * 2.0 - 1.0;
-  float n3 = farNoise(vGW.xz / 160.0 + 3.1) * 2.0 - 1.0;
-  float trees = smoothstep(-0.35, 0.3, n1 * 0.7 + n2 * 0.5);
-  vec3 crown = uFarCrown * (0.85 + 0.3 * clamp(n3, -1.0, 1.0));
-  col = mix(lawnAvg * (0.92 + 0.1 * clamp(n3, -1.0, 1.0)), crown, trees);
-  col = mix(col, vec3(0.42, 0.39, 0.38), smoothstep(0.0, 0.6, n3) * (1.0 - trees) * 0.6);
-  // hand over from the map lawn at the seam to the canopy over the first ~100 m
+  // Cleveland Heights from afar: a city of trees. Streets, house lots and yards follow the same warped grid as the
+  // 3D dressing (world-horizon.ts). Every detail fades to its average as the pixel footprint grows, so nothing
+  // shimmers at range, and only value noise is used (the tiling textures mip down to flat colour out here).
+  vec2 fp = vGW.xz;
+  float fpx = max(length(fwidth(fp)), 0.02); // metres per pixel
+  vec4 fr = sbFrame(fp);
+  float cem = sbCemetery(fp), wds = sbWoods(fp);
+  float town = (1.0 - cem) * (1.0 - wds);
+  // streets: E-W rows and N-S cross streets, antialiased, then their mean cover
+  float road = max(1.0 - smoothstep(4.0 - fpx, 4.0 + fpx, abs(fr.z)), 1.0 - smoothstep(4.0 - fpx, 4.0 + fpx, abs(fr.w)));
+  road = mix(road, 0.09, smoothstep(1.5, 5.0, fpx)) * town;
+  // roofs on the house lots
+  float side = step(0.0, fr.z);
+  float cell = floor(fr.x / SB_LOT);
+  float lotOK = step(SB_LOT_MIN, sbHash(vec2(cell, fr.y * 2.0 + side))) * step(16.0, abs(fr.w));
+  float fu = abs(fract(fr.x / SB_LOT) - 0.5) * SB_LOT;
+  float roofM = (1.0 - smoothstep(5.2 - fpx, 5.2 + fpx, fu)) * (1.0 - smoothstep(6.0 - fpx, 6.0 + fpx, abs(abs(fr.z) - SB_HOUSE_LZ))) * lotOK;
+  roofM = mix(roofM, 0.11, smoothstep(4.0, 14.0, fpx)) * town;
+  float rh = sbHash(vec2(cell + 31.0, fr.y * 2.0 + side));
+  vec3 roofC = mix(vec3(0.05, 0.05, 0.055), vec3(0.12, 0.065, 0.045), step(0.62, rh)) * (0.75 + 0.5 * fract(rh * 7.0));
+  // canopy: crown-sized blobs at three scales, each fading to its mean when it gets smaller than a few pixels
+  float w1 = 1.0 - smoothstep(1.0, 3.5, fpx), w2 = 1.0 - smoothstep(3.0, 10.0, fpx), w3 = 1.0 - smoothstep(9.0, 32.0, fpx);
+  float c1 = mix(0.5, sbNoise(fp / 6.0), w1);
+  float c2 = mix(0.5, sbNoise(fp / 16.0 + 3.7), w2);
+  float c3 = mix(0.5, sbNoise(fp / 52.0 + 9.1), w3);
+  float c4 = sbNoise(fp / 420.0 + 1.3);
+  float cn = c1 * 0.42 + c2 * 0.3 + c3 * 0.16 + c4 * 0.12;
+  // trees grow in the back yards and along the verges, not on the street or the roofs; parks are woods
+  float yard = smoothstep(31.0, 37.0, abs(fr.z)) * 0.08 + (1.0 - smoothstep(3.0, 6.0, abs(abs(fr.z) - 11.0))) * 0.08;
+  float tv = cn + yard * town + 0.06 * smoothstep(3.0, 20.0, fpx) - road * 0.3 - roofM * 0.28 + wds * 0.18 - cem * 0.04 - smoothstep(-1200.0, -2600.0, fp.x) * 0.1;
+  float soft = 0.025 + 0.06 * smoothstep(2.0, 24.0, fpx);
+  float cover = smoothstep(0.4 - soft, 0.4 + soft, tv) * mix(1.0, 0.72, uFarBare);
+  float hv = mix(0.5, sbNoise(fp / 6.0 + 17.3), w1) * 0.6 + sbNoise(fp / 80.0 + 4.0) * 0.4;
+  vec3 crown = mix(uCrA, uCrB, smoothstep(0.32, 0.55, hv));
+  crown = mix(crown, uCrC, smoothstep(0.6, 0.75, hv));
+  // rounded crowns: lit tops, darker rims (averages out at range)
+  crown *= mix(0.95, 0.62 + 0.6 * smoothstep(0.4, 0.55, tv), w2 * (1.0 - uFarBare * 0.6));
+  vec3 lawnAvg = texture2D(tGrass, fp / 8.0, 12.0).rgb * uSeason.rgb * uFarLawn;
+  vec3 lawn = lawnAvg * (0.86 + 0.2 * c3) * (0.66 + 0.34 * smoothstep(0.24, 0.38, tv)); // shade at the crown edges
+  lawn = mix(lawn, lawnAvg * 1.08, cem * 0.6); // the cemetery's open lawns
+  vec3 fcol = mix(lawn, roofC, roofM);
+  fcol = mix(fcol, vec3(0.06, 0.06, 0.066), road * mix(1.0, 0.6, smoothstep(1.5, 5.0, fpx)));
+  fcol = mix(fcol, crown, cover);
+  // hand over from the map lawn at the seam to the suburb over the first ~110 m
   vec2 out2 = max(max(uBounds.xy - vGW.xz, vGW.xz - uBounds.xy - uBounds.zw), 0.0);
-  col = mix(gr, col, smoothstep(15.0, 120.0, length(out2)));
+  float seam = smoothstep(4.0, 60.0, length(out2));
+  col = mix(gr, fcol, seam);
+  farCover = cover * seam;
 #endif
   col = mix(col, texture2D(tPlaza, vGW.xz / 4.0).rgb, sa.r);
   col = mix(col, texture2D(tAsphalt, vGW.xz / 6.0).rgb * 0.95, sa.g);
@@ -231,6 +269,7 @@ float farNoise(vec2 p) {
   float paved = clamp(sa.r + sa.g + sb.b, 0.0, 1.0);
   // snow: thinner on paved areas (shovelled), broken up by macro noise
   float sn = uSnow * mix(1.0, 0.55, paved) * smoothstep(0.15, 0.45, uSnow * 0.9 + macro * 0.3);
+  sn *= 1.0 - 0.35 * farCover; // snow sits on the ground under the trees, not on the twigs
   vec3 snowCol = texture2D(tSnow, vGW.xz / 10.0).rgb * mix(0.95, 1.03, macro); // drifts: gentle large-scale variation
   col = mix(col, snowCol, clamp(sn, 0.0, 1.0));
   col *= mix(1.0, 0.72, uWet * (1.0 - sn));
@@ -264,9 +303,16 @@ float farNoise(vec2 p) {
   totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * glint * 2.5;`,
       );
   };
-  // far-field tree crowns per season: summer/spring green, fall rust, winter bare grey-brown twigs
-  const farCrown =
-    season === "fall" ? new THREE.Color(0.36, 0.25, 0.12) : season === "winter" ? new THREE.Color(0.24, 0.22, 0.2) : season === "spring" ? new THREE.Color(0.2, 0.33, 0.13) : new THREE.Color(0.15, 0.27, 0.1);
+  // far-field canopy per season (linear): crown shadow, crown mid, accent (fall greens, winter evergreens), lawn tint
+  const V = (r: number, g: number, b: number) => new THREE.Vector3(r, g, b);
+  const farPal =
+    season === "fall"
+      ? [V(0.2, 0.075, 0.025), V(0.3, 0.17, 0.03), V(0.08, 0.11, 0.035), V(0.85, 0.78, 0.6)]
+      : season === "winter"
+        ? [V(0.12, 0.095, 0.085), V(0.16, 0.125, 0.105), V(0.03, 0.06, 0.03), V(0.95, 0.66, 0.5)]
+        : season === "spring"
+          ? [V(0.045, 0.11, 0.028), V(0.09, 0.2, 0.045), V(0.16, 0.26, 0.06), V(0.9, 0.92, 0.76)]
+          : [V(0.03, 0.075, 0.02), V(0.055, 0.13, 0.03), V(0.095, 0.17, 0.04), V(0.6, 0.65, 0.5)];
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   mat.onBeforeCompile = patch;
   mat.customProgramCacheKey = () => "cwru-ground";
@@ -314,6 +360,7 @@ float farNoise(vec2 p) {
   const farGeo = far ? farFieldGeometry(terrain, far) : flatFarGeometry(terrain);
   const farMesh = new THREE.Mesh(farGeo, farMat);
   farMesh.name = "far-field";
+  const farAt = triSampler(farGeo);
   farMesh.receiveShadow = false;
   farMesh.matrixAutoUpdate = false;
   group.add(farMesh);
@@ -325,6 +372,7 @@ float farNoise(vec2 p) {
       if (i < 0 || j < 0 || i >= W || j >= H) return SURF.grass;
       return idMap[j * W + i];
     },
+    farAt,
     dispose() {
       for (const g of geos) g.dispose();
       farGeo.dispose();
@@ -437,6 +485,36 @@ function farFieldGeometry(terrain: Terrain, far: FarField): THREE.BufferGeometry
   }
   g.computeBoundingSphere();
   return g;
+}
+
+/** Height sampler on a mesh's own triangles (xz bucketed), NaN outside them. */
+function triSampler(g: THREE.BufferGeometry): (x: number, z: number) => number {
+  const p = g.getAttribute("position") as THREE.BufferAttribute, ix = g.getIndex()!;
+  g.computeBoundingBox();
+  const bb = g.boundingBox!, C = 200;
+  const nx = Math.ceil((bb.max.x - bb.min.x) / C) + 1, nz = Math.ceil((bb.max.z - bb.min.z) / C) + 1;
+  const cells: number[][] = Array.from({ length: nx * nz }, () => []);
+  for (let t = 0; t < ix.count; t += 3) {
+    const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2);
+    const x0 = Math.min(p.getX(a), p.getX(b), p.getX(c)), x1 = Math.max(p.getX(a), p.getX(b), p.getX(c));
+    const z0 = Math.min(p.getZ(a), p.getZ(b), p.getZ(c)), z1 = Math.max(p.getZ(a), p.getZ(b), p.getZ(c));
+    for (let j = Math.floor((z0 - bb.min.z) / C); j <= Math.floor((z1 - bb.min.z) / C); j++)
+      for (let i = Math.floor((x0 - bb.min.x) / C); i <= Math.floor((x1 - bb.min.x) / C); i++) cells[j * nx + i].push(t);
+  }
+  return (x, z) => {
+    const i = Math.floor((x - bb.min.x) / C), j = Math.floor((z - bb.min.z) / C);
+    if (i < 0 || j < 0 || i >= nx || j >= nz) return NaN;
+    for (const t of cells[j * nx + i]) {
+      const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2);
+      const ax = p.getX(a), az = p.getZ(a), bx = p.getX(b), bz = p.getZ(b), cx = p.getX(c), cz = p.getZ(c);
+      const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(det) < 1e-9) continue;
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, l3 = 1 - l1 - l2;
+      if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+      return l1 * p.getY(a) + l2 * p.getY(b) + l3 * p.getY(c);
+    }
+    return NaN;
+  };
 }
 
 /** No far data (tests, mocks): a flat apron at the mean map-edge height, stitched the same way to the edge. */
