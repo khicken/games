@@ -10,6 +10,7 @@ import { xpToNext } from "@/game/life-progress";
 import { ICloud, IGear, IMic, IMicOff, IMoon, IRain, ISnow, ISun } from "./icons";
 import { IconBtn, Key, cx, type Device } from "./kit";
 import { Minimap } from "./minimap";
+import { CaseBadge } from "./auth";
 
 export function Wordmark({ className }: { className?: string }) {
   return <span className={cx("font-display font-normal tracking-[.01em]", className)}>CWRU Simulator</span>;
@@ -109,14 +110,23 @@ export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMi
   const priv = hud.room && !/^campus-\d+$/.test(hud.room);
   const dot = hud.status === "online" ? "bg-[#7fd34a] shadow-[0_0_.5rem_#61a530]" : hud.status === "connecting" ? "bg-orange" : "bg-gray-dark";
   const lvl = hud.mic.on ? Math.min(1, hud.mic.level * 1.4) : 0;
+  const [people, setPeople] = useState(false);
   return (
-    <div className="flex flex-col items-end gap-[.7rem]">
+    <div className="relative flex flex-col items-end gap-[.7rem]">
       <div className="flex items-center gap-[.6rem]">
-        <span className="lbl on-world flex items-center gap-[.5rem] pr-[.3rem] text-[.6rem] text-white/80" title={hud.status === "online" ? `Room ${hud.room}` : hud.status}>
+        <button
+          type="button"
+          data-people
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setPeople((v) => !v)}
+          aria-expanded={people}
+          className="lbl on-world flex cursor-pointer items-center gap-[.5rem] pr-[.3rem] text-[.6rem] text-white/80 transition hover:text-white"
+          title={hud.status === "online" ? `Room ${hud.room} · who is here` : hud.status}
+        >
           <span className={cx("h-[.4rem] w-[.4rem] rounded-full", dot)} />
           {hud.status === "offline" ? "Offline" : hud.status === "connecting" ? "Connecting" : `${hud.online}${compact ? "" : hud.online === 1 ? " person" : " people"}`}
           {priv && <span className="text-sky">· {hud.room}</span>}
-        </span>
+        </button>
         <button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
@@ -132,6 +142,18 @@ export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMi
           <IGear />
         </IconBtn>
       </div>
+      {people && hud.people && (
+        <div data-people-list className="glass cwru-pop flex max-h-[50vh] w-[15rem] flex-col gap-[.1rem] overflow-y-auto rounded-[1rem] p-[.6rem]">
+          <div className="lbl px-[.5rem] pt-[.2rem] pb-[.4rem] text-[.52rem] text-white/45">On campus</div>
+          {hud.people.map((p, i) => (
+            <div key={i} className="flex items-center gap-[.5rem] rounded-full px-[.5rem] py-[.3rem] text-[.8rem] text-white/85">
+              <span className="min-w-0 truncate">{p.name}</span>
+              {p.verified && <CaseBadge />}
+              {p.me && <span className="lbl ml-auto text-[.5rem] text-white/40">You</span>}
+            </div>
+          ))}
+        </div>
+      )}
       {hud.talking.length > 0 && (
         <div className="flex flex-col items-end gap-[.4rem]">
           {hud.talking.slice(0, 4).map((n) => (
