@@ -6,6 +6,7 @@ import { band, cap, rev, steelColor, walls, type Kit } from "./buildings-kit";
 import { centroid, offset, polyColliders, signedArea } from "./buildings-shape";
 import { facadeTex } from "./buildings-tex";
 import { buildGeneric } from "./buildings";
+import { landmarkDoor } from "./interiors-doors";
 import { bandWall, colBox, column, curvedCap, facing, fit, nearestOnPath, pediment, pilasters, ringWindows, signAt, steps, windowQ, zoneOr, type Fit } from "./landmarks-kit";
 
 export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "tink", "adelbert", "cma", "iseb"]);
@@ -95,6 +96,7 @@ function severance(k: Kit, b: Building) {
     F.box(g.setCol("#e6d6b4"), x, lo + plat + 5.2, -hz - 0.25, 3.4, 0.8, 0.7);
     k.lights.push({ ...xyz(F.p(x, lo + plat + 3, -hz - 1.2)), r: 3, color: "#ffd8a0" });
   }
+  landmarkDoor(k, F, b, 0, -hz - 1, lo + plat);
   // Lanterns between the columns.
   for (const x of [-PW / 2 + 1, PW / 2 - 1]) k.lights.push({ ...xyz(F.p(x, lo + plat + 3, zf - 1)), r: 2.5, color: "#ffe2b0" });
 }
@@ -178,6 +180,7 @@ function amasa(k: Kit, b: Building) {
     if (side === 0) {
       F.box(k.g.dark.setCol("#3a2a20"), tx, lo, tz - s / 2 - 0.1, 2.4, 3.6, 0.4);
       k.lights.push({ ...xyz(F.p(tx, lo + 3.2, tz - s / 2 - 0.9)), r: 2.5, color: "#ffd8a0" });
+      landmarkDoor(k, F, b, tx, tz - s / 2 - 0.75, lo);
     }
     // crenellations
     const n = 4;
@@ -227,6 +230,7 @@ function ksl(k: Kit, b: Building) {
   F.box(k.g.ashlar.setCol("#e9e1cf"), 0, lo + 5, -hz - GD - 0.35, GW + 0.4, 0.6, 0.9);
   // entrance doors
   F.box(k.g.dark.setCol("#1b2228"), 0, lo, -hz - GD - 0.12, 6, 3.4, 0.5);
+  landmarkDoor(k, F, b, 0, -hz - GD, lo);
   colBox(k, F, 0, -hz - GD / 2 + 1, GW, GD + 2, lo - 0.5, lo + GH + 0.7);
   k.lights.push({ ...xyz(F.p(0, lo + 3.6, -hz - GD - 1)), r: 3, color: "#fff0d0" });
   // name on the slab fascia + a limestone monument sign in front
@@ -286,6 +290,7 @@ function tink(k: Kit, b: Building) {
   footprintColliders(k, f, maxY + 0.7);
   const { F, hz: fz } = facing(f, quad(k), "long");
   signAt(k, F, 0, lo + 3.4, -fz - 0.25, 9, 0.7, [{ text: "TINKHAM VEALE UNIVERSITY CENTER", size: 0.55, y: 0.55, weight: "700", family: "Helvetica, Arial, sans-serif" }], "#ffffff", "#2b3d4f");
+  landmarkDoor(k, F, b, 0, -fz, lo, true);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -318,6 +323,7 @@ function adelbert(k: Kit, b: Building) {
   F.box(k.g.ashlar.setCol("#9c6b57"), 0, lo - 0.3, tz - s / 2 - 0.4, 3.6, 4.6, 0.8);
   F.box(k.g.dark.setCol("#2b1e18"), 0, lo, tz - s / 2 - 0.85, 2.2, 3.4, 0.2);
   k.lights.push({ ...xyz(F.p(0, lo + 3.4, tz - s / 2 - 1.5)), r: 2.6, color: "#ffd8a0" });
+  landmarkDoor(k, F, b, 0, tz - s / 2 - 0.8, lo);
   colBox(k, F, 0, tz, s + 1, s + 1, lo - 0.5, lo + TH + 2);
   // chimneys
   for (const x of [-f.ob.L * 0.3, f.ob.L * 0.3]) F.box(k.g.ashlar.setCol("#8e5a48"), x, lo + H, hz * 0.1, 1.2, 6.5, 1.6);
@@ -366,6 +372,7 @@ function cma(k: Kit, b: Building) {
   signAt(k, F, 0, ent + 1.7, zf - 0.21, PW * 0.75, 1.0, [{ text: "THE CLEVELAND MUSEUM OF ART", size: 0.62, y: 0.53, family: "Georgia, 'Times New Roman', serif" }], "#7c7564", "#f4f0e8");
   for (const x of [-PW * 0.22, PW * 0.22, 0]) F.box(k.g.dark.setCol("#22201d"), x, lo + plat, -hz - 0.6, 2.8, 5.5, 0.5);
   k.lights.push({ ...xyz(F.p(0, lo + plat + 4, -hz - 2)), r: 4, color: "#ffe2b8" });
+  landmarkDoor(k, F, b, 0, -hz - 0.85, lo + plat);
   // Glass atrium rising from the middle of the roof.
   const ax = Math.min(hx * 0.45, 45), az = Math.min(hz * 0.4, 30);
   let at: XZ[] = [F.p(-ax, 0, -az + hz * 0.2), F.p(ax, 0, -az + hz * 0.2), F.p(ax, 0, az + hz * 0.2), F.p(-ax, 0, az + hz * 0.2)].map((p) => [p[0], p[2]] as XZ);
@@ -464,6 +471,7 @@ function pbl(k: Kit, b: Building) {
   footprintColliders(k, f, top + 10);
   const { F: Fe, hz: ez } = facing(f, nearestOnPath(k.world, /Bellflower/i, ob.cx, ob.cz), "any");
   signAt(k, Fe, 0, lo + 3.6, -ez - 0.3, 7, 0.6, [{ text: "WEATHERHEAD SCHOOL OF MANAGEMENT", size: 0.5, y: 0.55, weight: "600", family: "Helvetica, Arial, sans-serif" }], "#e8e8e8", "#3a2a24");
+  landmarkDoor(k, Fe, b, 0, -ez, lo, true);
 }
 
 // ------------------------------------------------------------------------------------------------

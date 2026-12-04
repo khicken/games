@@ -17,8 +17,11 @@ export interface Kit {
   extra: THREE.Object3D[]; // meshes with their own textures (signs)
   lights: { x: number; y: number; z: number; r: number; color: string }[]; // fake glow sprites at night
   signs: Sign[]; // text panels, packed into one atlas texture + one mesh
-  doors: { x: number; z: number; y: number; ground: number; nx: number; nz: number; name?: string; steps: number }[]; // door sills (tests / audits)
+  doors: KitDoor[]; // door sills (tests / audits) and building entrances (interiors.ts)
 }
+
+/** A door: (x, z) 0.5 m out from the facade, sill y, outward normal, building id (interiors.ts walks you in). */
+export interface KitDoor { x: number; z: number; y: number; ground: number; nx: number; nz: number; name?: string; steps: number; bid?: string; main?: boolean }
 
 // A text panel: 4 world corners (bottom-left, bottom-right, top-right, top-left seen from the front).
 export interface Sign {

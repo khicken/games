@@ -25,6 +25,8 @@ export interface LifeExt extends Life {
   award(xp: number, stat?: string): GameEvent[];
   // dev/test: where the life props are
   spots(): Record<string, { x: number; z: number }>;
+  // Building interiors (interiors.ts): while inside, the hook picks the act (a counter -> coffee / use) or "none".
+  setActHook(fn: (() => { act: "coffee" | "use"; place?: string } | "none" | null) | null): void;
 }
 
 type Act =
@@ -345,6 +347,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
   let actPlace = "";
   let actSeat = -1;
   let device: keyof typeof KEYS = "keyboard";
+  let actHook: (() => { act: "coffee" | "use"; place?: string } | "none" | null) | null = null;
 
   const add = (e: GameEvent) => ev.push(e);
   const sayNpc = (n: Npc, text: string, secs = 4.5) => {
@@ -380,6 +383,14 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     actProj = null;
     actPlace = "";
     actSeat = -1;
+    const hk = actHook?.();
+    if (hk) {
+      if (hk !== "none") {
+        act = hk.act;
+        actPlace = hk.place ?? "";
+      }
+      return;
+    }
     const q = qr.def();
     // 1. quest-specific
     if (q?.id === "welcome" && near(ol.x, ol.z, px, pz, 3)) return void ((act = "ol"), (actNpc = ol));
@@ -1008,6 +1019,9 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     },
     setSelfId(id) {
       selfId = id;
+    },
+    setActHook(fn) {
+      actHook = fn;
     },
     spots() {
       const o: Record<string, { x: number; z: number }> = { ol: { x: ol.x, z: ol.z }, spartie: { x: sp.x, z: sp.z }, clubs: clubCenter };
