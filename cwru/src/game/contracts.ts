@@ -59,7 +59,15 @@ export interface Building {
   roofHeight?: number; // extra meters for pitched / dome roofs
   landmark?: LandmarkId;
   color?: string; // OSM building:colour if present
+  // From the real-building facts table (scripts/campus-buildings.mjs); absent for generic buildings.
+  style?: BuildingStyle; // facade family
+  tint?: string; // wall color multiplier (near white: a light variation on the family's own color)
+  trim?: string; // cornice / sill / parapet color
+  features?: BuildingFeature[];
+  towerAt?: XZ; // where a "bigtower" stands
 }
+export type BuildingStyle = "gothic" | "stone" | "limestone" | "georgian" | "midcentury" | "buff" | "modbrick" | "glass" | "modern" | "concrete";
+export type BuildingFeature = "tower" | "bigtower" | "crenel" | "cupola" | "porch" | "chimneys" | "dormers" | "turret" | "fins" | "cornice" | "quoins" | "base" | "gables";
 
 export type PathKind = "footway" | "road" | "major" | "service" | "steps" | "cycleway" | "rail";
 export interface Path {
