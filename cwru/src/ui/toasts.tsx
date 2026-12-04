@@ -72,7 +72,7 @@ export function Toasts({ level, title }: { level: number; title: string }) {
               <div className="lbl flex items-center gap-[.5rem] text-[.56rem] text-orange">
                 <ICheck className="text-[.8rem]" /> Quest complete · {t.sub}
               </div>
-              <div className="mt-[.35rem] max-w-full truncate font-display text-[1.05rem] leading-tight font-light tracking-[.08em]">{t.text}</div>
+              <div className="mt-[.35rem] max-w-full truncate font-display text-[1.05rem] leading-tight font-normal tracking-[.08em]">{t.text}</div>
             </div>
           ) : (
             <div key={t.id} className="glass-soft flex max-w-full items-center gap-[.6rem] rounded-full px-[1.1rem] py-[.45rem] text-[.8rem] font-light" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
@@ -96,7 +96,7 @@ function LevelUp({ level, title }: { level: number; title: string }) {
         <div className="absolute h-[14rem] w-[14rem] rounded-full bg-[radial-gradient(circle,rgb(35_89_239/.35),transparent_65%)]" />
         <div className="on-world relative flex flex-col items-center">
           <div className="lbl text-[.62rem] text-sky">Level up</div>
-          <div className="mt-[.4rem] font-display text-[4.2rem] leading-none font-extralight tracking-[.2em] text-white" style={{ marginRight: "-.2em" }}>
+          <div className="mt-[.4rem] font-display text-[4.2rem] leading-none font-normal tracking-[.01em] text-white" style={{ marginRight: "-.2em" }}>
             {level}
           </div>
           <div className="mt-[.7rem] h-px w-[10rem] origin-center bg-[linear-gradient(90deg,transparent,#fff,transparent)]" style={{ animation: "cwru-sweep 1s .3s var(--ease-out) both" }} />

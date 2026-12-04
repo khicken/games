@@ -147,7 +147,8 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   }
 
   // Entrance: a door bay with a canopy on the longest street-facing wall.
-  if (detail && H >= 6 && fk !== "garage") entrance(k, outer, lo, fk, r, b.name);
+  // (on every preset: doors lead inside, interiors.ts)
+  if (H >= 6 && fk !== "garage") entrance(k, outer, lo, fk, r, b.name, b.id);
 
   const yTop = (roofTop + top) / 2 + 0.6;
   addColliders(k, outer, holes, y0, yTop);
@@ -223,7 +224,7 @@ function pitchedRoof(k: Kit, ob: ReturnType<typeof obb>, top: number, rh: number
 // right outside is low and level (and ideally a path passes), its sill just above that ground; where the ground
 // still falls away in front, a landing and a few steps lead down to it.
 const SILL = 0.08; // m: door sill above the highest ground across its front
-function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => number, name?: string) {
+function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => number, name?: string, bid?: string) {
   const W = k.world;
   let maxL = 0;
   for (let i = 0; i < outer.length; i++) {
@@ -296,7 +297,7 @@ function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => numb
     o += 0.32;
   }
   k.lights.push({ x: mx + nx * 0.9, y: y + 3.1, z: mz + nz * 0.9, r: 2.4, color: "#ffd59a" });
-  k.doors.push({ x: mx + nx * 0.5, z: mz + nz * 0.5, y, ground: W.heightAt(mx + nx * 0.5, mz + nz * 0.5), nx, nz, name, steps: o > 1.3 ? Math.round((o - 1.3) / 0.32) : 0 });
+  k.doors.push({ x: mx + nx * 0.5, z: mz + nz * 0.5, y, ground: W.heightAt(mx + nx * 0.5, mz + nz * 0.5), nx, nz, name, steps: o > 1.3 ? Math.round((o - 1.3) / 0.32) : 0, bid });
 }
 
 // ------------------------------------------------------------------------------------------------

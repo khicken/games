@@ -212,8 +212,17 @@ const LANDMARKS = [
   ["cma", /^Cleveland Museum of Art$/],
   ["allen", /^Allen Memorial/],
   ["uptown", /^Uptown (Apartments|- North)/],
+  ["iseb", /^(Roger E\. )?Susi Interdisciplinary|^Interdisciplinary Science and Engineering Building$/],
 ];
-const LM_IDS = ["ksl", "tink", "adelbert", "pbl", "severance", "amasa", "thwing", "strosacker", "nord", "glennan", "sears", "veale", "harcourt", "guilford", "clark", "mather", "wade", "leutner", "fribley", "cma", "allen", "uptown", "other"];
+// Finished buildings OSM still tags as under construction. ISEB opened October 2026 as the Roger E. Susi Interdisciplinary
+// Research Building (case.edu/news, "Where problems are solved"); 5 floors above the Case Quad, the hill falls to MLK Dr.
+const COMPLETED = [[/^Interdisciplinary Science and Engineering Building$/, { building: "university", name: "Roger E. Susi Interdisciplinary Research Building", "building:levels": "5", height: "24" }]];
+function completed(t) {
+  if (t.building !== "construction" || !t.name) return t;
+  const fix = COMPLETED.find(([re]) => re.test(t.name));
+  return fix ? { ...t, ...fix[1] } : t;
+}
+const LM_IDS = ["ksl", "tink", "adelbert", "pbl", "severance", "amasa", "thwing", "strosacker", "nord", "glennan", "sears", "veale", "harcourt", "guilford", "clark", "mather", "wade", "leutner", "fribley", "cma", "allen", "uptown", "iseb", "other"];
 const KINDS = ["brick", "stone", "modern", "glass", "dorm", "house", "church", "garage", "other"];
 const ROOFS = ["flat", "gable", "hip", "dome", "spire"];
 
@@ -249,7 +258,7 @@ function buildingOf(tags, ring, holes, id) {
   else if (/^(hospital)$/.test(b) || (levels && levels >= 10 && /^(apartments|office|commercial|yes|hospital)$/.test(b))) kind = "modern";
   else if (/^(shed|kiosk|roof|hut|greenhouse|service|industrial|bridge)$/.test(b)) kind = "other";
   else if (/^(apartments|residential)$/.test(b) && /House$/.test(name || "")) kind = "dorm";
-  const LK = { ksl: "brick", tink: "modern", adelbert: "stone", pbl: "modern", severance: "stone", amasa: "church", thwing: "brick", sears: "glass", cma: "stone", mather: "stone", allen: "stone", guilford: "brick", clark: "brick", harcourt: "brick", veale: "modern", leutner: "modern", wade: "brick", fribley: "brick", glennan: "brick", nord: "brick", strosacker: "brick", uptown: "modern" };
+  const LK = { ksl: "brick", tink: "modern", adelbert: "stone", pbl: "modern", severance: "stone", amasa: "church", thwing: "brick", sears: "glass", cma: "stone", mather: "stone", allen: "stone", guilford: "brick", clark: "brick", harcourt: "brick", veale: "modern", leutner: "modern", wade: "brick", fribley: "brick", glennan: "brick", nord: "brick", strosacker: "brick", uptown: "modern", iseb: "glass" };
   if (lm && LK[lm]) kind = LK[lm];
   if (/^(Crawford Hall|Wolstein|Research Tower|The Artisan|Wade Park Main)/.test(name || "")) kind = /Crawford/.test(name) ? "modern" : "glass";
   // roof
@@ -276,7 +285,7 @@ function buildingOf(tags, ring, holes, id) {
 // Collect features
 const buildings = [], areas = [], paths = [], trees = [], props = [];
 const tagged = []; // [tags, outerRings(xz), innerRings(xz), id]
-for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([w.tags, [toXZ(wayLL(w))], [], "w" + w.id]);
+for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([completed(w.tags), [toXZ(wayLL(w))], [], "w" + w.id]);
 for (const r of rels) if (r.tags && r.tags.type === "multipolygon") {
   const { outer, inner } = relRings(r);
   tagged.push([r.tags, outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
@@ -689,6 +698,48 @@ for (const w of ways.values()) {
   if (props.some((p) => p.kind === "busstop" && Math.hypot(p.x - x, p.z - z) < 20)) continue;
   propFacingPath("busstop", x, z, t.name, (p) => p.kind === "major" || p.kind === "road");
 }
+// Street furniture that lands inside a footprint or on a carriageway (OSM indoor benches, racks under an overhang mapped
+// as part of the building, stops on the road centre line): nudge it just outside when it is near the edge, drop it when
+// it is deep indoors.
+{
+  const roadish = (p) => p.kind === "road" || p.kind === "major" || p.kind === "service";
+  let moved = 0, dropped = 0;
+  for (let i = props.length - 1; i >= 0; i--) {
+    const pr = props[i];
+    if (!/^(bench|bikerack|statue|bin|busstop)$/.test(pr.kind)) continue;
+    let b = null;
+    for (const c of bGrid.near(pr.x, pr.z, 2)) if (pip(pr.x, pr.z, c.poly)) { b = c; break; }
+    if (b) {
+      let best = null;
+      for (let k = 0, j = b.poly.length - 1; k < b.poly.length; j = k++) {
+        const s = segDist(pr.x, pr.z, b.poly[j][0], b.poly[j][1], b.poly[k][0], b.poly[k][1]);
+        if (!best || s[0] < best[0]) best = s;
+      }
+      if (best[0] > 4) { props.splice(i, 1); dropped++; continue; }
+      const dx = best[1] - pr.x, dz = best[2] - pr.z, L = Math.hypot(dx, dz) || 1;
+      pr.x = best[1] + (dx / L) * 1.2;
+      pr.z = best[2] + (dz / L) * 1.2;
+      if (inBuilding(pr.x, pr.z, 0)) { props.splice(i, 1); dropped++; continue; }
+      if (pr.kind === "bench") pr.yaw = faceYaw(dx, dz); // back to the wall
+      moved++;
+    }
+    // Off the carriageway, perpendicular, to the side the prop already leans toward. A few passes: at a corner,
+    // leaving one road can land on the cross street.
+    for (let pass = 0; pass < 3; pass++) {
+      const np = nearestPath(pr.x, pr.z, 20, roadish);
+      if (!np || np.d >= np.p.width / 2 + (pr.kind === "busstop" ? 1.5 : 0.4)) break;
+      const L = Math.hypot(np.dx, np.dz) || 1;
+      let nx = -np.dz / L, nz = np.dx / L;
+      if ((pr.x - np.qx) * nx + (pr.z - np.qz) * nz < 0) (nx = -nx), (nz = -nz);
+      const off = np.p.width / 2 + (pr.kind === "busstop" ? 2.2 : 1.0);
+      pr.x = np.qx + nx * off;
+      pr.z = np.qz + nz * off;
+      if (pr.kind === "busstop") pr.yaw = faceYaw(-nx, -nz);
+      if (pass === 0) moved++;
+    }
+  }
+  console.log(`  furniture: ${moved} nudged off buildings / roads, ${dropped} indoor dropped`);
+}
 const osmLamps = props.filter((p) => p.kind === "lamp").length;
 // Victorian lamp posts along campus walks; OSM maps only a few of them.
 const lampGrid = new Map(), LC = 10;
@@ -760,7 +811,9 @@ const LL = (la, lo) => xz(la, lo);
 const avg = (...ps) => { const q = ps.filter(Boolean); return [q.reduce((s, p) => s + p[0], 0) / q.length, q.reduce((s, p) => s + p[1], 0) / q.length]; };
 const ZDEF = [
   ["case-quad", "Case Quad", "quad", 85, [0, 0]],
-  ["mather-quad", "Mather Quad", "quad", 65, avg(lmCenter("guilford"), lmCenter("mather"), lmCenter("clark"), LL(41.50925, -81.6075))],
+  // Hand-placed centers are checked against OSM: the quad / oval lawns and street corners, never inside a building.
+  ["mather-quad", "Mather Quad", "quad", 65, byName(/^Mather Quad/) ?? LL(41.50883, -81.60772)], // paved quad between Guilford, Clark, Haydn, Harkness
+  ["iseb", "Susi Research Building (ISEB)", "building", 40, lmCenter("iseb")],
   ["ksl", "Kelvin Smith Library", "building", 40, lmCenter("ksl")],
   ["tink", "Tinkham Veale University Center", "building", 40, lmCenter("tink")],
   ["thwing", "Thwing Center", "building", 28, lmCenter("thwing")],
@@ -771,14 +824,14 @@ const ZDEF = [
   ["michelson-morley", "Michelson-Morley Fountain", "landmark", 14, LL(41.50383, -81.60875)],
   ["wade-lagoon", "Wade Lagoon", "park", 90, byName(/^Wade Lagoon/)],
   ["cma", "Cleveland Museum of Art", "landmark", 85, lmCenter("cma")],
-  ["wade-park", "Wade Park", "park", 110, LL(41.5100, -81.6118)],
+  ["wade-park", "Wade Oval", "park", 90, byName(/^Wade Oval$/) ?? LL(41.51080, -81.61157)], // the Wade Park lawn (was on Wade Oval Dr behind the CMA)
   ["botanical", "Cleveland Botanical Garden", "landmark", 55, LL(41.51094, -81.60964)],
   ["natural-history", "Natural History Museum", "landmark", 60, LL(41.51171, -81.61325)],
   ["freiberger", "Freiberger Field", "sports", 45, byName(/^Freiberger/)],
   ["euclid", "Euclid Avenue", "street", 60, LL(41.50665, -81.60800)],
   ["uptown", "Uptown", "street", 95, LL(41.50975, -81.60420)],
-  ["hessler", "Bellflower & Hessler", "street", 70, LL(41.51040, -81.60620)],
-  ["nrv", "North Residential Village", "dorm", 130, LL(41.51354, -81.60620)],
+  ["hessler", "Bellflower & Hessler", "street", 70, LL(41.51097, -81.60605)], // Bellflower Rd at Hessler Ct
+  ["nrv", "North Residential Village", "dorm", 130, LL(41.51367, -81.60648)], // the NRV lawn, west of Leutner
   ["leutner", "Leutner Commons", "dining", 30, lmCenter("leutner")],
   ["wade-commons", "Wade Commons", "dining", 28, lmCenter("wade")],
   ["strosacker", "Strosacker Auditorium", "building", 25, lmCenter("strosacker")],

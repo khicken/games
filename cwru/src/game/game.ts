@@ -28,6 +28,8 @@ import type {
 import { NEAR_CHAT_M } from "./contracts";
 import { CAMPUS } from "./data/campus";
 import { createInput } from "./input";
+import { createInteriors } from "./interiors";
+import type { KitDoor } from "./buildings-kit";
 import { createLabels } from "./labels";
 import { createLife } from "./life";
 import { createBikes } from "./life-bike";
@@ -358,6 +360,19 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
   const bikes = createBikes(render.scene, world, player);
   const dash = createDash(render.scene, world, player);
   const tag = createTag(render.scene, () => net?.selfId ?? "", net ? (e) => net.send(e) : null, player);
+  // Building interiors: walk in through a door (interiors.ts)
+  const interiors = createInteriors({
+    scene: render.scene,
+    world,
+    player,
+    doors: (buildings.group.userData.doors ?? []) as KitDoor[],
+    host,
+    snapCamera: (y) => cam.snap(y, 0.2),
+    ui: (k) => audio.ui(k),
+    award: (n, s) => life.award(n, s),
+    mkAvatar: (l) => createAvatar(l),
+  });
+  life.setActHook(() => interiors.actHook());
   let chatMode: "campus" | "near" = "campus";
   let actBike = false; // Bike button in the UI: acts next frame
   let actBoard = false; // Board button in the UI
@@ -603,6 +618,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     travel(id: string) {
       const z = world.zone(id);
       if (!z) return;
+      if (interiors.inside) interiors.exit();
       player.teleport(z.x + jitter() * 0.5, z.z + jitter() * 0.5, player.state.yaw);
       cam.snap(player.state.yaw, 0.25);
     },
@@ -621,6 +637,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
           tag.decline();
           break;
         case "dashStart":
+          if (interiors.inside) interiors.exit();
           dash.start();
           cam.snap(player.state.yaw, 0.25);
           break;
@@ -649,6 +666,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      interiors.dispose();
       tag.dispose();
       bikes.dispose();
       dash.dispose();
@@ -712,6 +730,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       if (!paused && !typing) st.board = true;
       actBoard = false;
     }
+    if (interiors.inside) st.bike = st.board = false; // no riding indoors
     input.setClaimH(dash.holdsH || tag.playing);
     route(dash.update(dt, st, player.vehicle, actGiveUp));
     const fin = dash.takeFinish();
@@ -745,6 +764,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
 
     // Player + camera
     route(player.update(dt, st, cam.yaw));
+    route(interiors.update(dt, st)); // doors, exits, indoor stations (takes E before life)
     const ps = player.state;
     cam.setFocusHeight(player.crawling ? 0.7 : 1.45);
     cam.update(dt, player.position, st, ps.yaw, ps.speed > 0.3);
@@ -774,6 +794,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         a.setHeld(p.held);
         a.setVoice(p.talking ? 0.5 + 0.5 * Math.abs(Math.sin(now * 0.02)) : 0);
         a.update(dt, p.anim, p.speed);
+        a.root.visible = interiors.sameSpace(p.x, p.y, p.z); // inside vs outside buildings
       }
       bikes.syncRemotes(dt, rp, (id, roll) => {
         const r = remotes.get(id);
@@ -821,13 +842,16 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       const dx = p.x - ps.x, dz = p.z - ps.z;
       if (dx * dx + dz * dz > REMOTE_LABEL_D * REMOTE_LABEL_D) continue;
       const r = remotes.get(p.id);
-      if (!r) continue;
+      if (!r || !r.avatar.root.visible) continue;
       if (r.bubble && now - r.bubbleAt > BUBBLE_MS) r.bubble = null;
       tagPos.set(p.x, p.y + r.avatar.height + 0.35, p.z);
       labels.set(p.id, tagPos, p.name, { bubble: r.bubble, talking: p.talking });
     }
-    for (const t of life.npcTags(10)) labels.set(t.key, t.pos, t.name, { bubble: t.bubble, npc: true });
-    for (const t of bikes.racks.tags(ps.x, ps.z, 24)) labels.set(t.key, t.pos, t.name, { npc: true });
+    if (interiors.inside) for (const t of interiors.npcTags(12)) labels.set(t.key, t.pos, t.name, { bubble: t.bubble, npc: true });
+    else {
+      for (const t of life.npcTags(10)) labels.set(t.key, t.pos, t.name, { bubble: t.bubble, npc: true });
+      for (const t of bikes.racks.tags(ps.x, ps.z, 24)) labels.set(t.key, t.pos, t.name, { npc: true });
+    }
     labels.commit(render.camera, w, h);
 
     // Ambience
@@ -836,7 +860,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       const dx = p.x - ps.x, dz = p.z - ps.z;
       if (dx * dx + dz * dz < 900) crowd++;
     }
-    audio.setAmbience({ hours, weather: sky.weather, zone: zoneId || null, crowd: Math.min(1, crowd / 8 + 0.15) });
+    audio.setAmbience({ hours, weather: interiors.inside ? "clear" : sky.weather, zone: interiors.inside ? null : zoneId || null, crowd: Math.min(1, crowd / 8 + 0.15) });
 
     // HUD at 10 Hz
     if (now - hudAt >= HUD_MS && game.onHud) {
@@ -874,7 +898,8 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       if (bh.riding) {
         if (bh.kind === "skate") chips.push({ key: K.board, label: "Pick up board" });
         else chips.push({ key: K.bike, label: "Get off" }, { key: K.bell, label: "Bell" });
-      } else {
+      } else if (!interiors.inside) {
+        // no riding indoors, so no Bike / Board buttons there
         chips.push({ key: K.bike, label: bh.parkedNear && bh.kind === "bike" ? "Ride bike" : "Bike" });
         chips.push({ key: K.board, label: bh.parkedNear && bh.kind === "skate" ? "Ride board" : "Board" });
       }
@@ -905,13 +930,14 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       };
       const dp = dash.prompt() ?? bikes.prompt();
       const k = st.device === "gamepad" ? "X" : st.device === "touch" ? "Use" : "E";
+      const ip = interiors.prompt();
       game.onHud({
         act,
-        zone: zoneName,
+        zone: interiors.title ?? zoneName,
         online: net ? net.online() : 1,
         room: net ? net.room : "offline",
         status: net ? net.status : "offline",
-        prompt: dp ? { key: k, label: dp } : player.riding ? null : life.prompt(),
+        prompt: dp ? { key: k, label: dp } : player.riding ? null : ip ? { key: k, label: ip } : life.prompt(),
         quest,
         progress: life.progress(),
         chat: chat.slice(),
@@ -931,7 +957,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
   loop();
 
   if (process.env.NODE_ENV !== "production") {
-    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, chatMode: () => chatMode, chatLines: () => chat };
+    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, interiors, chatMode: () => chatMode, chatLines: () => chat };
   }
 
   return game;

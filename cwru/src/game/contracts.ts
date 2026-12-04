@@ -43,6 +43,7 @@ export type LandmarkId =
   | "cma" // Cleveland Museum of Art (neighbor)
   | "allen" // Allen Memorial Medical Library
   | "uptown" // Uptown shops on Euclid
+  | "iseb" // Roger E. Susi Interdisciplinary Research Building (ISEB, 2026), west edge of the Case Quad
   | "other";
 
 export interface Building {

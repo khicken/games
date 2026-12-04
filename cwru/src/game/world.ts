@@ -24,6 +24,17 @@ export interface WorldExtra {
   waterAt(x: number, z: number): number;
   /** Number of registered colliders (debug). */
   colliderCount(): number;
+  /** Extra collision geometry outside the static hash (building interiors, interiors.ts), or null. */
+  setCollisionExt(ext: CollisionExt | null): void;
+}
+
+/** A swappable collision provider consulted after the static boxes by collide / floorAt / raycast. */
+export interface CollisionExt {
+  collide(pos: THREE.Vector3, radius: number, height: number): boolean;
+  /** Highest walkable top under (x, z) at most STEP_UP above y, or `f` if none is higher. */
+  floorAt(x: number, z: number, y: number, radius: number, f: number): number;
+  /** Distance along unit d to the first hit within maxDist, or -1. */
+  raycast(o: THREE.Vector3, d: THREE.Vector3, maxDist: number): number;
 }
 
 export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quality): World & WorldExtra {
@@ -156,6 +167,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
   };
 
   const zoneById = new Map(data.zones.map((z) => [z.id, z]));
+  let ext: CollisionExt | null = null;
   const _ro = new THREE.Vector3();
 
   const world: World & WorldExtra = {
@@ -202,6 +214,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
           }
         }
       }
+      if (ext && ext.collide(pos, radius, height)) hit = true;
       return hit;
     },
     floorAt(x, z, y, radius) {
@@ -215,7 +228,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
         if ((x - cx) ** 2 + (z - cz) ** 2 > radius * radius * 0.25) continue;
         f = c.maxY;
       }
-      return f;
+      return ext ? ext.floorAt(x, z, y, radius, f) : f;
     },
     raycast(o, d, maxDist) {
       let best = maxDist + 1;
@@ -254,6 +267,10 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
               if (ok && t0 < best && t1 >= 0) best = t0;
             }
           }
+      }
+      if (ext) {
+        const t = ext.raycast(o, d, Math.min(maxDist, best));
+        if (t >= 0 && t < best) best = t;
       }
       // ground: march then bisect
       const gStep = 1.5;
@@ -306,6 +323,9 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
     },
     waterAt: (x, z) => water.levelAt(x, z),
     colliderCount: () => boxes.length,
+    setCollisionExt(e) {
+      ext = e;
+    },
   };
   return world;
 }

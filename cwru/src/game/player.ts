@@ -115,6 +115,8 @@ export interface PlayerX extends Player {
   /** Get on (at the current spot, facing yaw) or off. Off steps to the left side. */
   ride(on: boolean, yaw?: number, kind?: Exclude<Vehicle, "none">): void;
   setLook(look: AvatarLook): void;
+  /** With `y`, the feet go to the floor at or just below y (building interiors) instead of onto the terrain. */
+  teleport(x: number, z: number, yaw: number, y?: number): void;
 }
 
 /** Seat height of a bench / ledge just behind (x, z) facing yaw, relative to feet y; 0 if none (sit on the ground). */
@@ -168,8 +170,8 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
 
   const floorAt = (x: number, z: number, y: number) => world.floorAt(x, z, y, RADIUS * 0.6);
 
-  const place = (x: number, z: number) => {
-    const g = world.heightAt(x, z);
+  const place = (x: number, z: number, y?: number) => {
+    const g = y ?? world.heightAt(x, z);
     pos.set(x, g, z);
     pos.y = floorAt(x, z, g + STEP);
   };
@@ -760,8 +762,9 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
         pendingShake = Math.max(pendingShake, 0.15 + 0.3 * p);
       }
     },
-    teleport(x, z, yw) {
-      place(x, z);
+    teleport(x, z, yw, y) {
+      if (y !== undefined && riding) getOff();
+      place(x, z, y);
       vx = vz = vy = 0;
       bikeV = 0;
       lean = 0;

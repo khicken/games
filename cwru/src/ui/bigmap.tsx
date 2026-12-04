@@ -128,7 +128,7 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
     <div className="cwru-fade absolute inset-0 z-40 flex bg-navy/70 backdrop-blur-[6px]">
       <aside className="glass cwru-scroll m-[1rem] mr-0 hidden w-[19rem] shrink-0 flex-col overflow-y-auto rounded-[1.2rem] p-[1.3rem] md:flex">
         <Lbl className="text-white/55">Campus map</Lbl>
-        <div className="mt-[.6rem] font-display text-[1.5rem] leading-tight font-extralight tracking-[.12em] uppercase">{hud.zone || "University Circle"}</div>
+        <div className="mt-[.6rem] font-display text-[1.5rem] leading-tight font-normal tracking-[.01em]">{hud.zone || "University Circle"}</div>
         <MapProgress hud={hud} />
         <p className="lbl mt-[1.2rem] text-[.54rem] text-white/45">Pick a place to fast travel</p>
         {groups.map(([kind, list]) => (
@@ -246,7 +246,7 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
           <div className="glass cwru-pop absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 flex w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-[1rem] rounded-[1.2rem] p-[.9rem] pl-[1.3rem]" onPointerDown={(e) => e.stopPropagation()}>
             <div className="min-w-0 flex-1">
               <div className="lbl text-[.52rem] text-sky/80">{KIND_LABEL[sel.kind].replace(/s$/, "")}</div>
-              <div className="mt-[.2rem] truncate font-display text-[1.2rem] font-light tracking-[.06em]">{sel.name}</div>
+              <div className="mt-[.2rem] truncate font-display text-[1.2rem] font-normal tracking-[.06em]">{sel.name}</div>
               <div className="lbl mt-[.2rem] text-[.5rem] text-white/50">{Math.round(Math.hypot(sel.x - hud.me.x, sel.z - hud.me.z))} m away</div>
             </div>
             <Btn variant="primary" onClick={() => travel(sel)}>
@@ -275,7 +275,7 @@ function MapBtn({ label, onClick, children }: { label: string; onClick: () => vo
         playUi("click");
         onClick();
       }}
-      className="glass grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full font-display text-[1.2rem] leading-none font-light text-white/85 transition hover:bg-white/15 hover:text-white"
+      className="glass grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full font-display text-[1.2rem] leading-none font-normal text-white/85 transition hover:bg-white/15 hover:text-white"
     >
       {children}
     </button>
@@ -300,7 +300,7 @@ function MapProgress({ hud }: { hud: HudState }) {
         <div className="mt-[1rem] flex items-start gap-[.55rem]">
           <span className="mt-[.45rem] h-[.36rem] w-[.36rem] shrink-0 rotate-45 bg-orange" />
           <div className="min-w-0">
-            <div className="font-display text-[.95rem] leading-snug font-light tracking-[.04em]">{q.title}</div>
+            <div className="font-display text-[.95rem] leading-snug font-normal tracking-[.04em]">{q.title}</div>
             <div className="mt-[.2rem] text-[.78rem] leading-relaxed font-light text-white/60">{q.detail}</div>
             <div className="lbl mt-[.4rem] flex gap-[.9rem] text-[.5rem] text-white/45">
               <span className="text-sky/85">+{q.xp} XP</span>

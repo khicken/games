@@ -56,22 +56,22 @@ export interface Racks {
 const SITES: { name: string; x: number; z: number; kind: RackKind; n: number }[] = [
   { name: "Case Quad", x: 9, z: -2, kind: "bike", n: 6 },
   { name: "Case Quad", x: 47, z: 32, kind: "scooter", n: 5 },
-  { name: "KSL", x: -119, z: -338, kind: "bike", n: 7 },
+  { name: "KSL", x: -119, z: -331, kind: "bike", n: 7 }, // OSM rack sits on the footprint edge: just outside it
   { name: "KSL", x: -108, z: -352, kind: "scooter", n: 5 },
   { name: "Thwing", x: -5, z: -352, kind: "bike", n: 5 },
-  { name: "Thwing", x: -14, z: -366, kind: "scooter", n: 4 },
+  { name: "Thwing", x: -25, z: -333, kind: "scooter", n: 4 }, // was inside Thwing
   { name: "Tinkham Veale", x: 8, z: -479, kind: "bike", n: 6 },
   { name: "Tinkham Veale", x: -40, z: -482, kind: "scooter", n: 5 },
-  { name: "PBL", x: -49, z: -685, kind: "bike", n: 5 },
+  { name: "PBL", x: -41, z: -688, kind: "bike", n: 5 }, // OSM rack by Gund Hall, off its wall
   { name: "PBL", x: -67, z: -706, kind: "scooter", n: 4 },
-  { name: "Severance", x: -107, z: -266, kind: "scooter", n: 5 },
-  { name: "Wade Lagoon", x: -248, z: -231, kind: "bike", n: 4 },
+  { name: "Severance", x: -90, z: -240, kind: "scooter", n: 5 }, // Euclid side of the portico (was the hall centroid)
+  { name: "Wade Lagoon", x: -198, z: -248, kind: "bike", n: 4 }, // east bank walk by East Blvd (was mid-lagoon)
   { name: "NRV", x: 179, z: -979, kind: "bike", n: 6 },
   { name: "NRV", x: 162, z: -1039, kind: "scooter", n: 5 },
   { name: "SRV", x: 656, z: 358, kind: "bike", n: 6 },
   { name: "SRV", x: 576, z: 402, kind: "scooter", n: 4 },
   { name: "HealthLine Adelbert", x: 11, z: -291, kind: "scooter", n: 5 },
-  { name: "HealthLine E105", x: -591, z: 37, kind: "bike", n: 4 },
+  { name: "HealthLine E105", x: -561, z: 22, kind: "bike", n: 4 }, // south sidewalk (was mid-intersection)
   { name: "HealthLine E105", x: -575, z: 25, kind: "scooter", n: 4 },
   { name: "HealthLine Little Italy", x: 637, z: -587, kind: "scooter", n: 4 },
 ];
