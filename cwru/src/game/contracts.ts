@@ -209,14 +209,24 @@ export interface InputState {
   chat: boolean; // Enter / T pressed this frame (UI opens chat box and calls input.setEnabled(false))
   menu: boolean; // Esc pressed this frame
   device: "keyboard" | "gamepad" | "touch";
+  // Activities (bike, Spartan Dash, tag, nearby chat). Optional so older constructors still type-check.
+  bike?: boolean; // B / R3 pressed this frame: summon, mount or get off the bike
+  board?: boolean; // K / LB pressed this frame: skateboard on (drop it and hop on) or off (pick it up)
+  bell?: boolean; // Q / L3 pressed this frame: ring the bike bell
+  tag?: boolean; // T / D-pad left pressed this frame: challenge, accept or join a tag game
+  no?: boolean; // N / D-pad down pressed this frame: "Not now" on a tag invite
+  giveUp?: boolean; // H / D-pad down held: give up the Spartan Dash or leave tag
+  nearChat?: boolean; // "/" pressed this frame: UI opens the chat box in nearby mode
 }
+
+export type TouchButton = "jump" | "primary" | "guard" | "interact" | "grab" | "run" | "crawl" | "bike" | "board" | "bell" | "tag" | "no" | "giveUp";
 
 export interface Input {
   readonly state: InputState;
   update(): void; // poll gamepad, latch per-frame presses; call once at frame start
   setEnabled(on: boolean): void; // false while typing in chat or in menus: all zeros
   setTouchStick(x: number, y: number): void; // from the on-screen joystick
-  setTouchButton(b: "jump" | "primary" | "guard" | "interact" | "grab" | "run" | "crawl", down: boolean): void;
+  setTouchButton(b: TouchButton, down: boolean): void;
   dispose(): void;
 }
 // export function createInput(dom: HTMLElement): Input
@@ -262,7 +272,16 @@ export type AnimState =
   | "hit"
   | "knocked"
   | "talk"
+  | "ride" // on a bike: seated, hands on bars, legs pedal with the speed phase
+  | "scoot" // on an e-scooter: standing, both hands on the T-bar, left foot forward on the deck
+  | "skate" // on a skateboard: side stance (regular, left foot forward), knees bent, arms out for balance
+  | "push" // on a skateboard: front foot on the board, back foot kicks the ground
   | EmoteId;
+
+/** What a player rides. "none" = on foot. */
+export type Vehicle = "none" | "bike" | "scooter" | "skate";
+/** Spartan Dash leaderboard a run counts on: the fastest thing ridden during the run. */
+export type DashMode = "foot" | "skate" | "scooter" | "bike";
 
 export interface Avatar {
   readonly root: THREE.Group; // feet at local origin, faces -z
@@ -333,6 +352,7 @@ export interface NetPlayerSnap {
   speed: number;
   anim: AnimState;
   held: Held;
+  veh?: Vehicle; // what they ride (state byte 27: bit 0 = bike, bits 1-2 = 1 scooter / 2 skateboard; absent = on foot)
 }
 
 export interface RemotePlayer extends NetPlayerSnap {
@@ -349,7 +369,20 @@ export type NetEvent =
   | { t: "throw"; kind: "frisbee" | "snowball"; x: number; y: number; z: number; vx: number; vy: number; vz: number; seq: number }
   | { t: "jab"; target: string; x: number; z: number } // attacker claims a hit; victim applies knock
   | { t: "catch"; seq: number; owner: string } // someone caught a frisbee
-  | { t: "look"; look: AvatarLook; name: string };
+  | { t: "look"; look: AvatarLook; name: string }
+  // Activities. Every one is validated in net-wire.ts cleanEvent.
+  | { t: "near"; text: string } // nearby chat: sent only to peers within NEAR_CHAT_M; receivers check the distance again
+  | { t: "bell"; x: number; z: number } // bike bell, heard nearby
+  | { t: "dash"; ms: number; bike: boolean; mode?: DashMode } // finished the Spartan Dash: everyone shows a system line (bike kept for older clients)
+  | { t: "tagInvite"; to: string; rid: string } // challenge `to` to a round of tag (rid: round id chosen by the inviter)
+  | { t: "tagReply"; to: string; rid: string; ok: boolean }
+  | { t: "tagJoin"; rid: string } // a nearby player asks to join a running round
+  | { t: "tagState"; rid: string; ids: string[]; it: string; n: number; left: number } // players, who is it, tag count, seconds left
+  | { t: "tagHit"; rid: string; target: string; n: number } // "it" touched target; n = tag count after this tag
+  | { t: "tagLeave"; rid: string }
+  | { t: "tagEnd"; rid: string; it: string };
+
+export const NEAR_CHAT_M = 25; // nearby chat range (meters)
 
 export interface ChatLine {
   id: number;
@@ -357,6 +390,7 @@ export interface ChatLine {
   name: string;
   text: string;
   at: number; // Date.now()
+  near?: boolean; // nearby chat (only players within NEAR_CHAT_M got it)
 }
 
 export interface Net {
@@ -453,7 +487,13 @@ export type GameEvent =
   | { t: "toast"; text: string; icon?: string }
   | { t: "zone"; id: string; name: string } // entered a new zone
   | { t: "say"; who: string; text: string; x: number; y: number; z: number } // NPC speech bubble
-  | { t: "shake"; amount: number };
+  | { t: "shake"; amount: number }
+  // Activities
+  | { t: "bike"; kind: "summon" | "mount" | "dismount" | "bell" | "brake" | "crash"; x: number; z: number; far?: boolean; veh?: Vehicle }
+  // Racks, scooters and skateboards: take / dock at a rack, board down / picked up, ollie pop, landing clack, kerb bump
+  | { t: "ride"; kind: "take" | "dock" | "board" | "pickup" | "pop" | "clack" | "bump"; veh: Vehicle; x: number; z: number }
+  | { t: "dash"; kind: "count" | "go" | "check" | "finish" | "best" | "quit" }
+  | { t: "tag"; kind: "invite" | "start" | "it" | "tagged" | "end" | "win" | "lose" | "no" };
 
 // ---------------------------------------------------------------------------------------------
 // Audio (ui agent). Web Audio, synthesized only (no files). Create AudioContext on the Play click.
@@ -464,6 +504,8 @@ export interface Audio {
   setAmbience(o: { hours: number; weather: Weather; zone: string | null; crowd: number }): void;
   setVolume(master: number): void;
   ui(kind: "click" | "hover" | "open" | "close" | "chat" | "join" | "leave" | "xp"): void;
+  /** Continuous ride sound for the local player: e-scooter whine, skateboard wheel roll. Call every frame. */
+  ride?(veh: Vehicle, speed: number, grounded: boolean): void;
   dispose(): void;
 }
 // export function createAudio(): Audio
@@ -500,7 +542,63 @@ export interface HudState {
   stamina: number;
   held: Held;
   device: InputState["device"];
+  act?: ActivityHud; // bike / Spartan Dash / tag / nearby chat; drawn by src/ui/activities.tsx
 }
+
+// ---------------------------------------------------------------------------------------------
+// Activities HUD (bike, Spartan Dash, tag, nearby chat). Pushed with HudState at 10 Hz.
+// ---------------------------------------------------------------------------------------------
+
+export interface DashCheck {
+  name: string;
+  done: boolean;
+  split: number | null; // seconds from the start when reached
+}
+
+export interface ActivityHud {
+  bike: { riding: boolean; parkedNear: boolean; speed: number; kind?: Vehicle }; // speed m/s; kind = what is ridden
+  chatMode: "campus" | "near";
+  // Spartan Dash. null = not running and not near the start pad.
+  dash: {
+    phase: "start" | "count" | "run" | "done";
+    count: number; // 3, 2, 1 during "count"
+    t: number; // seconds since go (run / done)
+    next: number; // index of the next checkpoint
+    dist: number | null; // meters to the next checkpoint (or the start pad in "start")
+    bearing: number | null; // radians relative to the camera
+    checks: DashCheck[];
+    best: number | null; // personal best (seconds) for the current mode
+    bike: boolean; // this run counts on the bike board
+    mode?: DashMode; // the board this run counts on
+    giveUp: number; // 0..1 while H is held
+    result: { t: number; best: boolean; prev: number | null } | null; // in "done"
+  } | null;
+  // Tag. null = nothing going on.
+  tag: {
+    phase: "invite-out" | "invite-in" | "play" | "over";
+    other: string; // who invited me / who I invited
+    it: string; // name of who is it ("You" for me)
+    itMe: boolean;
+    left: number; // seconds left (invite timeout in the invite phases)
+    frozen: number; // seconds before "it" may tag (start / tag-back)
+    players: { name: string; it: boolean; me: boolean }[];
+    result: string | null; // "Alex was it at the end"
+    won: boolean | null;
+  } | null;
+  // Key chips for what can be done right now ("B Bike", "T Tag Alex").
+  chips: { key: string; label: string }[];
+  hold?: number; // 0..1 hold-to-give-up / hold-to-leave-tag progress
+}
+
+// Commands from the activities UI (buttons) into the game.
+export type ActivityCmd =
+  | { t: "bike" }
+  | { t: "board" }
+  | { t: "tagAccept" }
+  | { t: "tagDecline" }
+  | { t: "dashStart" }
+  | { t: "dashQuit" }
+  | { t: "giveUp"; down: boolean };
 
 // Name tags and speech bubbles above heads. Updated every frame by game.ts, written straight to DOM.
 export interface Labels {
@@ -538,6 +636,7 @@ export interface Game {
   emote(e: EmoteId): void;
   travel(zoneId: string): void; // fast travel from the big map
   touch: Pick<Input, "setTouchStick" | "setTouchButton">;
+  act?(cmd: ActivityCmd): void; // activities UI buttons: tag Accept / Not now, start or quit the dash, bike
   dispose(): void;
 }
 // export async function startGame(host: HTMLElement, opts: GameOptions): Promise<Game>

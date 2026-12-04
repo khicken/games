@@ -4,8 +4,8 @@ import "./globals.css";
 
 // CWRU brand type is Arizona (licensed). The brand guide names Open Sans as the digital fallback,
 // and Titillium was the university typeface before the 2023 refresh. Both are free Google fonts.
-const sans = Open_Sans({ weight: ["400", "500", "600", "700", "800"], subsets: ["latin"], variable: "--font-sans" });
-const display = Titillium_Web({ weight: ["400", "600", "700", "900"], subsets: ["latin"], variable: "--font-display" });
+const sans = Open_Sans({ weight: ["300", "400", "500", "600", "700", "800"], subsets: ["latin"], variable: "--font-sans" });
+const display = Titillium_Web({ weight: ["200", "300", "400", "600", "700", "900"], subsets: ["latin"], variable: "--font-display" });
 
 const title = "CWRU Simulator";
 const description = "Walk Case Western Reserve's campus with friends: Case Quad, KSL, Tink, Wade Lagoon and more.";

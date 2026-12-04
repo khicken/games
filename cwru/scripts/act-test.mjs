@@ -1,0 +1,481 @@
+// End-to-end check of the activities: bike, Spartan Dash, tag, nearby chat. Two players in one browser.
+// Screenshots go to shots/act/.
+// usage: node scripts/act-test.mjs [baseUrl]   (default http://localhost:3204/cwru)
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const BASE = process.argv[2] || "http://localhost:3204/cwru";
+const OUT = "shots/act";
+const RIDE = "shots/ride";
+mkdirSync(OUT, { recursive: true });
+mkdirSync(RIDE, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, ok, info = "") => {
+  results.push({ name, ok: !!ok });
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${info ? "  " + info : ""}`);
+};
+
+const browser = await chromium.launch({
+  executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  headless: false,
+  args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11", "--autoplay-policy=no-user-gesture-required", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
+});
+
+async function player(name, room) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && !/WebSocket|relay|ERR_|404/.test(m.text()) && errors.push(m.text()));
+  await page.goto(`${BASE}?room=${room}&t=13&w=clear`);
+  await page.waitForTimeout(2500);
+  await page.locator("input").first().fill(name).catch(() => {});
+  await page.getByRole("button", { name: /play/i }).first().click();
+  await page.waitForFunction(() => !!window.__cwru, null, { timeout: 90000 });
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => localStorage.removeItem("cwru-dash-v1"));
+  return { ctx, page, errors };
+}
+const W = (p, f, arg) => p.page.evaluate(f, arg);
+const state = (p) => W(p, () => ({ ...window.__cwru.player.state, riding: window.__cwru.player.riding }));
+const key = async (p, k, ms = 60) => {
+  await p.page.keyboard.down(k);
+  await sleep(ms);
+  await p.page.keyboard.up(k);
+};
+// windows auto-pause when unfocused: bring one forward and resume it
+const front = async (p) => {
+  await p.page.bringToFront();
+  await sleep(250);
+  const r = p.page.getByRole("button", { name: /^resume$/i });
+  if (await r.count()) await r.click();
+  await sleep(250);
+};
+const shot = (p, n) => p.page.screenshot({ path: `${OUT}/${n}.png` });
+// put `p` at (x,z) facing yaw, camera behind
+const tp = (p, x, z, yaw) =>
+  W(p, ([x, z, yaw]) => {
+    window.__cwru.player.teleport(x, z, yaw);
+    window.__cwru.cam.snap(yaw, 0.25);
+  }, [x, z, yaw]);
+
+const room = "act-" + Math.random().toString(36).slice(2, 7);
+const A = await player("Alice", room);
+const B = await player("Bob", room);
+let seen = false;
+for (let i = 0; i < 40 && !seen; i++) {
+  await sleep(1000);
+  seen = (await W(A, () => window.__cwru.net.players().size)) > 0 && (await W(B, () => window.__cwru.net.players().size)) > 0;
+}
+check("peers connected", seen);
+const aId = await W(A, () => window.__cwru.net.selfId);
+const bId = await W(B, () => window.__cwru.net.selfId);
+
+// Open ground near spawn: the heading with the longest clear run (probes world collision every 2 m).
+const sp = await W(A, () => window.__cwru.world.data.spawn);
+const open = await W(A, () => {
+  const { world, player } = window.__cwru;
+  const sp = world.data.spawn;
+  const v = player.position.clone();
+  let best = { yaw: 0, d: 0 };
+  for (let k = 0; k < 24; k++) {
+    const yaw = (k / 24) * Math.PI * 2;
+    let d = 0;
+    for (; d < 90; d += 0.5) {
+      const x = sp.x - Math.sin(yaw) * d, z = sp.z - Math.cos(yaw) * d;
+      v.set(x, world.heightAt(x, z) + 0.1, z);
+      if (world.collide(v, 0.9, 1.5) || world.surfaceAt(x, z) === "water") break;
+    }
+    if (d > best.d) best = { yaw, d };
+  }
+  return best;
+});
+console.log("open heading", open);
+await tp(A, sp.x, sp.z, open.yaw);
+await tp(B, sp.x - 4, sp.z + 6, 0);
+await sleep(800);
+
+// ---------------- 1. Bike ----------------
+// running speed for reference
+let s0 = await state(A);
+await A.page.keyboard.down("w");
+await A.page.keyboard.down("Shift");
+await sleep(2500);
+let s1 = await state(A);
+await A.page.keyboard.up("Shift");
+await A.page.keyboard.up("w");
+const runV = Math.hypot(s1.x - s0.x, s1.z - s0.z) / 2.5;
+await tp(A, sp.x, sp.z, open.yaw);
+await sleep(400);
+
+await key(A, "b");
+await sleep(400);
+await shot(A, "bike-1-summon");
+await sleep(2200);
+let sa = await state(A);
+check("B summons the bike and you get on", sa.riding, `anim=${sa.anim}`);
+await shot(A, "bike-2-mounted");
+
+// remote sees the bike (B stands ~5 m away, looking at A)
+{
+  const aNow = await state(A);
+  await tp(B, aNow.x + 4, aNow.z + 3, Math.atan2(4, 3));
+  await sleep(1500);
+}
+const remote = await W(B, (id) => {
+  const p = window.__cwru.net.players().get(id);
+  let vis = 0;
+  window.__cwru.bikes.group.traverse((o) => {
+    if (o.parent === window.__cwru.bikes.group && o.visible) vis++;
+  });
+  return { veh: p?.veh, anim: p?.anim, visibleBikes: vis };
+}, aId);
+check("remote player sees the bike", remote.veh === "bike" && remote.anim === "ride" && remote.visibleBikes >= 1, JSON.stringify(remote));
+await shot(B, "bike-4-remote-view");
+// speed, coasting, braking (ride along the open heading, 2 s of sprint pedalling)
+s0 = await state(A);
+await A.page.keyboard.down("w");
+await A.page.keyboard.down("Shift");
+await sleep(1000);
+const sMid = await state(A);
+await sleep(1000);
+s1 = await state(A);
+const rideV1 = await W(A, () => window.__cwru.player.bike.v);
+await shot(A, "bike-3-riding");
+await A.page.keyboard.up("Shift");
+await A.page.keyboard.up("w");
+const rideAvg = Math.hypot(s1.x - sMid.x, s1.z - sMid.z);
+check("riding is faster than running", rideV1 > runV * 2 && rideAvg > runV * 1.5, `run ${runV.toFixed(1)} m/s; bike ${rideV1.toFixed(1)} m/s after 2 s (${rideAvg.toFixed(1)} m covered in second 2)`);
+await sleep(500);
+const coastV = await W(A, () => window.__cwru.player.bike.v);
+await sleep(1000);
+const coastV2 = await W(A, () => window.__cwru.player.bike.v);
+check("coasts after letting go (keeps rolling, slowly loses speed)", coastV > rideV1 * 0.7 && coastV2 < coastV && coastV2 > 3, `then ${coastV2.toFixed(1)} m/s 1 s later; ` + `v ${coastV.toFixed(1)} m/s 0.5 s after release`);
+await A.page.keyboard.down("s");
+await sleep(700);
+await A.page.keyboard.up("s");
+const brakeV = await W(A, () => window.__cwru.player.bike.v);
+check("pulling back brakes", brakeV < coastV2 - 4, `v ${brakeV.toFixed(1)} m/s after 0.7 s of S`);
+// bell
+await key(A, "q");
+await sleep(300);
+// wall: ride at the Case Western Reserve sign / buildings north of spawn for up to 8 s: must stop (or crash), not pass through
+await tp(A, sp.x, sp.z, 0);
+await sleep(300);
+let stopped = false;
+let crashed = false;
+await A.page.keyboard.down("w");
+let prev = await state(A);
+for (let i = 0; i < 16; i++) {
+  await sleep(500);
+  const s = await state(A);
+  if (!s.riding) {
+    crashed = true;
+    break;
+  }
+  if (Math.hypot(s.x - prev.x, s.z - prev.z) < 0.3 && i > 2) {
+    stopped = true;
+    break;
+  }
+  prev = s;
+}
+await A.page.keyboard.up("w");
+check("world collision stops the bike", stopped || crashed, stopped ? "stopped at an obstacle" : crashed ? "crashed off the bike" : "never hit anything in 8 s");
+await shot(A, "bike-5-wall");
+if (crashed) await sleep(2500);
+// get off
+sa = await state(A);
+if (sa.riding) await key(A, "b");
+await sleep(400);
+sa = await state(A);
+check("B gets off", !sa.riding);
+
+// ---------------- 1b. Racks, e-scooter, skateboard ----------------
+const rshot = (p, n) => p.page.screenshot({ path: `${RIDE}/${n}.png` });
+// the rack of a kind nearest to spawn, and a spot 1.8 m out in front of its middle slot, facing it
+const rackNear = (kind) =>
+  W(A, ([kind, sx, sz]) => {
+    const list = window.__cwru.bikes.racks.list.filter((r) => r.kind === kind);
+    list.sort((a, b) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz));
+    const r = list[0];
+    const s = r.slots[Math.floor(r.slots.length / 2)];
+    return { i: r.i, n: r.slots.length, x: s.x + Math.sin(s.yaw) * 1.8, z: s.z + Math.cos(s.yaw) * 1.8, yaw: s.yaw, cx: r.x, cz: r.z, name: r.name };
+  }, [kind, sp.x, sp.z]);
+const filled = (i) => W(A, (i) => window.__cwru.bikes.racks.list[i].full.filter(Boolean).length, i);
+const remoteVeh = async () => {
+  const aNow = await state(A);
+  await tp(B, aNow.x + 4, aNow.z + 3, Math.atan2(4, 3));
+  await sleep(1300);
+  return W(B, (id) => {
+    const p = window.__cwru.net.players().get(id);
+    let vis = 0;
+    window.__cwru.bikes.group.traverse((o) => {
+      if (o.parent === window.__cwru.bikes.group && o.visible) vis++;
+    });
+    return { veh: p?.veh, anim: p?.anim, vis };
+  }, aId);
+};
+const promptText = () => A.page.evaluate(() => document.body.innerText);
+
+// bike rack: E takes one (slot empties), E docks it back (slot refills)
+const br = await rackNear("bike");
+console.log("bike rack", br);
+await tp(A, br.x, br.z, br.yaw);
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + 0.5, 0.3));
+await sleep(900);
+await rshot(A, "rack-1-bikes");
+const bikeFree0 = await filled(br.i);
+check("bike rack shows the E Take bike prompt", /Take bike/i.test(await promptText()), `free ${bikeFree0}/${br.n}`);
+await key(A, "e");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle }));
+const bikeFree1 = await filled(br.i);
+check("E takes a bike from the rack (slot empties)", sa.riding && sa.veh === "bike" && bikeFree1 === bikeFree0 - 1, `${JSON.stringify(sa)} rack ${bikeFree0} -> ${bikeFree1}`);
+await rshot(A, "rack-2-took-bike");
+check("riding a rack bike near the rack offers Dock bike", /Dock bike/i.test(await promptText()));
+await key(A, "e");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding }));
+check("E docks it back (slot refills)", !sa.riding && (await filled(br.i)) === bikeFree0, `rack now ${await filled(br.i)}`);
+
+// scooter dock
+const sr = await rackNear("scooter");
+console.log("scooter dock", sr);
+await tp(A, sr.x, sr.z, sr.yaw);
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw - 0.6, 0.3));
+await sleep(900);
+await rshot(A, "rack-3-scooters");
+const scFree0 = await filled(sr.i);
+await key(A, "e");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle, anim: window.__cwru.player.state.anim }));
+check("E takes a scooter from the dock (slot empties)", sa.riding && sa.veh === "scooter" && (await filled(sr.i)) === scFree0 - 1, JSON.stringify(sa));
+let rv = await remoteVeh();
+check("remote player sees the scooter", rv.veh === "scooter" && rv.anim === "scoot" && rv.vis >= 1, JSON.stringify(rv));
+await rshot(B, "scooter-0-remote");
+// stand still for portraits: side and back
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + Math.PI / 2, 0.12));
+await sleep(700);
+await rshot(A, "scooter-1-side");
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw, 0.2));
+await sleep(700);
+await rshot(A, "scooter-2-back");
+// speed on open ground
+await tp(A, sp.x, sp.z, open.yaw);
+await sleep(400);
+await A.page.keyboard.down("w");
+await A.page.keyboard.down("Shift");
+await sleep(2500);
+const scV = await W(A, () => window.__cwru.player.bike.v);
+await rshot(A, "scooter-3-riding");
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + 1.3, 0.15));
+await sleep(150);
+await rshot(A, "scooter-4-riding-side");
+await A.page.keyboard.up("Shift");
+await A.page.keyboard.up("w");
+check("scooter speed is between running and the bike", scV > runV + 0.8 && scV < rideV1 - 1, `run ${runV.toFixed(1)}, scooter ${scV.toFixed(1)}, bike ${rideV1.toFixed(1)} m/s`);
+await sleep(1500);
+// E off away from a rack: it stays parked; then K: the scooter goes home and the board comes out
+await key(A, "e");
+await sleep(400);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, hud: window.__cwru.bikes.hud() }));
+check("E gets off the scooter (it stays parked)", !sa.riding && sa.hud.kind === "scooter" && sa.hud.parkedNear, JSON.stringify(sa));
+
+// skateboard
+await tp(A, sp.x, sp.z, open.yaw);
+await sleep(300);
+await key(A, "k");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle, anim: window.__cwru.player.state.anim }));
+check("K summons the skateboard and you ride it", sa.riding && sa.veh === "skate", JSON.stringify(sa));
+check("the parked scooter went back to its dock", (await filled(sr.i)) === scFree0, `dock ${await filled(sr.i)}/${sr.n}`);
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + Math.PI / 2, 0.12));
+await sleep(700);
+await rshot(A, "skate-1-side");
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw - Math.PI / 2, 0.12));
+await sleep(500);
+await rshot(A, "skate-1b-side-front");
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw, 0.2));
+await sleep(500);
+await rshot(A, "skate-2-back");
+rv = await remoteVeh();
+check("remote player sees the skateboard", rv.veh === "skate" && (rv.anim === "skate" || rv.anim === "push") && rv.vis >= 1, JSON.stringify(rv));
+await rshot(B, "skate-0-remote");
+await tp(A, sp.x, sp.z, open.yaw);
+await sleep(300);
+let pushSeen = false;
+await A.page.keyboard.down("w");
+for (let i = 0; i < 10; i++) {
+  await sleep(200);
+  if ((await W(A, () => window.__cwru.player.state.anim)) === "push") pushSeen = true;
+  if (i === 3) {
+    await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + Math.PI / 2, 0.12));
+    await sleep(60);
+    await rshot(A, "skate-3-push-side");
+  }
+  if (i === 6) await rshot(A, "skate-4-push-back");
+}
+const skV = await W(A, () => window.__cwru.player.bike.v);
+check("push-kicks accelerate the board", pushSeen && skV > 3.5, `v ${skV.toFixed(1)} m/s, push anim ${pushSeen}`);
+// ollie
+const y0 = (await state(A)).y;
+await key(A, " ", 60);
+let maxUp = 0, boardUp = 0;
+for (let i = 0; i < 12; i++) {
+  await sleep(40);
+  const r = await W(A, () => {
+    const { player, bikes } = window.__cwru;
+    let by = -99;
+    bikes.group.children.forEach((c) => {
+      if (c.visible && c.name === "skateboard") by = c.position.y;
+    });
+    return { y: player.state.y, by };
+  });
+  if (r.y - y0 > maxUp) {
+    maxUp = r.y - y0;
+    boardUp = r.by - y0;
+  }
+  if (i === 4) await rshot(A, "skate-5-ollie");
+}
+await A.page.keyboard.up("w");
+check("Space ollies: you leave the ground and the board comes with you", maxUp > 0.2 && Math.abs(boardUp - maxUp) < 0.05, `peak ${maxUp.toFixed(2)} m, board ${boardUp.toFixed(2)} m`);
+await sleep(1200);
+await key(A, "k");
+await sleep(400);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, kind: window.__cwru.bikes.hud().kind }));
+check("K picks the board up", !sa.riding && sa.kind === "none", JSON.stringify(sa));
+
+// ---------------- 2. Spartan Dash ----------------
+const dashInfo = await W(A, () => ({ pad: window.__cwru.dash.pad, cps: window.__cwru.dash.checkpoints }));
+await tp(A, dashInfo.pad.x + 1, dashInfo.pad.z + 1, 0);
+await sleep(600);
+const prompt = await A.page.evaluate(() => /start spartan dash/i.test(document.body.innerText));
+check("start pad shows the E prompt", prompt);
+await shot(A, "dash-1-pad");
+await key(A, "e");
+await sleep(500);
+check("E on the pad starts the countdown", (await W(A, () => window.__cwru.dash.phase)) === "count");
+await shot(A, "dash-2-countdown");
+await sleep(3000);
+check("countdown -> run", (await W(A, () => window.__cwru.dash.phase)) === "run");
+for (let i = 0; i < dashInfo.cps.length; i++) {
+  const c = dashInfo.cps[i];
+  const n = dashInfo.cps[i + 1];
+  await tp(A, c.x, c.z, n ? Math.atan2(-(n.x - c.x), -(n.z - c.z)) : 0);
+  await sleep(i === 1 ? 600 : 4000);
+  if (i === 1) {
+    await shot(A, "dash-3-running");
+    await sleep(3000);
+  }
+}
+await sleep(500);
+const dashEnd = await W(A, () => ({ phase: window.__cwru.dash.phase, best: localStorage.getItem("cwru-dash-v1"), hud: window.__cwru.dash.hud() }));
+check("dash finishes after the last checkpoint", dashEnd.phase === "done", `t=${dashEnd.hud?.t?.toFixed(1)}`);
+check("personal best saved (foot)", !!dashEnd.best && JSON.parse(dashEnd.best).foot > 0, dashEnd.best);
+await shot(A, "dash-4-finish");
+await sleep(1500);
+const aName = await W(B, (id) => window.__cwru.net.players().get(id)?.name, aId);
+const bLine = await W(B, (nm) => window.__cwru.chatLines().map((l) => l.text).filter((t) => t.startsWith(`${nm} finished the Spartan Dash in`) && /\d+:\d+\.\d/.test(t)), aName);
+check("finish is announced in the other player's chat", bLine.length > 0, bLine[0] ?? "");
+// give up
+await W(A, () => window.__cwru.game.act({ t: "dashStart" }));
+await sleep(3500);
+await A.page.keyboard.down("h");
+await sleep(600);
+await shot(A, "dash-5-giving-up");
+await sleep(700);
+await A.page.keyboard.up("h");
+const afterH = await W(A, () => window.__cwru.dash.phase);
+const controlsOpen = await A.page.evaluate(() => /controls/i.test(document.querySelector("[role=dialog]")?.textContent ?? ""));
+check("hold H gives up (and does not open the controls sheet)", afterH === "idle" && !controlsOpen, `phase=${afterH}`);
+
+// ---------------- 3. Tag ----------------
+// A faces B, 3 m apart
+await tp(A, sp.x, sp.z, 0);
+await tp(B, sp.x, sp.z - 3, Math.PI);
+await sleep(1500);
+await front(A);
+await key(A, "t");
+await sleep(1200);
+const inviteShown = await B.page.locator("[data-tag-invite]").count();
+check("T sends a challenge; the other player gets Accept / Not now", inviteShown > 0);
+await shot(B, "tag-1-invite");
+// (an unfocused window auto-pauses: bring B forward and resume first)
+await B.page.bringToFront();
+await sleep(300);
+if (await B.page.getByRole("button", { name: /^resume$/i }).count()) await B.page.getByRole("button", { name: /^resume$/i }).click();
+await sleep(300);
+await B.page.getByRole("button", { name: /accept/i }).click({ timeout: 5000 });
+await sleep(1500);
+const playA = await W(A, (r) => window.__cwru.tag.hud(window.__cwru.net.players()), null);
+const playB = await W(B, () => window.__cwru.tag.hud(window.__cwru.net.players()));
+check("accept starts a round; inviter is it", playA?.phase === "play" && playB?.phase === "play" && playA.itMe && !playB.itMe, `A:${playA?.it} B:${playB?.it}`);
+await shot(A, "tag-2-a-is-it");
+await shot(B, "tag-3-b-runs");
+await sleep(2200); // start freeze
+const bs = await state(B);
+await tp(A, bs.x, bs.z + 0.6, 0);
+await sleep(700);
+const afterHit = await W(B, () => window.__cwru.tag.hud(window.__cwru.net.players()));
+const afterHitA = await W(A, () => window.__cwru.tag.hud(window.__cwru.net.players()));
+check("touching passes it on", afterHit?.itMe === true && afterHitA?.itMe === false, `B sees it=${afterHit?.it}, A sees it=${afterHitA?.it}`);
+await shot(B, "tag-4-b-is-it");
+// immediate tag-back is blocked (frozen)
+const tb = await state(A);
+await tp(B, tb.x, tb.z + 0.5, 0);
+await sleep(500);
+const tagBack = await W(A, () => window.__cwru.tag.hud(window.__cwru.net.players()));
+check("no instant tag-back", tagBack?.itMe === false);
+await tp(B, tb.x + 15, tb.z, 0);
+// wait for time-up
+const left = afterHit?.left ?? 60;
+console.log(`waiting ${Math.ceil(left)} s for the round to end...`);
+await sleep((left + 3) * 1000);
+const endA = await W(A, () => window.__cwru.tag.hud(window.__cwru.net.players()));
+const endB = await W(B, () => window.__cwru.tag.hud(window.__cwru.net.players()));
+check("round ends with a result", endA?.phase === "over" && endB?.phase === "over" && endA.won === true && endB.won === false, `A: ${endA?.result} / B: ${endB?.result}`);
+await shot(A, "tag-5-result-a");
+await shot(B, "tag-6-result-b");
+
+// ---------------- 4. Nearby chat ----------------
+await tp(A, sp.x, sp.z, 0);
+await tp(B, sp.x + 6, sp.z - 6, 0);
+await sleep(1500);
+await front(A);
+await A.page.keyboard.press("Slash");
+await sleep(500);
+const nearMode = await A.page.locator("[data-near-mode]").count();
+check("/ opens nearby chat", nearMode > 0);
+await shot(A, "near-1-open");
+await A.page.keyboard.type("psst near test");
+await A.page.keyboard.press("Enter");
+await sleep(1800);
+const gotNear = await B.page.evaluate(() => document.body.innerText.includes("psst near test"));
+check("near player (8 m) gets nearby chat", gotNear);
+await shot(B, "near-2-received");
+await tp(B, sp.x + 60, sp.z - 40, 0);
+await sleep(2500);
+await A.page.keyboard.press("Slash");
+await sleep(500);
+await A.page.keyboard.type("far away test");
+await A.page.keyboard.press("Enter");
+await sleep(1800);
+const gotFar = await B.page.evaluate(() => document.body.innerText.includes("far away test"));
+const nobody = await A.page.evaluate(() => document.body.innerText.includes("Nobody within"));
+check("far player (72 m) does not get nearby chat", !gotFar && nobody);
+// Enter is still campus chat
+await A.page.keyboard.press("Enter");
+await sleep(500);
+await A.page.keyboard.type("campus wide hello");
+await A.page.keyboard.press("Enter");
+await sleep(1800);
+check("Enter is still campus chat (far player gets it)", await B.page.evaluate(() => document.body.innerText.includes("campus wide hello")));
+await shot(A, "near-3-after");
+
+console.log("errors A", A.errors.slice(0, 5));
+console.log("errors B", B.errors.slice(0, 5));
+const fails = results.filter((r) => !r.ok);
+console.log(`\n${results.length - fails.length}/${results.length} passed`);
+await browser.close();
+process.exit(fails.length ? 1 : 0);

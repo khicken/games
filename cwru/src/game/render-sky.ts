@@ -38,18 +38,20 @@ export interface SkyPalette {
   env: number; // environment (sky reflection) intensity
   night: number;
   stars: number;
+  gold: number; // 0..1 golden-hour warmth (low sun)
 }
 
 type Key = [alt: number, zenith: number, horizon: number, sun: number, sunI: number, hemiI: number];
-// Sun altitude (deg) keyframes, tuned so every hour reads well: low winter sun gives golden light most of the day.
+// Sun altitude (deg) keyframes, tuned so every hour reads well: saturated blue day sky, a long warm golden
+// hour, a violet dusk and a deep blue (never black) night. Low winter sun gives golden light most of the day.
 const KEYS: Key[] = [
-  [-18, 0x050811, 0x0d1424, 0x8fa6d6, 0.55, 0.22],
-  [-9, 0x0b1430, 0x2a3050, 0x9fb2e0, 0.5, 0.24],
-  [-3, 0x1d2b55, 0x8a5a62, 0xffa070, 0.35, 0.3],
-  [2, 0x34518a, 0xf0a070, 0xffb070, 1.4, 0.42],
-  [8, 0x3f6db0, 0xf2c49a, 0xffd2a0, 2.6, 0.55],
-  [16, 0x3a72c2, 0xc9d8e6, 0xfff0dc, 3.2, 0.62],
-  [30, 0x2f6cc4, 0xb6cfe6, 0xfff6ea, 3.5, 0.66],
+  [-18, 0x070c1c, 0x16203a, 0x9fb4e6, 0.6, 0.3],
+  [-9, 0x0e1838, 0x2c3560, 0xa8bbec, 0.55, 0.32],
+  [-3, 0x24306a, 0xa86a72, 0xff9a6a, 0.4, 0.36],
+  [2, 0x3a5ca0, 0xffb07a, 0xffa860, 1.7, 0.56],
+  [8, 0x3a74c4, 0xf6cfa0, 0xffc890, 2.8, 0.64],
+  [16, 0x2f78d0, 0xcfe2f2, 0xffe8cc, 3.3, 0.64],
+  [30, 0x2a74d2, 0xbfdcf4, 0xfff2e2, 3.6, 0.6],
 ];
 
 const _a = new THREE.Color(), _b = new THREE.Color();
@@ -70,7 +72,7 @@ function lerpNum(alt: number, field: 4 | 5): number {
 
 export function skyPalette(sunDir: THREE.Vector3, weather: Weather, out?: SkyPalette): SkyPalette {
   const alt = (Math.asin(THREE.MathUtils.clamp(sunDir.y, -1, 1)) * 180) / Math.PI;
-  const p: SkyPalette = out || { zenith: new THREE.Color(), horizon: new THREE.Color(), sun: new THREE.Color(), sunI: 0, hemiSky: new THREE.Color(), hemiGround: new THREE.Color(), hemiI: 0, fog: new THREE.Color(), env: 1, night: 0, stars: 0 };
+  const p: SkyPalette = out || { zenith: new THREE.Color(), horizon: new THREE.Color(), sun: new THREE.Color(), sunI: 0, hemiSky: new THREE.Color(), hemiGround: new THREE.Color(), hemiI: 0, fog: new THREE.Color(), env: 1, night: 0, stars: 0, gold: 0 };
   p.zenith.copy(lerpKey(alt, 1));
   p.horizon.copy(lerpKey(alt, 2));
   p.sun.copy(lerpKey(alt, 3));
@@ -78,29 +80,35 @@ export function skyPalette(sunDir: THREE.Vector3, weather: Weather, out?: SkyPal
   p.hemiI = lerpNum(alt, 5);
   p.night = THREE.MathUtils.clamp((2 - alt) / 10, 0, 1);
   p.stars = THREE.MathUtils.clamp((-4 - alt) / 8, 0, 1);
-  // overcast: flatten toward grey, kill the direct sun, raise sky light
-  const over = weather === "clear" ? 0 : weather === "cloudy" ? 0.65 : 0.85;
+  p.gold = THREE.MathUtils.clamp(1 - Math.abs(alt - 5) / 12, 0, 1);
+  // sky fill: a cool blue from above (blue-tinted shadows), warm green bounce from the lawns below
+  p.hemiSky.copy(p.zenith).lerp(p.horizon, 0.35);
+  p.hemiGround.setRGB(0.42, 0.44, 0.3);
+  // overcast: soft blue-grey, keep a weak sun so forms still read; snow brightens everything from below
+  const over = weather === "clear" ? 0 : weather === "cloudy" ? 0.7 : 0.82;
   if (over > 0) {
     const day = 1 - p.night;
-    const grey = _a.setRGB(0.62, 0.66, 0.7).multiplyScalar(0.25 + 0.75 * day);
-    p.zenith.lerp(grey, over * 0.85);
-    p.horizon.lerp(_b.setRGB(0.78, 0.8, 0.83).multiplyScalar(0.2 + 0.8 * day), over * 0.85);
-    p.sunI *= 1 - over * 0.8;
-    p.hemiI *= 1 + over * 0.5;
+    p.zenith.lerp(_a.setRGB(0.5, 0.58, 0.68).multiplyScalar(0.22 + 0.78 * day), over * 0.85);
+    p.horizon.lerp(_b.setRGB(0.8, 0.83, 0.87).multiplyScalar(0.18 + 0.82 * day), over * 0.85);
+    p.sun.lerp(_a.setRGB(1, 0.97, 0.94), over * 0.6);
+    p.sunI *= 1 - over * 0.72;
+    p.hemiI *= 1 + over * 0.65;
     p.stars *= 1 - over;
+    p.gold *= 1 - over;
+    p.hemiSky.copy(p.zenith).lerp(p.horizon, 0.5);
   }
-  p.hemiSky.copy(p.zenith).lerp(p.horizon, 0.4);
-  // moonlit floor so night stays readable (the sky colours themselves go near-black)
-  p.hemiSky.lerp(_b.setRGB(0.2, 0.26, 0.42), p.night * 0.7);
-  p.hemiI += p.night * 0.35;
-  p.hemiGround.setRGB(0.32, 0.28, 0.24).multiplyScalar(0.3 + 0.7 * (1 - p.night));
-  if (weather === "snow") p.hemiGround.setRGB(0.75, 0.78, 0.82).multiplyScalar(0.3 + 0.7 * (1 - p.night));
-  p.fog.copy(p.horizon);
-  p.env = 0.25 + 0.75 * (1 - p.night);
+  if (weather === "snow") p.hemiGround.setRGB(0.8, 0.84, 0.9);
+  // moonlit floor so night stays readable (the sky colours themselves go deep blue)
+  p.hemiSky.lerp(_b.setRGB(0.26, 0.34, 0.6), p.night * 0.75);
+  p.hemiI += p.night * 0.4;
+  p.hemiGround.multiplyScalar(0.3 + 0.7 * (1 - p.night));
+  // aerial haze: horizon colour pulled a little toward the zenith blue so distance reads blue, not grey
+  p.fog.copy(p.horizon).lerp(p.zenith, 0.16 * (1 - over * 0.6));
+  p.env = 0.3 + 0.7 * (1 - p.night);
   return p;
 }
 
-/** Sky dome: big inverted sphere drawn first, no fog, follows the camera. */
+/** Sky dome: big inverted sphere drawn first, no fog, follows the camera. Painted cumulus on a flat layer. */
 export function createSkyDome() {
   const uniforms = {
     uZenith: { value: new THREE.Color() },
@@ -109,7 +117,8 @@ export function createSkyDome() {
     uSunCol: { value: new THREE.Color() },
     uMoonDir: { value: new THREE.Vector3(0, 1, 0) },
     uStars: { value: 0 },
-    uCloud: { value: 0.2 },
+    uCloud: { value: 0.4 },
+    uOvercast: { value: 0 },
     uTime: { value: 0 },
     uNight: { value: 0 },
   };
@@ -128,7 +137,7 @@ void main() {
 }`,
     fragmentShader: /* glsl */ `
 uniform vec3 uZenith, uHorizon, uSunDir, uSunCol, uMoonDir;
-uniform float uStars, uCloud, uTime, uNight;
+uniform float uStars, uCloud, uOvercast, uTime, uNight;
 varying vec3 vDir;
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -136,39 +145,65 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
 }
-float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }
+// cumulus density: billowy (abs-warped) shapes with a soft core
+float cloud(vec2 uv, float cover) {
+  vec2 w = vec2(fbm(uv * 0.5 + 3.1), fbm(uv * 0.5 + 7.7));
+  float n = fbm(uv + w * 0.9);
+  float base = 1.0 - cover;
+  return smoothstep(base, base + 0.18, n);
+}
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
-  float t = pow(clamp(h, 0.0, 1.0), 0.45);
+  float t = pow(clamp(h, 0.0, 1.0), 0.5);
   vec3 col = mix(uHorizon, uZenith, t);
+  // a brighter, slightly warm band right at the horizon (painted look)
+  col = mix(col, uHorizon * 1.06 + vec3(0.02, 0.015, 0.0), smoothstep(0.12, 0.0, abs(h)) * 0.5);
   // below the horizon: fade to the horizon/fog colour
-  col = mix(col, uHorizon * 0.92, smoothstep(0.0, -0.08, h));
+  col = mix(col, uHorizon * 0.94, smoothstep(0.0, -0.08, h));
   // sun glow + disc
   float sd = max(dot(d, uSunDir), 0.0);
-  col += uSunCol * (pow(sd, 8.0) * 0.25 + pow(sd, 64.0) * 0.5) * (1.0 - uNight * 0.9);
-  col += uSunCol * smoothstep(0.9993, 0.9996, sd) * 6.0 * step(-0.02, uSunDir.y);
+  float day = 1.0 - uNight * 0.9;
+  col += uSunCol * (pow(sd, 6.0) * 0.22 + pow(sd, 48.0) * 0.45) * day * (1.0 - uOvercast * 0.7);
+  col += uSunCol * smoothstep(0.9992, 0.9996, sd) * 8.0 * step(-0.02, uSunDir.y) * (1.0 - uOvercast);
   // stars
   if (uStars > 0.001 && h > 0.0) {
     vec3 q = d * 300.0;
     vec3 c = floor(q);
     float r = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    float star = step(0.9975, r) * smoothstep(0.5, 0.0, length(fract(q) - 0.5));
+    float star = step(0.9972, r) * smoothstep(0.5, 0.0, length(fract(q) - 0.5));
     float tw = 0.7 + 0.3 * sin(uTime * 3.0 + r * 100.0);
-    col += vec3(star * tw * uStars * 1.4) * smoothstep(0.0, 0.25, h);
+    col += vec3(star * tw * uStars * 1.6) * smoothstep(0.0, 0.25, h);
   }
   // moon
   float md = dot(d, uMoonDir);
-  col += vec3(0.9, 0.92, 1.0) * smoothstep(0.99955, 0.9997, md) * uNight * 1.6;
-  col += vec3(0.25, 0.3, 0.45) * pow(max(md, 0.0), 30.0) * uNight * 0.35;
-  // clouds on a flat layer
-  if (h > 0.0) {
-    vec2 uv = d.xz / (h + 0.08) * 1.4 + vec2(uTime * 0.004, uTime * 0.0015);
-    float n = fbm(uv);
-    float cov = smoothstep(1.0 - uCloud * 0.95 - 0.15, 1.0 - uCloud * 0.95 + 0.25, n);
-    vec3 cc = mix(uHorizon * 1.08, vec3(1.0), 0.35) * (1.0 - uNight * 0.75);
-    cc += uSunCol * pow(sd, 4.0) * 0.3 * (1.0 - uNight);
-    col = mix(col, cc, cov * smoothstep(0.0, 0.12, h) * 0.9);
+  col += vec3(0.95, 0.96, 1.0) * smoothstep(0.99955, 0.9997, md) * uNight * 2.2;
+  col += vec3(0.3, 0.38, 0.6) * pow(max(md, 0.0), 24.0) * uNight * 0.45;
+  // clouds on a flat layer: crisp painted cumulus, lit from the sun side, blue-grey undersides
+  if (h > -0.02) {
+    float hh = max(h, 0.0);
+    vec2 uv = d.xz / (hh + 0.06) * 0.9 + vec2(uTime * 0.006, uTime * 0.002);
+    // more cover toward the horizon: a cloud bank like a real skyline
+    float cover = uCloud * 0.62 + smoothstep(0.35, 0.02, hh) * 0.16;
+    float c0 = cloud(uv, cover);
+    if (c0 > 0.001) {
+      vec2 toSun = normalize(uSunDir.xz + vec2(1e-4)) * 0.18;
+      float c1 = cloud(uv + toSun, cover);
+      float lit = clamp(0.62 + (c0 - c1) * 1.6, 0.0, 1.0);
+      // low sun: undersides go warm lilac/peach instead of grey, tops catch the sun colour
+      float gold = smoothstep(0.42, 0.06, uSunDir.y) * smoothstep(-0.12, 0.0, uSunDir.y);
+      vec3 shade = mix(uZenith * 0.55 + uHorizon * 0.45, vec3(0.72, 0.76, 0.86), 0.5) * (1.0 - uNight * 0.7);
+      shade = mix(shade, uHorizon * 0.82 + uSunCol * 0.12 + vec3(0.04, 0.0, 0.06), gold * 0.85);
+      vec3 bright = mix(vec3(1.0, 0.99, 0.97), uSunCol, 0.35 + 0.45 * gold) * (1.0 - uNight * 0.82) * (1.0 + 0.25 * gold);
+      bright += uSunCol * pow(sd, 5.0) * 0.4 * day;
+      vec3 cc = mix(shade, bright, lit);
+      // overcast: flat soft grey layer
+      cc = mix(cc, mix(uHorizon, uZenith, 0.3) * 1.04, uOvercast * 0.55);
+      // fade into the haze at the horizon
+      float fade = smoothstep(-0.02, 0.1, h);
+      col = mix(col, cc, c0 * fade * (0.95 - uOvercast * 0.15));
+    }
   }
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

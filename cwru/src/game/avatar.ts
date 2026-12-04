@@ -4,14 +4,15 @@ import {
   AVATAR_HEIGHT, B, HIP_Y, BONE_COUNT, BONE_DEFS, acquireLookGeo, avatarMaterial, heldGeo, printMaterial, printPatchGeo,
   releaseLookGeo, restMatrices,
 } from "./avatar-geo";
-import { C, animGroup, computePose, fadeTime, newPose, stepLength } from "./avatar-anim";
+import { C, RIDE, animGroup, computePose, fadeTime, groundOffset, newPose, stepLength } from "./avatar-anim";
 import type { PoseCtx } from "./avatar-anim";
 
 export { disposeAvatarCache } from "./avatar-geo";
-export { stepLength } from "./avatar-anim";
+export { stepLength, RIDE } from "./avatar-anim";
 
-// Stylized student avatar: one rigid-skinned vertex-colored mesh (+ chest print, + held item), procedural poses
-// with crossfades. Shared material and cached geometry, so 16 players + 30 NPCs stay cheap.
+// Stylized adult student (~7 heads tall, low-poly, flat-shaded clothes): one smooth-skinned vertex-colored mesh
+// (+ chest/back print patch, + held item), procedural poses with crossfades and a foot-ground solve.
+// Shared material and cached geometry per look (~2.5k triangles), so 16 players + 40 NPCs stay cheap.
 
 // ---------------------------------------------------------------------------------------------
 // Look options (avatar editor) and defaults
@@ -139,6 +140,8 @@ export interface AvatarX extends Avatar {
   setSitHeight(h: number): void;
   /** 0..1 voice level: flaps the mouth (voice chat). */
   setVoice(level: number): void;
+  /** Bike crank angle (radians) for the ride pose; once called, the avatar stops integrating its own. See RIDE. */
+  setCrank(angle: number): void;
 }
 
 const ORDER_ZXY: THREE.EulerOrder = "ZXY";
@@ -168,7 +171,7 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
     if (p >= 0) bones[p].add(bn);
   }
   for (const i of [B.shL, B.shR, B.thL, B.thR]) bones[i].rotation.order = ORDER_ZXY;
-  for (const i of [B.hips, B.spine, B.head]) bones[i].rotation.order = ORDER_YXZ;
+  for (const i of [B.hips, B.spine, B.chest, B.head]) bones[i].rotation.order = ORDER_YXZ;
   const inv = restMatrices().map((m) => m.clone().invert());
   const skeleton = new THREE.Skeleton(bones, inv);
 
@@ -181,22 +184,29 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
   mesh.receiveShadow = true;
   root.add(mesh);
 
-  let printMesh: THREE.Mesh | null = null;
+  const prints: (THREE.SkinnedMesh | null)[] = [null, null];
   const syncPrint = () => {
     const mat = printMaterial(look.topPrint, look.topColor, 1 + (hashLook(look) % 99));
-    if (!mat) {
-      if (printMesh) printMesh.visible = false;
-      return;
+    for (let i = 0; i < 2; i++) {
+      const back = i === 1;
+      let pm = prints[i];
+      if (!mat || (back && look.topPrint !== "number")) {
+        if (pm) pm.visible = false;
+        continue;
+      }
+      const g = printPatchGeo(look.top, back);
+      if (!pm) {
+        pm = new THREE.SkinnedMesh(g, mat);
+        pm.bind(skeleton, new THREE.Matrix4());
+        pm.boundingSphere = BIG_SPHERE.clone();
+        pm.renderOrder = 1;
+        root.add(pm);
+        prints[i] = pm;
+      }
+      pm.geometry = g;
+      pm.material = mat;
+      pm.visible = true;
     }
-    const g = printPatchGeo(look.top === "puffer");
-    if (!printMesh) {
-      printMesh = new THREE.Mesh(g, mat);
-      printMesh.renderOrder = 1;
-      bones[B.spine].add(printMesh);
-    }
-    printMesh.geometry = g;
-    printMesh.material = mat;
-    printMesh.visible = true;
   };
   syncPrint();
 
@@ -217,8 +227,10 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
   let gazeIn = 2, gazeX = 0, gazeY = 0, gazeTX = 0, gazeTY = 0;
   let prevYaw = 0, lean = 0, prevSpeed = 0, pitchLean = 0;
   let tailV = 0, tailA = 0;
+  let crank = 0, crankExt = false;
+  const armOutOf = (l: AvatarLook) => (l.top === "puffer" ? 0.12 : l.top === "hoodie" || l.top === "jacket" || l.top === "labcoat" ? 0.03 : 0);
   const seed = (avatarSeq++ * 0.6180339) % 1;
-  const ctx: PoseCtx = { t: 0, time: 0, phase: 0, speed: 0, crouch: 0, held: "none", holdW: 0, sitH: 0, seed };
+  const ctx: PoseCtx = { t: 0, time: 0, phase: 0, speed: 0, crouch: 0, held: "none", holdW: 0, sitH: 0, seed, armOut: 0, crank: 0 };
 
   const startFade = (dur: number) => {
     from.set(out);
@@ -229,16 +241,19 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
   const apply = () => {
     const p = out;
     const bn = bones;
-    bn[B.hips].position.set(p[C.HXP], HIP_Y + p[C.HY], p[C.HZ]);
-    bn[B.hips].rotation.set(p[C.HX], p[C.HYAW], p[C.HROLL] + lean);
-    bn[B.spine].rotation.set(p[C.SX] + pitchLean, p[C.SY], p[C.SZ] - lean * 0.6);
-    bn[B.head].rotation.set(p[C.NX] + gazeX, p[C.NY] + gazeY, p[C.NZ] - lean * 0.4);
+    bn[B.hips].position.set(p[C.HXP], HIP_Y + p[C.HY] + p[C.GROUND] * groundOffset(p), p[C.HZ]);
+    bn[B.hips].rotation.set(p[C.HX], p[C.HYAW], p[C.HROLL] + lean * 0.5);
+    bn[B.spine].rotation.set(p[C.SX] * 0.5 + pitchLean * 0.5, p[C.SY] * 0.5, p[C.SZ] * 0.5 - lean * 0.3);
+    bn[B.chest].rotation.set(p[C.SX] * 0.5 + pitchLean * 0.5, p[C.SY] * 0.5, p[C.SZ] * 0.5 - lean * 0.3);
+    bn[B.head].rotation.set(p[C.NX] + gazeX, p[C.NY] + gazeY, p[C.NZ] - lean * 0.2);
     bn[B.shL].rotation.set(p[C.LSX], -p[C.LST], -p[C.LSA]);
     bn[B.shR].rotation.set(p[C.RSX], p[C.RST], p[C.RSA]);
     bn[B.elL].rotation.x = p[C.LE];
     bn[B.elR].rotation.x = p[C.RE];
     bn[B.hdL].rotation.x = p[C.LW];
     bn[B.hdR].rotation.x = p[C.RW];
+    bn[B.fgL].rotation.z = p[C.LFG];
+    bn[B.fgR].rotation.z = -p[C.RFG];
     bn[B.thL].rotation.set(p[C.LTX], 0, -p[C.LTA]);
     bn[B.thR].rotation.set(p[C.RTX], 0, p[C.RTA]);
     bn[B.knL].rotation.x = -p[C.LK];
@@ -314,6 +329,10 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
     setVoice(level) {
       voice = Math.max(0, Math.min(1, level));
     },
+    setCrank(angle) {
+      crank = angle;
+      crankExt = true;
+    },
     update(dtIn, anim, speed) {
       const dt = Math.min(Math.max(dtIn, 0), 1 / 20);
       time += dt;
@@ -322,6 +341,10 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
       if (anim === "crawl") phase += dt * spd * 11;
       else phase += (dt * spd * Math.PI) / stepLength(spd);
       if (phase > 1e4) phase -= Math.PI * 2 * 1000;
+      if (anim === "ride" && !crankExt) {
+        crank -= dt * spd * RIDE.crankPerM;
+        if (crank < -1e4) crank += Math.PI * 2 * 1000;
+      }
 
       if (anim !== cur) {
         if (animGroup(anim) !== animGroup(cur)) startFade(fadeTime(cur, anim));
@@ -343,6 +366,8 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
       ctx.held = held;
       ctx.holdW = holdW;
       ctx.sitH = sitH;
+      ctx.armOut = armOutOf(look);
+      ctx.crank = crank;
       computePose(cur, target, ctx);
       if (fadeT < 1) {
         const f = fadeT * fadeT * (3 - 2 * fadeT);

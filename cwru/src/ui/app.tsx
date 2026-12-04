@@ -5,15 +5,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AvatarLook, CampusData, EmoteId, Game, GameOptions, HudState, Quality } from "@/game/contracts";
+import type { Backdrop } from "@/game/game";
 import { playUi, setMasterVolume } from "@/game/audio";
+import { Activities } from "./activities";
 import { BigMap } from "./bigmap";
 import { Chat } from "./chat";
 import { ControlsSheet, HintBar } from "./hints";
-import { CaptureHint, Compass, PromptChip, QuestCard, TopRight, WeatherChip, Wordmark, ZoneBlock } from "./hud";
+import { CaptureHint, ClockWeather, MapCluster, PromptChip, TopRight } from "./hud";
 import { cx, useIsTouch } from "./kit";
 import { sanitizeLook } from "./looks";
 import { loadCampus } from "./map-draw";
-import { Minimap } from "./minimap";
 import { PauseMenu, type SettingsPatch } from "./pause";
 import { FALLBACK_LOOK, cleanRoom, detectQuality, loadPrefs, randomName, savePrefs, type Prefs } from "./prefs";
 import { Title } from "./title";
@@ -22,7 +23,7 @@ import { TouchControls } from "./touch";
 import { Wardrobe } from "./wardrobe";
 
 export type StartGame = (host: HTMLElement, opts: GameOptions) => Promise<Game>;
-export type StartBackdrop = (host: HTMLElement) => Promise<{ dispose(): void; online?: () => number }>;
+export type StartBackdrop = (host: HTMLElement) => Promise<Backdrop>;
 
 // Optional extras a game may implement beyond the contract (settings the contract has no setter for).
 type GameExtras = { setSensitivity?: (s: number) => void; setInvertY?: (on: boolean) => void };
@@ -30,12 +31,12 @@ type GameExtras = { setSensitivity?: (s: number) => void; setInvertY?: (on: bool
 type Overlay = "pause" | "map" | "wardrobe" | "controls" | null;
 
 const TIPS = [
-  "Press E near a squirrel to feed it.",
-  "Hold Shift to run. Watch your stamina.",
-  "Press R in the snow to make a snowball.",
-  "Press M for the campus map and fast travel.",
-  "Turn on your mic to talk to people nearby.",
-  "Coffee at Kelvin Smith Library gives XP.",
+  "Press E near a squirrel to feed it",
+  "Hold Shift to run",
+  "Press R in the snow to make a snowball",
+  "Press M for the campus map and fast travel",
+  "Turn on your mic to talk to people nearby",
+  "Coffee at Kelvin Smith Library gives XP",
 ];
 
 export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBackdrop }) {
@@ -51,6 +52,8 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   const [online, setOnline] = useState<number | null>(null);
   const [campus, setCampus] = useState<CampusData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [bd, setBd] = useState<Backdrop | null>(null);
+  const [shot, setShot] = useState(0);
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
   const touch = useIsTouch();
 
@@ -59,6 +62,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   const game = useRef<Game | null>(null);
   const ourUnlock = useRef(false);
   const lastMenu = useRef(0);
+  const travelTo = useRef<string | null>(null);
   const overlayRef = useRef<Overlay>(null);
   overlayRef.current = overlay;
   const chatRef = useRef(false);
@@ -80,26 +84,28 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   const look: AvatarLook = sanitizeLook(prefs.look ?? FALLBACK_LOOK, prefs.level, prefs.unlocked);
   const quality = prefs.quality ?? auto;
 
-  // Title backdrop: runs while not in game.
+  // Title backdrop: runs while not in game. Its current landmark is polled for the caption.
   useEffect(() => {
     if (screen === "game" || !backdrop || !bgHost.current) return;
     let alive = true;
-    let bd: Awaited<ReturnType<StartBackdrop>> | null = null;
+    let b: Backdrop | null = null;
     let poll = 0;
     backdrop(bgHost.current)
-      .then((b) => {
-        if (!alive) return b.dispose();
-        bd = b;
-        if (b.online) {
-          setOnline(b.online());
-          poll = window.setInterval(() => setOnline(b.online!()), 3000);
-        }
+      .then((x) => {
+        if (!alive) return x.dispose();
+        b = x;
+        setBd(x);
+        poll = window.setInterval(() => {
+          setShot(x.shot());
+          if (x.online) setOnline(x.online());
+        }, 400);
       })
       .catch(() => {});
     return () => {
       alive = false;
       clearInterval(poll);
-      bd?.dispose();
+      setBd(null);
+      b?.dispose();
     };
   }, [screen === "game", backdrop]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -145,6 +151,10 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
         const ex = gm as Game & GameExtras;
         ex.setSensitivity?.(prefs.sens);
         ex.setInvertY?.(prefs.invertY);
+        if (travelTo.current) {
+          gm.travel(travelTo.current);
+          travelTo.current = null;
+        }
         gm.onHud = (h) => {
           setHud(h);
           // Remember level for wardrobe locks on the title screen.
@@ -190,6 +200,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     playUi("open");
     setOverlay(null);
     setHud(null);
+    setTitleWardrobe(false);
     setScreen("loading");
     setSession((s) => s + 1);
   }, [screen]);
@@ -237,7 +248,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
         open(null);
       } else if (e.code === "KeyM" && overlayRef.current === "map") {
         open(null);
-      } else if (e.code === "KeyH" && !overlayRef.current && !chatRef.current) {
+      } else if (e.code === "KeyH" && !overlayRef.current && !chatRef.current && !hudRef.current?.act?.dash && !hudRef.current?.act?.tag) {
         open("controls");
       }
     };
@@ -260,11 +271,13 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
       document.removeEventListener("pointerlockchange", lock);
     };
   }, [screen, open]);
+  const hudRef = useRef(hud);
+  hudRef.current = hud;
 
   // Lab / test handle.
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
-    (window as unknown as { __ui?: unknown }).__ui = { open, play, setRoom: switchRoom };
+    (window as unknown as { __ui?: unknown }).__ui = { open, play, setRoom: switchRoom, backdrop: bd };
   });
 
   const saveLook = (l: AvatarLook, name: string) => {
@@ -286,14 +299,30 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
       <div ref={host} className={cx("absolute inset-0 transition-opacity duration-700", screen === "game" ? "opacity-100" : "pointer-events-none opacity-0")} />
 
       {ready && screen === "title" && !titleWardrobe && (
-        <Title prefs={prefs} look={look} auto={auto} room={room} online={online} onName={(n) => setPrefs(savePrefs({ name: n }))} onPlay={play} onAvatar={() => (playUi("open"), setTitleWardrobe(true))} onRoom={switchRoom} onSettings={applySettings} />
+        <Title
+          prefs={prefs}
+          auto={auto}
+          room={room}
+          online={online}
+          backdrop={bd}
+          shot={shot}
+          onPlay={play}
+          onAvatar={() => (playUi("open"), setTitleWardrobe(true))}
+          onRoom={switchRoom}
+          onSettings={applySettings}
+          onPlayAt={(id) => {
+            travelTo.current = id;
+            play();
+          }}
+        />
       )}
-      {titleWardrobe && (
+      {titleWardrobe && screen === "title" && (
         <Wardrobe
           look={look}
           name={prefs.name}
           level={prefs.level}
           unlocked={prefs.unlocked}
+          backdrop={bd}
           onCancel={() => (playUi("close"), setTitleWardrobe(false))}
           onDone={(l, n) => {
             saveLook(l, n);
@@ -303,7 +332,9 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
         />
       )}
       {error && screen === "title" && (
-        <div className="cwru-pop absolute top-[5rem] left-1/2 z-50 -translate-x-1/2 rounded-full bg-copper px-[1.2rem] py-[.5rem] text-[.9rem] font-bold shadow-xl">{error}</div>
+        <div className="glass lbl cwru-pop absolute top-[5rem] left-1/2 z-50 -translate-x-1/2 rounded-full px-[1.4rem] py-[.7rem] text-[.6rem] text-white">
+          <span className="text-orange">●</span> {error}
+        </div>
       )}
 
       {screen === "loading" && <Loading tip={tip} />}
@@ -319,20 +350,25 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
           open={open}
           onChatClose={closeChat}
           onChatOpen={() => {
+            unlockPointer();
             setChatOpen(true);
             g.setTyping(true);
           }}
         />
       )}
 
+      {inGame && g && <Activities hud={hud} game={g} />}
       {inGame && g && overlay === "pause" && (
         <PauseMenu
+          hud={hud}
           prefs={prefs}
           auto={auto}
           room={hud.room}
           onResume={() => open(null)}
           onSettings={applySettings}
-          onControls={() => open("controls")}
+          onCustomize={() => open("wardrobe")}
+          onMap={() => open("map")}
+          onDash={g.act ? () => (open(null), g.act?.({ t: "dashStart" })) : undefined}
           onPrivate={(code) => {
             switchRoom(code);
             leave();
@@ -364,6 +400,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
 }
 
 // ---------------------------------------------------------------------------------------------
+// In-game HUD layout. Corners only; the center of the screen stays clear.
 
 function Hud({
   hud,
@@ -394,97 +431,66 @@ function Hud({
   };
   const emote = (e: EmoteId) => game.emote(e);
   const busy = !!overlay;
+  const top = "top-[max(1.4rem,env(safe-area-inset-top))]";
   return (
-    <div className={cx("pointer-events-none absolute inset-0 z-10 transition-opacity", busy && overlay !== "pause" && "opacity-0")}>
-      {/* Top-left */}
-      <div className="absolute top-[max(1.2rem,env(safe-area-inset-top))] left-[max(1.4rem,env(safe-area-inset-left))] flex flex-col gap-[1rem]">
-        <ZoneBlock hud={h} />
-        <QuestCard hud={h} />
-      </div>
-      {/* Top-center */}
-      <div className="absolute top-[1.1rem] left-1/2 -translate-x-1/2">
-        <Compass hud={h} />
-      </div>
-      <Toasts level={hud.progress.level} title={hud.progress.title} />
-      {/* Top-right */}
-      <div className="pointer-events-auto absolute top-[max(1.2rem,env(safe-area-inset-top))] right-[max(1.4rem,env(safe-area-inset-right))]">
-        <TopRight hud={h} compact={touch} onMic={mic} onHelp={() => open("controls")} onMap={() => open("map")} onWardrobe={() => open("wardrobe")} onPause={() => open("pause")} />
+    <div className={cx("pointer-events-none absolute inset-0 z-10 transition-opacity duration-300", busy && "opacity-0")}>
+      {/* Top-left: minimap, zone, quest line */}
+      <div className={cx("pointer-events-auto absolute", top, touch ? "left-[max(.9rem,env(safe-area-inset-left))]" : "left-[max(1.6rem,env(safe-area-inset-left))]")}>
+        <MapCluster hud={h} data={campus} onMap={() => open("map")} small={touch} />
+        {/* Touch: chat sits under the map (the bottom-left belongs to the joystick). */}
         {touch && (
-          <div className="mt-[.6rem] flex justify-end">
-            <div className="scale-[.68] origin-top-right">
-              <Minimap hud={h} data={campus} onOpen={() => open("map")} />
-            </div>
+          <div className="mt-[.8rem]">
+            <Chat lines={hud.chat} open={chatOpen} device={device} compact onSend={(s) => game.sendChat(s)} onClose={onChatClose} onOpen={onChatOpen} />
           </div>
         )}
       </div>
+      {/* Top-center: time + weather; toasts drop in under it */}
+      <div className={cx("absolute left-1/2 -translate-x-1/2", top)}>
+        <ClockWeather hud={h} />
+      </div>
+      <Toasts level={hud.progress.level} title={hud.progress.title} />
+      {/* Top-right: people, mic, menu */}
+      <div className={cx("pointer-events-auto absolute", top, touch ? "right-[max(.9rem,env(safe-area-inset-right))]" : "right-[max(1.6rem,env(safe-area-inset-right))]")}>
+        <TopRight hud={h} compact={touch} onMic={mic} onPause={() => open("pause")} />
+      </div>
       {/* Center */}
-      <div className="absolute top-[60%] left-1/2 -translate-x-1/2">
+      <div className="absolute top-[62%] left-1/2 -translate-x-1/2">
         <CaptureHint device={device} hidden={busy || chatOpen} />
       </div>
-      {/* Bottom-center */}
-      <div className={cx("absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-[.8rem]", touch ? "bottom-[6.5rem]" : "bottom-[1.4rem]")}>
+      {/* Bottom-center: one prompt, first-minute control hints */}
+      <div className={cx("absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-[1.1rem]", touch ? "bottom-[16rem]" : "bottom-[max(2rem,env(safe-area-inset-bottom))]")}>
         <PromptChip hud={h} />
         <HintBar device={device} hidden={chatOpen} />
       </div>
-      {/* Bottom-left: chat */}
-      <div className={cx("pointer-events-auto absolute left-[max(1.4rem,env(safe-area-inset-left))]", touch ? "top-[42%]" : "bottom-[1.4rem]")}>
-        <Chat lines={hud.chat} open={chatOpen} device={device} compact={touch} onSend={(s) => game.sendChat(s)} onClose={onChatClose} onOpen={onChatOpen} />
-      </div>
-      {/* Bottom-right */}
+      {/* Bottom-left: campus chat */}
       {!touch && (
-        <div className="pointer-events-auto absolute right-[1.4rem] bottom-[1.4rem] flex flex-col items-end gap-[.6rem]">
-          <WeatherChip hud={h} />
-          <Minimap hud={h} data={campus} onOpen={() => open("map")} />
+        <div className="pointer-events-auto absolute bottom-[max(1.6rem,env(safe-area-inset-bottom))] left-[max(1.6rem,env(safe-area-inset-left))]">
+          <Chat lines={hud.chat} open={chatOpen} device={device} onSend={(s) => game.sendChat(s)} onClose={onChatClose} onOpen={onChatOpen} />
         </div>
       )}
-      {touch && !busy && (
-        <>
-          <div className="absolute bottom-[max(.7rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2">
-            <WeatherChip hud={h} />
-          </div>
-          <TouchControls game={game} prompt={hud.prompt} held={hud.held} onEmote={emote} />
-        </>
-      )}
+      {touch && !busy && <TouchControls game={game} prompt={hud.prompt} held={hud.held} onEmote={emote} />}
     </div>
   );
 }
 
 function Loading({ tip }: { tip: string }) {
   return (
-    <div className="cwru-fade absolute inset-0 z-30 grid place-items-center bg-navy/70 backdrop-blur-md">
-      <div className="flex flex-col items-center gap-[1.2rem]">
-        <Wordmark className="text-[3.2rem] leading-none" />
-        <div className="h-[.35rem] w-[16rem] overflow-hidden rounded-full bg-white/12">
-          <div className="h-full w-[40%] rounded-full bg-[linear-gradient(90deg,#2359ef,#a6d2e6)]" style={{ animation: "cwru-shine 1.1s ease-in-out infinite" }} />
+    <div className="cwru-fade absolute inset-0 z-30 grid place-items-center bg-navy/55 backdrop-blur-md">
+      <div className="flex flex-col items-center">
+        <div className="lbl text-[.6rem] text-sky/80">Walking to campus</div>
+        <div className="mt-[1rem] font-display font-extralight text-white uppercase" style={{ fontSize: "min(2.6rem, 6vw)", letterSpacing: ".42em", marginRight: "-.42em" }}>
+          CWRU Simulator
         </div>
-        <div className="text-[1rem] font-semibold text-white/80">Walking to campus…</div>
-        <div className="mt-[1rem] rounded-full bg-white/8 px-[1rem] py-[.45rem] text-[.9rem] text-white/70">
-          <span className="font-bold text-sky">Tip</span> · {tip}
+        <div className="relative mt-[1.6rem] h-px w-[14rem] overflow-hidden bg-white/15">
+          <div className="absolute inset-y-0 w-[40%] bg-[linear-gradient(90deg,transparent,#fff,transparent)]" style={{ animation: "cwru-shine 1.4s ease-in-out infinite" }} />
         </div>
+        <div className="lbl mt-[2.4rem] max-w-[80vw] text-center text-[.56rem] text-white/50">{tip}</div>
       </div>
     </div>
   );
 }
 
-/** Shown behind the title when the game module has no startBackdrop: an illustrated snowy night quad. */
+/** Shown behind the title when the game module has no startBackdrop: a soft gradient night sky. */
 function FallbackBackdrop() {
-  return (
-    <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_70%_30%,#2a4fb8_0%,#11286a_45%,#09143a_100%)]">
-      <svg className="absolute right-0 bottom-0 h-[70%] w-[75%] opacity-80" viewBox="0 0 800 400" preserveAspectRatio="xMaxYMax slice">
-        <g fill="#0b1a46">
-          <rect x="420" y="170" width="160" height="230" />
-          <polygon points="500,60 540,170 460,170" />
-          <rect x="600" y="210" width="200" height="190" />
-          <rect x="250" y="230" width="150" height="170" />
-          <rect x="80" y="260" width="140" height="140" />
-        </g>
-        <g fill="#ffd98a" opacity=".55">
-          {Array.from({ length: 40 }, (_, i) => (
-            <rect key={i} x={[440, 470, 520, 550, 620, 660, 700, 740, 270, 310, 350, 100, 140, 180][i % 14]} y={190 + Math.floor(i / 14) * 40 + (i % 3) * 12} width="10" height="14" />
-          ))}
-        </g>
-        <rect x="0" y="380" width="800" height="20" fill="#e8f0f8" opacity=".9" />
-      </svg>
-    </div>
-  );
+  return <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_30%,#1d3f8f_0%,#0f2462_45%,#09143a_100%)]" />;
 }
