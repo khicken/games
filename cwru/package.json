@@ -9,6 +9,7 @@
     "campus": "node scripts/build-campus.mjs"
   },
   "dependencies": {
+    "jose": "6.2.19",
     "next": "16.1.5",
     "react": "19.1.0",
     "react-dom": "19.1.0",

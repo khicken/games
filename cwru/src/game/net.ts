@@ -146,7 +146,7 @@ const safe = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => {
 const fire = (p: Promise<unknown> | undefined) => { p?.catch?.(() => {}); };
 
 // test: lab/test hooks only. cap overrides MAX_PER_SHARD, ns isolates the public shards from real players.
-export function createNet(opts: { name: string; look: AvatarLook; room?: string; test?: { cap?: number; ns?: string } }): NetPlus {
+export function createNet(opts: { name: string; look: AvatarLook; room?: string; verified?: boolean; test?: { cap?: number; ns?: string } }): NetPlus {
   const cap = Math.max(1, Math.min(MAX_PER_SHARD, opts.test?.cap ?? MAX_PER_SHARD));
   const ns = opts.test?.ns ? cleanRoomCode(opts.test.ns) : "";
   const code = opts.room ? cleanRoomCode(opts.room) : "";
@@ -156,6 +156,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
   let id = "";
   let name = cleanName(opts.name);
   let look = cleanLook(opts.look);
+  let cv = opts.verified === true; // Case badge; never the email, just this flag
   let shard = 1;
   let status: Net["status"] = "connecting";
   let left = false;
@@ -255,7 +256,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
   // ---------------------------------------------------------------------------------------------
 
   function hello(): Hello {
-    return { v: PROTOCOL, name, look, ago: session ? performance.now() - session.t0 : 0 };
+    return { v: PROTOCOL, name, look, ago: session ? performance.now() - session.t0 : 0, ...(cv ? { cv } : {}) };
   }
 
   function emitJoin(pid: string, n: string, joined: boolean) {
@@ -292,7 +293,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     if (!p) {
       p = {
         id: pid, name: h.name, look: h.look, joined, first: now, seen: now, buf: createInterp(), rtts: [],
-        rp: { id: pid, name: h.name, look: h.look, talking: false, ping: -1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", veh: "none" },
+        rp: { id: pid, name: h.name, look: h.look, verified: !!h.cv, talking: false, ping: -1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", veh: "none" },
         chat: createLimiter(6, 5000),
         events: createLimiter(40, 1000),
       };
@@ -302,13 +303,14 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
       emitJoin(pid, p.name, true);
     } else {
       p.joined = Math.min(p.joined, joined);
-      setPeerProfile(p, h.name, h.look);
+      setPeerProfile(p, h.name, h.look, !!h.cv);
     }
   }
 
-  function setPeerProfile(p: Peer, n: string, l: AvatarLook) {
+  function setPeerProfile(p: Peer, n: string, l: AvatarLook, verified: boolean) {
     p.name = n;
     p.rp.name = n;
+    p.rp.verified = verified;
     // keep the look object stable unless it changed, so the game can compare by reference
     if (JSON.stringify(p.look) !== JSON.stringify(l)) {
       p.look = l;
@@ -322,7 +324,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     const ev = cleanEvent(raw);
     if (!ev) return;
     if ((ev.t === "chat" || ev.t === "near") && !p.chat.take(now)) return;
-    if (ev.t === "look") setPeerProfile(p, ev.name, ev.look);
+    if (ev.t === "look") setPeerProfile(p, ev.name, ev.look, !!ev.cv);
     emitEvent(p.id, p.name, ev);
   }
 
@@ -534,10 +536,11 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     );
   }
 
-  function setProfile(n: string, l: AvatarLook) {
+  function setProfile(n: string, l: AvatarLook, verified?: boolean) {
     name = cleanName(n);
     look = cleanLook(l);
-    out(K.event, { t: "look", look, name });
+    if (verified !== undefined) cv = verified;
+    out(K.event, { t: "look", look, name, ...(cv ? { cv } : {}) });
   }
 
   const api: NetPlus = {
@@ -591,7 +594,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     },
     send(ev) {
       try {
-        if (ev.t === "look") return setProfile(ev.name, ev.look);
+        if (ev.t === "look") return setProfile(ev.name, ev.look, ev.cv);
         const now = performance.now();
         if (ev.t === "chat") {
           const text = cleanChat(ev.text);
