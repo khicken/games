@@ -154,6 +154,9 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
   let S: RideSpec = BIKE;
   let bikeV = 0, lean = 0, braking = false, crashed = false;
   let pushing = false, pushT = 0, bumpCd = 0;
+  // Just got on: the camera is still swinging round behind the new heading, so a stick pointing "backwards" is the
+  // old camera, not a wish to brake and back up.
+  let mountT = 0;
   const bikeInfo = {
     get v() { return bikeV; },
     get lean() { return lean; },
@@ -245,7 +248,9 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     if (mag > 0.1) {
       const wish = Math.atan2(-wx, -wz);
       const d = angDiff(wish, yaw);
-      if (Math.abs(d) > 2.3) {
+      if (Math.abs(d) > 2.3 && mountT > 0) {
+        // ignore it until the camera is behind
+      } else if (Math.abs(d) > 2.3) {
         // pulling back: brake, then walk it backwards
         if (bikeV > 0.3) {
           braking = true;
@@ -315,6 +320,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       else events.push({ t: "jump" });
     }
     bumpCd -= dt;
+    mountT -= dt;
 
     // integrate
     vx = -Math.sin(yaw) * bikeV;
@@ -419,6 +425,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       S = RIDE_SPECS[kind];
       pushing = false;
       pushT = 0;
+      mountT = 0.35;
       crawling = false;
       setOverride(null);
       oneShot = null;

@@ -10,7 +10,7 @@ import { IClose, IPin, IBolt } from "./icons";
 import { Btn, Key, Lbl, cx } from "./kit";
 import { xpToNext } from "@/game/life-progress";
 import { campusImage, ZONE_COLOR } from "./map-draw";
-import { drawArrow } from "./minimap";
+import { drawArrow, drawRide, RIDE_COLOR } from "./minimap";
 
 const KIND_LABEL: Record<Zone["kind"], string> = {
   quad: "Quads",
@@ -60,6 +60,9 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
       g.imageSmoothingQuality = "high";
       g.drawImage(img.canvas, toX(img.minX), toY(img.minZ), img.canvas.width * k, img.canvas.height * k);
     }
+    // bike racks / scooter docks under everything else
+    const rr = Math.max(7, Math.min(11, 5 + view.s * 3));
+    for (const d of hud.dots) if (d.kind === "bike" || d.kind === "scooter") drawRide(g, toX(d.x), toY(d.z), d.kind, rr);
     for (const d of hud.dots) {
       const x = toX(d.x),
         y = toY(d.z);
@@ -240,6 +243,24 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
               <IClose />
             </MapBtn>
           </div>
+        </div>
+        {/* Legend: where to get a ride */}
+        <div className="glass-soft lbl pointer-events-none absolute top-[4rem] left-[1rem] flex flex-col gap-[.4rem] rounded-[.9rem] px-[.8rem] py-[.6rem] text-[.52rem] text-white/80" data-map-legend>
+          <span className="flex items-center gap-[.45rem]">
+            <span className="h-[.7rem] w-[.7rem] rounded-full border-2 border-white" style={{ background: RIDE_COLOR.scooter }} /> Scooter dock
+          </span>
+          <span className="flex items-center gap-[.45rem]">
+            <span className="h-[.7rem] w-[.7rem] rounded-full border-2 border-white" style={{ background: RIDE_COLOR.bike }} /> Bike rack
+          </span>
+          <span className="text-white/50">
+            {hud.device === "touch" ? (
+              "Skateboard: its button, anywhere"
+            ) : (
+              <>
+                Skateboard: <Key k={hud.device === "gamepad" ? "LB" : "K"} device={hud.device} /> anywhere
+              </>
+            )}
+          </span>
         </div>
         {/* Selected place */}
         {sel && (

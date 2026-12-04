@@ -1,5 +1,6 @@
-// E-scooter and skateboard meshes (the bike lives in life-bike.ts). Low-poly, vertex-colored, no brands: a white /
-// CWRU-navy stem with a blue band for the scooter, a navy-bottomed maple deck with cream wheels for the board.
+// E-scooter and skateboard meshes (the bike lives in life-bike.ts). Low-poly, vertex-colored, no brands: a bright
+// rental-lime scooter with white trim (easy to spot in a dock across a quad), a navy-bottomed maple deck with cream
+// wheels for the board.
 // Vehicle space = the rider's avatar root: origin on the ground under the rider, -z forward. The geometry matches
 // the scoot / skate poses in avatar-anim.ts (SCOOT, SKATE_G).
 
@@ -19,7 +20,7 @@ export interface VehicleMesh {
   dispose(): void;
 }
 
-const NAVY = "#003071", BLUE = "#2359ef", LIGHT = "#a6d2e6", WHITE = "#e9edf2", GRAY = "#9aa2ac", DARK = "#24272c", TIRE = "#141619";
+const NAVY = "#003071", LIME = "#62d82e", LIGHT = "#a6d2e6", WHITE = "#e9edf2", GRAY = "#9aa2ac", DARK = "#24272c", TIRE = "#141619";
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 // E-scooter ------------------------------------------------------------------------------------------------------
@@ -30,23 +31,23 @@ const SC_TOP = v(0, SCOOT.barY - 0.04, SCOOT.barZ - 0.02); // top of the stem, u
 
 function scooterBody(k: Kit, stand: boolean) {
   const top = SCOOT.deckY;
-  // deck: dark grip top on a white shell, blue side stripes
-  k.box(0.16, 0.05, 0.76, 0, top - 0.03, -0.04, WHITE);
+  // deck: dark grip top on a lime shell, white side stripes
+  k.box(0.16, 0.05, 0.76, 0, top - 0.03, -0.04, LIME);
   k.box(0.14, 0.008, 0.7, 0, top - 0.002, -0.04, DARK);
-  k.box(0.004, 0.018, 0.6, -0.081, top - 0.03, -0.04, BLUE);
-  k.box(0.004, 0.018, 0.6, 0.081, top - 0.03, -0.04, BLUE);
+  k.box(0.004, 0.018, 0.6, -0.081, top - 0.03, -0.04, WHITE);
+  k.box(0.004, 0.018, 0.6, 0.081, top - 0.03, -0.04, WHITE);
   // rear fender + tail light
   k.box(0.09, 0.012, 0.2, 0, SC_WR * 2 + 0.025, SC_REAR + 0.02, DARK, 0, -0.25);
   k.box(0.06, 0.025, 0.012, 0, SC_WR * 2 + 0.01, SC_REAR + 0.12, "#ff2b1c");
   // neck from the deck nose up to the stem foot
-  k.limb(v(0, top - 0.03, -0.4), SC_HEAD, 0.04, 0.035, 8, WHITE);
+  k.limb(v(0, top - 0.03, -0.4), SC_HEAD, 0.04, 0.035, 8, LIME);
   // fork down to the front axle
   k.limb(SC_HEAD, v(0.045, SC_WR, SC_FRONT), 0.012, 0.012, 5, GRAY);
   k.limb(SC_HEAD, v(-0.045, SC_WR, SC_FRONT), 0.012, 0.012, 5, GRAY);
   k.box(0.13, 0.018, 0.12, 0, SC_WR * 2 + 0.03, SC_FRONT + 0.01, DARK, 0, 0.3); // front fender
-  // stem: white tube with a blue band, small display and headlight
-  k.limb(SC_HEAD, SC_TOP, 0.024, 0.022, 8, WHITE);
-  k.limb(v(0, 0.55, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.55 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y))), v(0, 0.63, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.63 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y))), 0.027, 0.027, 8, BLUE);
+  // stem: lime tube with a white band, small display and headlight
+  k.limb(SC_HEAD, SC_TOP, 0.024, 0.022, 8, LIME);
+  k.limb(v(0, 0.55, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.55 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y))), v(0, 0.63, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.63 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y))), 0.027, 0.027, 8, WHITE);
   k.box(0.07, 0.07, 0.03, 0, 0.82, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.82 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y)) - 0.03, "#fff6d8");
   k.box(0.1, 0.025, 0.07, 0, SC_TOP.y + 0.01, SC_TOP.z - 0.005, NAVY); // display pod
   k.box(0.06, 0.004, 0.04, 0, SC_TOP.y + 0.024, SC_TOP.z - 0.005, LIGHT);
@@ -58,23 +59,20 @@ function scooterBody(k: Kit, stand: boolean) {
   k.box(0.03, 0.012, 0.05, 0.17, by + 0.01, bz + 0.03, GRAY); // brake lever
   if (stand) k.limb(v(-0.075, top - 0.05, 0.05), v(-0.2, 0.0, 0.13), 0.01, 0.01, 4, GRAY);
 }
-function scooterWheel(k: Kit) {
-  const t = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
+/** A wheel around (0, y, z) (the origin for the spinning wheel mesh). */
+function scooterWheel(k: Kit, y = 0, z = 0) {
+  const t = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, y, z);
   k.add(new THREE.CylinderGeometry(SC_WR, SC_WR, 0.05, 14), TIRE, t);
-  k.add(new THREE.CylinderGeometry(SC_WR * 0.55, SC_WR * 0.55, 0.054, 10), GRAY, t);
-  k.box(0.056, SC_WR * 1.1, 0.012, 0, 0, 0, "#5b626b"); // hub spoke: shows the wheel turning
+  k.add(new THREE.CylinderGeometry(SC_WR * 0.55, SC_WR * 0.55, 0.054, 10), GRAY, t.clone());
+  k.box(0.056, SC_WR * 1.1, 0.012, 0, y, z, "#5b626b"); // hub spoke: shows the wheel turning
 }
 
 /** One docked e-scooter (upright, front wheel against the dock post) for instancing. */
 export function scooterKitGeo(): THREE.BufferGeometry {
   const k = new Kit();
   scooterBody(k, false);
-  const m = new THREE.Matrix4();
-  for (const z of [SC_REAR, SC_FRONT]) {
-    const w = new Kit();
-    scooterWheel(w);
-    k.add(w.build(), "#ffffff", m.makeTranslation(0, SC_WR, z));
-  }
+  // wheels built in place (Kit.add recolors a whole geometry, so a pre-built wheel would come out one color)
+  for (const z of [SC_REAR, SC_FRONT]) scooterWheel(k, SC_WR, z);
   return k.build();
 }
 

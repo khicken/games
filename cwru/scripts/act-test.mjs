@@ -157,9 +157,19 @@ await sleep(700);
 await A.page.keyboard.up("s");
 const brakeV = await W(A, () => window.__cwru.player.bike.v);
 check("pulling back brakes", brakeV < coastV2 - 4, `v ${brakeV.toFixed(1)} m/s after 0.7 s of S`);
-// bell
+// bell: the other player gets it over the net (it used to be played only locally)
+await W(B, () => {
+  const n = window.__cwru.net;
+  const orig = n.onEvent;
+  window.__bells = 0;
+  n.onEvent = (from, nm, ev) => {
+    if (ev.t === "bell") window.__bells++;
+    orig(from, nm, ev);
+  };
+});
 await key(A, "q");
-await sleep(300);
+await sleep(1200);
+check("the bike bell reaches the other player", (await W(B, () => window.__bells)) > 0);
 // wall: ride at the Case Western Reserve sign / buildings north of spawn for up to 8 s: must stop (or crash), not pass through
 await tp(A, sp.x, sp.z, 0);
 await sleep(300);
@@ -227,21 +237,49 @@ await sleep(900);
 await rshot(A, "rack-1-bikes");
 const bikeFree0 = await filled(br.i);
 check("bike rack shows the E Take bike prompt", /Take bike/i.test(await promptText()), `free ${bikeFree0}/${br.n}`);
+// double-tapped E: the second press must not dock it straight back
+await key(A, "e");
+await sleep(120);
 await key(A, "e");
 await sleep(500);
 sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle }));
 const bikeFree1 = await filled(br.i);
-check("E takes a bike from the rack (slot empties)", sa.riding && sa.veh === "bike" && bikeFree1 === bikeFree0 - 1, `${JSON.stringify(sa)} rack ${bikeFree0} -> ${bikeFree1}`);
+check("E takes a bike from the rack (slot empties; a double tap does not undo it)", sa.riding && sa.veh === "bike" && bikeFree1 === bikeFree0 - 1, `${JSON.stringify(sa)} rack ${bikeFree0} -> ${bikeFree1}`);
 await rshot(A, "rack-2-took-bike");
 check("riding a rack bike near the rack offers Dock bike", /Dock bike/i.test(await promptText()));
 await key(A, "e");
 await sleep(500);
 sa = await W(A, () => ({ riding: window.__cwru.player.riding }));
 check("E docks it back (slot refills)", !sa.riding && (await filled(br.i)) === bikeFree0, `rack now ${await filled(br.i)}`);
+// crouched at the rack: E still takes one (the prompt showed, but E used to be swallowed)
+await tp(A, br.x, br.z, br.yaw);
+await sleep(300);
+await key(A, "c");
+await sleep(500);
+await key(A, "e");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle }));
+check("E takes a bike while crouched", sa.riding && sa.veh === "bike", JSON.stringify(sa));
+await key(A, "e"); // dock it again
+await sleep(500);
+if (await W(A, () => window.__cwru.player.crawling)) await key(A, "c"); // stand up (riding may have already)
+await sleep(300);
+check("...and docks it back", !(await W(A, () => window.__cwru.player.riding)) && (await filled(br.i)) === bikeFree0);
 
 // scooter dock
 const sr = await rackNear("scooter");
 console.log("scooter dock", sr);
+// finding one: the HUD points at a dock ~20 m away, and docks / racks are on the map
+{
+  const ox = sr.x + Math.sin(sr.yaw) * 18, oz = sr.z + Math.cos(sr.yaw) * 18;
+  await tp(A, ox, oz, Math.atan2(-(sr.cx - ox), -(sr.cz - oz)));
+  await sleep(900);
+  const pill = (await A.page.locator("[data-ride-near]").textContent().catch(() => "")) ?? "";
+  check("HUD shows the nearby scooter dock with distance", /scooter dock/i.test(pill) && /\d+ m/.test(pill), pill);
+  await rshot(A, "rack-0-scooters-from-18m");
+  const nRacks = await W(A, () => window.__cwru.bikes.racks.list.length);
+  check("there are plenty of docks and racks around campus", nRacks >= 24, `${nRacks}`);
+}
 await tp(A, sr.x, sr.z, sr.yaw);
 await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw - 0.6, 0.3));
 await sleep(900);
@@ -251,8 +289,28 @@ await key(A, "e");
 await sleep(500);
 sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle, anim: window.__cwru.player.state.anim }));
 check("E takes a scooter from the dock (slot empties)", sa.riding && sa.veh === "scooter" && (await filled(sr.i)) === scFree0 - 1, JSON.stringify(sa));
+// taking turns the scooter round (away from the dock) but riding steers relative to the camera: the camera must swing
+// behind, or W reads as "pull back" and you reverse into the dock
+{
+  const c = await W(A, () => {
+    const d = window.__cwru.cam.yaw - window.__cwru.player.state.yaw;
+    return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+  });
+  check("camera swings behind the rider after taking from a dock", c < 0.3, `camera ${c.toFixed(2)} rad off the heading`);
+  await A.page.keyboard.down("w");
+  await sleep(700);
+  const v = await W(A, () => window.__cwru.player.bike.v);
+  await A.page.keyboard.up("w");
+  check("W right after taking rides forward, not backward", v > 0.5, `v ${v.toFixed(2)} m/s`);
+  await sleep(300);
+}
 let rv = await remoteVeh();
 check("remote player sees the scooter", rv.veh === "scooter" && rv.anim === "scoot" && rv.vis >= 1, JSON.stringify(rv));
+{
+  // racks are shared: the other player's dock is one short too (it used to stay full: a duplicate scooter)
+  const bn = await W(B, (i) => window.__cwru.bikes.racks.list[i].full.filter(Boolean).length, sr.i);
+  check("the other player's dock shows the scooter gone", bn === scFree0 - 1, `B sees ${bn}, A took one of ${scFree0}`);
+}
 await rshot(B, "scooter-0-remote");
 // stand still for portraits: side and back
 await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + Math.PI / 2, 0.12));
@@ -283,6 +341,49 @@ await key(A, "e");
 await sleep(400);
 sa = await W(A, () => ({ riding: window.__cwru.player.riding, hud: window.__cwru.bikes.hud() }));
 check("E gets off the scooter (it stays parked)", !sa.riding && sa.hud.kind === "scooter" && sa.hud.parkedNear, JSON.stringify(sa));
+await sleep(300);
+check("next to the parked scooter the prompt says E Ride scooter", /Ride scooter/i.test(await promptText()));
+await key(A, "e");
+await sleep(500);
+sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle }));
+check("E gets back on it", sa.riding && sa.veh === "scooter", JSON.stringify(sa));
+await key(A, "e");
+await sleep(400);
+
+// a bike called onto a raised floor (deck / plaza above the ground) stays up there instead of dropping you below
+{
+  const deck = await W(A, () => {
+    const { world, player } = window.__cwru;
+    const v = player.position.clone();
+    for (let x = -300; x <= 300; x += 3)
+      for (let z = -700; z <= 100; z += 3) {
+        const t = world.heightAt(x, z);
+        const f = world.floorAt(x, z, t + 4, 0.4);
+        if (f - t < 0.7 || f - t > 4) continue;
+        v.set(x, f + 0.05, z);
+        if (world.collide(v, 0.6, 1.7)) continue;
+        let ok = true;
+        for (const [dx, dz] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) if (Math.abs(world.floorAt(x + dx, z + dz, f + 0.3, 0.3) - f) > 0.2) ok = false;
+        if (ok) return { x, z, f };
+      }
+    return null;
+  });
+  if (!deck) check("found a raised floor to test on", false);
+  else {
+    await W(A, ([x, z, y]) => {
+      window.__cwru.player.teleport(x, z, 0, y);
+      window.__cwru.cam.snap(0, 0.3);
+    }, [deck.x, deck.z, deck.f]);
+    await sleep(600);
+    await key(A, "b");
+    await sleep(2800);
+    const s = await state(A);
+    check("calling the bike on a raised floor keeps you on it", s.riding && Math.abs(s.y - deck.f) < 0.35, `floor ${deck.f.toFixed(2)}, y ${s.y.toFixed(2)}, riding ${s.riding}`);
+    await rshot(A, "bike-on-deck");
+    if (s.riding) await key(A, "b");
+    await sleep(400);
+  }
+}
 
 // skateboard
 await tp(A, sp.x, sp.z, open.yaw);

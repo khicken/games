@@ -374,6 +374,7 @@ export type NetEvent =
   // Activities. Every one is validated in net-wire.ts cleanEvent.
   | { t: "near"; text: string } // nearby chat: sent only to peers within NEAR_CHAT_M; receivers check the distance again
   | { t: "bell"; x: number; z: number } // bike bell, heard nearby
+  | { t: "rack"; i: number; full: number } // bike rack / scooter dock i now has slot bitmask `full` (taken / docked)
   | { t: "dash"; ms: number; bike: boolean; mode?: DashMode } // finished the Spartan Dash: everyone shows a system line (bike kept for older clients)
   | { t: "tagInvite"; to: string; rid: string } // challenge `to` to a round of tag (rid: round id chosen by the inviter)
   | { t: "tagReply"; to: string; rid: string; ok: boolean }
@@ -521,7 +522,7 @@ export interface MapDot {
   z: number;
   yaw?: number;
   name: string;
-  kind: "me" | "player" | "quest";
+  kind: "me" | "player" | "quest" | "bike" | "scooter"; // bike / scooter: a rack or dock with a vehicle in it
 }
 
 export interface HudState {
@@ -557,7 +558,14 @@ export interface DashCheck {
 }
 
 export interface ActivityHud {
-  bike: { riding: boolean; parkedNear: boolean; speed: number; kind?: Vehicle }; // speed m/s; kind = what is ridden
+  bike: {
+    riding: boolean;
+    parkedNear: boolean;
+    speed: number; // m/s
+    kind?: Vehicle; // what is ridden
+    /** Nearest stocked rack / dock within ~45 m while on foot (bearing: radians, 0 = straight ahead on screen). */
+    near?: { kind: "bike" | "scooter"; name: string; dist: number; free: number; bearing: number } | null;
+  };
   chatMode: "campus" | "near";
   // Spartan Dash. null = not running and not near the start pad.
   dash: {

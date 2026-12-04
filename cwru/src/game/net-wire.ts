@@ -202,6 +202,10 @@ export function cleanEvent(raw: unknown): NetEvent | null {
     }
     case "bell":
       return { t: "bell", x: num(e.x, -W, W), z: num(e.z, -W, W) };
+    case "rack": {
+      const i = num(e.i, 0, 63, -1), full = num(e.full, 0, 65535, -1);
+      return Number.isInteger(i) && Number.isInteger(full) && i >= 0 && full >= 0 ? { t: "rack", i, full } : null;
+    }
     case "dash": {
       const ms = num(e.ms, 0, 3600e3, -1);
       // a run under 20 s is not possible on foot or bike: drop it

@@ -35,6 +35,49 @@ export function drawArrow(g: CanvasRenderingContext2D, x: number, y: number, rot
   g.restore();
 }
 
+/** Rental scooters are lime (like the docks in the world), bikes CWRU blue. */
+export const RIDE_COLOR = { scooter: "#62d82e", bike: "#2359ef" } as const;
+
+/** A bike rack / scooter dock marker: a colored disc with a little white scooter or bike drawn on it. */
+export function drawRide(g: CanvasRenderingContext2D, x: number, y: number, kind: "bike" | "scooter", r: number) {
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = RIDE_COLOR[kind];
+  g.strokeStyle = "#fff";
+  g.lineWidth = r * 0.22;
+  g.shadowColor = "rgba(0,0,0,.4)";
+  g.shadowBlur = r * 0.5;
+  g.beginPath();
+  g.arc(0, 0, r, 0, Math.PI * 2);
+  g.fill();
+  g.shadowBlur = 0;
+  g.stroke();
+  // glyph: two wheels and a frame
+  const w = r * 0.24, bx = r * 0.46, by = r * 0.3;
+  g.lineWidth = r * 0.14;
+  g.lineCap = "round";
+  g.beginPath();
+  g.arc(-bx, by, w, 0, Math.PI * 2);
+  g.moveTo(bx + w, by);
+  g.arc(bx, by, w, 0, Math.PI * 2);
+  if (kind === "scooter") {
+    g.moveTo(-bx, by);
+    g.lineTo(bx * 0.75, by);
+    g.lineTo(bx * 0.55, -r * 0.5);
+    g.lineTo(bx * 0.15, -r * 0.5);
+  } else {
+    g.moveTo(-bx, by);
+    g.lineTo(-r * 0.05, -r * 0.2);
+    g.lineTo(bx * 0.8, -r * 0.2);
+    g.lineTo(bx, by);
+    g.moveTo(-r * 0.05, -r * 0.2);
+    g.lineTo(0, by);
+    g.lineTo(bx * 0.8, -r * 0.2);
+  }
+  g.stroke();
+  g.restore();
+}
+
 export function Minimap({ hud, data, onOpen, size = "9rem", xp }: { hud: HudState; data: CampusData | null; onOpen: () => void; size?: string; xp?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const north = useRef<HTMLDivElement>(null);
@@ -84,9 +127,21 @@ export function Minimap({ hud, data, onOpen, size = "9rem", xp }: { hud: HudStat
         g.imageSmoothingQuality = "high";
         g.drawImage(img.canvas, (img.minX - s.x) * px, (img.minZ - s.z) * px, img.canvas.width * k2, img.canvas.height * k2);
       }
+      // Bike racks / scooter docks first (under people and quests), kept upright
+      for (const d of h.dots) {
+        if (d.kind !== "bike" && d.kind !== "scooter") continue;
+        const dx = (d.x - s.x) * px,
+          dz = (d.z - s.z) * px;
+        if (Math.hypot(dx, dz) > R - 4 * dpr) continue;
+        g.save();
+        g.translate(dx, dz);
+        g.rotate(-s.cam);
+        drawRide(g, 0, 0, d.kind, 5.2 * dpr);
+        g.restore();
+      }
       // Dots
       for (const d of h.dots) {
-        if (d.kind === "me") continue;
+        if (d.kind === "me" || d.kind === "bike" || d.kind === "scooter") continue;
         let dx = (d.x - s.x) * px,
           dz = (d.z - s.z) * px;
         const dist = Math.hypot(dx, dz);

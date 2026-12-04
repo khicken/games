@@ -247,6 +247,23 @@ export function Activities({ hud, game }: { hud: HudState; game: Game }) {
         </div>
       )}
 
+      {/* on foot near a stocked dock / rack: where it is (once there, the E prompt takes over) */}
+      {!a.bike.riding && a.bike.near && a.bike.near.dist > 3.5 && (
+        <div
+          data-ride-near={a.bike.near.kind}
+          style={{ position: "absolute", bottom: "7.5rem", left: "50%", transform: "translateX(-50%)", ...glass, borderRadius: "999px", padding: ".3rem .9rem .3rem .45rem", display: "flex", alignItems: "center", gap: ".55rem", whiteSpace: "nowrap", borderColor: a.bike.near.kind === "scooter" ? "rgba(98,216,46,.75)" : "rgba(166,210,230,.6)" }}
+        >
+          <span style={{ display: "grid", placeItems: "center", width: "1.5rem", height: "1.5rem", borderRadius: "999px", background: a.bike.near.kind === "scooter" ? "#62d82e" : FORCE }}>
+            <span style={{ transform: "scale(.7)", display: "grid" }}>
+              <Arrow bearing={a.bike.near.bearing} />
+            </span>
+          </span>
+          <span style={{ ...lbl, fontSize: ".54rem" }}>
+            {a.bike.near.kind === "scooter" ? "Scooter dock" : "Bike rack"} · {fmtM(a.bike.near.dist)} · {a.bike.near.free} ready
+          </span>
+        </div>
+      )}
+
       {/* chips (keyboard / gamepad) or buttons (touch) */}
       {!touch ? (
         <div style={{ position: "absolute", right: "1rem", bottom: "11rem", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: ".35rem" }} data-chips>

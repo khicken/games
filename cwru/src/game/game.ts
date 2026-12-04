@@ -358,6 +358,15 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
 
   // Activities: bike, Spartan Dash, tag, nearby chat
   const bikes = createBikes(render.scene, world, player);
+  // first-run "how do I ride" toast (once per browser)
+  const RIDE_TIP_KEY = "cwru-ride-tip-v1", RIDE_TIP_MS = 20e3;
+  const startedAt = performance.now();
+  let rideTipDone = true;
+  try {
+    rideTipDone = localStorage.getItem(RIDE_TIP_KEY) === "1";
+  } catch {
+    rideTipDone = false;
+  }
   const dash = createDash(render.scene, world, player);
   const tag = createTag(render.scene, () => net?.selfId ?? "", net ? (e) => net.send(e) : null, player);
   // Building interiors: walk in through a door (interiors.ts)
@@ -442,7 +451,10 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
           if (ev.kind === "crash") {
             cam.shake(0.45);
             input.rumble(0.8, 0.25);
-          }
+          } else if (ev.kind === "mount") {
+            // riding steers relative to the camera: get it behind the rider so W means forward
+            cam.swing(player.state.yaw);
+          } else if (ev.kind === "bell" && !ev.far && net) net.send({ t: "bell", x: ev.x, z: ev.z });
           break;
         case "tag":
           if (ev.kind === "it" || ev.kind === "tagged") input.rumble(0.5, 0.15);
@@ -468,6 +480,8 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       names.set(id, nm);
       pushChat("system", "System", joined ? `${nm} joined campus` : `${nm} left`);
       audio.ui(joined ? "join" : "leave");
+      // a newcomer starts with full racks: tell them which ones are not
+      if (joined) for (const r of bikes.racks.snapshot()) net.send({ t: "rack", i: r.i, full: r.full });
       if (!joined) {
         tag.onLeft(id);
         const r = remotes.get(id);
@@ -517,6 +531,10 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       if (ev.t === "bell") {
         const ps = player.state;
         if (Math.hypot(ev.x - ps.x, ev.z - ps.z) < 30) audio.play({ t: "bike", kind: "bell", x: ev.x, z: ev.z, far: true });
+        return;
+      }
+      if (ev.t === "rack") {
+        bikes.racks.apply(ev.i, ev.full);
         return;
       }
       if (ev.t === "dash") {
@@ -745,6 +763,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       st.jump = false;
     }
     route(bikes.update(dt, st, false));
+    if (net) for (const r of bikes.racks.drain()) net.send({ t: "rack", i: r.i, full: r.full });
     if (player.riding) {
       // riding: no jabs, grabs, emotes or talking (E got off already)
       st.grab = false;
@@ -850,7 +869,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     if (interiors.inside) for (const t of interiors.npcTags(12)) labels.set(t.key, t.pos, t.name, { bubble: t.bubble, npc: true });
     else {
       for (const t of life.npcTags(10)) labels.set(t.key, t.pos, t.name, { bubble: t.bubble, npc: true });
-      for (const t of bikes.racks.tags(ps.x, ps.z, 24)) labels.set(t.key, t.pos, t.name, { npc: true });
+      for (const t of bikes.racks.tags(ps.x, ps.z, 36)) labels.set(t.key, t.pos, t.name, { npc: true });
     }
     labels.commit(render.camera, w, h);
 
@@ -872,6 +891,11 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         dots.push({ id: p.id, x: p.x, z: p.z, yaw: p.yaw, name: p.name, kind: "player" });
         if (p.talking) talking.push(p.name);
       }
+      // bike racks and scooter docks with something in them (drawn under the people)
+      for (const r of bikes.racks.list) {
+        if (!r.full.some(Boolean)) continue;
+        dots.push({ id: `rack${r.i}`, x: r.x, z: r.z, name: r.kind === "scooter" ? `${r.name} scooters` : `${r.name} bikes`, kind: r.kind });
+      }
       const q = life.quest();
       let quest: HudState["quest"] = null;
       if (q) {
@@ -891,7 +915,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         st.device === "gamepad"
           ? { bike: "R3", board: "LB", bell: "L3", tag: "D-pad ←", hold: "Hold D-pad ↓" }
           : st.device === "touch"
-            ? { bike: "Bike", board: "Board", bell: "Bell", tag: "Tag", hold: "Hold" }
+            ? { bike: "Bike", board: "Board", bell: "Bell", tag: "Tag", hold: "Hold" } // touch buttons map by these keys
             : { bike: "B", board: "K", bell: "Q", tag: "T", hold: "Hold H" };
       const bh = bikes.hud();
       const chips: ActivityHud["chips"] = [];
@@ -900,8 +924,32 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         else chips.push({ key: K.bike, label: "Get off" }, { key: K.bell, label: "Bell" });
       } else if (!interiors.inside) {
         // no riding indoors, so no Bike / Board buttons there
-        chips.push({ key: K.bike, label: bh.parkedNear && bh.kind === "bike" ? "Ride bike" : "Bike" });
-        chips.push({ key: K.board, label: bh.parkedNear && bh.kind === "skate" ? "Ride board" : "Board" });
+        chips.push({ key: K.bike, label: bh.parkedNear && bh.kind === "bike" ? "Ride bike" : "Call bike" });
+        chips.push({ key: K.board, label: bh.parkedNear && bh.kind === "skate" ? "Ride board" : "Skateboard" });
+      }
+      let near: ActivityHud["bike"]["near"] = null;
+      if (bh.near && !interiors.inside) {
+        const dx = bh.near.x - ps.x, dz = bh.near.z - ps.z;
+        let b = Math.atan2(-dx, -dz) - cam.yaw;
+        b = Math.atan2(Math.sin(b), Math.cos(b));
+        near = { kind: bh.near.kind, name: bh.near.name, dist: bh.near.dist, free: bh.near.free, bearing: b };
+      }
+      // one-time tip, once they have had a moment to look around
+      if (!rideTipDone && !interiors.inside && performance.now() - startedAt > RIDE_TIP_MS) {
+        rideTipDone = true;
+        try {
+          localStorage.setItem(RIDE_TIP_KEY, "1");
+        } catch {
+          /* private mode: shows again next time */
+        }
+        const pad = st.device === "gamepad", touch = st.device === "touch";
+        hudEvent({
+          t: "toast",
+          icon: "🛴",
+          text: touch
+            ? "Tap Skateboard for a board, or find a green scooter dock (on the map)"
+            : `${pad ? "LB" : "K"}: skateboard · ${pad ? "R3" : "B"}: bike · green scooter docks are on the map (${pad ? "View" : "M"})`,
+        });
       }
       const ta = tag.action(rp);
       if (ta) chips.push({ key: K.tag, label: ta });
@@ -921,7 +969,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       }
       const th = tag.hud(rp);
       const act: ActivityHud = {
-        bike: bh,
+        bike: { riding: bh.riding, parkedNear: bh.parkedNear, speed: bh.speed, kind: bh.kind, near },
         chatMode,
         dash: dashHud,
         tag: th,
