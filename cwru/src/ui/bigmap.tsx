@@ -204,6 +204,8 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
           if (x < -100 || y < -40 || x > size.w + 100 || y > size.h + 40) return null;
           const major = z.kind === "quad" || z.kind === "landmark" || z.r >= 60;
           if (!major && view.s < 0.7) return null;
+          // one-building zones (every named hall and dorm) only once zoomed in, or they bury the map
+          if (z.id.startsWith("b-") && view.s < 1.3 && sel?.id !== z.id) return null;
           return (
             <button
               key={z.id}

@@ -16,7 +16,9 @@ export function rng(seed: number) {
   };
 }
 
-export type FacadeKind = "brick" | "dorm" | "stone" | "modern" | "glass" | "concrete" | "house" | "garage";
+// The last six are the real-building families (scripts/campus-buildings.mjs): Mather Quad Collegiate Gothic,
+// Georgian red brick, 1950-70s brick slabs, tan brick towers, Indiana limestone, and 2000s+ brick.
+export type FacadeKind = "brick" | "dorm" | "stone" | "modern" | "glass" | "concrete" | "house" | "garage" | "gothic" | "georgian" | "midcentury" | "buff" | "limestone" | "modbrick";
 
 export interface Facade {
   kind: FacadeKind;
@@ -136,6 +138,191 @@ function litWindow(e: Ctx, x: number, y: number, w: number, h: number, r: () => 
   }
 }
 
+// A framed window of cols x rows panes (muntins in the frame color), lit at night pane by pane as one room.
+function sash(m: Ctx, e: Ctx, x: number, y: number, w: number, h: number, r: () => number, frame: string, cols: number, rows: number, fw = 4, tint?: [number, number, number], dark = 0.4) {
+  m.fillStyle = frame;
+  m.fillRect(x, y, w, h);
+  glass(m, x + fw, y + fw, w - 2 * fw, h - 2 * fw, r, tint);
+  m.fillStyle = "rgba(0,0,0,0.32)";
+  m.fillRect(x + fw, y + fw, w - 2 * fw, 3); // reveal shadow
+  litWindow(e, x + fw, y + fw, w - 2 * fw, h - 2 * fw, r, dark);
+  m.fillStyle = frame;
+  e.fillStyle = "#000";
+  const mw = Math.max(1.5, fw * 0.45);
+  for (let c = 1; c < cols; c++) {
+    const xx = x + (w * c) / cols - mw / 2;
+    m.fillRect(xx, y, mw, h);
+    e.fillRect(xx, y, mw, h);
+  }
+  for (let q = 1; q < rows; q++) {
+    const yy = y + (h * q) / rows - mw / 2;
+    m.fillRect(x, yy, w, mw);
+    e.fillRect(x, yy, w, mw);
+  }
+}
+
+interface Grid { W: number; H: number; PW: number; PH: number; sx: number; sy: number; bays: number; floors: number; cellY: (f: number) => number }
+
+// The real-campus families. Wall color lives in the texture (vertex tint is only a light variation).
+function campusFacade(kind: FacadeKind, m: Ctx, e: Ctx, r: () => number, G: Grid) {
+  const { W, H, PW, PH, sx, sy, bays, floors, cellY } = G;
+  const lime = "#d8cfbb";
+  if (kind === "gothic") {
+    // Mather Quad: dark red brick (Flemish-ish, with burnt headers), limestone-dressed Tudor windows: a stone
+    // surround, stone mullions splitting three leaded lights, a transom, and a hood mould over the head.
+    bricks(m, 0, 0, W, H, r, [138, 64, 48], "#a99a86", 0.23 * sx, 0.075 * sy * 1.6, 0.26);
+    speckle(m, W, H, r, 1400, 2, ["#4a2018", "#b07a62", "#2e1a14"], 0.3);
+    for (let f = 0; f < floors; f++)
+      for (let b = 0; b < bays; b++) {
+        const ww = 2.0 * sx, wh = 2.3 * sy, sill = 0.95 * sy;
+        const x = b * PW + (PW - ww) / 2, y = cellY(f) + PH - sill - wh;
+        m.fillStyle = lime;
+        m.fillRect(x - 6, y - 6, ww + 12, wh + 14); // surround
+        m.fillRect(x - 12, y - 16, ww + 24, 8); // hood mould
+        m.fillRect(x - 12, y - 16, 6, 22); // label stops
+        m.fillRect(x + ww + 6, y - 16, 6, 22);
+        m.fillStyle = "rgba(0,0,0,0.3)";
+        m.fillRect(x - 12, y - 8, ww + 24, 2);
+        m.fillRect(x - 6, y + wh + 8, ww + 12, 2);
+        // three lights between stone mullions, leaded small panes, transom at 70%
+        const lw = (ww - 2 * 5) / 3;
+        for (let i = 0; i < 3; i++) {
+          const lx = x + i * (lw + 5);
+          sash(m, e, lx, y, lw, wh * 0.7 - 3, r, "#3a3530", 2, 4, 1.5, [62, 70, 74], 0.45);
+          sash(m, e, lx, y + wh * 0.7 + 2, lw, wh * 0.3 - 2, r, "#3a3530", 2, 1, 1.5, [62, 70, 74], 0.45);
+        }
+        m.fillStyle = lime;
+        m.fillRect(x, y + wh * 0.7 - 3, ww, 5); // stone transom
+        e.fillStyle = "#000";
+        e.fillRect(x, y + wh * 0.7 - 3, ww, 5);
+      }
+    // limestone string course above the ground floor
+    m.fillStyle = lime;
+    m.fillRect(0, cellY(0) - 7, W, 7);
+    m.fillStyle = "rgba(0,0,0,0.25)";
+    m.fillRect(0, cellY(0), W, 2);
+  } else if (kind === "georgian") {
+    // Georgian Revival: warm red brick, white 6-over-6 sash windows, splayed jack-arch lintels with a keystone.
+    bricks(m, 0, 0, W, H, r, [160, 78, 54], "#c9bca8", 0.24 * sx, 0.075 * sy * 1.6, 0.18);
+    speckle(m, W, H, r, 900, 2, ["#5a2e22", "#c99478"], 0.22);
+    for (let f = 0; f < floors; f++)
+      for (let b = 0; b < bays; b++) {
+        const ww = 1.05 * sx, wh = 1.75 * sy, sill = 0.85 * sy;
+        const x = b * PW + (PW - ww) / 2, y = cellY(f) + PH - sill - wh;
+        // jack arch: a slightly wider stone lintel, keystone proud in the middle
+        m.fillStyle = "#e2dacb";
+        m.beginPath();
+        m.moveTo(x - 9, y - 12);
+        m.lineTo(x + ww + 9, y - 12);
+        m.lineTo(x + ww + 3, y);
+        m.lineTo(x - 3, y);
+        m.closePath();
+        m.fill();
+        m.fillStyle = "#f2ede2";
+        m.fillRect(x + ww / 2 - 6, y - 15, 12, 15);
+        m.fillStyle = "rgba(0,0,0,0.25)";
+        m.fillRect(x + ww / 2 + 6, y - 15, 2, 15);
+        // stone sill
+        m.fillStyle = "#e2dacb";
+        m.fillRect(x - 6, y + wh, ww + 12, 6);
+        m.fillStyle = "rgba(0,0,0,0.3)";
+        m.fillRect(x - 6, y + wh + 6, ww + 12, 2);
+        // two sashes of 3 x 2 panes in white
+        sash(m, e, x, y, ww, wh / 2 + 2, r, "#f4f1ea", 3, 2, 4, undefined, 0.4);
+        sash(m, e, x, y + wh / 2, ww, wh / 2, r, "#f4f1ea", 3, 2, 4, undefined, 0.4);
+        m.fillStyle = "#f4f1ea";
+        m.fillRect(x, y + wh / 2 - 1, ww, 5); // meeting rail
+      }
+  } else if (kind === "midcentury") {
+    // 1950-70s residence / lab slab: red-brown brick piers, an exposed concrete floor band at every slab, and
+    // paired aluminum windows over a dark spandrel panel.
+    bricks(m, 0, 0, W, H, r, [128, 64, 48], "#a39484", 0.24 * sx, 0.075 * sy * 1.6, 0.16);
+    speckle(m, W, H, r, 900, 2, ["#4a261c", "#a07060"], 0.25);
+    for (let f = 0; f < floors; f++) {
+      const y0 = cellY(f);
+      m.fillStyle = "#cfc8bc";
+      m.fillRect(0, y0 + PH - 0.32 * sy, W, 0.32 * sy); // slab edge
+      m.fillStyle = "rgba(0,0,0,0.28)";
+      m.fillRect(0, y0 + PH - 0.32 * sy - 2, W, 2);
+      for (let b = 0; b < bays; b++) {
+        const ww = 1.9 * sx, wh = 1.35 * sy, sill = 0.9 * sy;
+        const x = b * PW + (PW - ww) / 2, y = y0 + PH - sill - wh;
+        // spandrel under the window (porcelain-enamel panel)
+        m.fillStyle = "#4f5a5e";
+        m.fillRect(x, y + wh, ww, sill - 0.55 * sy);
+        m.fillStyle = "rgba(255,255,255,0.08)";
+        m.fillRect(x, y + wh, ww, 3);
+        sash(m, e, x, y, ww, wh, r, "#b9bdbf", 2, 1, 3, [66, 82, 92], 0.38);
+        m.fillStyle = "#b9bdbf";
+        m.fillRect(x, y + wh * 0.62, ww, 2); // hopper rail
+      }
+    }
+  } else if (kind === "buff") {
+    // Tan brick tower: continuous ribbon windows with aluminum mullions between buff brick bands.
+    bricks(m, 0, 0, W, H, r, [186, 166, 136], "#b4ab9c", 0.24 * sx, 0.075 * sy * 1.6, 0.1);
+    speckle(m, W, H, r, 800, 2, ["#94826a", "#ddd0b8"], 0.25);
+    for (let f = 0; f < floors; f++) {
+      const y0 = cellY(f);
+      const wh = 1.4 * sy, y = y0 + PH - 0.95 * sy - wh;
+      m.fillStyle = "#d9d3c6";
+      m.fillRect(0, y0 + PH - 0.28 * sy, W, 0.28 * sy);
+      for (let b = 0; b < bays; b++) {
+        for (const half of [0, 1]) sash(m, e, b * PW + half * (PW / 2), y, PW / 2, wh, r, "#8f969a", 1, 1, 3, [62, 80, 92], 0.36);
+      }
+      m.fillStyle = "rgba(0,0,0,0.3)";
+      m.fillRect(0, y + wh, W, 3);
+    }
+  } else if (kind === "limestone") {
+    // Indiana limestone: smooth large blocks, tall windows in dark bronze frames recessed between piers, a
+    // recessed spandrel panel between floors so each bay reads as one vertical strip.
+    m.fillStyle = "#b9b2a4";
+    m.fillRect(0, 0, W, H);
+    const ch = 0.6 * sy;
+    for (let y = 0, row = 0; y < H; y += ch, row++) {
+      let x = row % 2 ? -0.7 * sx : 0;
+      while (x < W) {
+        const bw = (1.2 + r() * 0.6) * sx;
+        m.fillStyle = rgb(226, 220, 204, 0.95 + r() * 0.07);
+        m.fillRect(x + 1, y + 1, bw - 1.5, ch - 1.5);
+        x += bw;
+      }
+    }
+    speckle(m, W, H, r, 2200, 1.4, ["#c6bfae", "#ece6d6", "#a8a090"], 0.3);
+    for (let f = 0; f < floors; f++)
+      for (let b = 0; b < bays; b++) {
+        const ww = 1.55 * sx, wh = 2.45 * sy, sill = 0.75 * sy;
+        const x = b * PW + (PW - ww) / 2, y = cellY(f) + PH - sill - wh;
+        // recessed spandrel strip (continues the window column)
+        m.fillStyle = "#a59d8c";
+        m.fillRect(x, y + wh, ww, sill + 2);
+        m.fillRect(x, cellY(f) - 2, ww, y - cellY(f) + 2);
+        m.fillStyle = "rgba(0,0,0,0.35)";
+        m.fillRect(x, cellY(f) - 2, 4, PH + 4); // pier shadow
+        sash(m, e, x + 4, y, ww - 4, wh, r, "#3b3631", 2, 2, 4, [64, 76, 84], 0.42);
+      }
+  } else {
+    // 2000s+ brick (Fayette, Noyes, Tubbs Jones, the research buildings): darker iron-spot brick with big punched
+    // windows in charcoal metal frames, alternating wide and narrow bays, a few with a metal panel beside.
+    bricks(m, 0, 0, W, H, r, [150, 74, 54], "#8e8478", 0.3 * sx, 0.09 * sy * 1.6, 0.22);
+    speckle(m, W, H, r, 1600, 2, ["#3a1e16", "#b98a70", "#5a3a30"], 0.3);
+    for (let f = 0; f < floors; f++)
+      for (let b = 0; b < bays; b++) {
+        const wide = (b + f) % 3 !== 1;
+        const ww = (wide ? 2.2 : 1.1) * sx, wh = 2.2 * sy, sill = 0.7 * sy;
+        const x = b * PW + (PW - ww) / 2 + (wide ? 0 : 0.5 * sx), y = cellY(f) + PH - sill - wh;
+        if (!wide) {
+          m.fillStyle = "#5c6166"; // metal panel
+          m.fillRect(x - 0.9 * sx, y, 0.85 * sx, wh);
+          m.fillStyle = "rgba(255,255,255,0.08)";
+          for (let q = 0; q < 4; q++) m.fillRect(x - 0.9 * sx + q * 0.22 * sx, y, 1.5, wh);
+        }
+        m.fillStyle = "#6b625a";
+        m.fillRect(x - 4, y + wh, ww + 8, 5); // cast stone sill
+        sash(m, e, x, y, ww, wh, r, "#33383d", wide ? 3 : 1, 2, 5, [60, 78, 90], 0.36);
+      }
+  }
+}
+
 function facade(kind: FacadeKind): Facade {
   const hit = cache.get("f-" + kind) as Facade | undefined;
   if (hit) return hit;
@@ -149,6 +336,12 @@ function facade(kind: FacadeKind): Facade {
     concrete: [3.0, 3.8, 8, 4],
     house: [3.2, 3.1, 4, 2],
     garage: [4.5, 3.0, 6, 4],
+    gothic: [3.6, 4.2, 6, 3],
+    georgian: [3.2, 3.4, 8, 4],
+    midcentury: [3.0, 3.05, 8, 4],
+    buff: [3.0, 3.05, 8, 4],
+    limestone: [3.4, 4.0, 6, 4],
+    modbrick: [3.4, 3.5, 6, 4],
   };
   const [bayW, floorH, bays, floors] = spec[kind];
   const PW = 128, PH = 128;
@@ -371,6 +564,8 @@ function facade(kind: FacadeKind): Facade {
         e.fillStyle = "#000";
         e.fillRect(x, y + wh / 2 - 1, ww, 3);
       }
+  } else if (kind === "gothic" || kind === "georgian" || kind === "midcentury" || kind === "buff" || kind === "limestone" || kind === "modbrick") {
+    campusFacade(kind, m, e, r, { W, H, PW, PH, sx, sy, bays, floors, cellY });
   } else {
     // Parking garage: concrete with open slots.
     m.fillStyle = "#aaa69c";
