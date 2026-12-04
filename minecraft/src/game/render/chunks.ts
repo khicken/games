@@ -86,12 +86,12 @@ export function createChunkMeshes(world: WorldApi, scene: THREE.Scene, mats: Mat
         return;
       }
       const pw: PoolWorker = { w, busy: 0, dead: false };
-      w.onmessage = (e: MessageEvent<{ id: number; out: MeshOutput }>) => {
+      w.onmessage = (e: MessageEvent<{ id: number; out: MeshOutput | null }>) => {
         const p = inFlight.get(e.data.id);
         if (!p) return;
         inFlight.delete(e.data.id);
         pw.busy--;
-        results.push({ p, out: e.data.out });
+        if (e.data.out) results.push({ p, out: e.data.out });
       };
       w.onerror = (e) => {
         console.warn("mesh worker error, meshing on main thread", e.message);
@@ -105,10 +105,24 @@ export function createChunkMeshes(world: WorldApi, scene: THREE.Scene, mats: Mat
       workers.push(pw);
     }
   }
+  // One bad section must not throw out of the frame loop and stop all later meshing.
+  function meshHere(p: Pending, inp: MeshInput) {
+    let out: MeshOutput;
+    try {
+      out = meshSection(inp);
+    } catch (err) {
+      console.warn("mesh failed", err);
+      return;
+    }
+    apply(p, out);
+  }
   if (typeof Worker !== "undefined") spawnWorkers(Math.max(1, workerCount));
 
+  // One counter for all keys: a per-key count restarts when a chunk unloads, so a mesh still in flight
+  // from the old chunk could match the reloaded chunk's first version and show stale blocks.
+  let versionSeq = 0;
   function bump(key: number) {
-    const v = (versions.get(key) ?? 0) + 1;
+    const v = ++versionSeq;
     versions.set(key, v);
     return v;
   }
@@ -268,7 +282,7 @@ export function createChunkMeshes(world: WorldApi, scene: THREE.Scene, mats: Mat
         if (!j) break;
         const p: Pending = { key: j.key, version: versions.get(j.key) ?? 0, cx: j.cx, sy: j.sy, cz: j.cz };
         const inp = input(p);
-        if (inp) apply(p, meshSection(inp));
+        if (inp) meshHere(p, inp);
       }
     }
 
@@ -292,7 +306,7 @@ export function createChunkMeshes(world: WorldApi, scene: THREE.Scene, mats: Mat
         const p = popPending();
         if (!p) break;
         const inp = input(p);
-        if (inp) apply(p, meshSection(inp));
+        if (inp) meshHere(p, inp);
       }
     }
 

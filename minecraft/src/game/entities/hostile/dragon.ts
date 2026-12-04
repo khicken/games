@@ -188,9 +188,13 @@ function dragonTick(e: Entity, ctx: GameCtx): void {
   b.noClip = true;
   if (typeof e.data.dying === "number") return dyingTick(e, ctx);
   const hurt = hurtAmount(e);
-  if (hurt > 0 && !headHit(e, ctx)) {
-    const keep = hurt / 4 + Math.min(hurt, 1);
-    e.health = Math.min(e.maxHealth, e.health + hurt - keep);
+  // Vanilla onCrystalDestroyed hurts the head part for the full 10. Other damage that tick is a part hit: a quarter plus 1.
+  const headDmg = num(e, "_headDmg");
+  e.data._headDmg = 0;
+  const rest = Math.max(0, hurt - headDmg);
+  if (rest > 0 && !headHit(e, ctx)) {
+    const keep = rest / 4 + Math.min(rest, 1);
+    e.health = Math.min(e.maxHealth, e.health + rest - keep);
     e.data._hp = e.health;
   }
   const fy = fountainY(ctx);
@@ -395,8 +399,12 @@ export const END_MOBS: MobDef[] = [
     onDeath(e, ctx) {
       e.data._remove = true;
       const p = e.body.pos;
+      for (const o of ctx.entities.all()) {
+        if (o.type !== "ender_dragon" || o.dead || o.data._crystal !== e.id) continue;
+        o.data._headDmg = num(o, "_headDmg") + 10;
+        ctx.entities.damage(o.id, 10, "explosion");
+      }
       explodeAt(ctx, p.x, p.y, p.z, 6, { source: e });
-      for (const o of ctx.entities.all()) if (o.type === "ender_dragon" && !o.dead && o.data._crystal === e.id) ctx.entities.damage(o.id, 10, "explosion");
     },
   },
   {

@@ -12,6 +12,7 @@ import { COPPER_AGE_PAINTERS } from "./items-copper-age";
 import { NAUTILUS_PAINTERS } from "./items-nautilus";
 import { BOTTLE, LINGER, SPLASH, bottle } from "./items-shapes";
 import { activePacks, packTile, packVersion, type Img } from "../packs";
+import { itemPackPaths } from "../packs/aliases";
 import { resize } from "../packs/img";
 
 const PAINTERS: Record<string, Painter> = {
@@ -51,7 +52,11 @@ let cacheV = 0;
 // Pack item sprite at its own size: item/<key>, then block/<key> for flat block items like torch.
 export function packItemTile(key: string): Img | null {
   if (!activePacks().length) return null;
-  return packTile(`item/${key}`) ?? (BLOCK_KEYS.has(key) ? packTile(`block/${key}`) : null);
+  for (const p of itemPackPaths(key)) {
+    const t = packTile(p);
+    if (t) return t;
+  }
+  return BLOCK_KEYS.has(key) ? packTile(`block/${key}`) : null;
 }
 
 export function paintItemTexture(key: string): Uint8ClampedArray {

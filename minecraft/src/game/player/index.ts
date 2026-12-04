@@ -4,7 +4,7 @@ import { blockDef } from "../blocks/registry";
 import { lerp, lightAt, updateCamera } from "./camera";
 import { createHand, type HandFrame } from "./hand";
 import type { InputAction, InputApi } from "./input";
-import { createInteraction } from "./interact";
+import { createInteraction, takeHeldForDrop } from "./interact";
 import { createItemMeshes } from "./item-mesh";
 import { createPlayerModel } from "./model";
 import { createCape, localLook, onLocalLook, paintLook } from "../net/skins";
@@ -322,11 +322,8 @@ export function createPlayer(getCtx: () => GameCtx, input: InputApi): PlayerHand
       case "drop":
       case "drop_stack": {
         if (p.dead || p.gameMode === "spectator") return;
-        const s = inv.held();
-        if (!s) return;
-        const n = a === "drop_stack" ? s.count : 1;
-        const one = { ...s, count: n };
-        inv.removeHeld(n);
+        const one = takeHeldForDrop(inv, a === "drop_stack");
+        if (!one) return;
         const e = p.eye();
         const r = ctx.random() * Math.PI * 2, f = 0.02 * ctx.random();
         const c = Math.cos(p.pitch);

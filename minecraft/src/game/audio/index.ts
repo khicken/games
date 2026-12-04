@@ -5,6 +5,7 @@ import { onPackChange, packLookup, pickPackClip } from "./pack-sounds";
 import { createBiomeAmbient, seamless } from "./biome-ambient";
 import { createRecords } from "./records";
 import { renderVariant, resolveSound, type Resolved } from "./synth/registry";
+import { createSampleBank, type SampleBank } from "./samples";
 
 const MAX_VOICES = 32;
 const MUSIC_LEVEL = 0.25;
@@ -88,6 +89,7 @@ export function createAudio(): GameAudio {
   let recordsBus: GainNode | null = null;
   let music: ReturnType<typeof createMusic> | null = null;
   let records: ReturnType<typeof createRecords> | null = null;
+  let samples: SampleBank | null = null;
   let rainSrc: AudioBufferSourceNode | null = null;
   let rainGain: GainNode | null = null;
   let rainLevel = 0;
@@ -245,7 +247,7 @@ export function createAudio(): GameAudio {
         return;
       }
       const rec = res.recipe;
-      buf = buffer(res, Math.floor(Math.random() * (rec.variants ?? 4)));
+      buf = samples?.pick(res.key) ?? buffer(res, Math.floor(Math.random() * (rec.variants ?? 4)));
       gainScale = rec.gain ?? 1;
       // A caller pitch other than 1 already carries vanilla's own randomness.
       const pv = pitch !== undefined && pitch !== 1 ? Math.min(0.05, rec.pitchVar ?? 0.1) : rec.pitchVar ?? 0.1;
@@ -467,6 +469,7 @@ export function createAudio(): GameAudio {
           level: () => cats.ambient ?? 1,
         });
         records = createRecords(ctx, recordsBus, pack);
+        samples = createSampleBank(ctx);
         applyVolumes();
         music.setKind(musicKind);
         warmTimer = setTimeout(warm, 100);
@@ -576,6 +579,8 @@ export function createAudio(): GameAudio {
       if (warmTimer) clearTimeout(warmTimer);
       music?.dispose();
       records?.dispose();
+      samples?.dispose();
+      samples = null;
       for (const v of voices.slice()) {
         try { v.src.stop(); } catch { /* not playing */ }
         release(v);

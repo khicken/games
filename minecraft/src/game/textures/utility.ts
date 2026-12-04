@@ -7,28 +7,49 @@ const OAK = PLANKS.oak;
 const IRON = [0x3f3f3f, 0x5a5a5a, 0x6e6e6e, 0x8a8a8a, 0xa8a8a8];
 const DARK_IRON = [0x2a2a2a, 0x353535, 0x404040, 0x4b4b4b, 0x5c5c5c];
 
-const CHEST = [0x3a2410, 0x6e4a1c, 0x9a6a2c, 0xae7a36, 0xc28c42];
+const CHEST = [0x4a2e14, 0x7a5020, 0x936028, 0xa26c2e, 0xb27a36];
+// Chest faces are drawn for the model's visible window: sides show x 1-14, y 2-15 (lid y 2-6, body y 7-15),
+// the top shows x 1-14, y 1-14. The latch box samples x 7-8, y 5-8 of the front texture.
 function chestFace(t: Tex, c: readonly Color[], seed: number, face: "front" | "side" | "top", lock: Color[]): void {
   const r = makeRng(seed);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) t.set(x, y, c[1 + Math.floor((y % 4 === 3 ? 0 : 1.5) + r() * 2)]);
-  t.border(c[0]);
-  if (face !== "top") t.hline(0, 15, 5, c[0]).hline(1, 14, 6, scale(c[1], 0.8));
+  for (let y = 0; y < S; y++) {
+    let run = 0, tone = 2;
+    for (let x = 0; x < S; x++) {
+      if (run-- <= 0) {
+        const n = r();
+        tone = n < 0.15 ? 1 : n < 0.75 ? 2 : 3;
+        run = 2 + Math.floor(r() * 5);
+      }
+      t.set(x, y, c[tone]);
+    }
+  }
+  if (face === "top") {
+    t.border(c[0], 1);
+    return;
+  }
+  const box = (y0: number, y1: number) => {
+    t.hline(1, 14, y0, c[0]).hline(1, 14, y1, c[0]).vline(1, y0, y1, c[0]).vline(14, y0, y1, c[0]);  };
+  box(2, 7);
+  box(7, 15);
   if (face === "front") {
-    t.rect(7, 3, 2, 4, lock[1]).set(7, 3, lock[2]).set(8, 6, lock[0]);
+    const [dark, mid, light] = lock;
+    t.rect(6, 4, 4, 6, dark);
+    t.rect(7, 5, 2, 4, mid).hline(7, 8, 5, light);
   }
 }
-def("chest", (t, _r, s) => chestFace(t, CHEST, s, "front", [0x5a5a5a, 0xa8a8a8, 0xe0e0e0]));
-def("chest_front", (t, _r, s) => chestFace(t, CHEST, s, "front", [0x5a5a5a, 0xa8a8a8, 0xe0e0e0]));
+const LATCH = [0x262626, 0x9c9c9c, 0xdedede];
+def("chest", (t, _r, s) => chestFace(t, CHEST, s, "front", LATCH));
+def("chest_front", (t, _r, s) => chestFace(t, CHEST, s, "front", LATCH));
 def("chest_side", (t, _r, s) => chestFace(t, CHEST, s, "side", []));
 def("chest_top", (t, _r, s) => chestFace(t, CHEST, s, "top", []));
-def("trapped_chest_front", (t, _r, s) => chestFace(t, CHEST, s, "front", [0x5a1010, 0xb02020, 0xff6060]));
+def("trapped_chest_front", (t, _r, s) => chestFace(t, CHEST, s, "front", [0x3a0a0a, 0xb02020, 0xff7070]));
 def("trapped_chest_side", (t, _r, s) => {
   chestFace(t, CHEST, s, "side", []);
-  t.hline(1, 14, 7, 0x8a1a1a);
+  t.hline(2, 13, 8, 0x8a1a1a);
 });
 def("trapped_chest_top", (t, _r, s) => chestFace(t, CHEST, s, "top", []));
-const ENDER = [0x0a1414, 0x14262a, 0x1c3236, 0x243e42, 0x2c4a4e];
-def("ender_chest_front", (t, _r, s) => chestFace(t, ENDER, s, "front", [0x103a2a, 0x2ac08a, 0xa0ffd8]));
+const ENDER = [0x060d0e, 0x13262a, 0x1a3337, 0x22424a, 0x2f5a60];
+def("ender_chest_front", (t, _r, s) => chestFace(t, ENDER, s, "front", [0x0a2a22, 0x2ac08a, 0xb0ffe0]));
 def("ender_chest_side", (t, _r, s) => chestFace(t, ENDER, s, "side", []));
 def("ender_chest_top", (t, _r, s) => chestFace(t, ENDER, s, "top", []));
 
@@ -43,8 +64,15 @@ function craftingSide(t: Tex, s: number, front: boolean): void {
   t.rect(0, 0, 16, 3, 0x6b4a24).hline(0, 15, 0, 0x8a6131).hline(0, 15, 2, 0x4a3418);
   t.vline(0, 3, 15, 0x5a4020).vline(15, 3, 15, 0x5a4020);
   if (front) {
-    t.vline(4, 5, 13, 0x6b4a24).rect(3, 4, 3, 2, 0x9a9a9a).set(3, 4, 0xd0d0d0);
-    t.line(9, 13, 12, 5, 0x6b4a24).rect(10, 4, 4, 2, 0x8a8a8a).set(13, 4, 0xc0c0c0);
+    // Hammer on the left, saw on the right, both hanging from the top rail.
+    t.vline(4, 7, 13, 0x3e2a12).vline(5, 7, 13, 0x7a5428).set(4, 14, 0x2a1c0c).set(5, 14, 0x2a1c0c);
+    t.rect(1, 3, 8, 4, 0x2e2e2e).hline(2, 7, 4, 0xd8d8d8).hline(2, 7, 5, 0x9a9a9a).set(2, 4, 0xf4f4f4);
+    t.rect(10, 3, 4, 3, 0x2a1c0c).rect(11, 4, 2, 1, 0x7a5428);
+    for (let y = 6; y < 14; y++) {
+      t.hline(10, 13, y, y === 6 ? 0xd0d0d0 : 0xa8a8a8).set(10, y, 0xe0e0e0).set(14, y, 0x2e2e2e);
+      if (y % 2 === 0) t.set(14, y, 0x8a8a8a);
+    }
+    t.hline(10, 14, 14, 0x2e2e2e);
   } else {
     t.rect(3, 5, 2, 8, 0x6b4a24).rect(2, 5, 4, 3, 0xb0b0b0).set(2, 5, 0xe0e0e0);
     t.line(9, 12, 13, 6, 0x9a9a9a).line(10, 12, 14, 6, 0x6a6a6a);

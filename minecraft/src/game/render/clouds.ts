@@ -130,6 +130,8 @@ export function createClouds(scene: THREE.Scene) {
         if (!cloudAt(i, j - 1)) quad(x, 0, z, 0, THICK, 0, CELL, 0, 0, 0.8);
         if (!cloudAt(i, j + 1)) quad(x, 0, z + CELL, CELL, 0, 0, 0, THICK, 0, 0.8);
       }
+    // Replacing attributes alone leaves the old GL buffers allocated; dispose frees them and the geometry re-registers on the next draw.
+    fancyGeo.dispose();
     fancyGeo.setAttribute("position", new THREE.Float32BufferAttribute(_pos, 3));
     fancyGeo.setAttribute("shade", new THREE.Float32BufferAttribute(_shade, 1));
     fancyGeo.setIndex(_pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(_idx, 1) : new THREE.Uint16BufferAttribute(_idx, 1));

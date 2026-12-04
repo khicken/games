@@ -9,7 +9,15 @@ const scope = self as unknown as {
 scope.onmessage = (e) => {
   const { id, input } = e.data;
   GFX.fancyLeaves = e.data.fancyLeaves ?? true;
-  const out: MeshOutput = meshSection(input);
+  let out: MeshOutput;
+  try {
+    out = meshSection(input);
+  } catch (err) {
+    // A throw here would kill the worker and every later mesh with it: skip this one section.
+    console.warn("mesh failed", err);
+    scope.postMessage({ id, out: null }, []);
+    return;
+  }
   const transfer: Transferable[] = [];
   for (const b of [out.opaque, out.cutout, out.translucent]) {
     if (!b) continue;

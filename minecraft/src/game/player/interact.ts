@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Aabb, BlockState, Entity, GameCtx, RaycastHit } from "../contracts";
+import type { Aabb, BlockState, Entity, GameCtx, ItemStack, RaycastHit } from "../contracts";
 import { AIR, idOf, metaOf, stateOf } from "../contracts";
 import { blockDef, blockId, hasTag } from "../blocks/registry";
 import { computeDrops } from "../items/drops";
@@ -52,6 +52,48 @@ export interface Interaction {
 }
 
 const SOUND_VOL = 1;
+
+type PickInv = Pick<GameCtx["inventory"], "slots" | "selected" | "setSlot">;
+
+// Vanilla Inventory.getSuitableHotbarSlot: the first empty hotbar slot from the selected one, else the selected slot.
+function suitableHotbarSlot(inv: PickInv): number {
+  for (let k = 0; k < 9; k++) {
+    const j = (inv.selected + k) % 9;
+    if (!inv.slots[j]) return j;
+  }
+  return inv.selected;
+}
+
+// Middle click: select the item if it is on the hotbar, else pull it in from the main inventory, else (creative) create it.
+export function pickIntoHotbar(inv: PickInv, item: string, data: Record<string, unknown> | undefined, creative: boolean): void {
+  const match = (i: number) => inv.slots[i]?.item === item && (!data || inv.slots[i]?.data?.pose === data.pose);
+  for (let i = 0; i < 9; i++)
+    if (match(i)) {
+      inv.selected = i;
+      return;
+    }
+  const to = suitableHotbarSlot(inv);
+  for (let i = 9; i < 36; i++)
+    if (match(i)) {
+      const cur = inv.slots[to];
+      inv.setSlot(to, inv.slots[i]);
+      inv.setSlot(i, cur);
+      inv.selected = to;
+      return;
+    }
+  if (!creative) return;
+  inv.selected = to;
+  inv.setSlot(to, data ? { item, count: 1, data } : { item, count: 1 });
+}
+
+// Q / ctrl+Q: takes one item or the whole stack out of the selected slot. Unlike placing a block, this also empties the slot in creative.
+export function takeHeldForDrop(inv: PickInv, all: boolean): ItemStack | null {
+  const s = inv.slots[inv.selected];
+  if (!s) return null;
+  const n = all ? s.count : 1;
+  inv.setSlot(inv.selected, s.count > n ? { ...s, count: s.count - n } : null);
+  return { ...s, count: n };
+}
 
 export function createInteraction(p: PlayerState, input: InputApi): Interaction {
   let mining: { x: number; y: number; z: number; state: BlockState } | null = null;
@@ -362,25 +404,7 @@ export function createInteraction(p: PlayerState, input: InputApi): Interaction 
       if (d.tags?.includes("copper_golem_statues")) data = statuePoseData(metaOf(p.target.state));
     }
     if (!item) return;
-    for (let i = 0; i < 9; i++)
-      if (inv.slots[i]?.item === item && (!data || inv.slots[i]?.data?.pose === data.pose)) {
-        inv.selected = i;
-        return;
-      }
-    if (p.gameMode === "creative") {
-      let slot = inv.selected;
-      if (inv.slots[slot]) for (let i = 0; i < 9; i++) if (!inv.slots[i]) { slot = i; break; }
-      inv.selected = slot;
-      inv.setSlot(slot, data ? { item, count: 1, data } : { item, count: 1 });
-      return;
-    }
-    for (let i = 9; i < 36; i++)
-      if (inv.slots[i]?.item === item) {
-        const cur = inv.slots[inv.selected];
-        inv.setSlot(inv.selected, inv.slots[i]);
-        inv.setSlot(i, cur);
-        return;
-      }
+    pickIntoHotbar(inv, item, data, p.gameMode === "creative");
   }
 
   return {

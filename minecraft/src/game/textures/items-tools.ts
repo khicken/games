@@ -29,17 +29,32 @@ const SWORD = [
   "030.............",
 ];
 
-// Stamps a 3x3 brush along a path, giving a band with a 1px core and outline on both sides.
-function band(path: readonly (readonly [number, number])[]): string[] {
+// Stamps a square brush along a path: w=3 gives a 1px core inside the outline, w=4 a 2px core.
+function band(path: readonly (readonly [number, number])[], w = 3): string[] {
   const g = Array.from({ length: 16 }, () => Array(16).fill("."));
   for (const [x, y] of path)
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) if (x + dx >= 0 && x + dx < 16 && y + dy >= 0 && y + dy < 16) g[y + dy][x + dx] = "#";
+    for (let dy = -1; dy < w - 1; dy++)
+      for (let dx = -1; dx < w - 1; dx++) if (x + dx >= 0 && x + dx < 16 && y + dy >= 0 && y + dy < 16) g[y + dy][x + dx] = "#";
   return g.map((r) => r.join(""));
 }
-// Upper arm of the pickaxe head; the lower arm is its mirror across the handle axis.
-const PICK_ARM = [[2, 4], [3, 3], [4, 2], [5, 2], [6, 2], [7, 2], [8, 3], [9, 3], [10, 4], [11, 4]] as const;
-const PICKAXE = band([...PICK_ARM, ...PICK_ARM.map(([x, y]) => [15 - y, 15 - x] as const)]);
+// Turns a pixel mask into a flat-toned grid: edge pixels (any 4-neighbour outside) get the outline tone 0,
+// inner pixels get the tone digit from `tone`.
+function flat(inside: (x: number, y: number) => boolean, tone: (x: number, y: number) => number): string[] {
+  const at = (x: number, y: number) => x >= 0 && x < 16 && y >= 0 && y < 16 && inside(x, y);
+  return Array.from({ length: 16 }, (_, y) =>
+    Array.from({ length: 16 }, (_, x) => {
+      if (!at(x, y)) return ".";
+      return at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1) ? String(tone(x, y)) : "0";
+    }).join(""),
+  );
+}
+// Pickaxe head: a thin arc (2px core) around the handle's base, outer edge light and inner edge dark.
+const arcD = (x: number, y: number) => Math.hypot(x + 0.5 - 2, 13.5 - (y + 0.5)) - 11.2;
+const arcA = (x: number, y: number) => Math.atan2(13.5 - (y + 0.5), x + 0.5 - 2) / (Math.PI / 2);
+const PICKAXE = flat(
+  (x, y) => Math.abs(arcD(x, y)) <= 1.75 && arcA(x, y) > 0.02 && arcA(x, y) < 0.98,
+  (x, y) => (arcD(x, y) > 0 ? (Math.abs(arcA(x, y) - 0.5) < 0.18 ? 4 : 3) : 2),
+);
 
 const AXE = [
   "................",
@@ -54,23 +69,15 @@ const AXE = [
 ];
 const SHOVEL = [
   "................",
-  "...........###..",
-  "..........#####.",
-  ".........######.",
-  "........#######.",
-  "........######..",
-  ".........####...",
-  "..........##....",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
+  "..........00000.",
+  ".........044440.",
+  "........0443330.",
+  "........0433320.",
+  "........0333220.",
+  "........032220..",
+  "........00000...",
 ];
-const HOE = band([[3, 3], [4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2], [11, 2], [12, 3]]);
+const HOE = band([[2, 5], [2, 4], [3, 3], [4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2], [11, 2], [12, 3]], 4);
 
 export function stick(p: Uint8ClampedArray, x: number, y: number, n: number, pal = {}) {
   const rows: string[] = Array.from({ length: 16 }, () => "................");

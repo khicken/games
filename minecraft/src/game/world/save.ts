@@ -12,6 +12,7 @@ export interface WorldMeta {
   lastPlayed: number;
   dim: Dim;
   dayTime: number;
+  day?: number; // days elapsed; sleeping and /time change it without touching tick
   tick: number;
   rules: Rules;
   player?: unknown;
@@ -74,6 +75,9 @@ export function request<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBO
       }),
   );
 }
+
+// Days drive the moon phase, so a day skipped by sleeping or /time must survive a reload.
+export const dayFromMeta = (m: Pick<WorldMeta, "tick" | "day">) => (typeof m.day === "number" && Number.isFinite(m.day) && m.day >= 0 ? Math.floor(m.day) : Math.floor((m.tick ?? 0) / 24000));
 
 export const chunkSaveKey = (worldId: string, dim: Dim, cx: number, cz: number) => `${worldId}/${dim}/${cx},${cz}`;
 

@@ -17,7 +17,7 @@ export const DYE_COLOR: Record<string, Color> = Object.fromEntries(DYES.map((d, 
 export const WOOL_COLOR: Record<string, Color> = Object.fromEntries(DYES.map((d, i) => [d, WOOL[i]]));
 
 function wool(t: Tex, base: Color, seed: number): void {
-  const c = shades(lum(base) > 0.85 ? scale(base, 0.93) : base, 5, lum(base) < 0.15 ? 0.45 : 0.16);
+  const c = shades(lum(base) > 0.85 ? scale(base, 0.93) : base, 5, lum(base) < 0.15 ? 0.55 : 0.24);
   const r = makeRng(seed);
   // Knit look: 4px columns of diagonal stitches, alternating lean, so the face reads as woven V rows.
   const stitch = [1, 0, 0, -1];

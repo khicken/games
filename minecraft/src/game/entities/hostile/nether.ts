@@ -94,6 +94,7 @@ const fwd = new THREE.Vector3();
 function piglinTick(e: Entity, ctx: GameCtx): void {
   if (e.data.held === undefined) e.data.held = ctx.random() < 0.5 ? "golden_sword" : "crossbow";
   const hurt = hurtAmount(e);
+  if (hurt > 0 && num(e, "barter") > 0) stopBarter(e, ctx);
   const barter = num(e, "barter");
   if (barter > 0) {
     e.data.barter = barter - 1;
@@ -181,6 +182,14 @@ function seekGold(e: Entity, ctx: GameCtx): boolean {
   e.data._goldId = undefined;
   startBarter(e, ctx);
   return true;
+}
+
+// Vanilla: a piglin that is hurt or angered while admiring drops the ingot and takes its weapon back.
+export function stopBarter(e: Entity, ctx: GameCtx) {
+  if (num(e, "barter") <= 0) return;
+  e.data.barter = 0;
+  e.data.held = e.data.weapon ?? "golden_sword";
+  ctx.entities.dropItem({ item: "gold_ingot", count: 1 }, e.body.pos.x, e.body.pos.y + 1.2, e.body.pos.z);
 }
 
 function startBarter(e: Entity, ctx: GameCtx) {
@@ -326,7 +335,7 @@ export const NETHER_MOBS: MobDef[] = [
     speed: 0.23,
     attackDamage: 5,
     xp: [5, 5],
-    drops: [{ item: "rotten_flesh", count: [0, 1] }, { item: "gold_nugget", count: [0, 1] }, { item: "gold_ingot", count: [1, 1], chance: 0.025 }],
+    drops: [{ item: "rotten_flesh", count: [0, 1] }, { item: "gold_nugget", count: [0, 1] }, { item: "gold_ingot", count: [1, 1], chance: 0.025, player: true }],
     sounds: { ambient: "entity.zombified_piglin.ambient", hurt: "entity.zombified_piglin.hurt", death: "entity.zombified_piglin.death" },
     spawn: { dims: ["nether"], biomes: ["nether_wastes", "crimson_forest"], light: "dark", group: [4, 4], weight: 100 },
     createModel: () => undeadModel({ key: "zombified_piglin", paint: paintZombifiedPiglin, parts: "piglin", arms: "sword", held: "golden_sword" }),
@@ -391,7 +400,7 @@ export const NETHER_MOBS: MobDef[] = [
     speed: 0.23,
     attackDamage: 6,
     xp: [10, 10],
-    drops: [{ item: "blaze_rod", count: [0, 1] }],
+    drops: [{ item: "blaze_rod", count: [0, 1], player: true }],
     sounds: { ambient: "entity.blaze.ambient", hurt: "entity.blaze.hurt", death: "entity.blaze.death" },
     spawn: { dims: ["nether"], biomes: NETHER_FORTRESS, light: "dark", group: [2, 3], weight: 10 },
     createModel: blazeModel,

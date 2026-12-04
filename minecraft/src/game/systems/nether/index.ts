@@ -2,6 +2,7 @@ import type { Entity, GameCtx } from "../../contracts";
 import type { SystemPart } from "..";
 import { blockDef } from "../../blocks/registry";
 import { canSeePlayer } from "../../entities/ai";
+import { stopBarter } from "../../entities/hostile/nether";
 import { loadPortals, savePortals } from "../../mechanics/portal-link";
 
 // Vanilla #guarded_by_piglins plus the containers whose opening angers them.
@@ -20,7 +21,7 @@ export function angerPiglins(ctx: GameCtx, onlyIfSeen: boolean) {
     if (onlyIfSeen && !canSeePlayer(ctx, e)) continue;
     e.data._target = "player";
     e.data._angerT = 600;
-    e.data.barter = 0;
+    stopBarter(e, ctx);
   }
 }
 

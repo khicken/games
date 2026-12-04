@@ -104,7 +104,7 @@ export function merchantMenu(d: MenuDeps, at: Pos | undefined): Menu | null {
     ],
     quickMove(i) {
       if (i === 2) return shiftOutput(menu, 2, [[3, 39, true]]);
-      if (i < 2) return void shiftTo(menu, i, [[3, 39, true]]);
+      if (i < 2) return void shiftTo(menu, i, [[3, 39]]);
       moveWithinPlayer(menu, i, 3);
     },
     changed() {},

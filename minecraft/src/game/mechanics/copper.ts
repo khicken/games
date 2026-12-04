@@ -106,7 +106,7 @@ export function copperRandomTick(ctx: GameCtx, x: number, y: number, z: number, 
       }
     }
   }
-  const f = (same + 1) / (same + higher + 1);
+  const f = (higher + 1) / (same + higher + 1);
   const chance = f * f * (age === 0 ? 0.75 : 1);
   if (ctx.random() < chance) setKeepingDoor(ctx, x, y, z, s, next);
 }

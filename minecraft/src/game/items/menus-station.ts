@@ -52,7 +52,7 @@ export function furnaceMenu(d: MenuDeps, kind: FurnaceKind, p: BoundBE): Menu {
     slots,
     groups: groups([["input", 1], ["fuel", 1], ["output", 1], ["main", 27], ["hotbar", 9]]),
     quickMove(i) {
-      if (i < 3) return void shiftTo(menu, i, [[3, 39, true]]);
+      if (i < 3) return void shiftTo(menu, i, [[3, 39, i === 2]]);
       const s = slots[i].get();
       if (!s) return;
       if (smeltResult(s.item, kind)) shiftTo(menu, i, [[0, 1]]);
@@ -199,7 +199,7 @@ export function anvilMenu(d: MenuDeps, pos: Pos | undefined): Menu {
     groups: groups([["left", 1], ["right", 1], ["output", 1], ["main", 27], ["hotbar", 9]]),
     quickMove(i) {
       if (i === 2) return shiftOutput(menu, 2, [[3, 39, true]], 1);
-      if (i < 2) return void shiftTo(menu, i, [[3, 39, true]]);
+      if (i < 2) return void shiftTo(menu, i, [[3, 39]]);
       if (!shiftTo(menu, i, [[0, 2]])) moveWithinPlayer(menu, i, 3);
     },
     changed() {
@@ -270,7 +270,7 @@ export function grindstoneMenu(d: MenuDeps, pos: Pos | undefined): Menu {
     groups: groups([["top", 1], ["bottom", 1], ["output", 1], ["main", 27], ["hotbar", 9]]),
     quickMove(i) {
       if (i === 2) return shiftOutput(menu, 2, [[3, 39, true]], 1);
-      if (i < 2) return void shiftTo(menu, i, [[3, 39, true]]);
+      if (i < 2) return void shiftTo(menu, i, [[3, 39]]);
       if (!shiftTo(menu, i, [[0, 2]])) moveWithinPlayer(menu, i, 3);
     },
     changed() {
@@ -310,7 +310,7 @@ export function stonecutterMenu(d: MenuDeps, pos: Pos | undefined): Menu {
     groups: groups([["input", 1], ["output", 1], ["main", 27], ["hotbar", 9]]),
     quickMove(i) {
       if (i === 1) return shiftOutput(menu, 1, [[2, 38, true]]);
-      if (i === 0) return void shiftTo(menu, 0, [[2, 38, true]]);
+      if (i === 0) return void shiftTo(menu, 0, [[2, 38]]);
       const s = slots[i].get();
       if (s && stonecutterOptions(s).length && shiftTo(menu, i, [[0, 1]])) return;
       moveWithinPlayer(menu, i, 2);
@@ -364,7 +364,7 @@ export function smithingMenu(d: MenuDeps, pos: Pos | undefined): Menu {
     groups: groups([["template", 1], ["base", 1], ["addition", 1], ["output", 1], ["main", 27], ["hotbar", 9]]),
     quickMove(i) {
       if (i === 3) return shiftOutput(menu, 3, [[4, 40, true]], 1);
-      if (i < 3) return void shiftTo(menu, i, [[4, 40, true]]);
+      if (i < 3) return void shiftTo(menu, i, [[4, 40]]);
       const s = slots[i].get();
       if (!s) return;
       const def = itemDef(s.item);

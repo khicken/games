@@ -5,6 +5,7 @@ import { MOB_SKIN_PATHS } from "../entities/pack-skins";
 import { PARTICLE_PATHS } from "../render/particle-art";
 import { activePacks, hasPackImage, hasPackSound, packFontDocs, packImagePaths, packSoundAsync } from "./index";
 import { packGlyphs } from "./font";
+import { blockPackPaths, itemPackPaths } from "./aliases";
 
 export async function packCoverage(soundProbe = "block.stone.break") {
   const count = (paths: string[]) => ({ hit: paths.filter(hasPackImage).length, total: paths.length, miss: paths.filter((p) => !hasPackImage(p)).slice(0, 8) });
@@ -12,8 +13,8 @@ export async function packCoverage(soundProbe = "block.stone.break") {
   const buf = await packSoundAsync(soundProbe);
   return {
     active: activePacks(),
-    block: count(BLOCK_TEXTURE_KEYS.filter((k) => k !== "missing").map((k) => `block/${k}`)),
-    item: count(ITEM_TEXTURE_KEYS.map((k) => `item/${k}`)),
+    block: count(BLOCK_TEXTURE_KEYS.filter((k) => k !== "missing").map((k) => blockPackPaths(k).find(hasPackImage) ?? `block/${k}`)),
+    item: count(ITEM_TEXTURE_KEYS.map((k) => itemPackPaths(k).find(hasPackImage) ?? `item/${k}`)),
     entity: count([...new Set(Object.values(MOB_SKIN_PATHS))]),
     particle: count(PARTICLE_PATHS.map((p) => p[1])),
     gui: all.filter((p) => p.startsWith("gui/")).length,

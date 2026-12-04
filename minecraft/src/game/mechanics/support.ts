@@ -1,6 +1,7 @@
 import type { BlockState, GameCtx, WorldApi } from "../contracts";
 import { AIR, Face, idOf, metaOf } from "../contracts";
 import { BLOCKS, blockDef } from "../blocks/registry";
+import { fluidState } from "../blocks/waterlog";
 import {
   FX, FY, FZ, H_FACE, HX, HZ, OPP, breakBlock, creative, def, isFluid, isName, isSolid, nameOf, rawBrightness, sturdy, supportsCenter, tag,
 } from "./util";
@@ -92,7 +93,7 @@ function hasFlammableNeighbor(w: WorldApi, x: number, y: number, z: number): boo
 function waterBeside(w: WorldApi, x: number, y: number, z: number): boolean {
   for (let h = 0; h < 4; h++) {
     const n = w.getBlock(x + HX[h], y, z + HZ[h]);
-    if (isWater(n) || isName(n, "frosted_ice")) return true;
+    if (isName(n, "frosted_ice") || isWater(fluidState(w, x + HX[h], y, z + HZ[h]))) return true;
   }
   return false;
 }
