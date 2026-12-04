@@ -4,6 +4,9 @@ import * as THREE from "three";
 
 export type V3 = [number, number, number];
 
+/** aGround for vertices without a ground reference (the facade shader ignores them). */
+export const NO_GROUND = -1e5;
+
 const tmpV = new THREE.Vector3();
 const tmpN = new THREE.Vector3();
 const nMat = new THREE.Matrix3();
@@ -13,6 +16,10 @@ export class Geo {
   n: number[] = [];
   u: number[] = [];
   c: number[] = [];
+  /** Ground height under each vertex (facade walls only, NO_GROUND elsewhere): the facade shader uses it to
+   *  drop windows that would sit at or below grade on sloped sites and to draw a plinth at grade. */
+  gnd: number[] = [];
+  groundFn: ((x: number, z: number) => number) | null = null;
   col = new THREE.Color(1, 1, 1);
 
   setCol(hex: string | number, k = 1) {
@@ -26,6 +33,7 @@ export class Geo {
     this.n.push(nx, ny, nz);
     this.u.push(u, v);
     this.c.push(this.col.r, this.col.g, this.col.b);
+    this.gnd.push(this.groundFn ? this.groundFn(x, z) : NO_GROUND);
   }
 
   // Flat-shaded triangle. uv optional: [u0,v0,u1,v1,u2,v2].
@@ -128,12 +136,14 @@ export class Geo {
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute("aGround", new THREE.Float32BufferAttribute(this.gnd, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
     this.p = [];
     this.n = [];
     this.u = [];
     this.c = [];
+    this.gnd = [];
     return g;
   }
 }

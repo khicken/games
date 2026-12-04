@@ -86,6 +86,16 @@ export const SKATE: RideSpec = {
 };
 export const RIDE_SPECS: Record<Exclude<Vehicle, "none">, RideSpec> = { bike: BIKE, scooter: SCOOTER, skate: SKATE };
 
+/** On foot: speed factor for a grade (rise / run) along the way you walk. Uphill ~-25% at a 30% grade (capped at
+ *  -40%), downhill a touch quicker (+8% at most). */
+export function walkSlope(grade: number): number {
+  if (grade > 0) return 1 - Math.min(0.4, grade * 0.85);
+  return 1 + Math.min(0.08, -grade * 0.3);
+}
+
+/** Riding: top pedal / push / motor speed factor uphill (gravity adds the rest, see rideUpdate). */
+const RIDE_CLIMB: Record<Exclude<Vehicle, "none">, number> = { bike: 1.5, scooter: 0.9, skate: 2.2 };
+
 const EMOTE_LEN: Partial<Record<AnimState, number>> = { wave: 2.6, cheer: 2.6, clap: 2.8, point: 2.2, laugh: 2.4, flex: 2.6 };
 
 /** createPlayer returns these extras on top of the contracts Player. */
@@ -165,6 +175,15 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
   };
   place(0, 0);
 
+  // Terrain grade (rise / run) along the unit direction (dx, dz) at the feet; 0 off the ground or on a
+  // building / stair / bench (anything standing above the terrain).
+  const gradeAt = (dx: number, dz: number) => {
+    if (!grounded) return 0;
+    const g = world.heightAt(pos.x, pos.z);
+    if (pos.y - g > 0.25) return 0;
+    return (world.heightAt(pos.x + dx * 0.9, pos.z + dz * 0.9) - world.heightAt(pos.x - dx * 0.9, pos.z - dz * 0.9)) / 1.8;
+  };
+
   const angDiff = (a: number, b: number) => {
     let d = a - b;
     while (d > Math.PI) d -= Math.PI * 2;
@@ -217,6 +236,10 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     const spd = Math.abs(bikeV);
     const skate = veh === "skate";
     let wantPush = false;
+    // hills: grade along the heading (+ = uphill). Climbing caps the pedal / push / motor speed, descending lifts it.
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const grade = gradeAt(fx, fz) * Math.sign(bikeV || 1);
+    const climb = grade > 0 ? 1 - Math.min(0.65, grade * RIDE_CLIMB[veh === "none" ? "bike" : veh]) : 1 + Math.min(0.3, -grade * 1.5);
     if (mag > 0.1) {
       const wish = Math.atan2(-wx, -wz);
       const d = angDiff(wish, yaw);
@@ -229,7 +252,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       } else {
         const maxRate = Math.min(S.turnMax, Math.max(S.turnLow, spd / S.rMin));
         yawRate = Math.max(-maxRate, Math.min(maxRate, d * 4));
-        const top = (input.run ? S.sprint : S.cruise) * mag;
+        const top = (input.run ? S.sprint : S.cruise) * mag * climb;
         const push = mag * Math.max(0.35, Math.cos(d));
         if (skate) {
           // skateboard: speed only comes from push-kicks; start one below the top speed, finish each kick
@@ -267,11 +290,13 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       braking = true;
       bikeV = Math.max(0, bikeV - S.brake * dt);
     }
-    // hills: roll faster downhill, slower uphill
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    if (grounded) {
-      const slope = world.heightAt(pos.x + fx * 0.8, pos.z + fz * 0.8) - world.heightAt(pos.x - fx * 0.8, pos.z - fz * 0.8);
-      bikeV -= 9.8 * Math.max(-0.25, Math.min(0.25, slope / 1.6)) * 0.55 * dt;
+    // hills: gravity along the heading (rolling losses folded into the 0.7). A bike or scooter standing still
+    // with no input has a foot down; a skateboard just rolls away downhill.
+    const g = gradeAt(fx, fz);
+    if (g !== 0 && (skate || mag > 0.1 || Math.abs(bikeV) > 0.6)) {
+      bikeV -= 9.8 * Math.max(-0.35, Math.min(0.35, g)) * 0.7 * dt;
+      const vmax = S.sprint * 1.35;
+      if (bikeV > vmax) bikeV = vmax;
     }
     yaw += yawRate * dt * (bikeV < 0 ? -0.6 : 1);
     if (yaw > Math.PI) yaw -= Math.PI * 2;
@@ -521,6 +546,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       let top = crawling ? CRAWL : guarding ? GUARD_SPEED : running ? RUN : WALK;
       if (!running && !crawling && !guarding) top = WALK * Math.min(1, mag / 0.85);
       if (oneShot === "jab" || oneShot === "throw") top *= 0.55;
+      if (mag > 0.05 && wl > 1e-4) top *= walkSlope(gradeAt(wx, wz));
       const curSpeed = Math.hypot(vx, vz);
       if (running && curSpeed > 2.5) {
         stamina = Math.max(0, stamina - STAMINA_DRAIN * dt);

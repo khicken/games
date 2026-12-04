@@ -14,6 +14,35 @@ export interface Paths {
 }
 
 const MAX_SEG = 3; // m between resampled ribbon vertices so they follow the terrain
+const MAX_ACROSS = 2.5; // m between ribbon vertices across the width
+
+/**
+ * resample, then bisect pieces where the ground under the centre line or either edge (halfW to the side) bends by
+ * more than a few cm between vertices, so the ribbon follows terrain creases instead of bridging or digging in.
+ */
+function resampleDraped(pts0: XZ[], terrain: Terrain, halfW: number, offset: number): XZ[] {
+  const pts = resample(pts0);
+  const out: XZ[] = [pts[0]];
+  const bend = (a: XZ, b: XZ) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+    let d = 0;
+    for (const o of [offset - halfW, offset, offset + halfW]) {
+      const ax = a[0] + nx * o, az = a[1] + nz * o, bx = b[0] + nx * o, bz = b[1] + nz * o;
+      const ha = terrain.at(ax, az), hb = terrain.at(bx, bz);
+      for (const k of [0.25, 0.5, 0.75]) d = Math.max(d, Math.abs(terrain.at(ax + (bx - ax) * k, az + (bz - az) * k) - (ha + (hb - ha) * k)));
+    }
+    return d;
+  };
+  const push = (a: XZ, b: XZ, depth: number) => {
+    if (depth < 3 && Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.7 && bend(a, b) > 0.04) {
+      const m: XZ = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      push(a, m, depth + 1);
+      push(m, b, depth + 1);
+    } else out.push(b);
+  };
+  for (let i = 1; i < pts.length; i++) push(pts[i - 1], pts[i], 0);
+  return out;
+}
 
 function resample(pts: XZ[]): XZ[] {
   const out: XZ[] = [pts[0]];
@@ -34,8 +63,11 @@ class RibbonBuilder {
   constructor(private terrain: Terrain, private meters: number) {}
   add(pts0: XZ[], halfW: number, lift: number, offset = 0) {
     if (pts0.length < 2) return;
-    const pts = resample(pts0);
-    const n = pts.length, base = this.pos.length / 3;
+    const pts = resampleDraped(pts0, this.terrain, halfW, offset);
+    const n = pts.length, base = this.pos.length / 3, idxStart = this.idx.length;
+    // columns across: every vertex is draped on its own ground, so wide roads need a few across to follow a
+    // cross-slope instead of bridging it (a straight edge-to-edge span would float or dig in)
+    const cols = Math.max(2, Math.ceil((2 * halfW) / MAX_ACROSS) + 1);
     let s = 0;
     for (let i = 0; i < n; i++) {
       // averaged tangent with miter limited to 2x
@@ -52,31 +84,57 @@ class RibbonBuilder {
         scale = 1 / Math.max(0.5, dot);
       }
       if (i > 0) s += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
-      for (const side of [-1, 1]) {
-        const o = offset + side * halfW * scale;
+      for (let c = 0; c < cols; c++) {
+        const f = c / (cols - 1); // 0 = left edge, 1 = right edge
+        const o = offset + (f * 2 - 1) * halfW * scale;
         const x = p[0] + nx * o, z = p[1] + nz * o;
-        // follow terrain at both the centre and the edge so wide roads do not dig in on cross slopes
-        const y = Math.max(this.terrain.at(x, z), this.terrain.at(p[0] + nx * offset, p[1] + nz * offset)) + lift;
+        const y = this.terrain.at(x, z) + lift;
         this.pos.push(x, y, z);
         this.uv.push(x / this.meters, z / this.meters);
-        this.along.push(s, side * 0.5 + 0.5);
+        this.along.push(s, f);
       }
       if (i > 0) {
-        const k = base + (i - 1) * 2;
-        // (k, k+1) previous pair, (k+2, k+3) this pair; left=-1 (k), right=+1 (k+1)
-        this.idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+        const k0 = base + (i - 1) * cols, k1 = base + i * cols;
+        // (k0+c, k0+c+1) previous row, (k1+c, k1+c+1) this row
+        for (let c = 0; c < cols - 1; c++) this.idx.push(k0 + c, k0 + c + 1, k1 + c, k0 + c + 1, k1 + c + 1, k1 + c);
       }
     }
+    this.clearCrests(base, idxStart, lift);
+  }
+  /**
+   * Vertices sit on the ground, but a triangle spanning a terrain crease (a crest between its vertices) would let
+   * the grass poke through. Lift the vertices of such triangles by the excess found at edge and centre samples
+   * (capped, so nothing floats visibly).
+   */
+  private clearCrests(v0: number, i0: number, lift: number) {
+    const P = this.pos, T = this.terrain, n = P.length / 3 - v0;
+    if (n <= 0) return;
+    const raise = new Float32Array(n);
+    const ex = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, k: number) => T.at(ax + (bx - ax) * k, az + (bz - az) * k) - (ay + (by - ay) * k);
+    for (let t = i0; t < this.idx.length; t += 3) {
+      const a = this.idx[t], b = this.idx[t + 1], c = this.idx[t + 2];
+      const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
+      const bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2];
+      const cx = P[c * 3], cy = P[c * 3 + 1], cz = P[c * 3 + 2];
+      let e = T.at((ax + bx + cx) / 3, (az + bz + cz) / 3) - (ay + by + cy) / 3;
+      for (const k of [0.25, 0.5, 0.75]) e = Math.max(e, ex(ax, ay, az, bx, by, bz, k), ex(bx, by, bz, cx, cy, cz, k), ex(cx, cy, cz, ax, ay, az, k));
+      if (e <= -0.02) continue;
+      // the ribbon's own lift already clears 0.02 below it; raise the rest, plus that margin
+      const r = Math.min(Math.max(0, 0.27 - lift), e + 0.02);
+      for (const v of [a, b, c]) raise[v - v0] = Math.max(raise[v - v0], r);
+    }
+    for (let i = 0; i < n; i++) P[(v0 + i) * 3 + 1] += raise[i];
   }
   /** Flat quad strip pieces (dashes, stripes): explicit corners, draped. */
   quad(a: XZ, b: XZ, c: XZ, d: XZ, lift: number) {
-    const base = this.pos.length / 3;
+    const base = this.pos.length / 3, idxStart = this.idx.length;
     for (const p of [a, b, c, d]) {
       this.pos.push(p[0], this.terrain.at(p[0], p[1]) + lift, p[1]);
       this.uv.push(p[0] / this.meters, p[1] / this.meters);
       this.along.push(0, 0);
     }
     this.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    this.clearCrests(base, idxStart, lift);
   }
   build(): THREE.BufferGeometry | null {
     if (!this.idx.length) return null;

@@ -121,8 +121,12 @@ export function campusImage(d: CampusData, scale = 1.25): MapImage {
 }
 
 export function toLatLon(d: CampusData, x: number, z: number) {
-  const lat = d.origin.lat - z / 110540;
-  const lon = d.origin.lon + x / (111320 * Math.cos((d.origin.lat * Math.PI) / 180));
+  // WGS84 meters per degree at the origin latitude (same projection as scripts/build-campus.mjs)
+  const f = (d.origin.lat * Math.PI) / 180;
+  const mLat = 111132.92 - 559.82 * Math.cos(2 * f) + 1.175 * Math.cos(4 * f) - 0.0023 * Math.cos(6 * f);
+  const mLon = 111412.84 * Math.cos(f) - 93.5 * Math.cos(3 * f) + 0.118 * Math.cos(5 * f);
+  const lat = d.origin.lat - z / mLat;
+  const lon = d.origin.lon + x / mLon;
   return { lat, lon };
 }
 

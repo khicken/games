@@ -49,6 +49,8 @@ export function triangulate(poly: XZ[], holes?: XZ[][]): { pts: XZ[]; idx: numbe
 /**
  * Terrain sampler matching the ground mesh exactly: the mesh is a grid of `sub` x the data step with vertices
  * from bilinear samples, split along one diagonal. Sampling the same triangles means paths and props never sink.
+ * `sub` < 1 coarsens instead (0.5 = every other data sample); the mesh then stops up to one coarse cell short of
+ * the data edge.
  */
 export function createTerrain(data: CampusData, sub: number) {
   const t = data.terrain, b = data.bounds;
@@ -59,7 +61,7 @@ export function createTerrain(data: CampusData, sub: number) {
     return (h[j * c + i] * (1 - u) + h[j * c + i + 1] * u) * (1 - v) + (h[(j + 1) * c + i] * (1 - u) + h[(j + 1) * c + i + 1] * u) * v;
   };
   const step = t.step / sub;
-  const cols = (t.cols - 1) * sub + 1, rows = (t.rows - 1) * sub + 1;
+  const cols = Math.floor((t.cols - 1) * sub + 1e-6) + 1, rows = Math.floor((t.rows - 1) * sub + 1e-6) + 1;
   const H = new Float32Array(cols * rows);
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) H[j * cols + i] = bil(b.minX + i * step, b.minZ + j * step);
   const x1 = b.minX + (cols - 1) * step, z1 = b.minZ + (rows - 1) * step;

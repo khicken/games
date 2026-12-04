@@ -8,9 +8,9 @@ import type * as THREE from "three";
 // ---------------------------------------------------------------------------------------------
 // World space
 // Meters. +x = east, +z = south (so -z = north), +y = up. Origin = ORIGIN in campus data.
-// Projection (equirectangular, fine at campus scale):
-//   x = (lon - ORIGIN.lon) * 111320 * cos(ORIGIN.lat * PI/180)
-//   z = -(lat - ORIGIN.lat) * 110540
+// Projection (equirectangular about the origin, WGS84 meters per degree at phi = ORIGIN.lat):
+//   x = (lon - ORIGIN.lon) * (111412.84 cos(phi) - 93.5 cos(3 phi))      (~83,491 m/deg)
+//   z = -(lat - ORIGIN.lat) * (111132.92 - 559.82 cos(2 phi) + 1.175 cos(4 phi))   (~111,064 m/deg)
 // Yaw: radians, 0 = facing -z (north), increasing counter-clockwise seen from above (three.js rotation.y).
 // ---------------------------------------------------------------------------------------------
 

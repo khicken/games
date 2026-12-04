@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import type { Building, Buildings, Collider, Quality, World, XZ } from "./contracts";
 import { Geo } from "./buildings-geo";
-import { band, cap, groundRange, makeMats, MAT_KEYS, newKit, rev, snowUniform, walls, type Kit } from "./buildings-kit";
+import { band, cap, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { buildLandmark, HERO } from "./landmarks";
@@ -69,7 +69,8 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const { lo, hi } = groundRange(k.world, outer);
   const H = Math.max(3, b.height || 10);
   const base = lo - 0.4;
-  const top = Math.max(lo + H, hi + 2.5);
+  // on a steep site keep at least one storey above the highest ground (the uphill side reads as a building)
+  const top = Math.max(lo + H, hi + Math.min(H, 4.5));
   const y0 = b.minHeight ? lo + b.minHeight : base;
   const fk = facOverride ?? facadeFor(b, r);
   const fac = facadeTex(fk);
@@ -146,7 +147,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   }
 
   // Entrance: a door bay with a canopy on the longest street-facing wall.
-  if (detail && H >= 6 && fk !== "garage") entrance(k, outer, lo, fk, r);
+  if (detail && H >= 6 && fk !== "garage") entrance(k, outer, lo, fk, r, b.name);
 
   const yTop = (roofTop + top) / 2 + 0.6;
   addColliders(k, outer, holes, y0, yTop);
@@ -218,31 +219,84 @@ function pitchedRoof(k: Kit, ob: ReturnType<typeof obb>, top: number, rh: number
   }
 }
 
-// A recessed dark door with a stone surround and a little canopy, centered on the longest wall.
-function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => number) {
-  let best = -1, bl = 0;
+// A recessed dark door with a stone surround and a little canopy. The door goes on a long wall where the ground
+// right outside is low and level (and ideally a path passes), its sill just above that ground; where the ground
+// still falls away in front, a landing and a few steps lead down to it.
+const SILL = 0.08; // m: door sill above the highest ground across its front
+function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => number, name?: string) {
+  const W = k.world;
+  let maxL = 0;
+  for (let i = 0; i < outer.length; i++) {
+    const a = outer[i], b = outer[(i + 1) % outer.length];
+    maxL = Math.max(maxL, Math.hypot(b[0] - a[0], b[1] - a[1]));
+  }
+  if (maxL < 8) return;
+  const tPref = 0.3 + r() * 0.4;
+  const near = (x: number, z: number) => {
+    const s = W.surfaceAt(x, z);
+    return s === "path" || s === "road" || s === "stone";
+  };
+  let best: { mx: number; mz: number; dx: number; dz: number; top: number; low: number } | null = null, bestS = -Infinity;
   for (let i = 0; i < outer.length; i++) {
     const a = outer[i], b = outer[(i + 1) % outer.length];
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (l > bl) (bl = l), (best = i);
+    if (l < 8) continue;
+    const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, nx = dz, nz = -dx;
+    for (const t of [tPref, 0.25, 0.5, 0.75]) {
+      const mx = a[0] + (b[0] - a[0]) * t, mz = a[1] + (b[1] - a[1]) * t;
+      // ground across the door's front (1.6 m each side) and on the 1.2 m landing
+      let top = -Infinity, low = Infinity;
+      for (const s of [-1.6, 0, 1.6])
+        for (const o of [0.25, 1.2]) {
+          const h = W.heightAt(mx + dx * s + nx * o, mz + dz * s + nz * o);
+          top = Math.max(top, h);
+          low = Math.min(low, h);
+        }
+      const out = W.heightAt(mx + nx * 3, mz + nz * 3);
+      const path = near(mx + nx * 2.5, mz + nz * 2.5) || near(mx + nx * 5, mz + nz * 5);
+      // low ground (near the building's floor line), level in front, not facing up a bank, on a path, long wall
+      const sc = -(top - lo) * 1.2 - (top - low) * 2 - Math.max(0, out - top) * 1.5 - Math.max(0, top - out - 0.3) * 0.6 + (path ? 2.5 : 0) + (l / maxL) * 1.5 + (t === tPref ? 0.2 : 0);
+      if (sc > bestS) (bestS = sc), (best = { mx, mz, dx, dz, top, low });
+    }
   }
-  if (bl < 8) return;
-  const a = outer[best], b = outer[(best + 1) % outer.length];
-  const t = 0.3 + r() * 0.4;
-  const mx = a[0] + (b[0] - a[0]) * t, mz = a[1] + (b[1] - a[1]) * t;
-  const dx = (b[0] - a[0]) / bl, dz = (b[1] - a[1]) / bl;
+  if (!best) return;
+  const { mx, mz, dx, dz } = best;
   const nx = dz, nz = -dx; // outward
-  const yaw = Math.atan2(-dz, dx); // local +x along the wall, local +z = outward? check: (sin yaw, cos yaw) = (-dz... )
-  // Frame: local z axis maps to (s, c) = (sin yaw, cos yaw) = (-dz, dx) = -outward. So outward = local -z.
+  const yaw = Math.atan2(-dz, dx); // box frame: local +x along the wall, local -z outward
+  const y = best.top + SILL;
   const door = (w: number, h: number, depth: number, col: string, g: Geo) => {
-    g.setCol(col).box(mx + nx * depth / 2, lo, mz + nz * depth / 2, w, h, depth, yaw);
+    g.setCol(col).box(mx + nx * depth / 2, y, mz + nz * depth / 2, w, h, depth, yaw);
   };
   const surround = fk === "modern" || fk === "glass" || fk === "concrete" ? "#5d646b" : "#d8cfbd";
   door(3.0, 3.6, 0.35, surround, k.g.plain);
   door(2.2, 2.9, 0.42, "#1c2228", k.g.dark);
   // canopy
-  k.g.plain.setCol(fk === "brick" || fk === "stone" || fk === "dorm" ? "#3a3f45" : "#9aa1a8").box(mx + nx * 1.0, lo + 3.4, mz + nz * 1.0, 3.6, 0.22, 2.0, yaw);
-  k.lights.push({ x: mx + nx * 0.9, y: lo + 3.1, z: mz + nz * 0.9, r: 2.4, color: "#ffd59a" });
+  k.g.plain.setCol(fk === "brick" || fk === "stone" || fk === "dorm" ? "#3a3f45" : "#9aa1a8").box(mx + nx * 1.0, y + 3.4, mz + nz * 1.0, 3.6, 0.22, 2.0, yaw);
+  // landing (always: a threshold slab) and steps down while the ground keeps falling away
+  const stone = k.g.ashlar.setCol(fk === "stone" ? "#cbbd9f" : "#d2cdc2");
+  const slab = (o0: number, o1: number, w: number, topY: number) => {
+    let gl = Infinity;
+    for (const s of [-w / 2, 0, w / 2]) for (const o of [o0, o1]) gl = Math.min(gl, W.heightAt(mx + dx * s + nx * o, mz + dz * s + nz * o));
+    const bot = Math.min(gl, topY) - 0.3;
+    const cx = mx + nx * (o0 + o1) / 2, cz = mz + nz * (o0 + o1) / 2;
+    stone.box(cx, bot, cz, w, topY - bot, o1 - o0, yaw);
+    if (topY - gl > 0.12) {
+      // walkable: an AABB around the rotated slab, trimmed so diagonal walls don't grow a wide shelf
+      const hx = (Math.abs(dx) * w + Math.abs(nx) * (o1 - o0)) / 2, hz = (Math.abs(dz) * w + Math.abs(nz) * (o1 - o0)) / 2;
+      k.colliders.push({ minX: cx - hx * 0.8, maxX: cx + hx * 0.8, minY: bot, maxY: topY, minZ: cz - hz * 0.8, maxZ: cz + hz * 0.8 });
+    }
+    return gl;
+  };
+  let o = 1.3;
+  let gl = slab(0, o, 3.4, y);
+  let stepTop = y;
+  for (let n = 0; n < 14 && stepTop - gl > 0.3; n++) {
+    stepTop -= Math.min(0.17, (stepTop - gl) / 2);
+    gl = slab(o, o + 0.32, 2.8, stepTop);
+    o += 0.32;
+  }
+  k.lights.push({ x: mx + nx * 0.9, y: y + 3.1, z: mz + nz * 0.9, r: 2.4, color: "#ffd59a" });
+  k.doors.push({ x: mx + nx * 0.5, z: mz + nz * 0.5, y, ground: W.heightAt(mx + nx * 0.5, mz + nz * 0.5), nx, nz, name, steps: o > 1.3 ? Math.round((o - 1.3) / 0.32) : 0 });
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -251,6 +305,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
   const group = new THREE.Group();
   group.name = "buildings";
   const kit = newKit(world, quality);
+  setWallGround((x, z) => world.heightAt(x, z));
 
   // Landmarks: the largest footprint tagged with a hero id gets the hand-built model.
   const heroFor = new Map<string, Building>();
@@ -282,6 +337,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
     console.warn("street details failed", e);
   }
 
+  setWallGround(null);
   const mats = makeMats();
   const meshes: THREE.Mesh[] = [];
   for (const key of MAT_KEYS) {
@@ -321,6 +377,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
   }
 
   world.addColliders(kit.colliders);
+  group.userData.doors = kit.doors; // dev audits read door sills from the scene graph
   scene.add(group);
 
   let lastNight = -1;

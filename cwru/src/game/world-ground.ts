@@ -4,7 +4,7 @@
 
 import * as THREE from "three";
 import type { Area, CampusData } from "./contracts";
-import { addSnow, currentSeason, ENV } from "./render-env";
+import { currentSeason, ENV } from "./render-env";
 import { asphaltTexture, brickPathTexture, dirtTexture, grassTexture, noiseTexture, plazaTexture, snowTexture } from "./textures";
 import { ringArea, type Terrain } from "./world-geom";
 
@@ -38,7 +38,18 @@ function areaSurface(a: Area): number {
   }
 }
 
-export function createGround(data: CampusData, terrain: Terrain, quality: string): Ground {
+/** Coarse ground beyond the map (see CampusExtra.far): heights on a row-major grid from (x0, z0). */
+export interface FarField {
+  step: number;
+  x0: number;
+  z0: number;
+  cols: number;
+  rows: number;
+  h: ArrayLike<number>;
+  lake: number;
+}
+
+export function createGround(data: CampusData, terrain: Terrain, quality: string, far?: FarField | null): Ground {
   const group = new THREE.Group();
   group.name = "ground";
   const b = data.bounds;
@@ -124,8 +135,9 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
   // lawn tint (rgb) and leaf litter under trees (a), per season
   const seasonTint =
     season === "summer" ? new THREE.Vector4(1.0, 1.04, 0.92, 0.12) : season === "spring" ? new THREE.Vector4(1.04, 1.08, 0.86, 0.1) : season === "fall" ? new THREE.Vector4(1.06, 1.0, 0.82, 0.45) : new THREE.Vector4(0.98, 0.98, 0.9, 0.3);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
-  mat.onBeforeCompile = (sh) => {
+  // One shader for the map and the far field. FAR_FIELD skips the splat (there is no landuse data out there) and
+  // paints a hazy city-of-trees canopy instead, with Lake Erie from a per-vertex flag.
+  const patch = (sh: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(sh.uniforms, {
       tSplatA: { value: texA },
       tSplatB: { value: texB },
@@ -141,10 +153,11 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
       uWet: ENV.wet,
       uCam: ENV.camPos,
       uSeason: { value: seasonTint },
+      uFarCrown: { value: farCrown },
     });
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vGW;")
-      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      .replace("#include <common>", "#include <common>\nvarying vec3 vGW;\n#ifdef FAR_FIELD\nattribute float aLake;\nvarying float vLake;\n#endif")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef FAR_FIELD\nvLake = aLake;\n#endif");
     sh.fragmentShader = sh.fragmentShader
       .replace(
         "#include <common>",
@@ -155,14 +168,28 @@ uniform vec4 uBounds;
 uniform float uSnow, uWet;
 uniform vec3 uCam;
 uniform vec4 uSeason; // rgb lawn tint, a = leaf litter amount under trees
+#ifdef FAR_FIELD
+varying float vLake;
+uniform vec3 uFarCrown;
+float farHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float farNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(farHash(i), farHash(i + vec2(1.0, 0.0)), f.x), mix(farHash(i + vec2(0.0, 1.0)), farHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+#endif
 `,
       )
       .replace(
         "#include <map_fragment>",
         `
   vec2 sUV = (vGW.xz - uBounds.xy) / uBounds.zw;
+#ifdef FAR_FIELD
+  vec3 sa = vec3(0.0), sb = vec3(0.0);
+#else
   vec3 sa = texture2D(tSplatA, sUV).rgb;
   vec3 sb = texture2D(tSplatB, sUV).rgb;
+#endif
   // the splat is 1 m/px: sharpen the bilinear ramp so paving edges read crisp instead of smeared
   sa = smoothstep(0.25, 0.75, sa);
   sb = smoothstep(0.25, 0.75, sb);
@@ -174,6 +201,22 @@ uniform vec4 uSeason; // rgb lawn tint, a = leaf litter amount under trees
   gr = mix(gr, gr * vec3(1.06, 1.03, 0.82), smoothstep(0.62, 0.88, macro2) * 0.3);
   gr *= uSeason.rgb;
   vec3 col = gr;
+#ifdef FAR_FIELD
+  // Cleveland Heights from afar: mostly tree crowns, with lawns and roofs showing through in soft patches. Only
+  // low-frequency inputs here (the lawn texture's average colour, coarse noise), so nothing shimmers at range.
+  vec3 lawnAvg = texture2D(tGrass, vGW.xz / 8.0, 12.0).rgb * uSeason.rgb;
+  // procedural value noise, not the noise texture: at grazing range the texture mips down to its flat average
+  float n1 = farNoise(vGW.xz / 420.0) * 2.0 - 1.0;
+  float n2 = farNoise(vGW.xz / 1500.0 + 7.3) * 2.0 - 1.0;
+  float n3 = farNoise(vGW.xz / 160.0 + 3.1) * 2.0 - 1.0;
+  float trees = smoothstep(-0.35, 0.3, n1 * 0.7 + n2 * 0.5);
+  vec3 crown = uFarCrown * (0.85 + 0.3 * clamp(n3, -1.0, 1.0));
+  col = mix(lawnAvg * (0.92 + 0.1 * clamp(n3, -1.0, 1.0)), crown, trees);
+  col = mix(col, vec3(0.42, 0.39, 0.38), smoothstep(0.0, 0.6, n3) * (1.0 - trees) * 0.6);
+  // hand over from the map lawn at the seam to the canopy over the first ~100 m
+  vec2 out2 = max(max(uBounds.xy - vGW.xz, vGW.xz - uBounds.xy - uBounds.zw), 0.0);
+  col = mix(gr, col, smoothstep(15.0, 120.0, length(out2)));
+#endif
   col = mix(col, texture2D(tPlaza, vGW.xz / 4.0).rgb, sa.r);
   col = mix(col, texture2D(tAsphalt, vGW.xz / 6.0).rgb * 0.95, sa.g);
   // under trees / planting beds: deeper, cooler grass with a little leaf litter or mulch, never bare mud
@@ -191,6 +234,10 @@ uniform vec4 uSeason; // rgb lawn tint, a = leaf litter amount under trees
   vec3 snowCol = texture2D(tSnow, vGW.xz / 10.0).rgb * mix(0.95, 1.03, macro); // drifts: gentle large-scale variation
   col = mix(col, snowCol, clamp(sn, 0.0, 1.0));
   col *= mix(1.0, 0.72, uWet * (1.0 - sn));
+#ifdef FAR_FIELD
+  float lk = smoothstep(0.5, 1.0, vLake);
+  col = mix(col, mix(vec3(0.16, 0.27, 0.31), vec3(0.78, 0.83, 0.87), smoothstep(0.6, 0.9, uSnow)), lk);
+#endif
   diffuseColor.rgb *= col;
   float gPaved = paved;
   float gSnow = clamp(sn, 0.0, 1.0);
@@ -206,7 +253,10 @@ uniform vec4 uSeason; // rgb lawn tint, a = leaf litter amount under trees
         `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, 0.8, gPaved);
   roughnessFactor = mix(roughnessFactor, 0.35, uWet * gPaved);
-  roughnessFactor = mix(roughnessFactor, 0.9, gSnow);`,
+  roughnessFactor = mix(roughnessFactor, 0.9, gSnow);
+#ifdef FAR_FIELD
+  roughnessFactor = mix(roughnessFactor, 0.3, lk);
+#endif`,
       )
       .replace(
         "#include <emissivemap_fragment>",
@@ -214,7 +264,16 @@ uniform vec4 uSeason; // rgb lawn tint, a = leaf litter amount under trees
   totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * glint * 2.5;`,
       );
   };
+  // far-field tree crowns per season: summer/spring green, fall rust, winter bare grey-brown twigs
+  const farCrown =
+    season === "fall" ? new THREE.Color(0.36, 0.25, 0.12) : season === "winter" ? new THREE.Color(0.24, 0.22, 0.2) : season === "spring" ? new THREE.Color(0.2, 0.33, 0.13) : new THREE.Color(0.15, 0.27, 0.1);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
+  mat.onBeforeCompile = patch;
   mat.customProgramCacheKey = () => "cwru-ground";
+  const farMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  farMat.defines = { FAR_FIELD: "" };
+  farMat.onBeforeCompile = patch;
+  farMat.customProgramCacheKey = () => "cwru-ground-far";
 
   // ---- Terrain mesh in chunks (frustum culled separately).
   const CH = quality === "low" ? 48 : 64; // cells per chunk side
@@ -251,48 +310,13 @@ uniform vec4 uSeason; // rgb lawn tint, a = leaf litter amount under trees
       group.add(m);
     }
 
-  // ---- Skirt beyond the mapped area so the horizon is never a cliff: a flat ring at the mean edge height.
-  let edge = 0, ne = 0;
-  for (let i = 0; i < cols; i++) { edge += TH[i] + TH[(rows - 1) * cols + i]; ne += 2; }
-  edge /= ne;
-  const skirtMat = addSnow(new THREE.MeshStandardMaterial({ color: 0x5c7a3e, roughness: 1 }), 1, "skirt");
-  const skirtGeo = new THREE.BufferGeometry();
-  {
-    const x0 = terrain.minX, z0 = terrain.minZ, x1 = terrain.maxX, z1 = terrain.maxZ, R = 6000;
-    const inner: [number, number, number][] = [], outer: [number, number, number][] = [];
-    const N = 24;
-    const push = (x: number, z: number) => inner.push([x, terrain.at(x, z) - 0.05, z]);
-    for (let k = 0; k < N; k++) push(x0 + ((x1 - x0) * k) / N, z0);
-    for (let k = 0; k < N; k++) push(x1, z0 + ((z1 - z0) * k) / N);
-    for (let k = 0; k < N; k++) push(x1 - ((x1 - x0) * k) / N, z1);
-    for (let k = 0; k < N; k++) push(x0, z1 - ((z1 - z0) * k) / N);
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    for (const p of inner) {
-      const a = Math.atan2(p[2] - cz, p[0] - cx);
-      outer.push([cx + Math.cos(a) * R, edge - 4, cz + Math.sin(a) * R]);
-    }
-    const pos: number[] = [], idx: number[] = [];
-    const n = inner.length;
-    for (const p of inner) pos.push(...p);
-    for (const p of outer) pos.push(...p);
-    for (let k = 0; k < n; k++) {
-      const a = k, bb = (k + 1) % n, c = n + ((k + 1) % n), d = n + k;
-      idx.push(a, bb, c, a, c, d);
-    }
-    skirtGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    skirtGeo.setIndex(idx);
-    skirtGeo.computeVertexNormals();
-    // make sure normals face up
-    const nrm = skirtGeo.getAttribute("normal") as THREE.BufferAttribute;
-    if (nrm.getY(0) < 0) {
-      const ix = skirtGeo.getIndex()!;
-      for (let k = 0; k < ix.count; k += 3) { const t = ix.getX(k + 1); ix.setX(k + 1, ix.getX(k + 2)); ix.setX(k + 2, t); }
-      skirtGeo.computeVertexNormals();
-    }
-  }
-  const skirt = new THREE.Mesh(skirtGeo, skirtMat);
-  skirt.receiveShadow = false;
-  group.add(skirt);
+  // ---- Far field beyond the mapped area: real coarse ground out past the fog, stitched to the map edge.
+  const farGeo = far ? farFieldGeometry(terrain, far) : flatFarGeometry(terrain);
+  const farMesh = new THREE.Mesh(farGeo, farMat);
+  farMesh.name = "far-field";
+  farMesh.receiveShadow = false;
+  farMesh.matrixAutoUpdate = false;
+  group.add(farMesh);
 
   return {
     group,
@@ -303,11 +327,138 @@ uniform vec4 uSeason; // rgb lawn tint, a = leaf litter amount under trees
     },
     dispose() {
       for (const g of geos) g.dispose();
-      skirtGeo.dispose();
+      farGeo.dispose();
       mat.dispose();
-      skirtMat.dispose();
+      farMat.dispose();
       texA.dispose();
       texB.dispose();
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Far field geometry. A tensor grid whose lines run 100 m apart around the map and widen geometrically outward
+// (a few thousand triangles out to 5 km), with a rectangular hole around the map. A stitch band zips the map's
+// exact edge vertices (every terrain vertex, so no cracks) to the hole's border vertices; band heights blend
+// linearly from the map edge to the coarse DEM over 60..160 m. Earth curvature drops the distant ground a little.
+
+const EARTH_R = 6371000;
+
+function farFieldGeometry(terrain: Terrain, far: FarField): THREE.BufferGeometry {
+  const fx1 = far.x0 + (far.cols - 1) * far.step, fz1 = far.z0 + (far.rows - 1) * far.step;
+  const farH = (x: number, z: number) => {
+    const u0 = Math.min(far.cols - 1.0001, Math.max(0, (x - far.x0) / far.step));
+    const v0 = Math.min(far.rows - 1.0001, Math.max(0, (z - far.z0) / far.step));
+    const i = Math.floor(u0), j = Math.floor(v0), u = u0 - i, v = v0 - j, h = far.h, c = far.cols;
+    return (h[j * c + i] * (1 - u) + h[j * c + i + 1] * u) * (1 - v) + (h[(j + 1) * c + i] * (1 - u) + h[(j + 1) * c + i + 1] * u) * v;
+  };
+  const S = 100;
+  const axis = (lo: number, hi: number, min: number, max: number) => {
+    const h0 = Math.floor((lo - 60) / S) * S, h1 = Math.ceil((hi + 60) / S) * S;
+    const mid: number[] = [];
+    for (let v = h0; v <= h1 + 1e-6; v += S) mid.push(v);
+    const left: number[] = [], right: number[] = [];
+    for (let v = h0, s = S; v > min; ) { s *= 1.25; v = v - s - min < s * 0.6 ? min : v - s; left.push(v); }
+    for (let v = h1, s = S; v < max; ) { s *= 1.25; v = max - v - s < s * 0.6 ? max : v + s; right.push(v); }
+    return { a: [...left.reverse(), ...mid, ...right], i0: left.length, i1: left.length + mid.length - 1 };
+  };
+  const ax = axis(terrain.minX, terrain.maxX, far.x0, fx1), az = axis(terrain.minZ, terrain.maxZ, far.z0, fz1);
+  const nx = ax.a.length, nz = az.a.length;
+  const cx = (terrain.minX + terrain.maxX) / 2, cz = (terrain.minZ + terrain.maxZ) / 2;
+  const pos: number[] = [], lake: number[] = [], idx: number[] = [];
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const x = ax.a[i], z = az.a[j], h = farH(x, z);
+      pos.push(x, h - ((x - cx) ** 2 + (z - cz) ** 2) / (2 * EARTH_R), z);
+      lake.push(h <= far.lake + 0.05 ? 1 : 0);
+    }
+  const node = (i: number, j: number) => j * nx + i;
+  for (let j = 0; j < nz - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      if (i >= ax.i0 && i < ax.i1 && j >= az.i0 && j < az.i1) continue; // the hole
+      const a = node(i, j), b = node(i + 1, j), c = node(i + 1, j + 1), d = node(i, j + 1);
+      idx.push(a, c, b, a, d, c);
+    }
+  // stitch band: inner loop = map edge vertices, outer loop = hole border nodes, side by side (corners shared)
+  const { cols, rows, H, step } = terrain;
+  const inner = (gi: number, gj: number) => {
+    pos.push(terrain.minX + gi * step, H[gj * cols + gi], terrain.minZ + gj * step);
+    lake.push(0);
+    return pos.length / 3 - 1;
+  };
+  const innerIds: number[] = [];
+  const side = (A: number[], tA: number[], B: number[], tB: number[]) => {
+    let p = 0, q = 0;
+    while (p < A.length - 1 || q < B.length - 1) {
+      if (q >= B.length - 1 || (p < A.length - 1 && tA[p + 1] <= tB[q + 1])) { idx.push(A[p], A[p + 1], B[q]); p++; }
+      else { idx.push(A[p], B[q + 1], B[q]); q++; }
+    }
+  };
+  const ramp = (n: number) => Array.from({ length: n }, (_, k) => k / (n - 1));
+  // corner vertices of the map edge are shared between sides
+  const c00 = inner(0, 0), c10 = inner(cols - 1, 0), c11 = inner(cols - 1, rows - 1), c01 = inner(0, rows - 1);
+  innerIds.push(c00, c10, c11, c01);
+  const edgeRun = (fixed: "n" | "e" | "s" | "w") => {
+    const out: number[] = [];
+    if (fixed === "n") { out.push(c00); for (let i = 1; i < cols - 1; i++) out.push(inner(i, 0)); out.push(c10); }
+    if (fixed === "e") { out.push(c10); for (let j = 1; j < rows - 1; j++) out.push(inner(cols - 1, j)); out.push(c11); }
+    if (fixed === "s") { out.push(c11); for (let i = cols - 2; i > 0; i--) out.push(inner(i, rows - 1)); out.push(c01); }
+    if (fixed === "w") { out.push(c01); for (let j = rows - 2; j > 0; j--) out.push(inner(0, j)); out.push(c00); }
+    for (let k = 1; k < out.length - 1; k++) innerIds.push(out[k]);
+    return out;
+  };
+  const holeRun = (fixed: "n" | "e" | "s" | "w") => {
+    const out: number[] = [];
+    if (fixed === "n") for (let i = ax.i0; i <= ax.i1; i++) out.push(node(i, az.i0));
+    if (fixed === "e") for (let j = az.i0; j <= az.i1; j++) out.push(node(ax.i1, j));
+    if (fixed === "s") for (let i = ax.i1; i >= ax.i0; i--) out.push(node(i, az.i1));
+    if (fixed === "w") for (let j = az.i1; j >= az.i0; j--) out.push(node(ax.i0, j));
+    return out;
+  };
+  for (const f of ["n", "e", "s", "w"] as const) {
+    const A = edgeRun(f), B = holeRun(f);
+    side(A, ramp(A.length), B, ramp(B.length));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("aLake", new THREE.Float32BufferAttribute(lake, 1));
+  g.setIndex(idx);
+  faceUp(g);
+  g.computeVertexNormals();
+  // map-edge vertices: take the normal from the map's own slope, so the shading carries across the seam
+  const nrm = g.getAttribute("normal") as THREE.BufferAttribute;
+  const e = step;
+  for (const id of innerIds) {
+    const x = pos[id * 3], z = pos[id * 3 + 2];
+    const xl = Math.max(terrain.minX, x - e), xr = Math.min(terrain.maxX, x + e), zu = Math.max(terrain.minZ, z - e), zd = Math.min(terrain.maxZ, z + e);
+    const gx = (terrain.at(xr, z) - terrain.at(xl, z)) / (xr - xl), gz = (terrain.at(x, zd) - terrain.at(x, zu)) / (zd - zu);
+    const l = Math.hypot(gx, 1, gz);
+    nrm.setXYZ(id, -gx / l, 1 / l, -gz / l);
+  }
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** No far data (tests, mocks): a flat apron at the mean map-edge height, stitched the same way to the edge. */
+function flatFarGeometry(terrain: Terrain): THREE.BufferGeometry {
+  const { cols, rows, H } = terrain;
+  let edge = 0, ne = 0;
+  for (let i = 0; i < cols; i++) { edge += H[i] + H[(rows - 1) * cols + i]; ne += 2; }
+  edge /= ne;
+  const R = 6000, c = 2;
+  const h = new Float32Array(c * c).fill(edge - 2);
+  return farFieldGeometry(terrain, { step: 2 * R, x0: terrain.minX - R, z0: terrain.minZ - R, cols: c, rows: c, h, lake: -1e9 });
+}
+
+/** Flip any triangle whose normal points down. */
+function faceUp(g: THREE.BufferGeometry) {
+  const p = g.getAttribute("position") as THREE.BufferAttribute, ix = g.getIndex()!;
+  for (let k = 0; k < ix.count; k += 3) {
+    const a = ix.getX(k), b = ix.getX(k + 1), c = ix.getX(k + 2);
+    const ax = p.getX(a), az = p.getZ(a);
+    if ((p.getZ(b) - az) * (p.getX(c) - ax) - (p.getX(b) - ax) * (p.getZ(c) - az) < 0) {
+      ix.setX(k + 1, c);
+      ix.setX(k + 2, b);
+    }
+  }
 }

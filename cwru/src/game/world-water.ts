@@ -13,7 +13,11 @@ export interface Water {
   dispose(): void;
 }
 
-export function createWater(data: CampusData, waterY: Float32Array, inside: (x: number, z: number, i: number) => boolean): Water {
+/**
+ * `streams`: open stream centre lines (Doan Brook), samples [x, y, z, ...] with y = water surface. They are drawn
+ * as thin ribbons in the same mesh (one draw call), lying in the channel the data build carved for them.
+ */
+export function createWater(data: CampusData, waterY: Float32Array, inside: (x: number, z: number, i: number) => boolean, streams: readonly { w: number; pts: ArrayLike<number> }[] = []): Water {
   const group = new THREE.Group();
   group.name = "water";
   const pos: number[] = [], idx: number[] = [];
@@ -31,6 +35,25 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
     for (let k = 0; k < tri.length; k += 3) idx.push(base + tri[k], base + tri[k + 2], base + tri[k + 1]);
     list.push({ i, y, box: [x0, z0, x1, z1] });
   });
+  for (const s of streams) {
+    const p = s.pts, n = p.length / 3, hw = s.w / 2;
+    if (n < 2) continue;
+    const base = pos.length / 3;
+    for (let k = 0; k < n; k++) {
+      const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
+      let tx = p[b * 3] - p[a * 3], tz = p[b * 3 + 2] - p[a * 3 + 2];
+      const l = Math.hypot(tx, tz) || 1;
+      tx /= l;
+      tz /= l;
+      // taper the ends so a run does not stop in a square edge
+      const w = hw * (k === 0 || k === n - 1 ? 0.5 : 1);
+      pos.push(p[k * 3] - tz * w, p[k * 3 + 1], p[k * 3 + 2] + tx * w, p[k * 3] + tz * w, p[k * 3 + 1], p[k * 3 + 2] - tx * w);
+      if (k) {
+        const q = base + (k - 1) * 2;
+        idx.push(q, q + 1, q + 3, q, q + 3, q + 2);
+      }
+    }
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
