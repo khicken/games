@@ -8,7 +8,7 @@ import type { Labels } from "./contracts";
 const CSS = `
 .cl-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5;contain:strict}
 .cl{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;will-change:transform,opacity;
-  font-family:var(--font-display),"Titillium Web",Arial,sans-serif;transform-origin:50% 100%}
+  font-family:var(--font-display),"Source Serif 4",Georgia,serif;transform-origin:50% 100%}
 .cl-bub{position:relative;max-width:14rem;margin-bottom:.4rem;padding:.38rem .66rem;border-radius:.7rem;
   background:rgb(255 255 255/.9);color:#09143a;font-family:var(--font-sans),"Open Sans",Arial,sans-serif;
   font-size:.8rem;font-weight:500;line-height:1.3;text-align:center;box-shadow:0 .3rem 1.1rem rgb(9 20 58/.22);

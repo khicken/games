@@ -269,11 +269,13 @@ await A.page.keyboard.down("Shift");
 await sleep(2500);
 const scV = await W(A, () => window.__cwru.player.bike.v);
 await rshot(A, "scooter-3-riding");
+// let go first: riding steers toward the camera, so a sideways camera with W held turns you off the cleared path
+await A.page.keyboard.up("Shift");
+await A.page.keyboard.up("w");
 await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + 1.3, 0.15));
 await sleep(150);
 await rshot(A, "scooter-4-riding-side");
-await A.page.keyboard.up("Shift");
-await A.page.keyboard.up("w");
+await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw, 0.2));
 check("scooter speed is between running and the bike", scV > runV + 0.8 && scV < rideV1 - 1, `run ${runV.toFixed(1)}, scooter ${scV.toFixed(1)}, bike ${rideV1.toFixed(1)} m/s`);
 await sleep(1500);
 // E off away from a rack: it stays parked; then K: the scooter goes home and the board comes out
@@ -310,9 +312,13 @@ for (let i = 0; i < 10; i++) {
   await sleep(200);
   if ((await W(A, () => window.__cwru.player.state.anim)) === "push") pushSeen = true;
   if (i === 3) {
+    // same: release W while the camera looks sideways, then face forward again
+    await A.page.keyboard.up("w");
     await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + Math.PI / 2, 0.12));
     await sleep(60);
     await rshot(A, "skate-3-push-side");
+    await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw, 0.2));
+    await A.page.keyboard.down("w");
   }
   if (i === 6) await rshot(A, "skate-4-push-back");
 }

@@ -11,7 +11,7 @@ import { ICheck, ICopy, ICoin } from "./icons";
 import { Btn, Lbl, Segmented, Slider, Toggle, click, cx, type Device } from "./kit";
 import { playUi } from "@/game/audio";
 import { ControlsList, ShowTipsAgain } from "./hints";
-import { copyText, inviteLink, newRoomCode, type Prefs } from "./prefs";
+import { copyText, type Prefs } from "./prefs";
 
 export type SettingsPatch = Partial<Pick<Prefs, "quality" | "volume" | "sens" | "invertY">>;
 
@@ -47,41 +47,26 @@ export function SettingsBody({ prefs, auto, onChange, device, keys }: { prefs: P
   );
 }
 
-export function InviteBody({ room, onPrivate }: { room: string; onPrivate: (code: string) => void }) {
-  const priv = !/^campus-\d+$/.test(room);
+// One open world: everyone is on the same campus, so an invite is just the game's link.
+export function InviteBody() {
   const [copied, setCopied] = useState(false);
-  const link = priv ? inviteLink(room) : "";
+  const link = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "";
   return (
     <div className="flex flex-col gap-[1.1rem] px-[1.5rem] pt-[.8rem] pb-[1.5rem]">
-      {priv ? (
-        <>
-          <Lbl>Room code</Lbl>
-          <div className="flex items-center justify-between gap-[1rem]">
-            <div className="font-display text-[2.4rem] leading-none font-extralight tracking-[.3em]">{room}</div>
-            <Btn
-              size="sm"
-              variant="primary"
-              onClick={async () => {
-                setCopied(await copyText(link));
-                setTimeout(() => setCopied(false), 1800);
-              }}
-            >
-              {copied ? <ICheck /> : <ICopy />} {copied ? "Copied" : "Copy link"}
-            </Btn>
-          </div>
-          <p className="text-[.84rem] leading-relaxed font-light text-white/65">Send the link. Friends who open it join your private room.</p>
-          <div className="truncate rounded-full border border-white/10 px-[1rem] py-[.5rem] font-mono text-[.72rem] text-white/50">{link}</div>
-        </>
-      ) : (
-        <>
-          <p className="text-[.88rem] leading-relaxed font-light text-white/75">
-            You are on the public campus. Make a private room to play with only your friends. You get a code and a link to share.
-          </p>
-          <Btn variant="primary" size="lg" onClick={() => onPrivate(newRoomCode())}>
-            Make a private room
-          </Btn>
-        </>
-      )}
+      <p className="text-[.88rem] leading-relaxed font-light text-white/75">Everyone plays on the same campus. Send friends the link and meet up anywhere on the map.</p>
+      <div className="flex items-center gap-[.6rem]">
+        <div className="min-w-0 flex-1 truncate rounded-full border border-white/10 px-[1rem] py-[.6rem] font-mono text-[.72rem] text-white/60">{link}</div>
+        <Btn
+          size="sm"
+          variant="primary"
+          onClick={async () => {
+            setCopied(await copyText(link));
+            setTimeout(() => setCopied(false), 1800);
+          }}
+        >
+          {copied ? <ICheck /> : <ICopy />} {copied ? "Copied" : "Copy link"}
+        </Btn>
+      </div>
     </div>
   );
 }
@@ -96,7 +81,7 @@ function ProgressBody({ hud }: { hud: HudState }) {
       <div>
         <div className="flex items-end justify-between gap-[1rem]">
           <div>
-            <div className="font-display text-[2.4rem] leading-none font-extralight tracking-[.12em]">Level {p.level}</div>
+            <div className="font-display text-[2.4rem] leading-none font-normal tracking-[.01em]">Level {p.level}</div>
             <div className="lbl mt-[.5rem] text-[.6rem] text-sky/85">{p.title}</div>
           </div>
           <div className="lbl flex items-center gap-[.4rem] text-[.62rem] text-white/80" title="CaseCash">
@@ -120,7 +105,7 @@ function ProgressBody({ hud }: { hud: HudState }) {
             <div className="flex items-start gap-[.6rem]">
               <span className="mt-[.5rem] h-[.4rem] w-[.4rem] shrink-0 rotate-45 bg-orange" />
               <div className="min-w-0 flex-1">
-                <div className="font-display text-[1.15rem] leading-snug font-light tracking-[.04em]">{q.title}</div>
+                <div className="font-display text-[1.15rem] leading-snug font-normal tracking-[.04em]">{q.title}</div>
                 <div className="mt-[.3rem] text-[.84rem] leading-relaxed font-light text-white/65">{q.detail}</div>
               </div>
             </div>
@@ -149,30 +134,25 @@ export function PauseMenu({
   hud,
   prefs,
   auto,
-  room,
   onResume,
   onSettings,
   onCustomize,
   onMap,
   onDash,
-  onPrivate,
   onLeave,
 }: {
   hud: HudState;
   prefs: Prefs;
   auto: Quality;
-  room: string;
   onResume: () => void;
   onSettings: (p: SettingsPatch) => void;
   onCustomize: () => void;
   onMap: () => void;
   onDash?: () => void;
   onControls?: () => void;
-  onPrivate: (code: string) => void;
   onLeave: () => void;
 }) {
   const [page, setPage] = useState<Page>("you");
-  const priv = !/^campus-\d+$/.test(room);
   return (
     <div className="cwru-fade absolute inset-0 z-40 grid place-items-center bg-navy/30 p-[1rem] backdrop-blur-[2px]" onPointerDown={(e) => e.target === e.currentTarget && onResume()}>
       <div className="glass cwru-pop flex max-h-full w-full max-w-[50rem] overflow-hidden rounded-[1.4rem] max-sm:flex-col">
@@ -191,7 +171,7 @@ export function PauseMenu({
               Settings
             </Row>
             <Row active={page === "invite"} onClick={() => setPage(page === "invite" ? "you" : "invite")}>
-              {priv ? `Room ${room}` : "Invite friends"}
+              Invite friends
             </Row>
             <Row onClick={onLeave} danger>
               Leave
@@ -210,7 +190,7 @@ export function PauseMenu({
           <div key={page} className="cwru-fade">
             {page === "you" && <ProgressBody hud={hud} />}
             {page === "settings" && <SettingsBody prefs={prefs} auto={auto} onChange={onSettings} device={hud.device} keys />}
-            {page === "invite" && <InviteBody room={room} onPrivate={onPrivate} />}
+            {page === "invite" && <InviteBody />}
           </div>
         </div>
       </div>

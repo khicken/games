@@ -12,7 +12,7 @@ import { IconBtn, Key, cx, type Device } from "./kit";
 import { Minimap } from "./minimap";
 
 export function Wordmark({ className }: { className?: string }) {
-  return <span className={cx("font-display font-extralight tracking-[.42em] uppercase", className)}>CWRU Simulator</span>;
+  return <span className={cx("font-display font-normal tracking-[.01em]", className)}>CWRU Simulator</span>;
 }
 
 const fmtDist = (d: number) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`);
@@ -93,7 +93,7 @@ export function ClockWeather({ hud }: { hud: HudState }) {
   const Ic = hud.weather === "clear" && isNight(hud.clock) ? IMoon : WICON[hud.weather];
   return (
     <div className="on-world pointer-events-none flex flex-col items-center">
-      <div className="font-display text-[1.2rem] leading-none font-light tracking-[.14em] text-white tabular-nums">{hud.clock}</div>
+      <div className="font-display text-[1.2rem] leading-none font-normal tracking-[.01em] text-white tabular-nums">{hud.clock}</div>
       <div className="lbl mt-[.4rem] flex items-center gap-[.4rem] text-[.56rem] text-white/70">
         <Ic className="text-[.8rem]" />
         {WNAME[hud.weather]} · {Math.round(hud.temp)}°F

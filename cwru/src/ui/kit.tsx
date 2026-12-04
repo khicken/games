@@ -146,7 +146,7 @@ export function Slider({ value, min, max, step, onChange, label, fmt }: { value:
     <label className="flex flex-col gap-[.6rem]">
       <span className="flex items-baseline justify-between">
         <span className="lbl text-white/60">{label}</span>
-        <span className="font-display text-[.85rem] font-light tracking-[.08em] text-white tabular-nums">{fmt ? fmt(value) : value}</span>
+        <span className="font-display text-[.85rem] font-normal tracking-[.08em] text-white tabular-nums">{fmt ? fmt(value) : value}</span>
       </span>
       <input
         type="range"

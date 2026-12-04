@@ -44,6 +44,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   const [ready, setReady] = useState(false);
   const [auto, setAuto] = useState<Quality>("medium");
   const [screen, setScreen] = useState<"title" | "loading" | "game">("title");
+  // One open world: production always joins the public campus. Dev builds keep ?room= so test scripts get their own shard.
   const [room, setRoom] = useState<string | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -75,7 +76,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     setPrefs(p);
     setAuto(detectQuality());
     setMasterVolume(p.volume);
-    const r = new URLSearchParams(window.location.search).get("room");
+    const r = process.env.NODE_ENV !== "production" ? new URLSearchParams(window.location.search).get("room") : null;
     if (r && cleanRoom(r).length >= 4) setRoom(cleanRoom(r));
     setReady(true);
     void loadCampus().then(setCampus);
@@ -215,14 +216,6 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     setScreen("title");
   }, []);
 
-  const switchRoom = (code: string | null) => {
-    setRoom(code);
-    const u = new URL(window.location.href);
-    if (code) u.searchParams.set("room", code);
-    else u.searchParams.delete("room");
-    history.replaceState(null, "", u.toString());
-  };
-
   const applySettings = (p: SettingsPatch) => {
     const next = savePrefs(p);
     setPrefs(next);
@@ -277,7 +270,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   // Lab / test handle.
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
-    (window as unknown as { __ui?: unknown }).__ui = { open, play, setRoom: switchRoom, backdrop: bd };
+    (window as unknown as { __ui?: unknown }).__ui = { open, play, setRoom, backdrop: bd };
   });
 
   const saveLook = (l: AvatarLook, name: string) => {
@@ -302,13 +295,11 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
         <Title
           prefs={prefs}
           auto={auto}
-          room={room}
           online={online}
           backdrop={bd}
           shot={shot}
           onPlay={play}
           onAvatar={() => (playUi("open"), setTitleWardrobe(true))}
-          onRoom={switchRoom}
           onSettings={applySettings}
           onPlayAt={(id) => {
             travelTo.current = id;
@@ -363,20 +354,11 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
           hud={hud}
           prefs={prefs}
           auto={auto}
-          room={hud.room}
           onResume={() => open(null)}
           onSettings={applySettings}
           onCustomize={() => open("wardrobe")}
           onMap={() => open("map")}
           onDash={g.act ? () => (open(null), g.act?.({ t: "dashStart" })) : undefined}
-          onPrivate={(code) => {
-            switchRoom(code);
-            leave();
-            setTimeout(() => {
-              setScreen("loading");
-              setSession((s) => s + 1);
-            }, 50);
-          }}
           onLeave={leave}
         />
       )}
@@ -478,7 +460,7 @@ function Loading({ tip }: { tip: string }) {
     <div className="cwru-fade absolute inset-0 z-30 grid place-items-center bg-navy/55 backdrop-blur-md">
       <div className="flex flex-col items-center">
         <div className="lbl text-[.6rem] text-sky/80">Walking to campus</div>
-        <div className="mt-[1rem] font-display font-extralight text-white uppercase" style={{ fontSize: "min(2.6rem, 6vw)", letterSpacing: ".42em", marginRight: "-.42em" }}>
+        <div className="mt-[1rem] font-display font-normal text-white" style={{ fontSize: "min(2.6rem, 6vw)", letterSpacing: ".42em", marginRight: "-.42em" }}>
           CWRU Simulator
         </div>
         <div className="relative mt-[1.6rem] h-px w-[14rem] overflow-hidden bg-white/15">
