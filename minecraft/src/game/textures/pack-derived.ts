@@ -1,8 +1,8 @@
 import { packImage, packTile } from "../packs";
+import { blockPackPaths, CHEST_SHEETS } from "../packs/aliases";
 import { crop, newImg, resize, type Img } from "../packs/img";
 
 // Our chests are block faces; vanilla draws them from one entity sheet (lid at uv 0,0 and base at uv 0,19, both 14 wide and deep).
-const CHESTS: Record<string, string> = { chest: "normal", trapped_chest: "trapped", ender_chest: "ender" };
 
 function stack(parts: Img[]): Img {
   const w = parts[0].w;
@@ -37,10 +37,12 @@ function chestFace(sheet: Img, face: string): Img | null {
 }
 
 export function packBlockTile(key: string): Img | null {
-  const direct = packTile(`block/${key}`);
-  if (direct) return direct;
-  const m = /^(chest|trapped_chest|ender_chest)_(top|side|front)$/.exec(key);
-  if (!m) return null;
-  const sheet = packImage(`entity/chest/${CHESTS[m[1]]}`);
+  for (const p of blockPackPaths(key)) {
+    const t = packTile(p);
+    if (t) return t;
+  }
+  const m = /^([a-z_]*chest)_(top|side|front)$/.exec(key);
+  if (!m || !CHEST_SHEETS[m[1]]) return null;
+  const sheet = packImage(`entity/chest/${CHEST_SHEETS[m[1]]}`);
   return sheet ? chestFace(sheet, m[2]) : null;
 }

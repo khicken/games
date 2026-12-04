@@ -71,9 +71,10 @@ export function PacksScreen({ onDone, background = "menu" }: { onDone: () => voi
   const [hover, setHover] = useState<{ list: "a" | "s"; id: string } | null>(null);
   const [scroll, setScroll] = useState({ a: 0, s: 0 });
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const folderRef = useRef<HTMLInputElement | null>(null);
   const icons = useIcons(packs);
   const cx = Math.floor(width / 2);
-  const top = 32, bottom = height - 36;
+  const top = 32, bottom = height - 60;
 
   const refresh = async () => setPacks(await listAllPacks());
   useEffect(() => {
@@ -86,8 +87,10 @@ export function PacksScreen({ onDone, background = "menu" }: { onDone: () => voi
 
   const added = async (metas: PackMeta[]) => {
     await refresh();
+    // New packs go straight to Selected so Done applies them. A full vanilla copy goes to the bottom, under packs that change only a few files.
+    const ids = metas.map((m) => m.id);
     const vanilla = metas.filter((m) => m.vanilla).map((m) => m.id);
-    if (vanilla.length) setSel((s) => [...vanilla, ...s.filter((x) => !vanilla.includes(x))]);
+    if (ids.length) setSel((s) => [...ids.filter((x) => !vanilla.includes(x)), ...s.filter((x) => !ids.includes(x)), ...vanilla]);
   };
 
   const run = async (label: string, f: () => Promise<void>) => {
@@ -176,12 +179,14 @@ export function PacksScreen({ onDone, background = "menu" }: { onDone: () => voi
               {desc.map((line, k) => (
                 <Text key={k} text={line} color={0x808080} x={36} y={12 + k * 10} />
               ))}
-              {hot && kind === "a" && !builtin && (
+              {hot && !builtin && (
                 <div
+                  title="Remove pack from this browser"
                   onMouseDown={(e) => {
                     e.stopPropagation();
                     void run("Removing...", async () => {
                       await removePack(p.id);
+                      setSel((s) => s.filter((x) => x !== p.id));
                       await refresh();
                     });
                   }}
@@ -209,19 +214,36 @@ export function PacksScreen({ onDone, background = "menu" }: { onDone: () => voi
         }}
       >
         <Text text="Select Resource Packs" x={cx} y={8} align="center" />
-        <Text text={busy || "Drop a .zip, client .jar or folder to add a pack"} color={busy ? 0xffff55 : 0x808080} x={cx} y={20} align="center" />
+        <Text text={busy || "Packs are saved in this browser, not uploaded."} color={busy ? 0xffff55 : 0x808080} x={cx} y={20} align="center" />
         <ListArea top={top} bottom={bottom}>
           {list("a", available, cx - 15 - LIST_W)}
           {list("s", selected, cx + 15)}
         </ListArea>
-        <Button x={cx - 154} y={height - 27} width={100} label="Add Pack..." disabled={!!busy} onClick={() => fileRef.current?.click()} />
-        <Button x={cx - 50} y={height - 27} width={100} label="Export Claude Pack" disabled={!!busy} onClick={() => void exportPack()} />
-        <Button x={cx + 54} y={height - 27} width={100} label="Done" disabled={!!busy} onClick={() => void done()} />
+        <Button x={cx - 154} y={height - 51} width={152} label="Load Pack (.zip)..." disabled={!!busy} onClick={() => fileRef.current?.click()} />
+        <Button x={cx + 2} y={height - 51} width={152} label="Load Pack Folder..." disabled={!!busy} onClick={() => folderRef.current?.click()} />
+        <Button x={cx - 154} y={height - 27} width={152} label="Export Claude Pack" disabled={!!busy} onClick={() => void exportPack()} />
+        <Button x={cx + 2} y={height - 27} width={152} label="Done" disabled={!!busy} onClick={() => void done()} />
         <input
           ref={fileRef}
           data-testid="pack-file"
           type="file"
           accept=".zip,.jar,application/zip,application/java-archive"
+          multiple
+          style={{ display: "none" }}
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
+            e.target.value = "";
+            if (files.length) void run("Adding pack...", async () => added(await importFileList(files)));
+          }}
+        />
+        <input
+          ref={(el) => {
+            folderRef.current = el;
+            // React drops unknown boolean props, so set the folder picker attribute directly.
+            el?.setAttribute("webkitdirectory", "");
+          }}
+          data-testid="pack-folder"
+          type="file"
           multiple
           style={{ display: "none" }}
           onChange={(e) => {

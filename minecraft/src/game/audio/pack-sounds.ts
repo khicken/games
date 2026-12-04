@@ -1,4 +1,5 @@
 import { onPacksChanged, packSound, type PackSound } from "../packs";
+import { soundPackEvents } from "../packs/aliases";
 
 export type PackLookup = (event: string) => PackSound[] | null;
 
@@ -14,7 +15,8 @@ export const packLookup = (): PackLookup => packSound;
 export const onPackChange = onPacksChanged;
 
 export function pickPackClip(look: PackLookup, event: string): PackClip | null {
-  const list = look(event);
+  let list: PackSound[] | null = null;
+  for (const e of soundPackEvents(event)) if ((list = look(e))?.length) break;
   if (!list?.length) return null;
   let total = 0;
   for (const s of list) total += Math.max(0, s.weight);

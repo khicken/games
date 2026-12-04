@@ -192,70 +192,75 @@ function mergeSounds(target: Map<string, SoundEntry[]>, bytes: Uint8Array) {
 // ids are top first. Decodes every winning texture once; consumers read them synchronously afterwards.
 export function applyPacks(ids: string[]): Promise<void> {
   const run = async () => {
-    const files = new Map<string, Uint8Array>();
-    const nextSounds = new Map<string, SoundEntry[]>();
-    const nextFiles = new Map<string, Uint8Array>();
-    const nextFonts = new Map<string, unknown[]>();
-    const loaded: string[] = [];
     const known = new Set((await listAllPacks()).map((p) => p.id));
     const stack = ids.filter((id) => known.has(id));
     const perPack = await Promise.all(stack.map((id) => loadPackFiles(id).catch(() => new Map<string, Uint8Array>())));
-    for (let k = perPack.length - 1; k >= 0; k--) {
-      const pf = perPack[k];
-      loaded.unshift(stack[k]);
-      for (const [p, b] of pf) {
-        if (p.startsWith("textures/")) files.set(p, b);
-        else if (p.startsWith("sounds/")) nextFiles.set(p, b);
-        else if (p.startsWith("font/") && p.endsWith(".json")) {
-          try {
-            nextFonts.set(p, [JSON.parse(new TextDecoder().decode(b).replace(/^\uFEFF/, "")), ...(nextFonts.get(p) ?? [])]);
-          } catch {
-            // A broken font file leaves the fonts below it.
-          }
-        }
-      }
-      const sj = pf.get("sounds.json");
-      if (sj) mergeSounds(nextSounds, sj);
-    }
-    const nextImages = new Map<string, Img>();
-    const nextMetas = new Map<string, AnimMeta>();
-    const pngs = [...files].filter(([p]) => p.endsWith(".png"));
-    await pool(pngs, 16, async ([p, b]) => {
-      try {
-        nextImages.set(p.slice(9, -4), await decodePng(b));
-      } catch (e) {
-        console.warn(`pack texture ${p} failed`, e);
-      }
-    });
-    for (const [p, b] of files) {
-      if (!p.endsWith(".png.mcmeta")) continue;
-      try {
-        const a = JSON.parse(new TextDecoder().decode(b))?.animation;
-        if (a && typeof a === "object") nextMetas.set(p.slice(9, -11), a as AnimMeta);
-      } catch {
-        // A broken .mcmeta leaves the texture still.
-      }
-    }
-    images = nextImages;
-    metas = nextMetas;
-    sounds = nextSounds;
-    soundFiles = nextFiles;
-    fontDocs = nextFonts;
-    decoded.clear();
-    active = loaded;
-    version++;
-    applied++;
-    for (const cb of [...listeners]) {
-      try {
-        cb();
-      } catch (e) {
-        console.warn("pack listener failed", e);
-      }
-    }
+    await installPackFiles(stack, perPack);
   };
   const p = (applying ?? Promise.resolve()).then(run, run);
   applying = p;
   return p;
+}
+
+// Makes the given packs (top first, files keyed under assets/minecraft/) the active stack. Split out so tests skip IndexedDB.
+export async function installPackFiles(stack: string[], perPack: Map<string, Uint8Array>[]): Promise<void> {
+  const files = new Map<string, Uint8Array>();
+  const nextSounds = new Map<string, SoundEntry[]>();
+  const nextFiles = new Map<string, Uint8Array>();
+  const nextFonts = new Map<string, unknown[]>();
+  const loaded: string[] = [];
+  for (let k = perPack.length - 1; k >= 0; k--) {
+    const pf = perPack[k];
+    loaded.unshift(stack[k]);
+    for (const [p, b] of pf) {
+      if (p.startsWith("textures/")) files.set(p, b);
+      else if (p.startsWith("sounds/")) nextFiles.set(p, b);
+      else if (p.startsWith("font/") && p.endsWith(".json")) {
+        try {
+          nextFonts.set(p, [JSON.parse(new TextDecoder().decode(b).replace(/^\uFEFF/, "")), ...(nextFonts.get(p) ?? [])]);
+        } catch {
+          // A broken font file leaves the fonts below it.
+        }
+      }
+    }
+    const sj = pf.get("sounds.json");
+    if (sj) mergeSounds(nextSounds, sj);
+  }
+  const nextImages = new Map<string, Img>();
+  const nextMetas = new Map<string, AnimMeta>();
+  const pngs = [...files].filter(([p]) => p.endsWith(".png"));
+  await pool(pngs, 16, async ([p, b]) => {
+    try {
+      nextImages.set(p.slice(9, -4), await decodePng(b));
+    } catch (e) {
+      console.warn(`pack texture ${p} failed`, e);
+    }
+  });
+  for (const [p, b] of files) {
+    if (!p.endsWith(".png.mcmeta")) continue;
+    try {
+      const a = JSON.parse(new TextDecoder().decode(b))?.animation;
+      if (a && typeof a === "object") nextMetas.set(p.slice(9, -11), a as AnimMeta);
+    } catch {
+      // A broken .mcmeta leaves the texture still.
+    }
+  }
+  images = nextImages;
+  metas = nextMetas;
+  sounds = nextSounds;
+  soundFiles = nextFiles;
+  fontDocs = nextFonts;
+  decoded.clear();
+  active = loaded;
+  version++;
+  applied++;
+  for (const cb of [...listeners]) {
+    try {
+      cb();
+    } catch (e) {
+      console.warn("pack listener failed", e);
+    }
+  }
 }
 
 let audioCtx: BaseAudioContext | null = null;
