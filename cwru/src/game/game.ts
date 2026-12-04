@@ -898,7 +898,8 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       if (bh.riding) {
         if (bh.kind === "skate") chips.push({ key: K.board, label: "Pick up board" });
         else chips.push({ key: K.bike, label: "Get off" }, { key: K.bell, label: "Bell" });
-      } else {
+      } else if (!interiors.inside) {
+        // no riding indoors, so no Bike / Board buttons there
         chips.push({ key: K.bike, label: bh.parkedNear && bh.kind === "bike" ? "Ride bike" : "Bike" });
         chips.push({ key: K.board, label: bh.parkedNear && bh.kind === "skate" ? "Ride board" : "Board" });
       }
