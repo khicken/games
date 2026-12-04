@@ -6,7 +6,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { overpass } from "./campus-net.mjs";
-import { areaOf, clipRect, createDem, simplify } from "./campus-geo.mjs";
+import { areaOf, clipRect, createDem, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -87,7 +87,9 @@ function centroidLL(ring) {
 // Origin = centre of the Case Quad lawn (between Adelbert Hall, Strosacker, Nord and the Michelson-Morley fountain).
 const ORIGIN = { lat: 41.50402, lon: -81.60813 };
 console.log("origin", ORIGIN);
-const MX = 111320 * Math.cos((ORIGIN.lat * Math.PI) / 180), MZ = 110540;
+// WGS84 meters per degree at the origin latitude (equirectangular about the origin: < 2 cm error across the map).
+const { lon: MX, lat: MZ } = metersPerDeg(ORIGIN.lat);
+console.log(`  m/deg lon ${MX.toFixed(2)}, lat ${MZ.toFixed(2)}`);
 const xz = (lat, lon) => [(lon - ORIGIN.lon) * MX, -(lat - ORIGIN.lat) * MZ];
 const ll = (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX];
 const [bx0, bz1] = xz(BOX.s, BOX.w), [bx1, bz0] = xz(BOX.n, BOX.e);
@@ -397,25 +399,17 @@ function areaAt(x, z, kinds) {
 // ---------------------------------------------------------------------------------------------
 // Terrain
 console.log("terrain...");
-const STEP = 10;
+// Terrarium z15 pixels are ~3.6 m here (the finest AWS serves), so a 5 m grid keeps the real banks.
+const STEP = 5;
 const cols = Math.floor((BOUNDS.maxX - BOUNDS.minX) / STEP) + 2, rows = Math.floor((BOUNDS.maxZ - BOUNDS.minZ) / STEP) + 2;
 const dem = createDem(15);
 await dem.load(BOX.s - 0.003, BOX.w - 0.003, BOX.n + 0.003, BOX.e + 0.003);
 let H = new Float64Array(cols * rows);
 for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) H[j * cols + i] = dem.at(...ll(BOUNDS.minX + i * STEP, BOUNDS.minZ + j * STEP));
-// Two passes of a 3x3 blur: DEM stair-steps read as bumps on a walkable lawn.
-for (let pass = 0; pass < 2; pass++) {
-  const src = H.slice();
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    let s = 0, n = 0;
-    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-      const ii = i + a, jj = j + b;
-      if (ii < 0 || jj < 0 || ii >= cols || jj >= rows) continue;
-      s += src[jj * cols + ii]; n++;
-    }
-    H[j * cols + i] = s / n;
-  }
-}
+// DEM stair-steps read as bumps on a walkable lawn: blur them away on gentle ground (Gaussian, sigma 10 m), but
+// keep raw heights on and right next to real banks (Doan Brook, Cedar Hill escarpment, rail embankments).
+// Tuned against USGS 3DEP lidar spot heights (scratch script): RMSE 0.71 m vs 0.81 m for the old 10 m double blur.
+H = smoothTerrain(H, cols, rows, STEP, { sigma: 2, s0: 0.18, s1: 0.3, dilate: 2 });
 const gridH = (x, z) => {
   const fx = Math.min(cols - 1.001, Math.max(0, (x - BOUNDS.minX) / STEP)), fz = Math.min(rows - 1.001, Math.max(0, (z - BOUNDS.minZ) / STEP));
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -441,10 +435,121 @@ for (const a of areas) {
       }
     }
 }
+// Open streams (Doan Brook through Ambler Park): OSM waterway lines minus culverts and tunnels. Each is resampled
+// every 2.5 m with a bed level (local ground minimum, never rising downstream: OSM waterways point downstream).
+// A shallow channel is carved around it (flat floor, then a bank ramp), except under roads and bridges, and the
+// water ribbon height is baked per sample.
+const streams = []; // { w, pts: [x, z, y][] }
+{
+  const resample = (pl, d) => {
+    const out = [pl[0]];
+    let carry = d;
+    for (let i = 1; i < pl.length; i++) {
+      const [ax, az] = pl[i - 1], [bx, bz] = pl[i], L = Math.hypot(bx - ax, bz - az);
+      for (let s = carry; s < L; s += d) out.push([ax + ((bx - ax) * s) / L, az + ((bz - az) * s) / L]);
+      carry = (carry - L) % d;
+      if (carry <= 0) carry += d;
+    }
+    out.push(pl.at(-1));
+    return out;
+  };
+  const H0 = H.slice();
+  const lowAround = (x, z, r) => {
+    let m = Infinity;
+    for (let j = Math.max(0, Math.floor((z - r - BOUNDS.minZ) / STEP)); j <= Math.min(rows - 1, Math.ceil((z + r - BOUNDS.minZ) / STEP)); j++)
+      for (let i = Math.max(0, Math.floor((x - r - BOUNDS.minX) / STEP)); i <= Math.min(cols - 1, Math.ceil((x + r - BOUNDS.minX) / STEP)); i++)
+        if ((BOUNDS.minX + i * STEP - x) ** 2 + (BOUNDS.minZ + j * STEP - z) ** 2 <= r * r) m = Math.min(m, H0[j * cols + i]);
+    return m === Infinity ? gridH(x, z) : m;
+  };
+  // roads, rail and bridges keep their ground (the stream passes under them)
+  const roadish = (p) => (p._f & 4) || /^(major|road|service|rail)$/.test(p.kind);
+  const noCarve = (x, z, r) => { const np = nearestPath(x, z, r + 15, roadish); return !!np && np.d < np.p.width / 2 + r; };
+  let culverts = 0, carved = 0;
+  for (const w of ways.values()) {
+    const t = w.tags;
+    if (!t || !/^(stream|river|brook|canal)$/.test(t.waterway || "")) continue;
+    if (t.tunnel || t.culvert === "yes" || t.location === "underground" || t.man_made === "pipeline" || (+t.layer || 0) < 0) { culverts++; continue; }
+    const width = Math.min(12, Math.max(2, meters(t.width) || (t.waterway === "river" ? 8 : 3)));
+    for (const part of clipLine(toXZ(wayLL(w)))) {
+      if (polyLen(part) < 4) continue;
+      let run = [];
+      const flush = () => { if (run.length > 1) streams.push({ w: width, pts: run }); run = []; };
+      let bedPrev = Infinity;
+      for (const [x, z] of resample(part, 2.5)) {
+        if (areaAt(x, z, ["water"])) { flush(); continue; } // flows into a mapped pond: that surface takes over
+        const bed = Math.min(bedPrev + 0.02, lowAround(x, z, width / 2 + 3) - 0.45);
+        bedPrev = bed;
+        run.push([x, z, bed]);
+      }
+      flush();
+    }
+  }
+  // carve
+  for (const s of streams) {
+    const flat = s.w / 2 + 2.5, edge = s.w / 2 + 6;
+    for (const [x, z, bed] of s.pts) {
+      if (noCarve(x, z, edge)) continue;
+      for (let j = Math.max(0, Math.floor((z - edge - BOUNDS.minZ) / STEP)); j <= Math.min(rows - 1, Math.ceil((z + edge - BOUNDS.minZ) / STEP)); j++)
+        for (let i = Math.max(0, Math.floor((x - edge - BOUNDS.minX) / STEP)); i <= Math.min(cols - 1, Math.ceil((x + edge - BOUNDS.minX) / STEP)); i++) {
+          const r = Math.hypot(BOUNDS.minX + i * STEP - x, BOUNDS.minZ + j * STEP - z);
+          if (r >= edge) continue;
+          const k = j * cols + i, tt = Math.min(1, Math.max(0, (r - flat) / (edge - flat))), sm = tt * tt * (3 - 2 * tt);
+          const target = bed + Math.max(0, H0[k] - bed) * sm;
+          if (target < H[k]) { H[k] = target; carved++; }
+        }
+    }
+  }
+  // water surface: a little above the bed, and never above the (possibly uncarved) ground at the centre line
+  for (const s of streams) for (const p of s.pts) p[2] = Math.min(p[2] + 0.3, gridH(p[0], p[1]) + 0.3);
+  const L = streams.reduce((a, s) => a + (s.pts.length - 1) * 2.5, 0);
+  console.log(`  streams: ${streams.length} open runs, ${L.toFixed(0)} m (${culverts} culvert/tunnel ways skipped), ${carved} grid cells carved`);
+}
+const streamGrid = grid(16);
+for (const s of streams) for (const [x, z] of s.pts) streamGrid.add({ x, z, r: s.w / 2 }, [x, z, x, z]);
+const nearStream = (x, z, m) => { for (const p of streamGrid.near(x, z, m + 8)) if (Math.hypot(p.x - x, p.z - z) < p.r + m) return true; return false; };
+
 let hmin = Infinity, hmax = -Infinity;
 for (const v of H) { hmin = Math.min(hmin, v); hmax = Math.max(hmax, v); }
-console.log(`  grid ${cols}x${rows} step ${STEP}, base ${base.toFixed(1)} m, range ${hmin.toFixed(1)}..${hmax.toFixed(1)}`);
+console.log(`  grid ${cols}x${rows} step ${STEP}, base ${base.toFixed(2)} m, range ${hmin.toFixed(1)}..${hmax.toFixed(1)}`);
 const hAt = gridH; // after normalisation (shares H)
+
+// ---------------------------------------------------------------------------------------------
+// Far field: coarse DEM out to 5 km past the map edge (Cleveland Heights escarpment, Lake View Cemetery, the lake
+// shore), so the horizon past the playable area is real ground. Terrarium z12 (~29 m px), box-averaged into 100 m
+// cells, heights relative to the same base. Lake Erie bathymetry is clamped to the lake surface.
+console.log("far field...");
+const FAR = 5000, FSTEP = 100, LAKE = 174.2; // Lake Erie long-term mean surface, m (IGLD85 ~ NAVD88 here)
+const far = {
+  step: FSTEP,
+  x0: Math.floor((BOUNDS.minX - FAR) / FSTEP) * FSTEP,
+  z0: Math.floor((BOUNDS.minZ - FAR) / FSTEP) * FSTEP,
+};
+far.cols = Math.round((Math.ceil((BOUNDS.maxX + FAR) / FSTEP) * FSTEP - far.x0) / FSTEP) + 1;
+far.rows = Math.round((Math.ceil((BOUNDS.maxZ + FAR) / FSTEP) * FSTEP - far.z0) / FSTEP) + 1;
+const farH = new Float64Array(far.cols * far.rows);
+{
+  const farDem = createDem(12);
+  const [laS, loW] = ll(far.x0 - FSTEP, far.z0 + far.rows * FSTEP), [laN, loE] = ll(far.x0 + far.cols * FSTEP, far.z0 - FSTEP);
+  await farDem.load(laS, loW, laN, loE);
+  for (let j = 0; j < far.rows; j++) for (let i = 0; i < far.cols; i++) {
+    const cx = far.x0 + i * FSTEP, cz = far.z0 + j * FSTEP;
+    let s = 0;
+    for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) s += farDem.at(...ll(cx + (a - 1.5) * 25, cz + (b - 1.5) * 25));
+    farH[j * far.cols + i] = Math.max(LAKE, s / 16) - base;
+  }
+  far.lake = LAKE - base;
+  // agreement with the detailed grid where they overlap (sanity check of alignment and datum)
+  let d2 = 0, n = 0;
+  for (let j = 0; j < far.rows; j++) for (let i = 0; i < far.cols; i++) {
+    const x = far.x0 + i * FSTEP, z = far.z0 + j * FSTEP;
+    if (!inB(x, z, -60)) continue;
+    const e = farH[j * far.cols + i] - gridH(x, z);
+    d2 += e * e; n++;
+  }
+  let lake = 0;
+  for (const v of farH) if (v <= far.lake + 0.01) lake++;
+  console.log(`  far grid ${far.cols}x${far.rows} step ${FSTEP} from (${far.x0}, ${far.z0}); vs detailed grid RMS ${Math.sqrt(d2 / n).toFixed(2)} m over ${n} cells; ${lake} lake cells`);
+}
 
 // ---------------------------------------------------------------------------------------------
 // Trees
@@ -493,7 +598,7 @@ for (const w of ways.values()) {
 }
 const noTree = ["water", "parking", "sports", "plaza"];
 function treeOk(x, z, spacing) {
-  return inB(x, z, -4) && !treeNear(x, z, spacing) && !inBuilding(x, z, 3) && pathClear(x, z, 1.6) && !areaAt(x, z, noTree);
+  return inB(x, z, -4) && !treeNear(x, z, spacing) && !inBuilding(x, z, 3) && pathClear(x, z, 1.6) && !areaAt(x, z, noTree) && !nearStream(x, z, 1.5);
 }
 // Scatter in woods, parks and lawns (jittered grid, seeded).
 let scattered = 0;
@@ -616,7 +721,7 @@ for (const p of paths) {
       side = road ? side : -side;
       const x = ax + ((bx - ax) * s) / L + nx * off * side, z = az + ((bz - az) * s) / L + nz * off * side;
       if (foot && !campusCore(x, z)) continue;
-      if (!inB(x, z, -2) || lampNear(x, z, foot ? 14 : 18) || inBuilding(x, z, 0.8) || !pathClear(x, z, 0.3) || areaAt(x, z, ["water"]) || treeNear(x, z, 1.2)) continue;
+      if (!inB(x, z, -2) || lampNear(x, z, foot ? 14 : 18) || inBuilding(x, z, 0.8) || !pathClear(x, z, 0.3) || areaAt(x, z, ["water"]) || nearStream(x, z, 1.5) || treeNear(x, z, 1.2)) continue;
       addLamp(x, z);
       lampsAdded++;
     }
@@ -702,13 +807,27 @@ const AK = ["grass", "water", "parking", "plaza", "wood", "sports", "garden"];
 const PK = ["footway", "road", "major", "service", "steps", "cycleway", "rail"];
 const PRK = ["bench", "lamp", "bikerack", "bin", "statue", "busstop", "fountain", "sign", "table"];
 const strip = (o) => { for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]; return o; };
-// terrain: decimeter ints, delta-coded along each row
-const hd = [];
-for (let j = 0; j < rows; j++) { let prev = 0; for (let i = 0; i < cols; i++) { const v = q(H[j * cols + i]); hd.push(v - prev); prev = v; } }
+// Height grids: decimeter ints, planar-predicted (left + up - upleft) and the residuals written one char each
+// (85-symbol alphabet without quote or backslash, so the string survives double JSON escaping untouched);
+// residuals outside +-42 are written as "!<int>,".
+const ALPHA = Array.from({ length: 86 }, (_, k) => String.fromCharCode(40 + k)).filter((c) => c !== "\\").join("");
+function pack2d(A, nc, nr) {
+  const v = (i, j) => q(A[j * nc + i]);
+  let s = "";
+  for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) {
+    const p = i && j ? v(i - 1, j) + v(i, j - 1) - v(i - 1, j - 1) : i ? v(i - 1, j) : j ? v(i, j - 1) : 0;
+    const d = v(i, j) - p;
+    s += d >= -42 && d <= 42 ? ALPHA[d + 42] : `!${d},`;
+  }
+  return s;
+}
 const RAW = {
   origin: ORIGIN,
   bounds: BOUNDS,
-  terrain: { step: STEP, cols, rows, d: hd },
+  terrain: { step: STEP, cols, rows, s: pack2d(H, cols, rows) },
+  far: { step: far.step, x0: far.x0, z0: far.z0, cols: far.cols, rows: far.rows, lake: q(far.lake), s: pack2d(farH, far.cols, far.rows) },
+  e0: Math.round(base * 100) / 100,
+  st: streams.map((s) => ({ w: q(s.w), p: s.pts.flatMap(([x, z, y]) => [q(x), q(z), q(y)]) })),
   b: buildings.map((b) => strip({ i: b.id, n: b.name, k: KINDS.indexOf(b.kind), r: ROOFS.indexOf(b.roof), h: q(b.height), m: b.minHeight ? q(b.minHeight) : undefined, l: b.levels, rh: b.roofHeight ? q(b.roofHeight) : undefined, lm: b.landmark ? LM_IDS.indexOf(b.landmark) : undefined, c: b.color, p: flat(b.poly), o: b.holes?.map(flat) })),
   p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, p: flat(p.pts) })),
   a: areas.map((a) => strip({ k: AK.indexOf(a.kind), n: a.name, y: a._y !== undefined ? q(a._y) : undefined, p: flat(a.poly), o: a.holes?.map(flat) })),
@@ -740,6 +859,33 @@ export interface CampusExtra {
   pathFlags: Uint8Array;
   /** Water surface height (m) for water areas, NaN for other areas. */
   waterY: Float32Array;
+  /** Absolute elevation (m above sea level, NAVD88) of world y = 0. */
+  elev0: number;
+  /** Open (not culverted) streams: width (m) and centre line samples [x, y, z, ...], y = water surface. */
+  streams: { w: number; pts: Float32Array }[];
+  /** Coarse ground beyond the map (5 km past each edge), same datum as the terrain. Row-major from (x0, z0). */
+  far: { step: number; x0: number; z0: number; cols: number; rows: number; h: Float32Array; lake: number };
+}
+
+const ALPHA = ${JSON.stringify(ALPHA)};
+const LUT = new Int8Array(128);
+for (let k = 0; k < ALPHA.length; k++) LUT[ALPHA.charCodeAt(k)] = k - 42;
+function unpack2d(s: string, nc: number, nr: number): Float32Array {
+  const v = new Int32Array(nc * nr);
+  let p = 0;
+  for (let k = 0; k < nc * nr; k++) {
+    let d: number;
+    if (s[p] === "!") {
+      const e = s.indexOf(",", p);
+      d = +s.slice(p + 1, e);
+      p = e + 1;
+    } else d = LUT[s.charCodeAt(p++)];
+    const i = k % nc, j = (k - i) / nc;
+    v[k] = d + (i && j ? v[k - 1] + v[k - nc] - v[k - nc - 1] : i ? v[k - 1] : j ? v[k - nc] : 0);
+  }
+  const h = new Float32Array(nc * nr);
+  for (let k = 0; k < h.length; k++) h[k] = v[k] / 10;
+  return h;
 }
 
 type RawB = { i: string; n?: string; k: number; r: number; h: number; m?: number; l?: number; rh?: number; lm?: number; c?: string; p: number[]; o?: number[][] };
@@ -756,14 +902,18 @@ function ring(f: number[]): XZ[] {
 function decode(): { data: CampusData; extra: CampusExtra } {
   const j = JSON.parse(RAW);
   const t = j.terrain;
-  const h: number[] = new Array(t.cols * t.rows);
-  for (let r = 0; r < t.rows; r++) {
-    let v = 0;
-    for (let c = 0; c < t.cols; c++) {
-      v += t.d[r * t.cols + c];
-      h[r * t.cols + c] = v / 10;
+  const h: number[] = Array.from(unpack2d(t.s, t.cols, t.rows));
+  const f = j.far;
+  const far = { step: f.step, x0: f.x0, z0: f.z0, cols: f.cols, rows: f.rows, h: unpack2d(f.s, f.cols, f.rows), lake: f.lake / 10 };
+  const streams = (j.st as { w: number; p: number[] }[]).map((s) => {
+    const pts = new Float32Array(s.p.length);
+    for (let k = 0; k < s.p.length; k += 3) {
+      pts[k] = s.p[k] / 10;
+      pts[k + 1] = s.p[k + 2] / 10;
+      pts[k + 2] = s.p[k + 1] / 10;
     }
-  }
+    return { w: s.w / 10, pts };
+  });
   const buildings: Building[] = (j.b as RawB[]).map((b) => {
     const o: Building = { id: b.i, poly: ring(b.p), height: b.h / 10, kind: KINDS[b.k], roof: ROOFS[b.r] };
     if (b.n) o.name = b.n;
@@ -803,7 +953,7 @@ function decode(): { data: CampusData; extra: CampusExtra } {
   });
   return {
     data: { origin: j.origin, bounds: j.bounds, terrain: { step: t.step, cols: t.cols, rows: t.rows, h }, buildings, paths, areas, trees, props, zones: j.zones, spawn: j.spawn },
-    extra: { pathFlags, waterY },
+    extra: { pathFlags, waterY, elev0: j.e0, streams, far },
   };
 }
 

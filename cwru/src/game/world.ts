@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import type { CampusData, Collider, Quality, World, Zone } from "./contracts";
-import { CAMPUS, CAMPUS_EXTRA } from "./data/campus";
+import { CAMPUS, CAMPUS_EXTRA, type CampusExtra } from "./data/campus";
 import { ENV } from "./render-env";
 import { QUALITY } from "./render";
 import { createGround, SURF } from "./world-ground";
@@ -28,12 +28,13 @@ export interface WorldExtra {
 export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quality): World & WorldExtra {
   const group = new THREE.Group();
   group.name = "world";
-  const terrain = createTerrain(data, quality === "low" ? 1 : 2);
-  const extra = data === CAMPUS ? CAMPUS_EXTRA : synthExtra(data);
+  // The data grid is 5 m: mesh it 1:1 (10 m on low), the same triangle counts as the old 10 m grid at 2x / 1x.
+  const terrain = createTerrain(data, data.terrain.step <= 5 ? (quality === "low" ? 0.5 : 1) : quality === "low" ? 1 : 2);
+  const extra: WorldDataExtra = data === CAMPUS ? CAMPUS_EXTRA : synthExtra(data);
 
-  const ground = createGround(data, terrain, quality);
+  const ground = createGround(data, terrain, quality, extra.far);
   const paths = createPaths(data, terrain, extra.pathFlags);
-  const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes));
+  const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes), extra.streams);
   const trees = createTrees(data.trees, terrain, quality);
   const props = createProps(data.props, terrain, quality);
   const qq = QUALITY[quality];
@@ -306,9 +307,11 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
   return world;
 }
 
-// The baked extras (path flags, water levels) belong to the CAMPUS export. Other data (tests, mocks) gets
-// neutral defaults: no flags, water level from the lowest terrain sample on each shore.
-function synthExtra(data: CampusData) {
+type WorldDataExtra = Pick<CampusExtra, "pathFlags" | "waterY" | "streams"> & { far: CampusExtra["far"] | null };
+
+// The baked extras (path flags, water levels, streams, far field) belong to the CAMPUS export. Other data (tests,
+// mocks) gets neutral defaults: no flags or streams, a flat far apron, water level from the lowest shore sample.
+function synthExtra(data: CampusData): WorldDataExtra {
   const t = createTerrain(data, 1);
   const waterY = new Float32Array(data.areas.length).fill(NaN);
   data.areas.forEach((a, i) => {
@@ -317,5 +320,5 @@ function synthExtra(data: CampusData) {
     for (const [x, z] of a.poly) m = Math.min(m, t.at(x, z));
     waterY[i] = m - 0.3;
   });
-  return { pathFlags: new Uint8Array(data.paths.length), waterY };
+  return { pathFlags: new Uint8Array(data.paths.length), waterY, streams: [], far: null };
 }

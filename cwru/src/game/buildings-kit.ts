@@ -17,6 +17,7 @@ export interface Kit {
   extra: THREE.Object3D[]; // meshes with their own textures (signs)
   lights: { x: number; y: number; z: number; r: number; color: string }[]; // fake glow sprites at night
   signs: Sign[]; // text panels, packed into one atlas texture + one mesh
+  doors: { x: number; z: number; y: number; ground: number; nx: number; nz: number; name?: string; steps: number }[]; // door sills (tests / audits)
 }
 
 // A text panel: 4 world corners (bottom-left, bottom-right, top-right, top-left seen from the front).
@@ -31,7 +32,7 @@ export interface Sign {
 export function newKit(world: World, quality: Quality): Kit {
   const g = {} as Record<MatKey, Geo>;
   for (const k of MAT_KEYS) g[k] = new Geo();
-  return { g, world, quality, colliders: [], extra: [], lights: [], signs: [] };
+  return { g, world, quality, colliders: [], extra: [], lights: [], signs: [], doors: [] };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -40,12 +41,60 @@ export function newKit(world: World, quality: Quality): Kit {
 
 export const snowUniform = { value: 0 };
 
-function patchSnow(m: THREE.MeshStandardMaterial) {
+// Per facade kind: the window-free band of each floor in the texture (m above the floor line), copied over
+// windows that would sit too close to grade.
+const SOLID: Record<FacadeKind, [number, number]> = {
+  brick: [0.2, 0.62], dorm: [0.1, 0.72], stone: [0.08, 0.55], modern: [0.12, 0.85],
+  glass: [0.1, 0.7], concrete: [0.12, 0.82], house: [0.05, 0.78], garage: [0.1, 1.0],
+};
+
+// Facade grade handling (walls only; aGround = NO_GROUND elsewhere): a plain plinth course from the ground up to
+// PLINTH m, and any floor whose windows would start less than WIN_CLEAR m above the local ground shows solid wall
+// instead (so a sloping site never cuts a window mid-pane; the uphill side reads as a wall at grade).
+const FACADE_VERT_HEAD = `attribute float aGround;\nvarying float vGround;\nvarying float vRawV;`;
+const FACADE_VERT = `vGround = aGround;\nvRawV = uv.y;`;
+const FACADE_FRAG_HEAD = `uniform float uFloorH;\nuniform float uRepY;\nuniform vec2 uSolid;\nvarying float vGround;\nvarying float vRawV;`;
+const FACADE_MAP = `
+  float facMask = 0.0;
+  {
+    vec2 fuv = vMapUv;
+    if (vGround > -1e4) {
+      float fv = mod(vRawV, uFloorH);
+      float fb = vWp.y - fv; // this floor's line in world y
+      if (fb + uSolid.y < vGround + 0.35 && fv > uSolid.x) {
+        // ping-pong the solid band so the brick/stone courses carry on without a seam
+        float h = uSolid.y - uSolid.x;
+        float q = mod(fv - uSolid.x, 2.0 * h);
+        q = q > h ? 2.0 * h - q : q;
+        fuv.y = (vRawV - fv + uSolid.x + q) * uRepY;
+        facMask = 1.0;
+      }
+    }
+    vec4 sampledDiffuseColor = textureGrad( map, fuv, dFdx( vMapUv ), dFdy( vMapUv ) );
+    diffuseColor *= sampledDiffuseColor;
+    if (vGround > -1e4 && vWp.y < vGround + 0.5) {
+      // plinth: smooth cast stone, a shadowed drip line on top
+      float n = fract(sin(dot(floor(vWp.xz * 2.0 + vWp.y * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
+      vec3 pc = vec3(0.34, 0.32, 0.29) * (0.93 + 0.07 * n);
+      diffuseColor.rgb = vWp.y > vGround + 0.44 ? pc * 0.55 : pc;
+      facMask = 1.0;
+    }
+  }
+`;
+
+function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
+  const fu = fac ? { uFloorH: { value: fac.floorH }, uRepY: { value: 1 / (fac.floorH * fac.floors) }, uSolid: { value: new THREE.Vector2(...SOLID[fac.kind]) } } : null;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uSnow = snowUniform;
+    if (fu) Object.assign(sh.uniforms, fu);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vUpY;\nvarying vec3 vWp;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvUpY = normal.y;\nvWp = (modelMatrix * vec4(position, 1.0)).xyz;");
+      .replace("#include <common>", "#include <common>\nvarying float vUpY;\nvarying vec3 vWp;" + (fu ? "\n" + FACADE_VERT_HEAD : ""))
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvUpY = normal.y;\nvWp = (modelMatrix * vec4(position, 1.0)).xyz;" + (fu ? "\n" + FACADE_VERT : ""));
+    if (fu)
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\n" + FACADE_FRAG_HEAD)
+        .replace("#include <map_fragment>", FACADE_MAP)
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - facMask;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uSnow;\nvarying float vUpY;\nvarying vec3 vWp;")
       .replace(
@@ -58,7 +107,7 @@ function patchSnow(m: THREE.MeshStandardMaterial) {
         }`,
       );
   };
-  m.customProgramCacheKey = () => "cwru-bld-snow";
+  m.customProgramCacheKey = () => (fu ? "cwru-bld-facade" : "cwru-bld-snow");
 }
 
 export interface Mats {
@@ -96,7 +145,7 @@ export function makeMats(): Mats {
   m.steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.12, side: THREE.DoubleSide });
   // Night-lit dark panels (lobby glass, lit signage backs).
   m.dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1, emissive: 0xffd9a0, emissiveIntensity: 0 });
-  for (const k of MAT_KEYS) patchSnow(m[k]);
+  for (const k of MAT_KEYS) patchSnow(m[k], (FACADES as string[]).includes(k) ? facadeTex(k as FacadeKind) : undefined);
   return { m, glow };
 }
 
@@ -133,6 +182,10 @@ export function walls(
 ) {
   const n = ring.length;
   let u = uOff;
+  // Facade walls carry the ground height per vertex (see Geo.gnd); split them where the ground bends so the
+  // interpolated grade line follows the terrain.
+  const gf = fac ? wallGround : null;
+  g.groundFn = gf;
   for (let i = 0; i < n; i++) {
     const a = ring[i], b = ring[(i + 1) % n];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -144,8 +197,15 @@ export function walls(
       if (len < fac.bayW * 0.6) uLen = len; // sliver: don't stretch a whole window bay
     }
     const segs = typeof top === "number" ? 1 : Math.max(1, Math.ceil(len / step));
+    const ts: number[] = [];
     for (let s = 0; s < segs; s++) {
-      const t0 = s / segs, t1 = (s + 1) / segs;
+      const s0 = s / segs, s1 = (s + 1) / segs;
+      ts.push(s0);
+      if (gf) splitGround(gf, a, b, len, s0, s1, ts, 0);
+    }
+    ts.push(1);
+    for (let s = 0; s < ts.length - 1; s++) {
+      const t0 = ts[s], t1 = ts[s + 1];
       const ax = a[0] + (b[0] - a[0]) * t0, az = a[1] + (b[1] - a[1]) * t0;
       const bx = a[0] + (b[0] - a[0]) * t1, bz = a[1] + (b[1] - a[1]) * t1;
       const ta = typeof top === "number" ? top : top(ax, az);
@@ -157,6 +217,28 @@ export function walls(
     // Keep the bay phase continuous only on facades; restart at whole bays so corners don't cut windows.
     u += fac ? Math.round(uLen / fac.bayW) * fac.bayW : uLen;
   }
+  g.groundFn = null;
+}
+
+// Ground sampler for facade walls; set by createBuildings while it builds (null: no grade masking).
+let wallGround: ((x: number, z: number) => number) | null = null;
+export function setWallGround(fn: ((x: number, z: number) => number) | null) {
+  wallGround = fn;
+}
+
+// Push interior split points (in (t0, t1), ascending) where the ground along a->b departs from a straight line.
+function splitGround(gf: (x: number, z: number) => number, a: XZ, b: XZ, len: number, t0: number, t1: number, out: number[], depth: number) {
+  if (depth > 6 || (t1 - t0) * len < 1.5) return;
+  const tm = (t0 + t1) / 2;
+  const G = (t: number) => gf(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+  // check the quarter points too, so a bump between samples is not missed
+  const g0 = G(t0), g1 = G(t1);
+  let dev = 0;
+  for (const q of [0.25, 0.5, 0.75]) dev = Math.max(dev, Math.abs(G(t0 + (t1 - t0) * q) - (g0 + (g1 - g0) * q)));
+  if (dev < 0.12) return;
+  splitGround(gf, a, b, len, t0, tm, out, depth + 1);
+  out.push(tm);
+  splitGround(gf, a, b, len, tm, t1, out, depth + 1);
 }
 
 // Horizontal cap (with holes). up = faces +y. y may be a function for sloped caps. uv = world x, z in meters.

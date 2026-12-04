@@ -57,6 +57,64 @@ export function createDem(zoom) {
   };
 }
 
+// WGS84 meters per degree of latitude / longitude at latitude `lat` (degrees). Accurate to ~1 cm/deg.
+export function metersPerDeg(lat) {
+  const p = (lat * Math.PI) / 180;
+  return {
+    lat: 111132.92 - 559.82 * Math.cos(2 * p) + 1.175 * Math.cos(4 * p) - 0.0023 * Math.cos(6 * p),
+    lon: 111412.84 * Math.cos(p) - 93.5 * Math.cos(3 * p) + 0.118 * Math.cos(5 * p),
+  };
+}
+
+// Slope-aware smoothing of a height grid (row-major, cols x rows, spacing `step` m). DEM resampling leaves
+// stair-step bumps of a few decimeters on flat ground; a Gaussian blur of `sigma` cells removes them, but the same
+// blur rounds off real banks. So the blur is blended out where the raw slope (rise/run, over +-1 cell) runs from
+// s0 (full blur) to s1 (raw heights). Returns a new Float64Array.
+// `dilate` (cells) takes the max slope over a neighbourhood, so ground just above or below a bank is not pulled
+// toward it by the blur.
+export function smoothTerrain(H, cols, rows, step, { sigma = 1, s0 = 0.18, s1 = 0.3, dilate = 0 } = {}) {
+  const R = Math.max(1, Math.ceil(sigma * 2.5)), k = [];
+  let ks = 0;
+  for (let a = -R; a <= R; a++) { const w = Math.exp(-(a * a) / (2 * sigma * sigma)); k.push(w); ks += w; }
+  for (let a = 0; a < k.length; a++) k[a] /= ks;
+  const tmp = new Float64Array(H.length), S = new Float64Array(H.length);
+  // separable, renormalised at the borders
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    let s = 0, n = 0;
+    for (let a = -R; a <= R; a++) { const ii = i + a; if (ii < 0 || ii >= cols) continue; s += H[j * cols + ii] * k[a + R]; n += k[a + R]; }
+    tmp[j * cols + i] = s / n;
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    let s = 0, n = 0;
+    for (let a = -R; a <= R; a++) { const jj = j + a; if (jj < 0 || jj >= rows) continue; s += tmp[jj * cols + i] * k[a + R]; n += k[a + R]; }
+    S[j * cols + i] = s / n;
+  }
+  let slope = new Float64Array(H.length);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const il = Math.max(0, i - 1), ir = Math.min(cols - 1, i + 1), jd = Math.max(0, j - 1), ju = Math.min(rows - 1, j + 1);
+    const gx = (H[j * cols + ir] - H[j * cols + il]) / ((ir - il) * step), gz = (H[ju * cols + i] - H[jd * cols + i]) / ((ju - jd) * step);
+    slope[j * cols + i] = Math.hypot(gx, gz);
+  }
+  if (dilate > 0) { // separable max filter
+    const t2 = new Float64Array(H.length), d2 = new Float64Array(H.length);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      let m = 0;
+      for (let a = Math.max(0, i - dilate); a <= Math.min(cols - 1, i + dilate); a++) m = Math.max(m, slope[j * cols + a]);
+      t2[j * cols + i] = m;
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      let m = 0;
+      for (let a = Math.max(0, j - dilate); a <= Math.min(rows - 1, j + dilate); a++) m = Math.max(m, t2[a * cols + i]);
+      d2[j * cols + i] = m;
+    }
+    slope = d2;
+  }
+  const out = new Float64Array(H.length);
+  const ss = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  for (let q = 0; q < H.length; q++) out[q] = H[q] + (S[q] - H[q]) * (1 - ss(s0, s1, slope[q]));
+  return out;
+}
+
 export function areaOf(pts) { // signed, in x,z. Negative = counterclockwise seen from above (north up).
   let a = 0;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
