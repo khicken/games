@@ -192,7 +192,8 @@ function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: num
   return t;
 }
 
-export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array): Paths {
+/** `solid`: steps paths drawn as 3D stairs by world-stairs.ts (skipped here). */
+export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array, solid?: Set<number>): Paths {
   const group = new THREE.Group();
   group.name = "paths";
   const quads = data.zones.filter((z) => z.kind === "quad");
@@ -270,7 +271,7 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
         break;
       }
       case "steps":
-        stepsRB.add(p.pts, hw, 0.07);
+        if (!solid?.has(i)) stepsRB.add(p.pts, hw, 0.07);
         break;
       case "cycleway":
         cycleRB.add(p.pts, hw, 0.055);

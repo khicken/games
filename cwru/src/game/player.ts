@@ -346,6 +346,24 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
           pos.y = f;
         }
       }
+      // outdoor stairs: wheels stop at the first step (get off and walk it up); too fast and you go over the bars
+      if (world.onStairs) {
+        const dl = Math.hypot(vx, vz) || 1, px = pos.x + (vx / dl) * 0.55, pz = pos.z + (vz / dl) * 0.55;
+        if (world.onStairs(px, pz) && !world.onStairs(before.x, before.z)) {
+          pos.copy(before);
+          if (Math.abs(bikeV) > S.crash) {
+            crashed = true;
+            break;
+          }
+          if (Math.abs(bikeV) > 1.2 && bumpCd <= 0) {
+            bumpCd = 0.35;
+            events.push({ t: "ride", kind: "bump", veh, x: pos.x, z: pos.z });
+            pendingShake = Math.max(pendingShake, 0.1);
+          }
+          bikeV = 0;
+          vx = vz = 0;
+        }
+      }
       const py = pos.y;
       if (world.collide(pos, S.radius, HEIGHT)) {
         pos.y = py;
