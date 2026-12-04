@@ -154,6 +154,9 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
   let S: RideSpec = BIKE;
   let bikeV = 0, lean = 0, braking = false, crashed = false;
   let pushing = false, pushT = 0, bumpCd = 0;
+  // Just got on: the camera is still swinging round behind the new heading, so a stick pointing "backwards" is the
+  // old camera, not a wish to brake and back up.
+  let mountT = 0;
   const bikeInfo = {
     get v() { return bikeV; },
     get lean() { return lean; },
@@ -245,7 +248,9 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     if (mag > 0.1) {
       const wish = Math.atan2(-wx, -wz);
       const d = angDiff(wish, yaw);
-      if (Math.abs(d) > 2.3) {
+      if (Math.abs(d) > 2.3 && mountT > 0) {
+        // ignore it until the camera is behind
+      } else if (Math.abs(d) > 2.3) {
         // pulling back: brake, then walk it backwards
         if (bikeV > 0.3) {
           braking = true;
@@ -315,6 +320,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       else events.push({ t: "jump" });
     }
     bumpCd -= dt;
+    mountT -= dt;
 
     // integrate
     vx = -Math.sin(yaw) * bikeV;
@@ -338,6 +344,24 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
           }
           visOff -= f - pos.y;
           pos.y = f;
+        }
+      }
+      // outdoor stairs: wheels stop at the first step (get off and walk it up); too fast and you go over the bars
+      if (world.onStairs) {
+        const dl = Math.hypot(vx, vz) || 1, px = pos.x + (vx / dl) * 0.55, pz = pos.z + (vz / dl) * 0.55;
+        if (world.onStairs(px, pz) && !world.onStairs(before.x, before.z)) {
+          pos.copy(before);
+          if (Math.abs(bikeV) > S.crash) {
+            crashed = true;
+            break;
+          }
+          if (Math.abs(bikeV) > 1.2 && bumpCd <= 0) {
+            bumpCd = 0.35;
+            events.push({ t: "ride", kind: "bump", veh, x: pos.x, z: pos.z });
+            pendingShake = Math.max(pendingShake, 0.1);
+          }
+          bikeV = 0;
+          vx = vz = 0;
         }
       }
       const py = pos.y;
@@ -419,6 +443,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       S = RIDE_SPECS[kind];
       pushing = false;
       pushT = 0;
+      mountT = 0.35;
       crawling = false;
       setOverride(null);
       oneShot = null;

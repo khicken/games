@@ -207,6 +207,8 @@ export interface BikeHud {
   parkedNear: boolean;
   speed: number;
   kind: Vehicle;
+  /** On foot: the nearest rack / dock with something to ride, within NEAR_HINT m (for the "Scooter dock 14 m" hint). */
+  near: { kind: "bike" | "scooter"; name: string; x: number; z: number; dist: number; free: number } | null;
 }
 
 export interface Bikes {
@@ -224,6 +226,9 @@ export interface Bikes {
 
 type Kind = Exclude<Vehicle, "none">;
 const RACK_R = 2.4; // m: E takes / docks this close to a rack slot
+const RACK_CD = 0.45; // s after a take / dock before E works the rack again (a double tap must not undo it)
+const E_BUFFER = 0.4; // s: E pressed mid-hop at a rack takes one on landing
+const NEAR_HINT = 45; // m: show the "Scooter dock 14 m" hint this close
 const ABANDON_T = 45; // s: a rack vehicle left lying around goes back to its rack
 const NAMES: Record<Kind, string> = { bike: "bike", scooter: "scooter", skate: "skateboard" };
 
@@ -244,8 +249,15 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
   let farT = 0, idleT = 0;
   let lastX = 0, lastZ = 0;
   let brakeCd = 0, bellCd = 0;
+  let rackCd = 0, eBuf = 0;
   let wasBraking = false;
   const probe = new THREE.Vector3();
+  // Ground under a vehicle near the player: the floor at about the player's height (a terrace, a plaza, steps), not
+  // the terrain under it, so a bike that rolls up to you on a raised floor stands on it.
+  const groundAt = (x: number, z: number) => {
+    const t = world.heightAt(x, z);
+    return Math.max(t, world.floorAt(x, z, Math.max(t, player.state.y) + 0.3, 0.25));
+  };
   const remoteBikes = new Map<string, { mesh: VehicleMesh; x: number; z: number; yaw: number; lean: number }>();
 
   const open = (x: number, z: number) => {
@@ -308,7 +320,7 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
     fromZ = sz;
     bx = sx;
     bz = sz;
-    by = world.heightAt(sx, sz);
+    by = groundAt(sx, sz);
     byaw = Math.atan2(-(tx - sx), -(tz - sz));
     bpitch = 0;
     rollT = 0;
@@ -320,8 +332,9 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
   const mount = () => {
     if (!kind) return;
     const P = player.state;
-    // hop on: the rider stands / sits where the vehicle stands
-    player.teleport(bx, bz, byaw);
+    // hop on: the rider stands / sits where the vehicle stands, at its height (without y, teleport drops to the
+    // terrain: through a raised floor, then out of whatever is built on it)
+    player.teleport(bx, bz, byaw, by);
     player.ride(true, byaw, kind);
     useMesh(kind).root.visible = true;
     mode = "ridden";
@@ -351,6 +364,16 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
     const P = player.state;
     return P.stunned <= 0 && P.grounded && !player.crawling;
   };
+  // Getting onto a vehicle that stands right there (rack slot, parked): crouching is fine, you stand up onto it.
+  const canMount = () => {
+    const P = player.state;
+    return P.stunned <= 0 && P.grounded;
+  };
+  /** A parked rack vehicle E gets back on (E only remounts rack vehicles; B / K handle your own bike / board). */
+  const remountable = () => {
+    const P = player.state;
+    return mode === "parked" && !!src && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R;
+  };
 
   /** Rack action E would do now: dock what you ride, or take one out. */
   const rackAction = (): { act: "dock" | "take"; near: RackNear } | null => {
@@ -371,6 +394,7 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
     if (mode !== "none") vanish();
     const s = racks.take(r.i, P.x, P.z);
     if (s === null) return;
+    rackCd = RACK_CD;
     const sl = r.slots[s];
     // wheel it out of the slot and turn it around, facing away from the rack
     const ox = Math.sin(sl.yaw), oz = Math.cos(sl.yaw);
@@ -391,6 +415,7 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
     const P = player.state;
     const s = racks.dock(near.rack.i, P.x, P.z);
     if (s === null) return;
+    rackCd = RACK_CD;
     const k = kind ?? "bike";
     if (player.riding) player.ride(false);
     // step back from the rack a little so you are not inside the parked vehicle
@@ -426,25 +451,34 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
       const P = player.state;
       brakeCd -= dt;
       bellCd -= dt;
+      rackCd -= dt;
+      eBuf -= dt;
       racks.update(dt);
 
       // thrown off (crash, knocked by a snowball or a jab): it falls over where it was
       if (mode === "ridden" && !player.riding) getOff(true);
 
-      if (input.interact && !blocked) {
+      if (input.interact && !blocked && rackCd > 0 && (mode === "ridden" || rackAction())) {
+        input.interact = false; // a double tap right after a take / dock: ignore, do not undo it or hop off
+      } else if (input.interact && !blocked) {
         const ra = rackAction();
         if (ra) {
           input.interact = false;
           if (ra.act === "dock") dock(ra.near);
-          else if (canAct()) take(ra.near);
+          else if (canMount()) take(ra.near);
+          else if (P.stunned <= 0) eBuf = E_BUFFER; // mid-hop: take one on landing
         } else if (mode === "ridden") {
           input.interact = false; // E gets off (not "talk")
           getOff(false);
-        } else if (mode === "parked" && src && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R && canAct()) {
+        } else if (remountable() && canMount()) {
           input.interact = false;
           if (Math.abs(blean) > 1 || kind === "skate") byaw = P.yaw;
           mount();
         }
+      } else if (eBuf > 0 && !blocked && mode !== "ridden" && canMount()) {
+        eBuf = 0;
+        const ra = rackAction();
+        if (ra?.act === "take") take(ra.near);
       }
       if (input.bike && !blocked) {
         if (mode === "ridden") getOff(false);
@@ -490,7 +524,7 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
         mine.spin(d);
         bx = nx;
         bz = nz;
-        by = world.heightAt(bx, bz);
+        by = groundAt(bx, bz);
         blean = Math.sin(rollT * 9) * 0.05 * (1 - k);
         if (k >= 1) {
           byaw = P.yaw;
@@ -568,16 +602,26 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
     },
     hud() {
       const P = player.state;
+      let near: BikeHud["near"] = null;
+      if (mode !== "ridden") {
+        const n = racks.nearestStocked(P.x, P.z, NEAR_HINT);
+        if (n) near = { kind: n.rack.kind, name: n.rack.name, x: n.rack.x, z: n.rack.z, dist: n.d, free: n.free };
+      }
       return {
         riding: mode === "ridden",
         parkedNear: mode === "parked" && Math.hypot(bx - P.x, bz - P.z) < MOUNT_R,
         speed: mode === "ridden" ? Math.abs(player.bike.v) : 0,
         kind: kind ?? "none",
+        near,
       };
     },
     prompt() {
       const ra = rackAction();
-      if (!ra) return null;
+      if (!ra) {
+        // what E does next to a parked rack vehicle (it wins over talk / sit, so say so)
+        if (remountable() && kind) return `Ride ${NAMES[kind]}`;
+        return null;
+      }
       const r = ra.near.rack;
       return ra.act === "dock" ? `Dock ${NAMES[r.kind]}` : `Take ${NAMES[r.kind]} · ${ra.near.free}/${r.slots.length}`;
     },

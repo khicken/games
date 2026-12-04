@@ -4,7 +4,7 @@
 // Thin wide-tracked wordmark, four quiet choices on a sliding glass highlight, the landmark caption bottom-left.
 // "Explore campus" hides the menu and lets the player flip through the landmarks and start the game at one.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Quality } from "@/game/contracts";
 import type { Backdrop } from "@/game/game";
 import { playUi } from "@/game/audio";
@@ -31,6 +31,8 @@ export function Title({
   onAvatar,
   onSettings,
   onPlayAt,
+  modal,
+  account,
 }: {
   prefs: Prefs;
   auto: Quality;
@@ -41,6 +43,8 @@ export function Title({
   onAvatar: () => void;
   onSettings: (p: SettingsPatch) => void;
   onPlayAt: (zoneId: string) => void;
+  modal?: boolean; // a sheet from the app (Case sign-in) is open: menu keys pause
+  account?: ReactNode; // "Sign in with Case" / signed-in state, under "Playing as"
 }) {
   const [sheet, setSheet] = useState<"settings" | null>(null);
   const [active, setActive] = useState(0);
@@ -75,7 +79,7 @@ export function Title({
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
+      if ((e.target as HTMLElement | null)?.tagName === "INPUT" || modal) return;
       if (sheet) {
         if (e.key === "Escape") setSheet(null);
         return;
@@ -176,6 +180,11 @@ export function Title({
         <button type="button" onClick={onAvatar} className="lbl on-world cwru-in mt-[1.5rem] cursor-pointer text-[.58rem] text-white/50 transition hover:text-white" style={{ animationDelay: "1s" }}>
           Playing as <span className="text-white/85">{prefs.name || "Guest"}</span>
         </button>
+        {account && (
+          <div className="cwru-in mt-[1rem]" style={{ animationDelay: "1.15s" }}>
+            {account}
+          </div>
+        )}
       </div>
 
       {/* Explore: flip through landmarks, start at one */}

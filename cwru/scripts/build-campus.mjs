@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { overpass } from "./campus-net.mjs";
 import { areaOf, clipRect, createDem, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
+import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildings.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -315,7 +316,7 @@ for (const [t, outers, inners, id] of tagged) {
       if (ring.length < 3) continue;
       const holes = inners.map(openRing).filter((h) => h.length > 2 && pip(h[0][0], h[0][1], ring)).map((h) => orient(simplify(h, 0.3, true), false));
       const bl = buildingOf(t, ring, holes.length ? holes : undefined, id);
-      if (bl) buildings.push(bl);
+      if (bl) buildings.push(styleBuilding(bl, t)); // real names / storeys / style family (campus-buildings.mjs)
     }
     const ak = areaKind(t);
     if (ak) {
@@ -848,9 +849,53 @@ for (const [id, name, kind, r, at] of ZDEF) {
   if (!at) { console.warn("  zone missing", id); continue; }
   zones.push({ id, name, x: Math.round(at[0] * 10) / 10, z: Math.round(at[1] * 10) / 10, r, kind });
 }
+zones.push(...buildingZones(buildings, zones)); // one zone per named hall / dorm (campus-buildings.mjs)
 const adel = zones.find((z) => z.id === "adelbert");
 const spawn = { x: 0, z: 12, yaw: adel ? +faceYaw(adel.x - 0, adel.z - 12).toFixed(3) : 0 };
 console.log(`  ${zones.length} zones`, zones.map((z) => `${z.id}(${z.x.toFixed(0)},${z.z.toFixed(0)})`).join(" "));
+
+// ---------------------------------------------------------------------------------------------
+// Stairs: OSM highway=steps keep their tags for the 3D staircases (world-stairs.ts builds treads from the terrain).
+// Per steps path: [path index, step_count (0 = unknown), bits]. Bits: 1 handrail left, 2 handrail right,
+// 4 covered (roofed), 8 wood treads, 16 stone (granite / sett / pavers), 32 incline tag points down the way.
+// Hand-placed fallbacks only for the two the game names (Elephant Stairs, Glennan-Veale) if OSM ever drops them.
+function stairsInfo() {
+  const STAIRS_FALLBACK = [
+    // SRV: Murray Hill Rd level (behind Fribley Commons) up to the Carlton Rd level. OSM way 107576321.
+    { re: /^Elephant St/, name: "Elephant Steps", ll: [[41.501073, -81.602259], [41.500974, -81.601992], [41.500956, -81.601945], [41.500923, -81.601949], [41.500765, -81.601972], [41.500731, -81.601977], [41.500754, -81.601947], [41.500843, -81.601829], [41.500858, -81.601779], [41.500645, -81.60168]], w: 2.6, n: 82, bits: 1 | 2 | 4 | 8 },
+    // between the Glennan Building and the Veale Natatorium (Case Quad north edge). OSM way 395487315.
+    { near: [86.8, 285.8], ll: [[41.501393, -81.607174], [41.501499, -81.607005]], w: 2.6, n: 27, bits: 1 | 2 | 8 },
+  ];
+  for (const f of STAIRS_FALLBACK) {
+    const have = paths.some((p) => p.kind === "steps" && (f.re ? f.re.test(p.name || "") : p.pts.some(([x, z]) => Math.hypot(x - f.near[0], z - f.near[1]) < 12)));
+    if (have) continue;
+    console.warn("  stairs fallback:", f.name || f.near.join(","));
+    paths.push({ pts: f.ll.map(([la, lo]) => xz(la, lo)), width: f.w, kind: "steps", name: f.name, _f: 0, _t: { highway: "steps", step_count: String(f.n), _bits: f.bits } });
+  }
+  // small shelters a covered flight runs through (the Elephant Stairs' roofed landings are mapped as
+  // amenity=shelter buildings): world-stairs.ts builds those landings, a solid box would block the stairs
+  const covered = paths.filter((p) => p.kind === "steps" && p._t?.covered === "yes");
+  const crossed = (b) => Math.abs(areaOf(b.poly)) < 100 && covered.some((p) => p.pts.some(([x, z]) => pip(x, z, b.poly)));
+  for (let i = buildings.length - 1; i >= 0; i--) if (!buildings[i].name && crossed(buildings[i])) buildings.splice(i, 1);
+  const out = [];
+  paths.forEach((p, i) => {
+    if (p.kind !== "steps") return;
+    const t = p._t || {};
+    let bits = t._bits || 0;
+    const hr = t.handrail, hl = t["handrail:left"], hrr = t["handrail:right"];
+    if (hr === "yes" || hl === "yes") bits |= 1;
+    if (hr === "yes" || hrr === "yes") bits |= 2;
+    if (t.covered === "yes") bits |= 4;
+    if (/wood/.test(t.surface || "")) bits |= 8;
+    if (/^(sett|paving_stones|stone|granite|cobblestone)/.test(t.surface || "") || t.material === "granite") bits |= 16;
+    if (t.incline === "down") bits |= 32;
+    const n = Math.min(400, Math.max(0, Math.round(+t.step_count || 0)));
+    out.push([i, n, bits]);
+  });
+  console.log(`  stairs: ${out.length} steps ways, ${out.filter((s) => s[1]).length} with step_count, ${out.reduce((a, s) => a + s[1], 0)} steps counted`);
+  return out;
+}
+const stairs = stairsInfo();
 
 // ---------------------------------------------------------------------------------------------
 // Pack + write
@@ -874,6 +919,8 @@ function pack2d(A, nc, nr) {
   }
   return s;
 }
+// style family / tint / trim / features / tower spot from campus-buildings.mjs
+const packStyle = (b) => (b.style ? { st: STYLES.indexOf(b.style), tn: b.tint, tr: b.trim, ft: b.feat?.map((f) => FEATURES.indexOf(f)), ta: b.towerAt?.map(q) } : {});
 const RAW = {
   origin: ORIGIN,
   bounds: BOUNDS,
@@ -881,8 +928,9 @@ const RAW = {
   far: { step: far.step, x0: far.x0, z0: far.z0, cols: far.cols, rows: far.rows, lake: q(far.lake), s: pack2d(farH, far.cols, far.rows) },
   e0: Math.round(base * 100) / 100,
   st: streams.map((s) => ({ w: q(s.w), p: s.pts.flatMap(([x, z, y]) => [q(x), q(z), q(y)]) })),
-  b: buildings.map((b) => strip({ i: b.id, n: b.name, k: KINDS.indexOf(b.kind), r: ROOFS.indexOf(b.roof), h: q(b.height), m: b.minHeight ? q(b.minHeight) : undefined, l: b.levels, rh: b.roofHeight ? q(b.roofHeight) : undefined, lm: b.landmark ? LM_IDS.indexOf(b.landmark) : undefined, c: b.color, p: flat(b.poly), o: b.holes?.map(flat) })),
+  b: buildings.map((b) => strip({ i: b.id, n: b.name, k: KINDS.indexOf(b.kind), r: ROOFS.indexOf(b.roof), h: q(b.height), m: b.minHeight ? q(b.minHeight) : undefined, l: b.levels, rh: b.roofHeight ? q(b.roofHeight) : undefined, lm: b.landmark ? LM_IDS.indexOf(b.landmark) : undefined, c: b.color, p: flat(b.poly), o: b.holes?.map(flat), ...packStyle(b) })),
   p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, p: flat(p.pts) })),
+  sx: stairs,
   a: areas.map((a) => strip({ k: AK.indexOf(a.kind), n: a.name, y: a._y !== undefined ? q(a._y) : undefined, p: flat(a.poly), o: a.holes?.map(flat) })),
   t: trees.flatMap((t) => [q(t.x), q(t.z), q(t.h) * (t.kind === "conifer" ? -1 : 1)]),
   pr: props.map((p) => strip({ k: PRK.indexOf(p.kind), x: q(p.x), z: q(p.z), y: p.yaw ? Math.round((p.yaw * 180) / Math.PI) : undefined, n: p.name })),
@@ -894,10 +942,13 @@ const src = `// GENERATED by scripts/build-campus.mjs from OpenStreetMap (© Ope
 // and Mapzen Terrain Tiles (USGS 3DEP and others). Do not edit by hand: rerun \`node scripts/build-campus.mjs\`.
 // Packed: coordinates in decimeters, rings flat [x0, z0, x1, z1, ...]. Decoded once at import.
 
-import type { Area, AreaKind, Building, BuildingKind, CampusData, LandmarkId, Path, PathKind, Prop, RoofKind, Tree, XZ } from "../contracts";
+import type { Area, AreaKind, Building, BuildingFeature, BuildingKind, BuildingStyle, CampusData, LandmarkId, Path, PathKind, Prop, RoofKind, Tree, XZ } from "../contracts";
 
 /* eslint-disable */
 const RAW = ${JSON.stringify(json)};
+
+const STYLES: BuildingStyle[] = ${JSON.stringify(STYLES)};
+const FEATS: BuildingFeature[] = ${JSON.stringify(FEATURES)};
 
 const KINDS: BuildingKind[] = ${JSON.stringify(KINDS)};
 const ROOFS: RoofKind[] = ${JSON.stringify(ROOFS)};
@@ -918,6 +969,8 @@ export interface CampusExtra {
   streams: { w: number; pts: Float32Array }[];
   /** Coarse ground beyond the map (5 km past each edge), same datum as the terrain. Row-major from (x0, z0). */
   far: { step: number; x0: number; z0: number; cols: number; rows: number; h: Float32Array; lake: number };
+  /** OSM steps tags per steps path: step_count (0 = unknown), bits 1/2 handrail left/right, 4 covered, 8 wood, 16 stone, 32 incline down. */
+  stairs: { path: number; steps: number; bits: number }[];
 }
 
 const ALPHA = ${JSON.stringify(ALPHA)};
@@ -941,7 +994,7 @@ function unpack2d(s: string, nc: number, nr: number): Float32Array {
   return h;
 }
 
-type RawB = { i: string; n?: string; k: number; r: number; h: number; m?: number; l?: number; rh?: number; lm?: number; c?: string; p: number[]; o?: number[][] };
+type RawB = { i: string; n?: string; k: number; r: number; h: number; m?: number; l?: number; rh?: number; lm?: number; c?: string; p: number[]; o?: number[][]; st?: number; tn?: string; tr?: string; ft?: number[]; ta?: number[] };
 type RawP = { k: number; w: number; n?: string; f?: number; p: number[] };
 type RawA = { k: number; n?: string; y?: number; p: number[]; o?: number[][] };
 type RawPr = { k: number; x: number; z: number; y?: number; n?: string };
@@ -976,6 +1029,11 @@ function decode(): { data: CampusData; extra: CampusExtra } {
     if (b.rh) o.roofHeight = b.rh / 10;
     if (b.lm !== undefined) o.landmark = LMS[b.lm];
     if (b.c) o.color = b.c;
+    if (b.st !== undefined) o.style = STYLES[b.st];
+    if (b.tn) o.tint = b.tn;
+    if (b.tr) o.trim = b.tr;
+    if (b.ft) o.features = b.ft.map((f) => FEATS[f]);
+    if (b.ta) o.towerAt = [b.ta[0] / 10, b.ta[1] / 10];
     return o;
   });
   const rp = j.p as RawP[];
@@ -1006,7 +1064,7 @@ function decode(): { data: CampusData; extra: CampusExtra } {
   });
   return {
     data: { origin: j.origin, bounds: j.bounds, terrain: { step: t.step, cols: t.cols, rows: t.rows, h }, buildings, paths, areas, trees, props, zones: j.zones, spawn: j.spawn },
-    extra: { pathFlags, waterY, elev0: j.e0, streams, far },
+    extra: { pathFlags, waterY, elev0: j.e0, streams, far, stairs: ((j.sx || []) as number[][]).map(([path, steps, bits]) => ({ path, steps, bits })) },
   };
 }
 

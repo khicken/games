@@ -1,7 +1,8 @@
 // Buildings: every OSM footprint extruded into walls + roofs, merged into one mesh per material (~16 draw calls),
 // with procedural facades whose windows glow at night, snow on roofs, AABB colliders, and hand-built landmarks.
 import * as THREE from "three";
-import type { Building, Buildings, Collider, Quality, World, XZ } from "./contracts";
+import type { Building, BuildingStyle, Buildings, Collider, Quality, World, XZ } from "./contracts";
+import { buildFeatures, nameSign, type DoorSpot } from "./buildings-features";
 import { Geo } from "./buildings-geo";
 import { band, cap, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea } from "./buildings-shape";
@@ -21,8 +22,22 @@ const TINTS: Record<FacadeKind, string[]> = {
   concrete: ["#ffffff", "#f2efe8", "#e4e2dc"],
   house: ["#ffffff", "#f4ecd8", "#dfe8ee", "#e9e2cf", "#d6e2d2", "#f2dccb", "#c9d6e3"],
   garage: ["#ffffff", "#ecebe6"],
+  gothic: ["#ffffff", "#f4e6de", "#fff2ea"],
+  georgian: ["#ffffff", "#f6e6dc", "#ffeee2"],
+  midcentury: ["#ffffff", "#f2e2da", "#fff0e6", "#e8d6cc"],
+  buff: ["#ffffff", "#f6ece0"],
+  limestone: ["#ffffff", "#f4efe4"],
+  modbrick: ["#ffffff", "#f0dccf", "#e6d0c4"],
 };
-const TRIM: Partial<Record<FacadeKind, string>> = { brick: "#d9d0be", dorm: "#d4cbb9", stone: "#cdbd9c", modern: "#8e959c", glass: "#9aa3aa", concrete: "#b9b4aa", house: "#f2efe8", garage: "#a8a49b" };
+const TRIM: Partial<Record<FacadeKind, string>> = {
+  brick: "#d9d0be", dorm: "#d4cbb9", stone: "#cdbd9c", modern: "#8e959c", glass: "#9aa3aa", concrete: "#b9b4aa", house: "#f2efe8", garage: "#a8a49b",
+  gothic: "#e2d6bc", georgian: "#ece6d8", midcentury: "#d8d0c0", buff: "#d9d2c4", limestone: "#d8cdb6", modbrick: "#5b6168",
+};
+const MASONRY = new Set<FacadeKind>(["brick", "stone", "dorm", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick"]);
+// Real-building style family (Building.style, from scripts/campus-buildings.mjs) -> facade texture.
+const STYLE_FACADE: Record<BuildingStyle, FacadeKind> = {
+  gothic: "gothic", stone: "stone", limestone: "limestone", georgian: "georgian", midcentury: "midcentury", buff: "buff", modbrick: "modbrick", glass: "glass", modern: "modern", concrete: "concrete",
+};
 
 // Facade overrides for named CWRU buildings the generic path renders (real materials).
 const NAMED_FACADE: [RegExp, FacadeKind][] = [
@@ -34,21 +49,30 @@ const NAMED_FACADE: [RegExp, FacadeKind][] = [
 ];
 
 function facadeFor(b: Building, r: () => number): FacadeKind {
+  if (b.style) return STYLE_FACADE[b.style];
   if (b.name) for (const [re, k] of NAMED_FACADE) if (re.test(b.name)) {
     // "Hall" alone is ambiguous on campus; only dorm-ify dorm-kind buildings.
     if (k === "dorm" && b.kind !== "dorm" && !/House \d|Village/.test(b.name)) break;
     return k;
   }
+  const v = r();
   switch (b.kind) {
-    case "brick": return "brick";
+    // University Circle is a mix of 1900s Georgian, postwar brick slabs and recent brick: vary the anonymous ones
+    case "brick": return v < 0.4 ? "brick" : v < 0.65 ? "midcentury" : v < 0.85 && b.height < 16 ? "georgian" : "modbrick";
     case "stone": case "church": return "stone";
-    case "modern": return r() < 0.5 ? "modern" : "concrete";
+    case "modern": return v < 0.4 ? "modern" : v < 0.7 ? "concrete" : "buff";
     case "glass": return "glass";
-    case "dorm": return r() < 0.75 ? "dorm" : "brick";
+    case "dorm": return v < 0.45 ? "dorm" : v < 0.8 ? "midcentury" : "brick";
     case "house": return "house";
     case "garage": return "garage";
     default: return r() < 0.7 ? "brick" : "concrete";
   }
+}
+
+// Real buildings' roofs: weathered grey-green slate on the Gothic halls, lighter grey shingle on Georgian ones
+// (the slate texture alone reads blue under the sky light).
+function slateTint(fk: FacadeKind) {
+  return fk === "georgian" ? "#d9d3cc" : "#e8e4d6";
 }
 
 function hash(s: string) {
@@ -76,31 +100,33 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const fac = facadeTex(fk);
   const g = k.g[fk];
   const tints = TINTS[fk];
-  g.setCol(b.color && fk !== "glass" ? mixHex(b.color, tints[0], 0.35) : tints[(r() * tints.length) | 0]);
+  const wallCol = b.tint ?? (b.color && fk !== "glass" ? mixHex(b.color, tints[0], 0.35) : tints[(r() * tints.length) | 0]);
+  g.setCol(wallCol);
   const uOff = Math.floor(r() * fac.bays) * fac.bayW;
   const vBase = lo - Math.floor(r() * fac.floors) * fac.floorH;
   walls(g, outer, y0, top, vBase, fac, uOff);
   for (const h of holes) walls(g, h, y0, top, vBase, fac, uOff);
   if (b.minHeight) cap(k.g.plain.setCol("#6d6a66"), outer, holes, y0, false);
-  const trim = TRIM[fk] ?? "#cfc8ba";
+  const trim = b.trim ?? TRIM[fk] ?? "#cfc8ba";
   const ob = obb(outer);
   const fill = area / Math.max(1, ob.L * ob.W);
   const detail = k.quality !== "low";
 
   // Stone water table at the base of masonry buildings.
-  if (detail && !b.minHeight && (fk === "brick" || fk === "stone" || fk === "dorm")) {
+  if (detail && !b.minHeight && MASONRY.has(fk)) {
     const out = offset(outer, 0.08);
-    walls(k.g.ashlar.setCol(fk === "stone" ? "#b8a888" : "#c9c0ae"), out, base, lo + 0.7, base, null);
+    walls(k.g.ashlar.setCol(fk === "stone" ? "#b8a888" : fk === "modbrick" ? "#8f8a84" : "#c9c0ae"), out, base, lo + 0.7, base, null);
     band(k.g.ashlar, outer, out, lo + 0.7, true);
   }
 
   let roofTop = top;
   const pitched = (b.roof === "gable" || b.roof === "hip") && fk !== "glass" && fk !== "garage";
-  if (pitched && fill > 0.8 && outer.length <= 12) {
+  const onObb = pitched && fill > 0.8 && outer.length <= 12;
+  if (onObb) {
     // Pitched roof on the oriented rectangle.
     const rh = b.roofHeight ?? Math.min(ob.W * 0.42, 9);
     roofTop = top + rh;
-    pitchedRoof(k, ob, top, rh, b.roof === "hip", fk === "house" ? r() < 0.5 ? "#4b4f57" : "#5d4a3e" : "#3f434a", g, fac, vBase, uOff);
+    pitchedRoof(k, ob, top, rh, b.roof === "hip", fk === "house" ? r() < 0.5 ? "#4b4f57" : "#5d4a3e" : b.style ? slateTint(fk) : "#3f434a", g.setCol(wallCol), fac, vBase, uOff);
     cap(k.g.plain.setCol("#3a3a3a"), outer, holes, top - 0.05);
   } else if (pitched || b.roof === "hip") {
     // Complex footprint: mansard (sloped band up to an inset flat top).
@@ -109,7 +135,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
     const inner = offset(outer, -d);
     if (signedArea(inner) > area * 0.08) {
       roofTop = top + rh;
-      const sg = k.g.slate.setCol("#ffffff");
+      const sg = k.g.slate.setCol(b.style ? slateTint(fk) : "#ffffff");
       for (let i = 0; i < outer.length; i++) {
         const j = (i + 1) % outer.length;
         const a = outer[i], bb = outer[j], ia = inner[i], ib = inner[j];
@@ -148,7 +174,12 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
 
   // Entrance: a door bay with a canopy on the longest street-facing wall.
   // (on every preset: doors lead inside, interiors.ts)
-  if (H >= 6 && fk !== "garage") entrance(k, outer, lo, fk, r, b.name, b.id);
+  const door = H >= 6 && fk !== "garage" ? entrance(k, outer, lo, fk, r, b.name, b.id) : undefined;
+  // Real campus buildings: towers, crenels, cupolas, porches... and a name sign over the door.
+  if (b.style) {
+    roofTop = buildFeatures({ k, b, fk, wallCol, trim, outer, ob, lo, top, roofTop, pitched: onObb, r, door });
+    if (door) nameSign(k, b, door, top, fk);
+  }
 
   const yTop = (roofTop + top) / 2 + 0.6;
   addColliders(k, outer, holes, y0, yTop);
@@ -173,10 +204,11 @@ function flatRoof(k: Kit, outer: XZ[], holes: XZ[][], top: number, trim: string,
   const ph = fk === "house" ? 0.3 : 0.9;
   const out = offset(outer, 0.18);
   const pg = k.g.plain.setCol(trim);
-  walls(pg, out, top - (fk === "brick" || fk === "stone" ? 0.7 : 0.25), top + ph, 0, null);
+  const deep = fk === "brick" || fk === "stone" || fk === "gothic" || fk === "georgian" || fk === "limestone";
+  walls(pg, out, top - (deep ? 0.7 : 0.25), top + ph, 0, null);
   walls(pg, rev(outer), top, top + ph, 0, null);
   band(pg, outer, out, top + ph, true);
-  band(pg, outer, out, top - (fk === "brick" || fk === "stone" ? 0.7 : 0.25), false);
+  band(pg, outer, out, top - (deep ? 0.7 : 0.25), false);
   for (const h of holes) {
     walls(pg, h, top, top + ph, 0, null);
   }
@@ -224,7 +256,7 @@ function pitchedRoof(k: Kit, ob: ReturnType<typeof obb>, top: number, rh: number
 // right outside is low and level (and ideally a path passes), its sill just above that ground; where the ground
 // still falls away in front, a landing and a few steps lead down to it.
 const SILL = 0.08; // m: door sill above the highest ground across its front
-function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => number, name?: string, bid?: string) {
+function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => number, name?: string, bid?: string): DoorSpot | undefined {
   const W = k.world;
   let maxL = 0;
   for (let i = 0; i < outer.length; i++) {
@@ -298,6 +330,7 @@ function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => numb
   }
   k.lights.push({ x: mx + nx * 0.9, y: y + 3.1, z: mz + nz * 0.9, r: 2.4, color: "#ffd59a" });
   k.doors.push({ x: mx + nx * 0.5, z: mz + nz * 0.5, y, ground: W.heightAt(mx + nx * 0.5, mz + nz * 0.5), nx, nz, name, steps: o > 1.3 ? Math.round((o - 1.3) / 0.32) : 0, bid });
+  return { mx, mz, nx, nz, dx, dz, y, yaw };
 }
 
 // ------------------------------------------------------------------------------------------------

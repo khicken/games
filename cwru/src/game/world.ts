@@ -11,6 +11,7 @@ import { createGrass } from "./world-grass";
 import { createHorizon } from "./world-horizon";
 import { createPaths } from "./world-paths";
 import { createProps } from "./world-props";
+import { createStairs } from "./world-stairs";
 import { createTerrain, pointInPoly } from "./world-geom";
 import { createTrees } from "./world-trees";
 import { createWater } from "./world-water";
@@ -45,14 +46,15 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
   const extra: WorldDataExtra = data === CAMPUS ? CAMPUS_EXTRA : synthExtra(data);
 
   const ground = createGround(data, terrain, quality, extra.far);
-  const paths = createPaths(data, terrain, extra.pathFlags);
+  const stairs = createStairs(data, terrain, extra.stairs);
+  const paths = createPaths(data, terrain, extra.pathFlags, stairs.built);
   const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes), extra.streams);
   const trees = createTrees(data.trees, terrain, quality);
   const props = createProps(data.props, terrain, quality);
   const qq = QUALITY[quality];
   const grass = createGrass(data, terrain, ground, qq.grass, qq.grassSpacing);
   const horizon = createHorizon(terrain, extra.far, ground.farAt, quality);
-  group.add(ground.group, paths.group, water.group, trees.group, props.group, horizon.group);
+  group.add(ground.group, paths.group, stairs.group, water.group, trees.group, props.group, horizon.group);
   if (grass.mesh) group.add(grass.mesh);
   scene.add(group);
 
@@ -123,7 +125,8 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
 
   // ---------------------------------------------------------------------------------------------
   const heightAt = (x: number, z: number) => {
-    const g = terrain.at(x, z);
+    const s = stairs.at(x, z);
+    const g = Number.isNaN(s) ? terrain.at(x, z) : Math.max(s, terrain.at(x, z)); // stair treads are walkable ground
     const w = water.levelAt(x, z);
     // wading: the lagoon is shallow at the edges and frozen when the snow is deep
     return Number.isNaN(w) ? g : Math.max(g, w - (ENV.snow.value > 0.6 ? 0 : 0.3));
@@ -315,6 +318,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
       scene.remove(group);
       ground.dispose();
       paths.dispose();
+      stairs.dispose();
       water.dispose();
       trees.dispose();
       props.dispose();
@@ -322,6 +326,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
       horizon.dispose();
     },
     waterAt: (x, z) => water.levelAt(x, z),
+    onStairs: (x, z) => stairs.on(x, z),
     colliderCount: () => boxes.length,
     setCollisionExt(e) {
       ext = e;
@@ -330,7 +335,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
   return world;
 }
 
-type WorldDataExtra = Pick<CampusExtra, "pathFlags" | "waterY" | "streams"> & { far: CampusExtra["far"] | null };
+type WorldDataExtra = Pick<CampusExtra, "pathFlags" | "waterY" | "streams" | "stairs"> & { far: CampusExtra["far"] | null };
 
 // The baked extras (path flags, water levels, streams, far field) belong to the CAMPUS export. Other data (tests,
 // mocks) gets neutral defaults: no flags or streams, a flat far apron, water level from the lowest shore sample.
@@ -343,5 +348,6 @@ function synthExtra(data: CampusData): WorldDataExtra {
     for (const [x, z] of a.poly) m = Math.min(m, t.at(x, z));
     waterY[i] = m - 0.3;
   });
-  return { pathFlags: new Uint8Array(data.paths.length), waterY, streams: [], far: null };
+  const stairs = data.paths.flatMap((p, i) => (p.kind === "steps" ? [{ path: i, steps: 0, bits: 0 }] : []));
+  return { pathFlags: new Uint8Array(data.paths.length), waterY, streams: [], far: null, stairs };
 }

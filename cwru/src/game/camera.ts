@@ -10,6 +10,9 @@ export interface CameraRigX extends CameraRig {
   readonly distance: number;
   /** Snap yaw/pitch (e.g. after a teleport): no smoothing this frame. */
   snap(yaw: number, pitch?: number): void;
+  /** Swing quickly (~0.3 s) round to look along yaw from behind, e.g. on getting onto a bike: riding steers relative
+   *  to the camera, so a camera left facing the rider turns W into "brake and back up". Manual look cancels it. */
+  swing(yaw: number): void;
   /** Look-at height above the feet (default 1.45; lower it while crawling). */
   setFocusHeight(h: number): void;
 }
@@ -40,6 +43,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): 
   const lastTarget = new THREE.Vector3();
   let first = true;
   let speedEst = 0;
+  let swingTo: number | null = null;
 
   const angDiff = (a: number, b: number) => {
     let d = a - b;
@@ -62,6 +66,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): 
       yaw = y;
       if (p !== undefined) pitch = p;
       first = true;
+      swingTo = null;
+    },
+    swing(y) {
+      swingTo = y;
     },
     setFocusHeight(h) {
       focusHGoal = h;
@@ -76,8 +84,15 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): 
       const manual = Math.abs(input.lookX) + Math.abs(input.lookY) > 1e-5;
       yaw -= input.lookX;
       pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, pitch + input.lookY));
-      if (manual) sinceLook = 0;
-      else sinceLook += dt;
+      if (manual) {
+        sinceLook = 0;
+        swingTo = null;
+      } else sinceLook += dt;
+      if (swingTo !== null) {
+        const d = angDiff(swingTo, yaw);
+        yaw += d * (1 - Math.exp(-dt * 14));
+        if (Math.abs(d) < 0.01) swingTo = null;
+      }
 
       // zoom
       if (input.zoom) distGoal = Math.max(MIN_D, Math.min(MAX_D, distGoal * Math.exp(input.zoom * 0.12)));

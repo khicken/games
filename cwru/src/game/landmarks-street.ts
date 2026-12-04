@@ -186,15 +186,29 @@ function pt(p: V3) {
 // ------------------------------------------------------------------------------------------------
 function buildSignAtlas(k: Kit) {
   if (!k.signs.length) return;
-  const RH = 128, AW = 2048;
+  const RH = 128, AW = 2048, GAP = 4;
+  // shelf-pack: several signs per 128 px row (there is one per named building now)
+  const at: [number, number][] = [];
+  let cx = 0, rows = 1;
+  for (const s of k.signs) {
+    const w = Math.min(AW, Math.round(RH * s.aspect));
+    if (cx + w > AW) (cx = 0), rows++;
+    at.push([cx, (rows - 1) * RH]);
+    cx += w + GAP;
+  }
   const c = document.createElement("canvas");
   c.width = AW;
-  c.height = RH * k.signs.length;
+  c.height = RH * rows;
   const g = c.getContext("2d")!;
   const pos: number[] = [], uv: number[] = [], nor: number[] = [];
   k.signs.forEach((s, i) => {
     const w = Math.min(AW, Math.round(RH * s.aspect));
-    const y0 = i * RH;
+    const [x0, y0] = at[i];
+    g.save();
+    g.translate(x0, 0);
+    g.beginPath();
+    g.rect(0, y0, w, RH);
+    g.clip();
     g.fillStyle = s.bg;
     g.fillRect(0, y0, w, RH);
     g.textAlign = "center";
@@ -214,13 +228,14 @@ function buildSignAtlas(k: Kit) {
         g.fillText(l.text, w / 2, y0 + l.y * RH);
       } else g.fillText(l.text, w / 2, y0 + l.y * RH);
     }
-    const u1 = w / AW, v0 = 1 - (y0 + RH) / c.height, v1 = 1 - y0 / c.height;
+    g.restore();
+    const u0 = (x0 + 0.5) / AW, u1 = (x0 + w - 0.5) / AW, v0 = 1 - (y0 + RH - 0.5) / c.height, v1 = 1 - (y0 + 0.5) / c.height;
     const [a, b, cc, d] = s.corners;
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    const P = [a, b, cc, a, cc, d], U = [[0, v0], [u1, v0], [u1, v1], [0, v0], [u1, v1], [0, v1]];
+    const P = [a, b, cc, a, cc, d], U = [[u0, v0], [u1, v0], [u1, v1], [u0, v0], [u1, v1], [u0, v1]];
     for (let j = 0; j < 6; j++) {
       pos.push(P[j][0], P[j][1], P[j][2]);
       nor.push(nx, ny, nz);

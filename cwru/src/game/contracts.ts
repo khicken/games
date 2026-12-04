@@ -59,7 +59,15 @@ export interface Building {
   roofHeight?: number; // extra meters for pitched / dome roofs
   landmark?: LandmarkId;
   color?: string; // OSM building:colour if present
+  // From the real-building facts table (scripts/campus-buildings.mjs); absent for generic buildings.
+  style?: BuildingStyle; // facade family
+  tint?: string; // wall color multiplier (near white: a light variation on the family's own color)
+  trim?: string; // cornice / sill / parapet color
+  features?: BuildingFeature[];
+  towerAt?: XZ; // where a "bigtower" stands
 }
+export type BuildingStyle = "gothic" | "stone" | "limestone" | "georgian" | "midcentury" | "buff" | "modbrick" | "glass" | "modern" | "concrete";
+export type BuildingFeature = "tower" | "bigtower" | "crenel" | "cupola" | "porch" | "chimneys" | "dormers" | "turret" | "fins" | "cornice" | "quoins" | "base" | "gables";
 
 export type PathKind = "footway" | "road" | "major" | "service" | "steps" | "cycleway" | "rail";
 export interface Path {
@@ -142,6 +150,8 @@ export interface World {
   collide(pos: THREE.Vector3, radius: number, height: number): boolean;
   // Highest walkable top under (x, z) from feet height y (for standing on benches, steps, low walls), or ground.
   floorAt(x: number, z: number, y: number, radius: number): number;
+  // On a flight of outdoor stairs (bikes, scooters and boards cannot ride them). Optional for mocks.
+  onStairs?(x: number, z: number): boolean;
   // Ray vs colliders + ground. Returns distance or -1. For camera occlusion and throws.
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number): number;
   zoneAt(x: number, z: number): Zone | null; // nearest zone whose radius contains the point
@@ -362,6 +372,7 @@ export interface RemotePlayer extends NetPlayerSnap {
   look: AvatarLook;
   talking: boolean; // voice activity
   ping: number; // ms, -1 unknown
+  verified?: boolean; // says it signed in with a Case account. Cosmetic only: a P2P peer can lie about it
 }
 
 export type NetEvent =
@@ -370,10 +381,11 @@ export type NetEvent =
   | { t: "throw"; kind: "frisbee" | "snowball"; x: number; y: number; z: number; vx: number; vy: number; vz: number; seq: number }
   | { t: "jab"; target: string; x: number; z: number } // attacker claims a hit; victim applies knock
   | { t: "catch"; seq: number; owner: string } // someone caught a frisbee
-  | { t: "look"; look: AvatarLook; name: string }
+  | { t: "look"; look: AvatarLook; name: string; cv?: boolean } // cv: Case-verified badge (self-reported)
   // Activities. Every one is validated in net-wire.ts cleanEvent.
   | { t: "near"; text: string } // nearby chat: sent only to peers within NEAR_CHAT_M; receivers check the distance again
   | { t: "bell"; x: number; z: number } // bike bell, heard nearby
+  | { t: "rack"; i: number; full: number } // bike rack / scooter dock i now has slot bitmask `full` (taken / docked)
   | { t: "dash"; ms: number; bike: boolean; mode?: DashMode } // finished the Spartan Dash: everyone shows a system line (bike kept for older clients)
   | { t: "tagInvite"; to: string; rid: string } // challenge `to` to a round of tag (rid: round id chosen by the inviter)
   | { t: "tagReply"; to: string; rid: string; ok: boolean }
@@ -405,7 +417,7 @@ export interface Net {
   send(ev: NetEvent): void;
   onEvent: ((from: string, name: string, ev: NetEvent) => void) | null;
   onJoin: ((id: string, name: string, joined: boolean) => void) | null;
-  setProfile(name: string, look: AvatarLook): void;
+  setProfile(name: string, look: AvatarLook, verified?: boolean): void;
   // Proximity voice: mic stream to every peer; receivers pan + attenuate by distance (0 at 30 m).
   voice: {
     enable(): Promise<boolean>; // asks for mic permission; false if denied
@@ -521,7 +533,7 @@ export interface MapDot {
   z: number;
   yaw?: number;
   name: string;
-  kind: "me" | "player" | "quest";
+  kind: "me" | "player" | "quest" | "bike" | "scooter"; // bike / scooter: a rack or dock with a vehicle in it
 }
 
 export interface HudState {
@@ -543,6 +555,7 @@ export interface HudState {
   stamina: number;
   held: Held;
   device: InputState["device"];
+  people?: { name: string; verified: boolean; me?: boolean }[]; // who is in my shard, for the people list
   act?: ActivityHud; // bike / Spartan Dash / tag / nearby chat; drawn by src/ui/activities.tsx
 }
 
@@ -557,7 +570,14 @@ export interface DashCheck {
 }
 
 export interface ActivityHud {
-  bike: { riding: boolean; parkedNear: boolean; speed: number; kind?: Vehicle }; // speed m/s; kind = what is ridden
+  bike: {
+    riding: boolean;
+    parkedNear: boolean;
+    speed: number; // m/s
+    kind?: Vehicle; // what is ridden
+    /** Nearest stocked rack / dock within ~45 m while on foot (bearing: radians, 0 = straight ahead on screen). */
+    near?: { kind: "bike" | "scooter"; name: string; dist: number; free: number; bearing: number } | null;
+  };
   chatMode: "campus" | "near";
   // Spartan Dash. null = not running and not near the start pad.
   dash: {
@@ -604,7 +624,7 @@ export type ActivityCmd =
 // Name tags and speech bubbles above heads. Updated every frame by game.ts, written straight to DOM.
 export interface Labels {
   // key: player id or npc id. Pass null bubble for none. Call for every visible label each frame, then commit().
-  set(key: string, world: THREE.Vector3, name: string, opts?: { bubble?: string | null; talking?: boolean; npc?: boolean; level?: number }): void;
+  set(key: string, world: THREE.Vector3, name: string, opts?: { bubble?: string | null; talking?: boolean; npc?: boolean; level?: number; verified?: boolean }): void;
   commit(camera: THREE.Camera, w: number, h: number): void; // hides labels not set this frame
   dispose(): void;
 }
@@ -620,6 +640,8 @@ export interface GameOptions {
   quality: Quality;
   room?: string; // private room code, else public shard
   offline?: boolean;
+  verified?: boolean; // signed in with a Case account: shows the Case badge (only the name and this flag go on the wire)
+  caseCard?: boolean; // false: a guest while sign-in is set up, only public buildings open. Absent or true: every door
 }
 
 export interface Game {
@@ -637,6 +659,8 @@ export interface Game {
   emote(e: EmoteId): void;
   travel(zoneId: string): void; // fast travel from the big map
   touch: Pick<Input, "setTouchStick" | "setTouchButton">;
+  setCase?(c: { verified: boolean; caseCard: boolean }): void; // signed in or out mid-game
+  onLocked?: ((building: string) => void) | null; // a guest tried a CaseCard door
   act?(cmd: ActivityCmd): void; // activities UI buttons: tag Accept / Not now, start or quit the dash, bike
   dispose(): void;
 }
