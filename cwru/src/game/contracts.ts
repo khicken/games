@@ -142,6 +142,8 @@ export interface World {
   collide(pos: THREE.Vector3, radius: number, height: number): boolean;
   // Highest walkable top under (x, z) from feet height y (for standing on benches, steps, low walls), or ground.
   floorAt(x: number, z: number, y: number, radius: number): number;
+  // On a flight of outdoor stairs (bikes, scooters and boards cannot ride them). Optional for mocks.
+  onStairs?(x: number, z: number): boolean;
   // Ray vs colliders + ground. Returns distance or -1. For camera occlusion and throws.
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number): number;
   zoneAt(x: number, z: number): Zone | null; // nearest zone whose radius contains the point
