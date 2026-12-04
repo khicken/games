@@ -27,6 +27,7 @@ const ALIASES: Record<string, string[]> = {
   nord: ["nord"],
   glennan: ["glennan"],
   sears: ["think", "sears"],
+  iseb: ["iseb", "susi", "interdisciplinary"],
   "mather-quad": ["mather quad", "mather"],
   cma: ["museum of art", "cma", "art museum"],
 };

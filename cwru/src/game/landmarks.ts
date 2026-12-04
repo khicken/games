@@ -8,7 +8,7 @@ import { facadeTex } from "./buildings-tex";
 import { buildGeneric } from "./buildings";
 import { bandWall, colBox, column, curvedCap, facing, fit, nearestOnPath, pediment, pilasters, ringWindows, signAt, steps, windowQ, zoneOr, type Fit } from "./landmarks-kit";
 
-export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "tink", "adelbert", "cma"]);
+export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "tink", "adelbert", "cma", "iseb"]);
 
 export function buildLandmark(k: Kit, b: Building) {
   switch (b.landmark) {
@@ -19,6 +19,7 @@ export function buildLandmark(k: Kit, b: Building) {
     case "adelbert": return adelbert(k, b);
     case "cma": return cma(k, b);
     case "pbl": return pbl(k, b);
+    case "iseb": return iseb(k, b);
     default: return buildGeneric(k, b);
   }
 }
@@ -463,6 +464,82 @@ function pbl(k: Kit, b: Building) {
   footprintColliders(k, f, top + 10);
   const { F: Fe, hz: ez } = facing(f, nearestOnPath(k.world, /Bellflower/i, ob.cx, ob.cz), "any");
   signAt(k, Fe, 0, lo + 3.6, -ez - 0.3, 7, 0.6, [{ text: "WEATHERHEAD SCHOOL OF MANAGEMENT", size: 0.5, y: 0.55, weight: "600", family: "Helvetica, Arial, sans-serif" }], "#e8e8e8", "#3a2a24");
+}
+
+// ------------------------------------------------------------------------------------------------
+// Roger E. Susi Interdisciplinary Research Building (ISEB, opened Oct 2026) on the west edge of the Case Quad, on the
+// old Yost Hall site. Five floors of glass above the quad, more where the hill drops toward MLK Drive; silver metal
+// floor bands and vertical fins; a three-storey glass gateway and a stone terrace face the quad.
+// ------------------------------------------------------------------------------------------------
+function iseb(k: Kit, b: Building) {
+  const f = fit(k, b);
+  const lo = f.lo, hi = f.hi, FL = 4.4;
+  const top = hi + FL * 5;
+  buildGeneric(k, { ...b, kind: "glass", roof: "flat", height: top - lo }, "glass", { noRoofDetail: true });
+  const metal = "#d9dde0", fin = "#c3c8cc";
+  const pg = k.g.plain;
+  // floor bands (metal spandrels) wrapping the footprint, down the hill too
+  const o = offset(f.outer, 0.25);
+  for (let y = top - FL; y > lo + 1.5; y -= FL) {
+    walls(pg.setCol(metal), o, y - 0.5, y + 0.4, 0, null);
+    band(pg, f.outer, o, y + 0.4, true);
+    band(pg, f.outer, o, y - 0.5, false);
+  }
+  // parapet
+  walls(pg.setCol(metal), o, top - 0.2, top + 1.1, 0, null);
+  walls(pg, rev(f.outer), top, top + 1.1, 0, null);
+  band(pg, f.outer, o, top + 1.1, true);
+  // vertical fins on the upper floors (the quad-level lobby floor stays clear glass)
+  if (k.quality !== "low") {
+    for (let i = 0; i < f.outer.length; i++) {
+      const a = f.outer[i], c = f.outer[(i + 1) % f.outer.length];
+      const dx = c[0] - a[0], dz = c[1] - a[1], len = Math.hypot(dx, dz);
+      if (len < 4) continue;
+      const nx = dz / len, nz = -dx / len; // outward normal of a positive ring
+      const Fe = (t: number) => new Frame(a[0] + dx * t, 0, a[1] + dz * t, Math.atan2(-nx, -nz));
+      const n = Math.floor(len / 3.2);
+      for (let m = 1; m < n; m++) Fe(m / n).box(pg.setCol(fin, m % 3 === 0 ? 0.92 : 1), 0, hi + FL - 0.5, -0.55, 0.24, top - hi - FL + 1.5, 0.8);
+    }
+  }
+  // mechanical penthouse, set back from the quad
+  const { F, hx, hz } = facing(f, quad(k), "any");
+  F.box(pg.setCol("#b9bec2"), 0, top, hz * 0.25, hx * 0.9, 4.2, hz * 0.7);
+  F.box(pg.setCol("#cfd3d6"), 0, top + 4.2, hz * 0.25, hx * 0.9 + 0.6, 0.4, hz * 0.7 + 0.6);
+  // Glass gateway toward the quad: three storeys standing proud of the facade, under a white canopy.
+  const gp = F.p(0, 0, -hz - 3);
+  const g0 = k.world.heightAt(gp[0], gp[2]);
+  const GW = Math.min(18, hx * 0.7), GD = 3.5, GH = FL * 3;
+  const r = (x0: number, x1: number, z0: number, z1: number): XZ[] => [F.p(x0, 0, z0), F.p(x1, 0, z0), F.p(x1, 0, z1), F.p(x0, 0, z1)].map((p) => [p[0], p[2]] as XZ);
+  let gate = r(-GW / 2, GW / 2, -hz - GD, -hz + 1.5);
+  if (signedArea(gate) < 0) gate = rev(gate);
+  walls(k.g.glass.setCol("#e6f2f5"), gate, g0 - 0.4, g0 + GH, g0, facadeTex("glass"));
+  cap(pg.setCol("#e9ebec"), gate, undefined, g0 + GH);
+  for (let i = 0; i <= 6; i++) F.box(pg.setCol(metal), -GW / 2 + (GW * i) / 6, g0 - 0.3, -hz - GD - 0.1, 0.22, GH, 0.3); // mullions
+  F.box(pg.setCol("#f2f3f3"), 0, g0 + GH, -hz - GD / 2 - 1, GW + 5, 0.6, GD + 5); // canopy slab
+  colBox(k, F, 0, -hz - GD / 2 + 0.75, GW, GD + 1.5, g0 - 0.5, g0 + GH + 0.6);
+  F.box(k.g.dark.setCol("#1c242b"), 0, g0, -hz - GD - 0.15, 5, 3.2, 0.3); // doors
+  k.lights.push({ ...xyz(F.p(0, g0 + 3.4, -hz - GD - 1.2)), r: 3.2, color: "#fff0d8" });
+  signAt(k, F, 0, g0 + GH + 0.3, -hz - GD - 3.52, (GW + 5) * 0.85, 0.5, [{ text: "SUSI INTERDISCIPLINARY RESEARCH BUILDING", size: 0.62, y: 0.55, weight: "600", family: "Helvetica, Arial, sans-serif" }], "#003071", "#f2f3f3");
+  // Kelvin & Eleanor Smith Foundation Terrace: a pale stone deck in front of the gateway (only where the ground is
+  // near level, so it never floats).
+  const tz = -hz - GD - 4;
+  let tlo = Infinity, thi = -Infinity;
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
+    const p = F.p((sx * (GW + 8)) / 2, 0, tz + (sz * 7) / 2);
+    const h = k.world.heightAt(p[0], p[2]);
+    tlo = Math.min(tlo, h);
+    thi = Math.max(thi, h);
+  }
+  if (thi - tlo < 1.2) F.box(k.g.ashlar.setCol("#ddd6c8"), 0, tlo - 0.6, tz, GW + 8, thi - tlo + 0.66, 7);
+  // limestone monument sign at the lawn edge
+  const mx = GW / 2 + 7, mz = tz - 3;
+  const mp = F.p(mx, 0, mz), my = k.world.heightAt(mp[0], mp[2]);
+  F.box(k.g.ashlar.setCol("#e6dece"), mx, my - 0.3, mz, 6.5, 1.5, 0.7);
+  colBox(k, F, mx, mz, 6.5, 0.7, my - 0.5, my + 1.2);
+  signAt(k, F, mx, my + 0.7, mz - 0.36, 5.8, 0.8, [
+    { text: "SUSI RESEARCH BUILDING", size: 0.4, y: 0.42, weight: "600", family: "Georgia, serif" },
+    { text: "INTERDISCIPLINARY SCIENCE & ENGINEERING", size: 0.18, y: 0.8, family: "Georgia, serif" },
+  ], "#0a2f5c", "#e6dece");
 }
 
 function mulberry(seed: number) {
