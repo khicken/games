@@ -253,6 +253,7 @@ export const ZONE_LINES: Record<string, string[]> = {
   thwing: ["The Thwing ballroom hosts the best dances.", "Thwing study lounge. The secret's out now."],
   strosacker: ["Strosacker 'Auditorium' is a polite word for 'cave.'", "I fell asleep in Strosacker and woke up in a different lecture."],
   sears: ["think[box] has seven floors. I've only seen three.", "Laser cutter reservations at think[box] fill up fast."],
+  iseb: ["ISEB finally opened! Sorry, the Susi building. Nobody calls it that yet.", "The cafe in ISEB is the new spot to cram.", "They built ISEB where Yost Hall used to be. Way more windows now."],
   nrv: ["NRV is where the friendships start. And the fire drills.", "My NRV floor still has a group chat."],
   srv: ["SRV people have better views and stronger legs.", "Made it up the hill. Time to nap."],
   euclid: ["The HealthLine stops right here. Free with your Case ID.", "Euclid Avenue: survive the crosswalk, win a prize."],
