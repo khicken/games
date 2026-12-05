@@ -9,7 +9,9 @@ import { QUALITY } from "./render";
 import { createGround, SURF } from "./world-ground";
 import { createGrass } from "./world-grass";
 import { createHorizon } from "./world-horizon";
+import { createBridges } from "./world-bridges";
 import { createPaths } from "./world-paths";
+import { createRail } from "./world-rail";
 import { createProps } from "./world-props";
 import { createStairs } from "./world-stairs";
 import { createTerrain, pointInPoly } from "./world-geom";
@@ -47,14 +49,16 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
 
   const ground = createGround(data, terrain, quality, extra.far);
   const stairs = createStairs(data, terrain, extra.stairs);
-  const paths = createPaths(data, terrain, extra.pathFlags, stairs.built);
+  const paths = createPaths(data, terrain, extra.pathFlags, stairs.built, extra.pathY);
+  const rail = createRail(data, extra, terrain);
+  const bridges = createBridges(data, extra, terrain);
   const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes), extra.streams);
   const trees = createTrees(data.trees, terrain, quality);
   const props = createProps(data.props, terrain, quality);
   const qq = QUALITY[quality];
   const grass = createGrass(data, terrain, ground, qq.grass, qq.grassSpacing);
   const horizon = createHorizon(terrain, extra.far, ground.farAt, quality);
-  group.add(ground.group, paths.group, stairs.group, water.group, trees.group, props.group, horizon.group);
+  group.add(ground.group, paths.group, stairs.group, rail.group, bridges.group, water.group, trees.group, props.group, horizon.group);
   if (grass.mesh) group.add(grass.mesh);
   scene.add(group);
 
@@ -104,6 +108,8 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
   };
 
   addColliders(props.colliders);
+  addColliders(rail.colliders);
+  addColliders(bridges.colliders);
   // tree trunks
   addColliders(
     data.trees.map((t) => {
@@ -319,6 +325,8 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
       ground.dispose();
       paths.dispose();
       stairs.dispose();
+      rail.dispose();
+      bridges.dispose();
       water.dispose();
       trees.dispose();
       props.dispose();
@@ -335,7 +343,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
   return world;
 }
 
-type WorldDataExtra = Pick<CampusExtra, "pathFlags" | "waterY" | "streams" | "stairs"> & { far: CampusExtra["far"] | null };
+type WorldDataExtra = Pick<CampusExtra, "pathFlags" | "waterY" | "streams" | "stairs" | "pathY" | "ground"> & { far: CampusExtra["far"] | null };
 
 // The baked extras (path flags, water levels, streams, far field) belong to the CAMPUS export. Other data (tests,
 // mocks) gets neutral defaults: no flags or streams, a flat far apron, water level from the lowest shore sample.
@@ -349,5 +357,5 @@ function synthExtra(data: CampusData): WorldDataExtra {
     waterY[i] = m - 0.3;
   });
   const stairs = data.paths.flatMap((p, i) => (p.kind === "steps" ? [{ path: i, steps: 0, bits: 0 }] : []));
-  return { pathFlags: new Uint8Array(data.paths.length), waterY, streams: [], far: null, stairs };
+  return { pathFlags: new Uint8Array(data.paths.length), waterY, streams: [], far: null, stairs, pathY: data.paths.map(() => null), ground: { platforms: [], canopies: [], skywalks: [], walls: [] } };
 }
