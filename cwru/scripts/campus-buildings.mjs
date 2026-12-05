@@ -14,7 +14,8 @@
 //   glass / modern / concrete  the existing generic families
 // features: tower (crenellated entrance tower), bigtower (tall church tower), crenel (crenellated parapet),
 //   cupola, porch (front porches), chimneys, dormers, turret, fins (vertical fins/piers), cornice (deep stone
-//   cornice), quoins (stone corner blocks), base (pale granite base course), gables (cross gables on the long side)
+//   cornice), quoins (stone corner blocks), base (pale granite base course), gables (cross gables on the long side),
+//   midtower (central pinnacled entrance tower on the door side)
 
 // [osm id, real name or null (keep OSM), storeys, style, tint, trim, roof or null (keep), features]
 const F = [
@@ -64,16 +65,16 @@ const F = [
   ["w547132972", "Harcourt House", 3, "georgian", "#fff2e8", "#ece6d8", "hip", ["chimneys"]],
   ["w547132971", null, 4, "georgian", "#f4e6dc", "#ece6d8", "hip", ["chimneys"]], // Harcourt Manor
   // ---- Case Quad
-  ["w108526425", "Rockefeller Building", 3, "gothic", "#ffffff", "#e2d6bc", "hip", ["gables"]],
-  ["w108526422", "Eldred Hall", 2, "georgian", "#ffffff", "#ece6d8", "gable", ["cornice"]],
+  ["w108526425", "Rockefeller Building", 3, "gothic", "#e6cfc0", "#e2d6bc", "hip", ["gables", "dormers"]],
+  ["w108526422", "Eldred Hall", 3, "stone", "#f2dcc0", "#cdbd9c", "gable", ["chimneys"]],
   ["w108526427", "Strosacker Auditorium", 2, "midcentury", "#ffffff", "#d8d0c0", "flat", []],
   ["w108445968", "Wickenden Building", 4, "midcentury", "#f6e8e0", "#d8d0c0", "flat", []],
   ["w108445963", "Nord Hall", 6, "midcentury", "#e8d2c8", "#c9c2b4", "flat", ["fins"]],
   ["w108481337", "White Building", 7, "midcentury", "#ead8cc", "#c9c2b4", "flat", ["fins"]],
   ["w108481331", "Glennan Building", 10, "limestone", "#ffffff", "#cfc6b4", "flat", ["fins", "cornice"]],
   ["r20976248", "Olin Building", 10, "limestone", "#f4efe4", "#cfc6b4", "flat", ["fins"]],
-  ["w108526423", "Bingham Building", 3, "midcentury", "#ffffff", "#d8d0c0", "flat", []],
-  ["w108526428", "A. W. Smith Building", 4, "georgian", "#ffffff", "#ece6d8", "flat", ["cornice"]],
+  ["w108526423", "Bingham Building", 3, "gothic", "#e6cfc0", "#e2d6bc", "flat", ["cornice"]],
+  ["w108526428", "A. W. Smith Building", 4, "midcentury", "#ffffff", "#d8d0c0", "flat", []],
   ["r20976252", "Kent Hale Smith Building", 4, "modbrick", "#ffffff", "#5b6168", "flat", []],
   ["r13260119", "Millis Science Center", 4, "midcentury", "#f6e8e0", "#d8d0c0", "flat", []],
   ["w108535177", "Clapp Hall", 4, "midcentury", "#ffffff", "#d8d0c0", "flat", []],
@@ -81,12 +82,12 @@ const F = [
   ["w108535176", "Hovorka Atrium", 3, "glass", "#ffffff", "#9aa3aa", "flat", []],
   ["w108535175", "Schmitt Auditorium", 2, "midcentury", "#ffffff", "#d8d0c0", "flat", []],
   ["w108526424", "Morley Chemical Laboratory", 3, "gothic", "#f6e8e0", "#e2d6bc", "gable", ["chimneys"]],
-  ["w108445966", "Sears Library Building", 7, "limestone", "#ffffff", "#cfc6b4", "flat", ["fins", "cornice"]],
+  ["w108445966", "Sears Library Building", 6, "limestone", "#f4ead8", "#cfc6b4", "flat", ["fins", "cornice"]],
   ["r13212834", null, 7, "modbrick", "#e8cdbd", "#4e555c", "flat", []],
-  ["w108445645", "Tomlinson Hall", 3, "georgian", "#ffffff", "#ece6d8", "gable", ["cupola", "cornice"]],
-  ["w108445643", "Crawford Hall", 8, "buff", "#d9b9a4", "#b8b0a2", "flat", ["fins"]],
+  ["w108445645", "Tomlinson Hall", 3, "limestone", "#fff8ec", "#d8cdb6", "flat", ["cornice", "base"]],
+  ["w108445643", "Crawford Hall", 8, "buff", "#fff6ea", "#e4ddd0", "flat", ["fins", "base"]],
   ["r20976251", "Adelbert Gymnasium", 2, "stone", "#ead6c6", "#cdbd9c", "gable", ["gables"]],
-  ["w108481330", "Veale Convocation, Athletic and Recreation Center", 3, "modbrick", "#ffffff", "#7a8a90", "hip", []],
+  ["w108481330", "Veale Convocation, Athletic and Recreation Center", 3, "buff", "#f2dcc0", "#7a8a90", "hip", ["base"]],
   ["w1389656150", "Veale Natatorium", 2, "modbrick", "#ffffff", "#5b6168", "flat", []],
   ["w108535061", null, 2, "modbrick", "#f4e6dc", "#5b6168", "flat", []], // One to One Fitness Center
   ["w945069967", "11000 Cedar", 6, "glass", "#ffffff", "#9aa3aa", "flat", ["fins"]],
@@ -100,21 +101,21 @@ const F = [
   ["w108756520", null, 9, "buff", "#ece0d2", "#b8b0a2", "flat", ["fins"]], // Research Tower
   ["w108445641", "Allen Memorial Medical Library", 4, "limestone", "#fff8ec", "#d8cdb6", "flat", ["cornice"]],
   // ---- Mather Quad (Flora Stone Mather College): red brick Tudor / Collegiate Gothic, limestone dressings
-  ["r18151393", "Mather Memorial Building", 4, "gothic", "#ffffff", "#e2d6bc", "gable", ["tower", "crenel"]],
-  ["r18151390", "Guilford House", 3, "gothic", "#f6e8e0", "#e2d6bc", "gable", ["gables", "chimneys"]],
+  ["r18151393", "Mather Memorial Building", 3, "gothic", "#ffffff", "#e2d6bc", "flat", ["midtower", "crenel", "quoins"]],
+  ["r18151390", "Guilford House", 4, "stone", "#fff0c4", "#e2d6bc", "gable", ["gables", "chimneys"]],
   ["w108357458", "Haydn Hall", 3, "gothic", "#ffffff", "#e2d6bc", "gable", ["gables", "chimneys"]],
   ["w108357457", "Clark Hall", 3, "stone", "#e4c6b2", "#cdbd9c", "gable", ["turret", "chimneys"]],
   ["r18151387", "Florence Harkness Memorial Chapel", 2, "stone", "#f4e6d0", "#cdbd9c", "gable", ["tower"]],
-  ["w108358034", "Mather House", 3, "gothic", "#f6e8e0", "#e2d6bc", "gable", ["crenel"]],
+  ["w108358034", "Mather House", 3, "gothic", "#f6e8e0", "#e2d6bc", "gable", ["dormers", "chimneys"]],
   ["w108358037", "Mather Dance Center", 2, "gothic", "#ffffff", "#e2d6bc", "gable", []],
   ["w108358309", "Thwing Center", 4, "gothic", "#ffffff", "#e2d6bc", "flat", ["crenel"]],
   ["w409566395", "Church of the Covenant", 3, "stone", "#fff4e4", "#d8cdb6", "gable", ["bigtower"]],
   ["w409566398", null, 2, "gothic", "#f6e8e0", "#e2d6bc", "gable", []], // Interfaith Center
   // ---- Bellflower Rd / Euclid
-  ["w108349143", "George Gund Hall (School of Law)", 4, "concrete", "#f4efe6", "#b9b4aa", "flat", ["fins"]],
+  ["w108349143", "George Gund Hall (School of Law)", 4, "midcentury", "#e8cfc0", "#b9b4aa", "flat", ["fins", "cornice"]],
   ["w108358035", "Dively Building", 3, "midcentury", "#ffffff", "#d8d0c0", "flat", []],
   ["w108358036", "Wolstein Hall", 3, "georgian", "#ffffff", "#ece6d8", "hip", []],
-  ["w108349153", "Mandel School of Applied Social Sciences", 4, "georgian", "#f6e8e0", "#ece6d8", "hip", ["cornice"]],
+  ["w108349153", "Mandel School of Applied Social Sciences", 4, "limestone", "#fffaf2", "#e8e2d6", "flat", ["base"]],
   ["w108349158", "Mandel Center for Nonprofit Organizations", 3, "georgian", "#ffffff", "#ece6d8", "gable", ["chimneys"]],
   ["w109733154", "Linsalata Alumni Center", 3, "georgian", "#fff0e4", "#f2efe8", "hip", ["chimneys", "porch"]],
   ["w109733156", "Glidden House", 3, "gothic", "#e8cabc", "#e2d6bc", "gable", ["turret", "chimneys", "gables"]],
@@ -125,7 +126,7 @@ const F = [
 
 const BY_ID = new Map(F.map((r) => [r[0], r]));
 export const STYLES = ["gothic", "stone", "limestone", "georgian", "midcentury", "buff", "modbrick", "glass", "modern", "concrete"];
-export const FEATURES = ["tower", "bigtower", "crenel", "cupola", "porch", "chimneys", "dormers", "turret", "fins", "cornice", "quoins", "base", "gables"];
+export const FEATURES = ["tower", "bigtower", "crenel", "cupola", "porch", "chimneys", "dormers", "turret", "fins", "cornice", "quoins", "base", "gables", "midtower"];
 // meters per storey by family; residence halls are lower (about 3 m floor to floor)
 const STOREY = { gothic: 4.2, stone: 4.4, limestone: 4.0, georgian: 3.4, midcentury: 3.6, buff: 3.4, modbrick: 3.6, glass: 4.0, modern: 4.0, concrete: 4.0 };
 const DORM_STOREY = 3.05;

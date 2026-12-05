@@ -103,9 +103,12 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const wallCol = b.tint ?? (b.color && fk !== "glass" ? mixHex(b.color, tints[0], 0.35) : tints[(r() * tints.length) | 0]);
   g.setCol(wallCol);
   const uOff = Math.floor(r() * fac.bays) * fac.bayW;
-  const vBase = lo - Math.floor(r() * fac.floors) * fac.floorH;
-  walls(g, outer, y0, top, vBase, fac, uOff);
-  for (const h of holes) walls(g, h, y0, top, vBase, fac, uOff);
+  // One window row per real storey: when the building knows its storey count, stretch the facade so its floorH
+  // matches the storey height (walls minus the parapet), within reason.
+  const vs = b.levels && b.levels > 0 ? Math.min(1.35, Math.max(0.75, fac.floorH / Math.max(2.4, (H - (b.roof === "flat" || !b.roof ? 1.2 : 0.4)) / b.levels))) : 1;
+  const vBase = lo - (Math.floor(r() * fac.floors) * fac.floorH) / vs;
+  walls(g, outer, y0, top, vBase, fac, uOff, 3, vs);
+  for (const h of holes) walls(g, h, y0, top, vBase, fac, uOff, 3, vs);
   if (b.minHeight) cap(k.g.plain.setCol("#6d6a66"), outer, holes, y0, false);
   const trim = b.trim ?? TRIM[fk] ?? "#cfc8ba";
   const ob = obb(outer);
@@ -126,7 +129,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
     // Pitched roof on the oriented rectangle.
     const rh = b.roofHeight ?? Math.min(ob.W * 0.42, 9);
     roofTop = top + rh;
-    pitchedRoof(k, ob, top, rh, b.roof === "hip", fk === "house" ? r() < 0.5 ? "#4b4f57" : "#5d4a3e" : b.style ? slateTint(fk) : "#3f434a", g.setCol(wallCol), fac, vBase, uOff);
+    pitchedRoof(k, ob, top, rh, b.roof === "hip", fk === "house" ? r() < 0.5 ? "#4b4f57" : "#5d4a3e" : b.style ? slateTint(fk) : "#3f434a", g.setCol(wallCol), fac, vBase, uOff, vs);
     cap(k.g.plain.setCol("#3a3a3a"), outer, holes, top - 0.05);
   } else if (pitched || b.roof === "hip") {
     // Complex footprint: mansard (sloped band up to an inset flat top).
@@ -226,7 +229,7 @@ function flatRoof(k: Kit, outer: XZ[], holes: XZ[][], top: number, trim: string,
 }
 
 // Gable or hip roof over an oriented rectangle, with overhang. Gable ends are wall-colored.
-function pitchedRoof(k: Kit, ob: ReturnType<typeof obb>, top: number, rh: number, hip: boolean, roofCol: string, wallG: Geo, fac: ReturnType<typeof facadeTex>, vBase: number, uOff: number) {
+function pitchedRoof(k: Kit, ob: ReturnType<typeof obb>, top: number, rh: number, hip: boolean, roofCol: string, wallG: Geo, fac: ReturnType<typeof facadeTex>, vBase: number, uOff: number, vs = 1) {
   const c = Math.cos(ob.yaw), s = Math.sin(ob.yaw);
   const P = (lx: number, ly: number, lz: number): [number, number, number] => [ob.cx + lx * c + lz * s, ly, ob.cz - lx * s + lz * c];
   const L = ob.L / 2, W = ob.W / 2, ov = 0.45;
@@ -247,7 +250,7 @@ function pitchedRoof(k: Kit, ob: ReturnType<typeof obb>, top: number, rh: number
       sg.triOut(P(sx * (L + ov), yE, W + ov), P(sx * (L + ov), yE, -W - ov), P(sx * ridge, top + rh, 0), ox, 1, oz, [0, 0, 2 * (W + ov), 0, W + ov, slope]);
     } else {
       const u0 = uOff, u1 = uOff + Math.round(ob.W / fac.bayW) * fac.bayW;
-      wallG.triOut(P(sx * L, top, W), P(sx * L, top, -W), P(sx * L, top + rh, 0), ox, 0, oz, [u0, top - vBase, u1, top - vBase, (u0 + u1) / 2, top + rh - vBase]);
+      wallG.triOut(P(sx * L, top, W), P(sx * L, top, -W), P(sx * L, top + rh, 0), ox, 0, oz, [u0, (top - vBase) * vs, u1, (top - vBase) * vs, (u0 + u1) / 2, (top + rh - vBase) * vs]);
     }
   }
 }

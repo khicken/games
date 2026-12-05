@@ -173,7 +173,8 @@ export function groundRange(world: World, pts: XZ[]) {
 // ------------------------------------------------------------------------------------------------
 
 // Walls along a ring (positive area = outer, negative = hole). top may be a function of (x, z) for curved roofs:
-// edges are then split every `step` meters so the wall top follows it.
+// edges are then split every `step` meters so the wall top follows it. vs scales the facade v (texture meters per
+// world meter) so a building whose storey height differs from the texture's floorH still shows one window row per storey.
 export function walls(
   g: Geo,
   ring: XZ[],
@@ -183,6 +184,7 @@ export function walls(
   fac: Facade | null,
   uOff = 0,
   step = 3,
+  vs = 1,
 ) {
   const n = ring.length;
   let u = uOff;
@@ -216,7 +218,7 @@ export function walls(
       const tb = typeof top === "number" ? top : top(bx, bz);
       const ua = u + uLen * t0, ub = u + uLen * t1;
       // b -> a winding faces outward (dz, -dx) for a positive-area ring.
-      g.quad([bx, y0, bz], [ax, y0, az], [ax, ta, az], [bx, tb, bz], [ub, y0 - vBase, ua, y0 - vBase, ua, ta - vBase, ub, tb - vBase]);
+      g.quad([bx, y0, bz], [ax, y0, az], [ax, ta, az], [bx, tb, bz], [ub, (y0 - vBase) * vs, ua, (y0 - vBase) * vs, ua, (ta - vBase) * vs, ub, (tb - vBase) * vs]);
     }
     // Keep the bay phase continuous only on facades; restart at whole bays so corners don't cut windows.
     u += fac ? Math.round(uLen / fac.bayW) * fac.bayW : uLen;
