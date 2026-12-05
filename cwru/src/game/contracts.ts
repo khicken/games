@@ -85,11 +85,16 @@ export interface Area {
   name?: string;
 }
 
+// Species family (sets shape, bark and seasonal color). Conifers are "spruce" (pyramidal) and "pine" (open, tall trunk).
+export type TreeSpecies = "maple" | "oak" | "honeylocust" | "plane" | "elm" | "linden" | "ginkgo" | "ornamental" | "spruce" | "pine";
+
 export interface Tree {
   x: number;
   z: number;
   kind: "deciduous" | "conifer";
   h: number; // meters
+  sp?: TreeSpecies; // missing in synthetic test data: renderer picks by kind
+  r?: number; // crown radius in meters (from the canopy mask); missing: about h / 3
 }
 
 // A named place: HUD location label, minimap label, fast travel, quest targets.
