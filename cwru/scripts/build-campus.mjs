@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { overpass } from "./campus-net.mjs";
 import { areaOf, clipRect, createDem, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
 import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildings.mjs";
+import { groundStructures } from "./campus-ground.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -358,6 +359,8 @@ for (const w of ways.values()) {
   if (t.footway === "crossing" || t.crossing) flags |= 2;
   if (t.bridge === "yes") flags |= 4;
   if (hw === "busway" || /HealthLine/i.test(t.name || "")) flags |= 8;
+  if (rw && /contact_line/.test(t.electrified || "")) flags |= 16; // Red Line overhead wire
+  if (kind === "footway" && t.covered === "yes") flags |= 32; // covered walkway (canopy)
   const pts = toXZ(wayLL(w));
   for (const part of clipLine(pts)) {
     const s = simplify(part, kind === "footway" ? 0.2 : 0.3, false);
@@ -517,6 +520,11 @@ const streams = []; // { w, pts: [x, z, y][] }
 const streamGrid = grid(16);
 for (const s of streams) for (const [x, z] of s.pts) streamGrid.add({ x, z, r: s.w / 2 }, [x, z, x, z]);
 const nearStream = (x, z, m) => { for (const p of streamGrid.near(x, z, m + 8)) if (Math.hypot(p.x - x, p.z - z) < p.r + m) return true; return false; };
+// Rail beds, bridge decks, underpasses, platforms, skywalks, retaining walls (campus-ground.mjs): edits H in place
+// and bakes per-vertex heights (path._y) for rail and bridge paths.
+console.log("ground structures...");
+const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB });
+for (const l of ground.log) console.log("  " + l);
 
 let hmin = Infinity, hmax = -Infinity;
 for (const v of H) { hmin = Math.min(hmin, v); hmax = Math.max(hmax, v); }
@@ -563,6 +571,16 @@ const farH = new Float64Array(far.cols * far.rows);
 
 // ---------------------------------------------------------------------------------------------
 // Trees
+// Positions: OSM natural=tree nodes and tree rows (real, mapped), then crowns fitted to a real canopy mask:
+//   - Cuyahoga County Planning Commission Urban Tree Canopy, 2017 land cover from LiDAR + imagery (UVM SAL), canopy
+//     classes "No Change" + "Gain" of the 2011-2017 change layer (free public service, as-is; gis.cuyahogacounty.gov)
+//   - USDA NAIP 2023-05-26 4-band orthoimagery (public domain), strict NDVI + dark-crown test, for canopy grown since 2017.
+// Each OSM tree is sized from the canopy around it (no canopy = young planting). The rest of the canopy is filled with
+// trunks greedily at the deepest uncovered canopy point (distance transform = crown radius). No canopy, no tree: so no
+// trees in plazas, on lawns that are open in the aerials, or in front of entrances. Species are not mapped anywhere
+// public for University Circle: they come from setting (street tree lawn, woods / ravine, campus lawn) using Cleveland's
+// street tree mix (Cleveland Tree Plan 2015) and the native beech-maple / oak woods of Wade and Rockefeller Parks.
+// If the imagery services are unreachable and not cached, falls back to the old density scatter.
 console.log("trees...");
 const tGrid = new Map(), TC = 4;
 const tk = (x, z) => Math.floor(x / TC) * 100003 + Math.floor(z / TC);
@@ -571,23 +589,116 @@ function treeNear(x, z, r) {
   for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) for (const t of tGrid.get(i * 100003 + j) || []) if ((t.x - x) ** 2 + (t.z - z) ** 2 < r * r) return true;
   return false;
 }
-function addTree(x, z, kind, h) {
-  const t = { x, z, kind, h };
+function addTree(x, z, kind, h, extra) {
+  const t = { x, z, kind, h, ...extra };
   trees.push(t);
   const k = tk(x, z);
   (tGrid.get(k) || tGrid.set(k, []).get(k)).push(t);
+  return t;
 }
+// Canopy mask on a ~1 m grid aligned with the map (equirectangular, same projection as xz()).
+const canopy = await (async () => {
+  const { existsSync, readFileSync } = await import("node:fs");
+  const { decodePng } = await import("./campus-geo.mjs");
+  const CDIR = join(HERE, ".cache");
+  mkdirSync(CDIR, { recursive: true });
+  // ArcGIS widens the box to keep pixels square in degrees: ask for exactly the box aspect in degrees (1 m rows, ~0.75 m columns)
+  const H = Math.round((BOX.n - BOX.s) * MZ), W = Math.round((H * (BOX.e - BOX.w)) / (BOX.n - BOX.s));
+  const bb = `${BOX.w},${BOX.s},${BOX.e},${BOX.n}`;
+  const get = async (name, url) => {
+    const f = join(CDIR, name);
+    if (existsSync(f)) return decodePng(readFileSync(f));
+    for (let k = 0; k < 3; k++) {
+      try {
+        const r = await fetch(url, { headers: { "User-Agent": "campus-game-map-builder/1.0 (one-off build, cached)" } });
+        const b = Buffer.from(await r.arrayBuffer());
+        if (r.ok && b[0] === 0x89) { writeFileSync(f, b); return decodePng(b); }
+      } catch {}
+      await new Promise((ok) => setTimeout(ok, 2000 * (k + 1)));
+    }
+    return null;
+  };
+  const NAIP = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage";
+  const naip = (bands) => `${NAIP}?bbox=${bb}&bboxSR=4326&imageSR=4326&size=${W},${H}&format=png&pixelType=U8&bandIds=${bands}&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&interpolation=RSP_BilinearInterpolation&f=image`;
+  const ccpc = await get(`ccpc-canopy-${W}x${H}.png`, `https://gis.cuyahogacounty.gov/server/rest/services/CCPC/Tree_Canopy_Change/MapServer/export?bbox=${bb}&bboxSR=4326&imageSR=4326&size=${W},${H}&format=png32&transparent=true&dpi=96&f=image`);
+  const rgb = await get(`naip-rgb-${W}x${H}.png`, naip("0,1,2"));
+  const cir = await get(`naip-cir-${W}x${H}.png`, naip("3,0,1"));
+  if (!ccpc && !(rgb && cir)) return null;
+  const n = W * H, m = new Uint8Array(n), loose = new Uint8Array(n);
+  let nc = 0, nn = 0;
+  if (ccpc) for (let i = 0; i < n; i++) { const p = i * ccpc.bpp; if (ccpc.data[p + 3] === 255 && ccpc.data[p + 1] > ccpc.data[p]) { m[i] = 1; nc++; } } // green = canopy (red = lost 2011-17)
+  if (rgb && cir) {
+    // strict NAIP crown test on 5x5 / 7x7 means: vegetated (NDVI), dark in the visible (lawns are brighter), bright in NIR (not shade)
+    const box = (A, r) => {
+      const T = new Float32Array(n), O = new Float32Array(n);
+      for (let y = 0; y < H; y++) { let s = 0; for (let x = -r; x <= r; x++) s += A[y * W + Math.min(W - 1, Math.max(0, x))]; for (let x = 0; x < W; x++) { T[y * W + x] = s / (2 * r + 1); s += A[y * W + Math.min(W - 1, x + r + 1)] - A[y * W + Math.max(0, x - r)]; } }
+      for (let x = 0; x < W; x++) { let s = 0; for (let y = -r; y <= r; y++) s += T[Math.min(H - 1, Math.max(0, y)) * W + x]; for (let y = 0; y < H; y++) { O[y * W + x] = s / (2 * r + 1); s += T[Math.min(H - 1, y + r + 1) * W + x] - T[Math.max(0, y - r) * W + x]; } }
+      return O;
+    };
+    const V = new Float32Array(n), ND = new Float32Array(n), NI = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = i * rgb.bpp, b = i * cir.bpp, N = cir.data[b], R = cir.data[b + 1];
+      V[i] = rgb.data[a] + rgb.data[a + 1] + rgb.data[a + 2]; ND[i] = (N - R) / (N + R + 1); NI[i] = N;
+    }
+    const vm = box(V, 3), ndm = box(ND, 2), nm = box(NI, 2), s = new Uint8Array(n);
+    for (let i = 0; i < n; i++) s[i] = ndm[i] > 0.5 && vm[i] < 200 && nm[i] > 150 ? 1 : 0;
+    // loose test (more crowns, some lawn edges): only used to size mapped OSM trees, whose trunks are known
+    for (let i = 0; i < n; i++) loose[i] = ndm[i] > 0.4 && vm[i] < 240 && nm[i] > 100 ? 1 : 0;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { // 3x3 erosion drops speckle
+      const i = y * W + x;
+      if (s[i] && s[i - 1] && s[i + 1] && s[i - W] && s[i + W] && !m[i]) { m[i] = 1; nn++; }
+    }
+  }
+  const x0 = (BOX.w - ORIGIN.lon) * MX, z0 = -(BOX.n - ORIGIN.lat) * MZ, dx = ((BOX.e - BOX.w) * MX) / W, dz = ((BOX.n - BOX.s) * MZ) / H;
+  console.log(`  canopy mask ${W}x${H}: ${((nc / n) * 100).toFixed(1)}% CCPC 2017 + ${((nn / n) * 100).toFixed(1)}% NAIP 2023${ccpc ? "" : " (CCPC missing)"}`);
+  for (let i = 0; i < n; i++) loose[i] |= m[i];
+  // chamfer distance (m) from each canopy cell to the nearest open cell = largest crown that fits there
+  const ax = dx, az = dz, d2 = Math.hypot(dx, dz);
+  const dist = (M) => {
+  const D = new Float32Array(n);
+  for (let i = 0; i < n; i++) D[i] = M[i] ? 1e9 : 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!D[i]) continue; let v = D[i]; if (x) v = Math.min(v, D[i - 1] + ax); if (y) { v = Math.min(v, D[i - W] + az); if (x) v = Math.min(v, D[i - W - 1] + d2); if (x < W - 1) v = Math.min(v, D[i - W + 1] + d2); } D[i] = x === 0 || y === 0 || x === W - 1 || y === H - 1 ? Math.min(v, Math.min(ax, az)) : v; }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (!D[i]) continue; let v = D[i]; if (x < W - 1) v = Math.min(v, D[i + 1] + ax); if (y < H - 1) { v = Math.min(v, D[i + W] + az); if (x < W - 1) v = Math.min(v, D[i + W + 1] + d2); if (x) v = Math.min(v, D[i + W - 1] + d2); } D[i] = v; }
+  return D;
+  };
+  const D = dist(m), DL = dist(loose);
+  const cell = (x, z) => { const c = Math.floor((x - x0) / dx), r = Math.floor((z - z0) / dz); return c < 0 || r < 0 || c >= W || r >= H ? -1 : r * W + c; };
+  return { W, H, m, D, DL, x0, z0, dx, dz, cell, at: (x, z) => { const i = cell(x, z); return i < 0 ? 0 : m[i]; } };
+})();
+// Crown radius available at (x, z): the deepest (loose) canopy within 3 m (a trunk is rarely at the exact crown centre).
+const crownAt = (x, z) => {
+  let best = 0;
+  for (let oz = -3; oz <= 3; oz += 1.5) for (let ox = -3; ox <= 3; ox += 1.5) {
+    const i = canopy.cell(x + ox, z + oz);
+    if (i >= 0) best = Math.max(best, canopy.DL[i] - Math.hypot(ox, oz) * 0.5);
+  }
+  return best;
+};
+const COVER = 0.95, DMIN = 2.6; // fill: a new trunk needs >= DMIN m of canopy around it, outside 0.95 x existing crowns
+const RMAX = 8.5; // one crown spans at most ~17 m; bigger canopy blobs (woods) take several trees
+// height from crown radius: open-grown NE Ohio shade trees run ~2x crown radius + clear trunk
+const hOf = (r, rnd, con) => Math.min(con ? 24 : 27, Math.max(4.5, con ? 3.0 * r + 2 + rnd * 3 : 1.9 * r + 3 + rnd * 3));
 const CONIFER = /pinus|picea|abies|thuja|taxus|juniper|tsuga|pine|spruce|fir|cedar|hemlock|yew|arborvitae/i;
+const SPECIES_RE = [["maple", /acer|maple/i], ["oak", /quercus|oak/i], ["honeylocust", /gleditsia|locust/i], ["plane", /platanus|sycamore|plane/i], ["elm", /ulmus|elm|zelkova/i], ["linden", /tilia|linden|basswood/i], ["ginkgo", /ginkgo/i], ["ornamental", /malus|pyrus|prunus|cercis|magnolia|cornus|amelanchier|crab|cherry|pear|redbud|dogwood|serviceberry/i], ["pine", /pinus|pine/i], ["spruce", /picea|abies|tsuga|thuja|spruce|fir|hemlock|arborvitae/i]];
+const osmSp = (tags) => {
+  const s = `${tags.genus || ""} ${tags.species || ""} ${tags.taxon || ""} ${tags["species:en"] || ""}`;
+  for (const [sp, re] of SPECIES_RE) if (re.test(s)) return sp;
+  return null;
+};
 for (const n of nodes.values()) {
   if (n.tags?.natural !== "tree") continue;
   const [x, z] = xz(n.lat, n.lon);
   if (!inB(x, z) || inBuilding(x, z, 0.5)) continue;
   const sp = `${n.tags.genus || ""} ${n.tags.species || ""} ${n.tags.taxon || ""} ${n.tags["species:en"] || ""}`;
   const r = hash01(n.id % 1e9);
-  const kind = n.tags.leaf_type === "needleleaved" || CONIFER.test(sp) ? "conifer" : n.tags.leaf_type === "broadleaved" || sp.trim() ? "deciduous" : r < 0.14 ? "conifer" : "deciduous";
-  let h = meters(n.tags.height);
-  if (!(h > 2 && h < 40)) h = 7 + hash01((n.id % 1e9) + 7) * 9;
-  addTree(x, z, kind, h);
+  const kind = n.tags.leaf_type === "needleleaved" || CONIFER.test(sp) ? "conifer" : n.tags.leaf_type === "broadleaved" || sp.trim() ? "deciduous" : r < 0.05 ? "conifer" : "deciduous";
+  let h = meters(n.tags.height), cr = 0;
+  if (canopy) {
+    const c = crownAt(x, z);
+    cr = c >= 1.5 ? Math.min(RMAX, Math.max(2.2, c)) : 1.6 + r * 1.2; // no canopy over a mapped tree = young planting
+    if (!(h > 2 && h < 40)) h = c >= 1.5 ? hOf(cr, hash01((n.id % 1e9) + 7), kind === "conifer") : 4.5 + r * 2.5;
+  } else if (!(h > 2 && h < 40)) h = 7 + hash01((n.id % 1e9) + 7) * 9;
+  addTree(x, z, kind, h, { _r: cr, _sp: osmSp(n.tags), _osm: 1 });
 }
 const osmTrees = trees.length;
 // tree rows
@@ -599,58 +710,144 @@ for (const w of ways.values()) {
       const [ax, az] = part[i - 1], [bx, bz] = part[i], L = Math.hypot(bx - ax, bz - az);
       for (let s = carry; s < L; s += 8) {
         const x = ax + ((bx - ax) * s) / L, z = az + ((bz - az) * s) / L;
-        if (!treeNear(x, z, 4) && !inBuilding(x, z, 1.5) && pathClear(x, z, 0.8)) addTree(x, z, rand() < 0.1 ? "conifer" : "deciduous", 7 + rand() * 7);
+        if (treeNear(x, z, 4) || inBuilding(x, z, 1.5) || !pathClear(x, z, 0.8)) continue;
+        const con = rand() < 0.1, c = canopy ? crownAt(x, z) : 0, cr = c >= 1.5 ? Math.min(RMAX, Math.max(2.2, c)) : 3;
+        addTree(x, z, con ? "conifer" : "deciduous", canopy ? hOf(cr, rand(), con) : 7 + rand() * 7, { _r: cr, _osm: 1 });
       }
       carry = (carry - L) % 8;
       if (carry < 0) carry += 8;
     }
   }
 }
-const noTree = ["water", "parking", "sports", "plaza"];
-function treeOk(x, z, spacing) {
-  return inB(x, z, -4) && !treeNear(x, z, spacing) && !inBuilding(x, z, 3) && pathClear(x, z, 1.6) && !areaAt(x, z, noTree) && !nearStream(x, z, 1.5);
+// Neighbouring mapped trunks bound each other's crowns (a grove of 6 m spacing is not 17 m crowns on a lawn edge).
+if (canopy) for (const t of trees) {
+  let nn = 99;
+  const ci = Math.floor(t.x / TC), cj = Math.floor(t.z / TC);
+  for (let i = ci - 3; i <= ci + 3; i++) for (let j = cj - 3; j <= cj + 3; j++) for (const o of tGrid.get(i * 100003 + j) || []) if (o !== t) nn = Math.min(nn, Math.hypot(o.x - t.x, o.z - t.z));
+  const cap = Math.max(2.5, nn * 0.75);
+  if (t._r > cap) { t._r = cap; t.h = Math.min(t.h, hOf(cap, 0.5, t.kind === "conifer") + 2); }
 }
-// Scatter in woods, parks and lawns (jittered grid, seeded).
-let scattered = 0;
-for (const a of areas) {
-  const dens = a.kind === "wood" ? 6 : a.kind === "grass" ? (/^(park)$/.test(a._t.leisure) ? 20 : 26) : a.kind === "garden" ? 14 : 0;
-  if (!dens) continue;
-  const prob = a.kind === "wood" ? 0.85 : a.kind === "grass" ? (a._t.leisure === "park" ? 0.42 : 0.22) : 0.3;
-  const [x0, z0, x1, z1] = bbox(a.poly);
-  for (let x = Math.floor(x0 / dens) * dens; x < x1; x += dens)
-    for (let z = Math.floor(z0 / dens) * dens; z < z1; z += dens) {
-      if (rand() > prob) continue;
-      const px = x + rand() * dens, pz = z + rand() * dens;
-      if (!pip(px, pz, a.poly) || (a.holes || []).some((h) => pip(px, pz, h))) continue;
-      if (ringDist(px, pz, a.poly) < 1.5) continue;
-      if (!treeOk(px, pz, a.kind === "wood" ? 3.5 : 7)) continue;
-      const con = rand() < (a.kind === "wood" ? 0.35 : 0.18);
-      addTree(px, pz, con ? "conifer" : "deciduous", con ? 6 + rand() * 9 : 7 + rand() * 9);
-      scattered++;
+// A trunk may stand under canopy only on soil: not in a footprint, on any path or road, in water, on a pitch or a car park.
+const trunkOk = (x, z) => {
+  if (!inB(x, z, -3) || inBuilding(x, z, 1.2) || areaAt(x, z, ["water", "sports", "parking"]) || nearStream(x, z, 1.5)) return false;
+  for (const s of pathSegs.near(x, z, 16)) {
+    const road = s.p.kind === "road" || s.p.kind === "major" || s.p.kind === "rail" || s.p.kind === "service";
+    if (segDist(x, z, s.ax, s.az, s.bx, s.bz)[0] < s.hw + (road ? 1.3 : 0.7)) return false;
+  }
+  return true;
+};
+let scattered = 0, street = 0;
+if (canopy) {
+  // Covered = inside 0.8 x an existing crown. Then repeatedly take the deepest uncovered canopy cell as a new trunk.
+  const { W, H, D, x0, z0, dx, dz } = canopy;
+  const cov = new Uint8Array(W * H);
+  const cover = (x, z, r) => {
+    const rr = r * COVER, c0 = Math.floor((x - rr - x0) / dx), c1 = Math.ceil((x + rr - x0) / dx), r0 = Math.floor((z - rr - z0) / dz), r1 = Math.ceil((z + rr - z0) / dz);
+    for (let rw = Math.max(0, r0); rw <= Math.min(H - 1, r1); rw++) for (let c = Math.max(0, c0); c <= Math.min(W - 1, c1); c++) {
+      const px = x0 + (c + 0.5) * dx, pz = z0 + (rw + 0.5) * dz;
+      if ((px - x) ** 2 + (pz - z) ** 2 <= rr * rr) cov[rw * W + c] = 1;
     }
-}
-// Street trees along residential and campus roads (tree lawns between sidewalk and curb).
-let street = 0;
-for (const p of paths) {
-  if (p.kind !== "road" && p.kind !== "major") continue;
-  if (p._f & 4) continue;
-  const off = p.width / 2 + 2.2;
-  for (let i = 1; i < p.pts.length; i++) {
-    const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], L = Math.hypot(bx - ax, bz - az);
-    if (L < 6) continue;
-    const nx = -(bz - az) / L, nz = (bx - ax) / L;
-    for (let s = 6 + rand() * 6; s < L - 4; s += 11 + rand() * 6)
-      for (const side of [-1, 1]) {
-        if (rand() > 0.6) continue;
-        const x = ax + ((bx - ax) * s) / L + nx * off * side, z = az + ((bz - az) * s) / L + nz * off * side;
-        if (!treeOk(x, z, 7)) continue;
-        if (!pathClear(x, z, 0.9)) continue;
-        addTree(x, z, rand() < 0.06 ? "conifer" : "deciduous", 7 + rand() * 7);
-        street++;
+  };
+  for (const t of trees) cover(t.x, t.z, Math.max(t._r, 2));
+  const cand = [];
+  for (let i = 0; i < W * H; i++) if (D[i] >= DMIN) cand.push(i);
+  cand.sort((p, q) => D[q] - D[p] || p - q);
+  for (const i of cand) {
+    if (cov[i]) continue;
+    const c = i % W, rw = (i - c) / W;
+    const x = x0 + (c + 0.5) * dx, z = z0 + (rw + 0.5) * dz;
+    if (!trunkOk(x, z)) { cov[i] = 1; continue; }
+    const cr = Math.min(RMAX, D[i]), con = false;
+    addTree(x, z, con ? "conifer" : "deciduous", hOf(cr, rand(), con), { _r: cr });
+    cover(x, z, cr);
+    scattered++;
+  }
+} else {
+  // Fallback (no imagery): jittered scatter in woods, parks and lawns, plus street trees.
+  const noTree = ["water", "parking", "sports", "plaza"];
+  const treeOk = (x, z, spacing) => inB(x, z, -4) && !treeNear(x, z, spacing) && !inBuilding(x, z, 3) && pathClear(x, z, 1.6) && !areaAt(x, z, noTree) && !nearStream(x, z, 1.5);
+  for (const a of areas) {
+    const dens = a.kind === "wood" ? 6 : a.kind === "grass" ? (/^(park)$/.test(a._t.leisure) ? 20 : 26) : a.kind === "garden" ? 14 : 0;
+    if (!dens) continue;
+    const prob = a.kind === "wood" ? 0.85 : a.kind === "grass" ? (a._t.leisure === "park" ? 0.42 : 0.22) : 0.3;
+    const [ax0, az0, ax1, az1] = bbox(a.poly);
+    for (let x = Math.floor(ax0 / dens) * dens; x < ax1; x += dens)
+      for (let z = Math.floor(az0 / dens) * dens; z < az1; z += dens) {
+        if (rand() > prob) continue;
+        const px = x + rand() * dens, pz = z + rand() * dens;
+        if (!pip(px, pz, a.poly) || (a.holes || []).some((h) => pip(px, pz, h)) || ringDist(px, pz, a.poly) < 1.5) continue;
+        if (!treeOk(px, pz, a.kind === "wood" ? 3.5 : 7)) continue;
+        addTree(px, pz, "deciduous", 7 + rand() * 9, { _r: 0 });
+        scattered++;
       }
   }
+  for (const p of paths) {
+    if ((p.kind !== "road" && p.kind !== "major") || p._f & 4) continue;
+    const off = p.width / 2 + 2.2;
+    for (let i = 1; i < p.pts.length; i++) {
+      const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], L = Math.hypot(bx - ax, bz - az);
+      if (L < 6) continue;
+      const nx = -(bz - az) / L, nz = (bx - ax) / L;
+      for (let s = 6 + rand() * 6; s < L - 4; s += 11 + rand() * 6)
+        for (const side of [-1, 1]) {
+          if (rand() > 0.6) continue;
+          const x = ax + ((bx - ax) * s) / L + nx * off * side, z = az + ((bz - az) * s) / L + nz * off * side;
+          if (!treeOk(x, z, 7) || !pathClear(x, z, 0.9)) continue;
+          addTree(x, z, "deciduous", 7 + rand() * 7, { _r: 0 });
+          street++;
+        }
+    }
+  }
 }
-console.log(`  ${trees.length} trees (${osmTrees} OSM, ${scattered} scattered, ${street} street)`);
+// Species by setting. Street tree lawns: Cleveland's planted mix (honeylocust, London plane, Norway / red maple, linden,
+// callery pear and crabapple, ginkgo, zelkova / elm). Woods, ravines and park groves: native sugar / red maple, red /
+// white oak, sycamore along Doan Brook, with hemlock and white pine. Campus lawns and quads: big oaks and maples,
+// lindens, elms, a few spruces, magnolias and crabapples near buildings.
+const SP = ["maple", "oak", "honeylocust", "plane", "elm", "linden", "ginkgo", "ornamental", "spruce", "pine"];
+const MIX = {
+  street: [["honeylocust", 26], ["maple", 20], ["plane", 15], ["linden", 14], ["ornamental", 10], ["ginkgo", 6], ["elm", 6], ["oak", 3]],
+  wood: [["maple", 36], ["oak", 30], ["plane", 8], ["linden", 6], ["elm", 6], ["spruce", 6], ["pine", 5], ["ornamental", 3]],
+  lawn: [["maple", 30], ["oak", 24], ["linden", 10], ["elm", 8], ["honeylocust", 7], ["ornamental", 8], ["plane", 4], ["ginkgo", 3], ["spruce", 4], ["pine", 2]],
+  small: [["ornamental", 32], ["maple", 26], ["honeylocust", 12], ["linden", 10], ["spruce", 8], ["ginkgo", 5], ["pine", 4]],
+};
+const pick = (mix, u) => { let s = 0; for (const [, w] of mix) s += w; let t = u * s; for (const [sp, w] of mix) if ((t -= w) < 0) return sp; return mix[0][0]; };
+const nearRoad = (x, z) => { for (const s of pathSegs.near(x, z, 14)) if ((s.p.kind === "road" || s.p.kind === "major") && segDist(x, z, s.ax, s.az, s.bx, s.bz)[0] < s.hw + 5) return true; return false; };
+const woody = (x, z) => {
+  if (areaAt(x, z, ["wood"])) return true;
+  if (!canopy) return false;
+  let k = 0, n = 0; // closed canopy around = a grove
+  for (let oz = -20; oz <= 20; oz += 5) for (let ox = -20; ox <= 20; ox += 5) { n++; k += canopy.at(x + ox, z + oz); }
+  return k / n > 0.72;
+};
+const spCount = {};
+for (const t of trees) {
+  const u = hash01(Math.round(t.x * 10) * 7919 + Math.round(t.z * 10) * 104729);
+  let sp = t._sp;
+  if (!sp) {
+    const ctx = t._r && t._r < 2.8 ? "small" : nearRoad(t.x, t.z) ? "street" : woody(t.x, t.z) ? "wood" : "lawn";
+    if (ctx === "street") street++;
+    sp = t.kind === "conifer" ? (u < 0.6 ? "spruce" : "pine") : pick(MIX[ctx], u);
+  }
+  t.sp = sp;
+  if (sp === "spruce" || sp === "pine") {
+    t.kind = "conifer";
+    const r = t._r || 3;
+    t.r = Math.min(sp === "spruce" ? 4.5 : 5.5, r * 0.8);
+    t.h = Math.max(5, Math.min(24, (sp === "spruce" ? 2.9 : 2.6) * t.r + 3 + u * 3));
+  } else {
+    t.kind = "deciduous";
+    const r = t._r || t.h * 0.33;
+    // shape families: ornamentals stay small and low, ginkgos narrow, elms and honeylocusts open vases
+    if (sp === "ornamental") { t.r = Math.min(r, 4.5); t.h = Math.min(t.h, 3.2 + t.r * 1.15); }
+    else if (sp === "ginkgo") { t.r = Math.min(r, 4.5); t.h = Math.max(t.h, t.r * 3); }
+    else t.r = r;
+  }
+  t.r = Math.round(Math.max(1.2, t.r) * 10) / 10;
+  t.h = Math.round(t.h * 10) / 10;
+  spCount[sp] = (spCount[sp] || 0) + 1;
+  delete t._r; delete t._sp; delete t._osm;
+}
+console.log(`  ${trees.length} trees (${osmTrees} OSM, ${scattered} ${canopy ? "fitted to canopy" : "scattered"}, ${street} street)`, spCount);
 
 // ---------------------------------------------------------------------------------------------
 // Props
@@ -929,10 +1126,17 @@ const RAW = {
   e0: Math.round(base * 100) / 100,
   st: streams.map((s) => ({ w: q(s.w), p: s.pts.flatMap(([x, z, y]) => [q(x), q(z), q(y)]) })),
   b: buildings.map((b) => strip({ i: b.id, n: b.name, k: KINDS.indexOf(b.kind), r: ROOFS.indexOf(b.roof), h: q(b.height), m: b.minHeight ? q(b.minHeight) : undefined, l: b.levels, rh: b.roofHeight ? q(b.roofHeight) : undefined, lm: b.landmark ? LM_IDS.indexOf(b.landmark) : undefined, c: b.color, p: flat(b.poly), o: b.holes?.map(flat), ...packStyle(b) })),
-  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, p: flat(p.pts) })),
+  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, p: flat(p.pts), y: p._y?.map(q) })),
   sx: stairs,
+  gs: {
+    pf: ground.platforms.map((p) => ({ n: p.name, y: q(p.y), c: p.covered, p: flat(p.poly) })),
+    cn: ground.canopies.map((c) => ({ y: q(c.y), p: flat(c.poly) })),
+    sk: ground.skywalks.map((s) => ({ n: s.name, y0: q(s.y0), y1: q(s.y1), p: flat(s.poly) })),
+    rw: ground.walls.map((w) => ({ s: w.stone ? 1 : 0, p: flat(w.pts), t: w.top.map(q), b: w.bot.map(q) })),
+  },
   a: areas.map((a) => strip({ k: AK.indexOf(a.kind), n: a.name, y: a._y !== undefined ? q(a._y) : undefined, p: flat(a.poly), o: a.holes?.map(flat) })),
-  t: trees.flatMap((t) => [q(t.x), q(t.z), q(t.h) * (t.kind === "conifer" ? -1 : 1)]),
+  ts: SP,
+  t: trees.flatMap((t) => [q(t.x), q(t.z), q(t.h) * (t.kind === "conifer" ? -1 : 1), SP.indexOf(t.sp) * 1000 + Math.min(999, q(t.r))]),
   pr: props.map((p) => strip({ k: PRK.indexOf(p.kind), x: q(p.x), z: q(p.z), y: p.yaw ? Math.round((p.yaw * 180) / Math.PI) : undefined, n: p.name })),
   zones,
   spawn,
@@ -942,7 +1146,7 @@ const src = `// GENERATED by scripts/build-campus.mjs from OpenStreetMap (© Ope
 // and Mapzen Terrain Tiles (USGS 3DEP and others). Do not edit by hand: rerun \`node scripts/build-campus.mjs\`.
 // Packed: coordinates in decimeters, rings flat [x0, z0, x1, z1, ...]. Decoded once at import.
 
-import type { Area, AreaKind, Building, BuildingFeature, BuildingKind, BuildingStyle, CampusData, LandmarkId, Path, PathKind, Prop, RoofKind, Tree, XZ } from "../contracts";
+import type { Area, AreaKind, Building, BuildingFeature, BuildingKind, BuildingStyle, CampusData, LandmarkId, Path, PathKind, Prop, RoofKind, Tree, TreeSpecies, XZ } from "../contracts";
 
 /* eslint-disable */
 const RAW = ${JSON.stringify(json)};
@@ -959,7 +1163,8 @@ const PRKS: Prop["kind"][] = ${JSON.stringify(PRK)};
 
 /** Extra per-item data not in the contracts. Index-aligned with CAMPUS.paths / CAMPUS.areas. */
 export interface CampusExtra {
-  /** Path flags: 1 = brick/pavers surface, 2 = crosswalk, 4 = bridge, 8 = HealthLine busway. */
+  /** Path flags: 1 = brick/pavers surface, 2 = crosswalk, 4 = bridge (deck heights in pathY), 8 = HealthLine busway,
+   * 16 = electrified rail (overhead wire), 32 = covered walkway, 64 = inside a skywalk (not drawn on its own). */
   pathFlags: Uint8Array;
   /** Water surface height (m) for water areas, NaN for other areas. */
   waterY: Float32Array;
@@ -971,6 +1176,15 @@ export interface CampusExtra {
   far: { step: number; x0: number; z0: number; cols: number; rows: number; h: Float32Array; lake: number };
   /** OSM steps tags per steps path: step_count (0 = unknown), bits 1/2 handrail left/right, 4 covered, 8 wood, 16 stone, 32 incline down. */
   stairs: { path: number; steps: number; bits: number }[];
+  /** Baked heights per path vertex (rail top for rail, deck top for bridges), or null (draped on the terrain). */
+  pathY: (Float32Array | null)[];
+  /** Rail station platforms (top height y), station canopies, skywalks (floor y0 .. roof y1), retaining walls. */
+  ground: {
+    platforms: { name?: string; y: number; covered: number; poly: XZ[] }[];
+    canopies: { y: number; poly: XZ[] }[];
+    skywalks: { name?: string; y0: number; y1: number; poly: XZ[] }[];
+    walls: { stone: boolean; pts: XZ[]; top: Float32Array; bot: Float32Array }[];
+  };
 }
 
 const ALPHA = ${JSON.stringify(ALPHA)};
@@ -995,7 +1209,9 @@ function unpack2d(s: string, nc: number, nr: number): Float32Array {
 }
 
 type RawB = { i: string; n?: string; k: number; r: number; h: number; m?: number; l?: number; rh?: number; lm?: number; c?: string; p: number[]; o?: number[][]; st?: number; tn?: string; tr?: string; ft?: number[]; ta?: number[] };
-type RawP = { k: number; w: number; n?: string; f?: number; p: number[] };
+type RawP = { k: number; w: number; n?: string; f?: number; p: number[]; y?: number[] };
+type RawGs = { pf: { n?: string; y: number; c: number; p: number[] }[]; cn: { y: number; p: number[] }[]; sk: { n?: string; y0: number; y1: number; p: number[] }[]; rw: { s: number; p: number[]; t: number[]; b: number[] }[] };
+const dm = (a: number[]) => Float32Array.from(a, (v) => v / 10);
 type RawA = { k: number; n?: string; y?: number; p: number[]; o?: number[][] };
 type RawPr = { k: number; x: number; z: number; y?: number; n?: string };
 
@@ -1055,16 +1271,25 @@ function decode(): { data: CampusData; extra: CampusExtra } {
   ra.forEach((a, i) => (waterY[i] = a.y !== undefined ? a.y / 10 : NaN));
   const tr = j.t as number[];
   const trees: Tree[] = [];
-  for (let i = 0; i < tr.length; i += 3) trees.push({ x: tr[i] / 10, z: tr[i + 1] / 10, kind: tr[i + 2] < 0 ? "conifer" : "deciduous", h: Math.abs(tr[i + 2]) / 10 });
+  const ts = j.ts as TreeSpecies[];
+  for (let i = 0; i < tr.length; i += 4) trees.push({ x: tr[i] / 10, z: tr[i + 1] / 10, kind: tr[i + 2] < 0 ? "conifer" : "deciduous", h: Math.abs(tr[i + 2]) / 10, sp: ts[Math.floor(tr[i + 3] / 1000)], r: (tr[i + 3] % 1000) / 10 });
   const props: Prop[] = (j.pr as RawPr[]).map((p) => {
     const o: Prop = { kind: PRKS[p.k], x: p.x / 10, z: p.z / 10 };
     if (p.y !== undefined) o.yaw = (p.y * Math.PI) / 180;
     if (p.n) o.name = p.n;
     return o;
   });
+  const pathY = rp.map((p) => (p.y ? dm(p.y) : null));
+  const gs = (j.gs || { pf: [], cn: [], sk: [], rw: [] }) as RawGs;
+  const ground: CampusExtra["ground"] = {
+    platforms: gs.pf.map((p) => ({ name: p.n, y: p.y / 10, covered: p.c, poly: ring(p.p) })),
+    canopies: gs.cn.map((c) => ({ y: c.y / 10, poly: ring(c.p) })),
+    skywalks: gs.sk.map((s) => ({ name: s.n, y0: s.y0 / 10, y1: s.y1 / 10, poly: ring(s.p) })),
+    walls: gs.rw.map((w) => ({ stone: !!w.s, pts: ring(w.p), top: dm(w.t), bot: dm(w.b) })),
+  };
   return {
     data: { origin: j.origin, bounds: j.bounds, terrain: { step: t.step, cols: t.cols, rows: t.rows, h }, buildings, paths, areas, trees, props, zones: j.zones, spawn: j.spawn },
-    extra: { pathFlags, waterY, elev0: j.e0, streams, far, stairs: ((j.sx || []) as number[][]).map(([path, steps, bits]) => ({ path, steps, bits })) },
+    extra: { pathFlags, waterY, elev0: j.e0, streams, far, stairs: ((j.sx || []) as number[][]).map(([path, steps, bits]) => ({ path, steps, bits })), pathY, ground },
   };
 }
 

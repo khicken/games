@@ -212,7 +212,7 @@ export function createProps(props: Prop[], terrain: Terrain, quality: string): P
   const glowTex = glowTexture();
   const haloGeo = new THREE.BufferGeometry();
   haloGeo.setAttribute("position", new THREE.Float32BufferAttribute(lamps.flatMap((l) => [l.x, l.y + 3.95, l.z]), 3));
-  const haloMat = new THREE.PointsMaterial({ map: glowTex, color: 0xffc27a, size: 3.2, sizeAttenuation: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
+  const haloMat = new THREE.PointsMaterial({ map: glowTex, color: 0xffc27a, size: 2.4, sizeAttenuation: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
   const halos = new THREE.Points(haloGeo, haloMat);
   halos.frustumCulled = false;
   halos.renderOrder = 5;
@@ -261,9 +261,10 @@ export function createProps(props: Prop[], terrain: Terrain, quality: string): P
     colliders,
     update(focus) {
       const night = ENV.night.value;
-      glassMat.emissiveIntensity = 0.15 + night * 3.5;
-      haloMat.opacity = night * 0.9;
-      poolMat.opacity = night * 0.5;
+      // lamp globe bright enough to bloom a little; halo and ground pool soft, like a real 70 W campus lantern
+      glassMat.emissiveIntensity = 0.05 + night * 1.8;
+      haloMat.opacity = night * 0.5;
+      poolMat.opacity = night * 0.42;
       halos.visible = pools.visible = night > 0.02;
       if ((focus.x - lastX) ** 2 + (focus.z - lastZ) ** 2 < 25 * 25) return;
       lastX = focus.x;

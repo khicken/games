@@ -62,3 +62,98 @@ export class Kit {
     return g;
   }
 }
+
+/**
+ * Direct vertex builder for large static structures (bridges, track, walls): pushes indexed quads with vertex
+ * colours into flat arrays, so thousands of parts cost no per-part geometry objects. Winding is not kept
+ * consistent: draw with side = DoubleSide (three flips the normal on back faces).
+ */
+export class Mesher {
+  pos: number[] = [];
+  col: number[] = [];
+  idx: number[] = [];
+  private c = new THREE.Color();
+  get verts() {
+    return this.pos.length / 3;
+  }
+  /** Quad through four corners [x, y, z] in order around the edge. */
+  quad(a: number[], b: number[], c: number[], d: number[], color: THREE.ColorRepresentation, shade = 1): this {
+    const v = this.verts;
+    this.c.set(color).multiplyScalar(shade);
+    for (const p of [a, b, c, d]) {
+      this.pos.push(p[0], p[1], p[2]);
+      this.col.push(this.c.r, this.c.g, this.c.b);
+    }
+    this.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    return this;
+  }
+  /**
+   * Prism between ground points a and b, `w` wide (centred), top at topA/topB and bottom at botA/botB:
+   * a sloped beam, deck slab, wall or rail. `caps` adds the end faces.
+   */
+  prism(ax: number, az: number, bx: number, bz: number, w: number, topA: number, topB: number, botA: number, botB: number, color: THREE.ColorRepresentation, caps = true): this {
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, nx = (-dz / L) * w * 0.5, nz = (dx / L) * w * 0.5;
+    const aLt = [ax + nx, topA, az + nz], aRt = [ax - nx, topA, az - nz], bLt = [bx + nx, topB, bz + nz], bRt = [bx - nx, topB, bz - nz];
+    const aLb = [ax + nx, botA, az + nz], aRb = [ax - nx, botA, az - nz], bLb = [bx + nx, botB, bz + nz], bRb = [bx - nx, botB, bz - nz];
+    this.quad(aLt, bLt, bRt, aRt, color);
+    this.quad(aLb, aRb, bRb, bLb, color, 0.7);
+    this.quad(aLt, aLb, bLb, bLt, color, 0.9);
+    this.quad(aRt, bRt, bRb, aRb, color, 0.9);
+    if (caps) {
+      this.quad(aLt, aRt, aRb, aLb, color, 0.85);
+      this.quad(bLt, bLb, bRb, bRt, color, 0.85);
+    }
+    return this;
+  }
+  /**
+   * Sweep an open cross-section along samples (x, y, z with left normal nx, nz): profile points are
+   * [offset to the left, dy]. Vertices are shared along the path, so normals are smooth along it and flat across.
+   */
+  extrude(S: { x: number; y: number; z: number; nx: number; nz: number }[], prof: number[][], color: THREE.ColorRepresentation): this {
+    if (S.length < 2) return this;
+    this.c.set(color);
+    for (let k = 0; k + 1 < prof.length; k++) {
+      const b0 = this.verts, shade = k === 0 || k === prof.length - 2 ? 0.9 : 1;
+      for (let i = 0; i < S.length; i++) {
+        const s = S[i];
+        for (const [o, dy] of [prof[k], prof[k + 1]]) {
+          this.pos.push(s.x + s.nx * o, s.y + dy, s.z + s.nz * o);
+          this.col.push(this.c.r * shade, this.c.g * shade, this.c.b * shade);
+        }
+        if (i > 0) {
+          const p = b0 + (i - 1) * 2, q = b0 + i * 2;
+          this.idx.push(p, p + 1, q + 1, p, q + 1, q);
+        }
+      }
+    }
+    return this;
+  }
+  /** Flat horizontal polygon at height y from a triangulation (pts + triangle indices). */
+  poly(pts: [number, number][], tris: number[], y: number, color: THREE.ColorRepresentation, shade = 1): this {
+    const v = this.verts;
+    this.c.set(color).multiplyScalar(shade);
+    for (const [x, z] of pts) {
+      this.pos.push(x, y, z);
+      this.col.push(this.c.r, this.c.g, this.c.b);
+    }
+    for (const t of tris) this.idx.push(v + t);
+    return this;
+  }
+  /** Axis-aligned square column from y0 to y1. */
+  column(x: number, z: number, y0: number, y1: number, s: number, color: THREE.ColorRepresentation): this {
+    return this.prism(x, z - s / 2, x, z + s / 2, s, y1, y1, y0, y0, color);
+  }
+  build(): THREE.BufferGeometry | null {
+    if (!this.idx.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
+    g.setIndex(this.idx);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    this.pos = [];
+    this.col = [];
+    this.idx = [];
+    return g;
+  }
+}
