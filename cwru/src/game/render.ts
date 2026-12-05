@@ -195,7 +195,9 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       hemi.groundColor.copy(pal.hemiGround);
       hemi.intensity = pal.hemiI;
       scene.environmentIntensity = pal.env * (useMoon ? 0.6 : 0.5);
-      const exposure = 1.0 + pal.night * 0.45 + (weather === "snow" ? -0.08 : 0);
+      // Night gets only a small lift: the moonlit fill (render-sky) keeps it readable, and a big exposure push
+      // also multiplied every lit window, lamp and sign into a white blowout. Snow is bright: pull it down a bit.
+      const exposure = 1.0 + pal.night * 0.25 + (weather === "snow" ? -0.14 * (1 - pal.night) : 0);
       renderer.toneMappingExposure = exposure;
       if (post) {
         const u = post.u;
@@ -208,8 +210,10 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
         u.uContrast.value = 1.06 - grey * 0.03;
         u.uVignette.value = 0.2 + n * 0.12;
         if (post.bloom) {
-          post.bloom.strength = 0.22 + n * 0.55 + (weather === "snow" ? 0.06 : 0);
-          post.bloom.threshold = n > 0.5 ? 0.6 : 0.95;
+          // Threshold sits above sunlit snow / white stone (HDR ~1.3 at noon) so daylight never haloes; at night
+          // only real light sources (lamp glass, lit windows) bloom, and softly, like a camera lens, not a fog.
+          post.bloom.strength = 0.16 + n * 0.22;
+          post.bloom.threshold = THREE.MathUtils.lerp(1.6, 0.9, n);
         }
       }
 

@@ -70,7 +70,7 @@ export function addSnow<T extends THREE.MeshStandardMaterial>(mat: T, strength =
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
   float sAmt = snowAmount(normalize(vSnowWN), vSnowWP) * uSnowK;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.98), sAmt);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), sAmt); // linear albedo of fresh snow (~0.8)
   roughnessFactor = mix(roughnessFactor, 0.85, sAmt);`,
       );
   };

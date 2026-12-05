@@ -92,15 +92,21 @@ export function skyPalette(sunDir: THREE.Vector3, weather: Weather, out?: SkyPal
     p.horizon.lerp(_b.setRGB(0.8, 0.83, 0.87).multiplyScalar(0.18 + 0.82 * day), over * 0.85);
     p.sun.lerp(_a.setRGB(1, 0.97, 0.94), over * 0.6);
     p.sunI *= 1 - over * 0.72;
-    p.hemiI *= 1 + over * 0.65;
+    // overcast is dimmer than sun, never brighter (rain read brighter than a clear noon at +65% fill)
+    p.hemiI *= 1 + over * (weather === "rain" ? 0.2 : 0.35);
     p.stars *= 1 - over;
     p.gold *= 1 - over;
     p.hemiSky.copy(p.zenith).lerp(p.horizon, 0.5);
   }
-  if (weather === "snow") p.hemiGround.setRGB(0.8, 0.84, 0.9);
+  if (weather === "rain") {
+    // rain clouds are darker and heavier than a dry overcast
+    p.zenith.multiplyScalar(0.82);
+    p.horizon.multiplyScalar(0.86);
+  }
+  if (weather === "snow") p.hemiGround.setRGB(0.66, 0.7, 0.76);
   // moonlit floor so night stays readable (the sky colours themselves go deep blue)
   p.hemiSky.lerp(_b.setRGB(0.26, 0.34, 0.6), p.night * 0.75);
-  p.hemiI += p.night * 0.4;
+  p.hemiI += p.night * 0.6;
   p.hemiGround.multiplyScalar(0.3 + 0.7 * (1 - p.night));
   // aerial haze: horizon colour pulled a little toward the zenith blue so distance reads blue, not grey
   p.fog.copy(p.horizon).lerp(p.zenith, 0.16 * (1 - over * 0.6));

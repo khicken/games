@@ -434,8 +434,10 @@ class Builder {
     const group = new THREE.Group();
     const { x0, x1, d, H, lights } = this;
     const shade = (x: number, y: number, z: number, ny: number) => {
-      let k = 0.6 + 0.08 * Math.min(1, y / H);
-      if (ny < -0.5) k = 0.72; // ceilings: evenly lit
+      // unlit materials go through the same ACES/exposure as outdoors: keep the ambient base and the cap low enough
+      // that pale floors and walls stay below white (0.6 base / 1.3 cap washed rooms out to a flat cream)
+      let k = 0.5 + 0.08 * Math.min(1, y / H);
+      if (ny < -0.5) k = 0.6; // ceilings: evenly lit
       for (const L of lights) {
         const dx = x - L.x, dz = z - L.z, dy = Math.max(0, L.y - y);
         if (dx > L.r || dx < -L.r || dz > L.r || dz < -L.r) continue;
@@ -450,7 +452,7 @@ class Builder {
       const low = 1 - Math.min(1, y / 2.2);
       k *= 1 - 0.28 * Math.exp(-e / 0.8) * (0.4 + 0.6 * low);
       if (ny > 0.5 && y < 0.05) k *= 0.97;
-      return Math.max(0.3, Math.min(1.3, k));
+      return Math.max(0.26, Math.min(1.1, k));
     };
     for (const key of IMATS) {
       const g = this.g[key];

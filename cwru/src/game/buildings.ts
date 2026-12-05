@@ -421,11 +421,12 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
       if (Math.abs(night - lastNight) < 0.002) return;
       lastNight = night;
       const n = THREE.MathUtils.smoothstep(night, 0.15, 0.85);
-      for (const m of mats.glow) m.emissiveIntensity = n * 1.5;
-      mats.m.dark.emissiveIntensity = n * 0.9;
-      for (const o of kit.extra) if (o.userData.glow) ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = n * o.userData.glow;
+      // lit windows read warm and bright but stay below white (1.5 blew whole glass floors out to white)
+      for (const m of mats.glow) m.emissiveIntensity = n * 0.9;
+      mats.m.dark.emissiveIntensity = n * 0.5;
+      for (const o of kit.extra) if (o.userData.glow) ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = n * o.userData.glow * 0.6;
       if (glowMat && glowPts) {
-        glowMat.opacity = n * 0.85;
+        glowMat.opacity = n * 0.45;
         glowPts.visible = n > 0.01;
       }
     },
