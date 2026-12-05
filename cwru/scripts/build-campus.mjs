@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { overpass } from "./campus-net.mjs";
 import { areaOf, clipRect, createDem, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
 import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildings.mjs";
+import { groundStructures } from "./campus-ground.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -358,6 +359,8 @@ for (const w of ways.values()) {
   if (t.footway === "crossing" || t.crossing) flags |= 2;
   if (t.bridge === "yes") flags |= 4;
   if (hw === "busway" || /HealthLine/i.test(t.name || "")) flags |= 8;
+  if (rw && /contact_line/.test(t.electrified || "")) flags |= 16; // Red Line overhead wire
+  if (kind === "footway" && t.covered === "yes") flags |= 32; // covered walkway (canopy)
   const pts = toXZ(wayLL(w));
   for (const part of clipLine(pts)) {
     const s = simplify(part, kind === "footway" ? 0.2 : 0.3, false);
@@ -517,6 +520,11 @@ const streams = []; // { w, pts: [x, z, y][] }
 const streamGrid = grid(16);
 for (const s of streams) for (const [x, z] of s.pts) streamGrid.add({ x, z, r: s.w / 2 }, [x, z, x, z]);
 const nearStream = (x, z, m) => { for (const p of streamGrid.near(x, z, m + 8)) if (Math.hypot(p.x - x, p.z - z) < p.r + m) return true; return false; };
+// Rail beds, bridge decks, underpasses, platforms, skywalks, retaining walls (campus-ground.mjs): edits H in place
+// and bakes per-vertex heights (path._y) for rail and bridge paths.
+console.log("ground structures...");
+const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB });
+for (const l of ground.log) console.log("  " + l);
 
 let hmin = Infinity, hmax = -Infinity;
 for (const v of H) { hmin = Math.min(hmin, v); hmax = Math.max(hmax, v); }
@@ -1118,8 +1126,14 @@ const RAW = {
   e0: Math.round(base * 100) / 100,
   st: streams.map((s) => ({ w: q(s.w), p: s.pts.flatMap(([x, z, y]) => [q(x), q(z), q(y)]) })),
   b: buildings.map((b) => strip({ i: b.id, n: b.name, k: KINDS.indexOf(b.kind), r: ROOFS.indexOf(b.roof), h: q(b.height), m: b.minHeight ? q(b.minHeight) : undefined, l: b.levels, rh: b.roofHeight ? q(b.roofHeight) : undefined, lm: b.landmark ? LM_IDS.indexOf(b.landmark) : undefined, c: b.color, p: flat(b.poly), o: b.holes?.map(flat), ...packStyle(b) })),
-  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, p: flat(p.pts) })),
+  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, p: flat(p.pts), y: p._y?.map(q) })),
   sx: stairs,
+  gs: {
+    pf: ground.platforms.map((p) => ({ n: p.name, y: q(p.y), c: p.covered, p: flat(p.poly) })),
+    cn: ground.canopies.map((c) => ({ y: q(c.y), p: flat(c.poly) })),
+    sk: ground.skywalks.map((s) => ({ n: s.name, y0: q(s.y0), y1: q(s.y1), p: flat(s.poly) })),
+    rw: ground.walls.map((w) => ({ s: w.stone ? 1 : 0, p: flat(w.pts), t: w.top.map(q), b: w.bot.map(q) })),
+  },
   a: areas.map((a) => strip({ k: AK.indexOf(a.kind), n: a.name, y: a._y !== undefined ? q(a._y) : undefined, p: flat(a.poly), o: a.holes?.map(flat) })),
   ts: SP,
   t: trees.flatMap((t) => [q(t.x), q(t.z), q(t.h) * (t.kind === "conifer" ? -1 : 1), SP.indexOf(t.sp) * 1000 + Math.min(999, q(t.r))]),
@@ -1149,7 +1163,8 @@ const PRKS: Prop["kind"][] = ${JSON.stringify(PRK)};
 
 /** Extra per-item data not in the contracts. Index-aligned with CAMPUS.paths / CAMPUS.areas. */
 export interface CampusExtra {
-  /** Path flags: 1 = brick/pavers surface, 2 = crosswalk, 4 = bridge, 8 = HealthLine busway. */
+  /** Path flags: 1 = brick/pavers surface, 2 = crosswalk, 4 = bridge (deck heights in pathY), 8 = HealthLine busway,
+   * 16 = electrified rail (overhead wire), 32 = covered walkway, 64 = inside a skywalk (not drawn on its own). */
   pathFlags: Uint8Array;
   /** Water surface height (m) for water areas, NaN for other areas. */
   waterY: Float32Array;
@@ -1161,6 +1176,15 @@ export interface CampusExtra {
   far: { step: number; x0: number; z0: number; cols: number; rows: number; h: Float32Array; lake: number };
   /** OSM steps tags per steps path: step_count (0 = unknown), bits 1/2 handrail left/right, 4 covered, 8 wood, 16 stone, 32 incline down. */
   stairs: { path: number; steps: number; bits: number }[];
+  /** Baked heights per path vertex (rail top for rail, deck top for bridges), or null (draped on the terrain). */
+  pathY: (Float32Array | null)[];
+  /** Rail station platforms (top height y), station canopies, skywalks (floor y0 .. roof y1), retaining walls. */
+  ground: {
+    platforms: { name?: string; y: number; covered: number; poly: XZ[] }[];
+    canopies: { y: number; poly: XZ[] }[];
+    skywalks: { name?: string; y0: number; y1: number; poly: XZ[] }[];
+    walls: { stone: boolean; pts: XZ[]; top: Float32Array; bot: Float32Array }[];
+  };
 }
 
 const ALPHA = ${JSON.stringify(ALPHA)};
@@ -1185,7 +1209,9 @@ function unpack2d(s: string, nc: number, nr: number): Float32Array {
 }
 
 type RawB = { i: string; n?: string; k: number; r: number; h: number; m?: number; l?: number; rh?: number; lm?: number; c?: string; p: number[]; o?: number[][]; st?: number; tn?: string; tr?: string; ft?: number[]; ta?: number[] };
-type RawP = { k: number; w: number; n?: string; f?: number; p: number[] };
+type RawP = { k: number; w: number; n?: string; f?: number; p: number[]; y?: number[] };
+type RawGs = { pf: { n?: string; y: number; c: number; p: number[] }[]; cn: { y: number; p: number[] }[]; sk: { n?: string; y0: number; y1: number; p: number[] }[]; rw: { s: number; p: number[]; t: number[]; b: number[] }[] };
+const dm = (a: number[]) => Float32Array.from(a, (v) => v / 10);
 type RawA = { k: number; n?: string; y?: number; p: number[]; o?: number[][] };
 type RawPr = { k: number; x: number; z: number; y?: number; n?: string };
 
@@ -1253,9 +1279,17 @@ function decode(): { data: CampusData; extra: CampusExtra } {
     if (p.n) o.name = p.n;
     return o;
   });
+  const pathY = rp.map((p) => (p.y ? dm(p.y) : null));
+  const gs = (j.gs || { pf: [], cn: [], sk: [], rw: [] }) as RawGs;
+  const ground: CampusExtra["ground"] = {
+    platforms: gs.pf.map((p) => ({ name: p.n, y: p.y / 10, covered: p.c, poly: ring(p.p) })),
+    canopies: gs.cn.map((c) => ({ y: c.y / 10, poly: ring(c.p) })),
+    skywalks: gs.sk.map((s) => ({ name: s.n, y0: s.y0 / 10, y1: s.y1 / 10, poly: ring(s.p) })),
+    walls: gs.rw.map((w) => ({ stone: !!w.s, pts: ring(w.p), top: dm(w.t), bot: dm(w.b) })),
+  };
   return {
     data: { origin: j.origin, bounds: j.bounds, terrain: { step: t.step, cols: t.cols, rows: t.rows, h }, buildings, paths, areas, trees, props, zones: j.zones, spawn: j.spawn },
-    extra: { pathFlags, waterY, elev0: j.e0, streams, far, stairs: ((j.sx || []) as number[][]).map(([path, steps, bits]) => ({ path, steps, bits })) },
+    extra: { pathFlags, waterY, elev0: j.e0, streams, far, stairs: ((j.sx || []) as number[][]).map(([path, steps, bits]) => ({ path, steps, bits })), pathY, ground },
   };
 }
 
