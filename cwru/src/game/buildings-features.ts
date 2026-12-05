@@ -235,6 +235,38 @@ export function buildFeatures(c: Ctx): number {
     const y1 = Math.max(top + Math.min(9, tw * 1.25), c.roofTop + 2.5);
     hiY = Math.max(hiY, tower(c, F, x, z, tw, y1, { crenel: true }));
   }
+  if (feats.has("midtower")) {
+    // a central entrance tower with corner pinnacles, standing proud of the long side nearest the door
+    // (Mather Memorial's Tudor Gothic tower)
+    let sz = 1;
+    if (c.door) sz = (c.door.mx - ob.cx) * F.s + (c.door.mz - ob.cz) * F.c >= 0 ? 1 : -1;
+    const tw = Math.max(5, Math.min(7.5, ob.L * 0.16));
+    const y1 = Math.max(top + Math.min(8, tw * 1.2), c.roofTop + 3);
+    hiY = Math.max(hiY, tower(c, F, 0, sz * (ob.W / 2 + tw * 0.15), tw, y1, { crenel: false, pinnacles: true }));
+  }
+  if (feats.has("quoins") && detail) {
+    // alternating long/short stone blocks up each real corner of the footprint
+    const g = k.g.ashlar.setCol(trim);
+    const n = c.outer.length;
+    let made = 0;
+    for (let i = 0; i < n && made < 16; i++) {
+      const p = c.outer[(i + n - 1) % n], a = c.outer[i], q = c.outer[(i + 1) % n];
+      const ux = a[0] - p[0], uz = a[1] - p[1], vx = q[0] - a[0], vz = q[1] - a[1];
+      const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz);
+      if (lu < 3 || lv < 3) continue;
+      const cos = (ux * vx + uz * vz) / (lu * lv);
+      if (cos > 0.5) continue; // not a real corner
+      made++;
+      const yawU = Math.atan2(-uz, ux), yawV = Math.atan2(-vz, vx);
+      for (let y = lo + 0.7, j = 0; y < top - 0.8; y += 0.62, j++) {
+        const long = j % 2 === 0;
+        // one block along each face, alternating which face gets the long one
+        const lA = long ? 0.95 : 0.55, lB = long ? 0.55 : 0.95;
+        g.box(a[0] - (ux / lu) * (lA / 2 - 0.05) + (uz / lu) * 0.1, y, a[1] - (uz / lu) * (lA / 2 - 0.05) - (ux / lu) * 0.1, lA, 0.5, 0.2, yawU);
+        g.box(a[0] + (vx / lv) * (lB / 2 - 0.05) + (vz / lv) * 0.1, y, a[1] + (vz / lv) * (lB / 2 - 0.05) - (vx / lv) * 0.1, lB, 0.5, 0.2, yawV);
+      }
+    }
+  }
   if (feats.has("bigtower")) {
     // Church of the Covenant: a 9 m square Gothic bell tower about 36 m to the top of its pinnacles
     let x = 0, z = 0;

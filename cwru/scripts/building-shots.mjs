@@ -2,7 +2,7 @@
 // usage: node scripts/building-shots.mjs [baseUrl] [outDir] [tag] [spots]
 //   e.g. node scripts/building-shots.mjs http://localhost:3313/cwru shots/bld after nrv,srv,quad
 // Also prints renderer draw calls / triangles / fps at each spot.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const [BASE = "http://localhost:3313/cwru", OUT = "shots/bld", TAG = "x", ONLY = ""] = process.argv.slice(2);
@@ -49,6 +49,8 @@ await page.addStyleTag({ content: `*{visibility:hidden !important} canvas{visibi
 // the minimap is a small canvas too: hide everything but the 3D view
 await page.evaluate(() => { for (const c of document.querySelectorAll("canvas")) if (c.clientWidth < 400) c.style.setProperty("visibility", "hidden", "important"); });
 
+// extra spots from a JSON file ({ name: { eye, at } }): SPOTS_FILE=path node scripts/building-shots.mjs ...
+if (process.env.SPOTS_FILE) Object.assign(SPOTS, JSON.parse(readFileSync(process.env.SPOTS_FILE, "utf8")));
 for (const name of (ONLY || Object.keys(SPOTS).join(",")).split(",")) {
   const s = SPOTS[name];
   if (!s) { console.log("no spot", name); continue; }
