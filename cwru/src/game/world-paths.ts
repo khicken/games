@@ -330,7 +330,7 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
   const asphalt = asphaltTexture(), concrete = pathTexture(), brick = brickPathTexture();
   add(asphaltRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: asphalt }), 0.35, "asphalt")), 1);
   add(curbRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xc9c4ba, roughness: 0.9 }), 0.8, "curb"), 2);
-  add(cycleRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xb08a80, roughness: 0.9, map: asphalt }), 0.5, "cycle")), 2);
+  add(cycleRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xd2bcb2, roughness: 0.9, map: asphalt }), 0.5, "cycle")), 2);
   add(concreteRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: concrete }), 0.5, "concrete")), 3);
   add(brickRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: brick }), 0.5, "brick")), 3);
   add(stepsRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xb0aaa0, roughness: 0.9, map: concrete }), 0.6, "steps"), 4);

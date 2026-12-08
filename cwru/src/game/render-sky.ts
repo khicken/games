@@ -82,7 +82,10 @@ export function skyPalette(sunDir: THREE.Vector3, weather: Weather, out?: SkyPal
   p.stars = THREE.MathUtils.clamp((-4 - alt) / 8, 0, 1);
   p.gold = THREE.MathUtils.clamp(1 - Math.abs(alt - 5) / 12, 0, 1);
   // sky fill: a cool blue from above (blue-tinted shadows), warm green bounce from the lawns below
-  p.hemiSky.copy(p.zenith).lerp(p.horizon, 0.35);
+  // (weighted toward the paler horizon: the whole visible sky lights a shaded lawn, and the deep zenith blue alone
+  // turned shade a saturated teal-black next to photos)
+  p.hemiSky.copy(p.zenith).lerp(p.horizon, 0.55);
+  p.hemiI *= 1 + 0.15 * THREE.MathUtils.clamp(alt / 20, 0, 1); // a little more skylight in full day only
   p.hemiGround.setRGB(0.42, 0.44, 0.3);
   // overcast: soft blue-grey, keep a weak sun so forms still read; snow brightens everything from below
   const over = weather === "clear" ? 0 : weather === "cloudy" ? 0.7 : 0.82;
