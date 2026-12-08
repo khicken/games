@@ -8,6 +8,7 @@ import { band, cap, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround,
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { buildLandmark, HERO } from "./landmarks";
+import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
 import { buildStreetDetails } from "./landmarks-street";
 
 export type { Buildings };
@@ -382,7 +383,8 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
   }
   for (const b of heroFor.values()) {
     try {
-      buildLandmark(kit, b);
+      if (MASSING_LANDMARKS.has(b.landmark!)) buildMassingLandmark(kit, b);
+      else buildLandmark(kit, b);
     } catch (e) {
       console.warn("landmark failed", b.landmark, e);
       buildGeneric(kit, b);
