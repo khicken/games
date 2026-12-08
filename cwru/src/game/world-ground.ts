@@ -129,7 +129,7 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
   }
 
   // ---- Material: MeshStandardMaterial with the splat blend injected.
@@ -137,7 +137,7 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
   const season = currentSeason();
   // lawn tint (rgb) and leaf litter under trees (a), per season
   const seasonTint =
-    season === "summer" ? new THREE.Vector4(1.0, 1.04, 0.92, 0.12) : season === "spring" ? new THREE.Vector4(1.04, 1.08, 0.86, 0.1) : season === "fall" ? new THREE.Vector4(1.06, 1.0, 0.82, 0.45) : new THREE.Vector4(0.98, 0.98, 0.9, 0.3);
+    season === "summer" ? new THREE.Vector4(1.0, 1.0, 0.95, 0.12) : season === "spring" ? new THREE.Vector4(1.04, 1.08, 0.86, 0.1) : season === "fall" ? new THREE.Vector4(1.06, 1.0, 0.82, 0.45) : new THREE.Vector4(0.98, 0.98, 0.9, 0.3);
   // One shader for the map and the far field. FAR_FIELD skips the splat (there is no landuse data out there) and
   // paints a hazy city-of-trees canopy instead, with Lake Erie from a per-vertex flag.
   const patch = (sh: THREE.WebGLProgramParametersWithUniforms) => {
@@ -258,7 +258,7 @@ ${SUBURB_GLSL}
   col = mix(col, texture2D(tPlaza, vGW.xz / 4.0).rgb, sa.r);
   col = mix(col, texture2D(tAsphalt, vGW.xz / 6.0).rgb * 0.95, sa.g);
   // under trees / planting beds: deeper, cooler grass with a little leaf litter or mulch, never bare mud
-  vec3 shadeGr = gr * vec3(0.8, 0.88, 0.84);
+  vec3 shadeGr = gr * vec3(0.92, 0.94, 0.86);
   vec3 litter = texture2D(tDirt, vGW.xz / 4.0).rgb;
   float lit = uSeason.a * smoothstep(0.45, 0.75, texture2D(tNoise, vGW.xz / 3.0).r);
   col = mix(col, mix(shadeGr, litter, lit), sa.b);
