@@ -423,7 +423,11 @@ for (const w of ways.values()) {
   const pts = toXZ(wayLL(w));
   if (t.oneway === "-1") pts.reverse();
   for (const part of clipLine(pts)) {
-    const s = simplify(part, kind === "footway" ? 0.2 : 0.3, false);
+    // a closed loop (the Wade Oval ring walk, fountain circles, loop drives) would collapse to its end point in an
+    // open simplify (both ends are the same point): simplify it as a ring and close it again
+    const loop = part.length > 3 && part[0][0] === part[part.length - 1][0] && part[0][1] === part[part.length - 1][1];
+    let s = simplify(loop ? part.slice(0, -1) : part, kind === "footway" ? 0.2 : 0.3, loop);
+    if (loop) s = [...s, s[0]];
     if (s.length < 2 || polyLen(s) < 0.8) continue;
     paths.push({ pts: s, width: Math.round(width * 10) / 10, kind, name: t.name, _f: flags, _t: t, _ln: section?.spec });
   }
