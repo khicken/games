@@ -9,6 +9,7 @@ import { overpass } from "./campus-net.mjs";
 import { areaOf, clipRect, createDem, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
 import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildings.mjs";
 import { groundStructures } from "./campus-ground.mjs";
+import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } from "./spatial-ref.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -287,7 +288,22 @@ function buildingOf(tags, ring, holes, id) {
 // Collect features
 const buildings = [], areas = [], paths = [], trees = [], props = [];
 const tagged = []; // [tags, outerRings(xz), innerRings(xz), id]
-for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([completed(w.tags), [toXZ(wayLL(w))], [], "w" + w.id]);
+// OSM fixes checked against the Cuyahoga County 2025 spring orthophoto and 2023 building footprints (spatial-check.mjs).
+// undefined deletes a tag. See docs/map-audit2-spatial.md.
+const OSM_FIX = {
+  // Dental Research Building (Cornell Rd): demolished; a lawn in the 2025 ortho and absent from the 2023 county footprints.
+  w988373176: { building: "demolished" },
+  // Park Lane Villa "Underground and Surface Parking": the deck is a surface lot at street level, not a 12 m garage box.
+  w986920675: { building: undefined, parking: "surface" },
+};
+const osmFix = (t, id) => {
+  const f = OSM_FIX[id];
+  if (!f) return t;
+  const o = { ...t, ...f };
+  for (const k of Object.keys(f)) if (f[k] === undefined) delete o[k];
+  return o;
+};
+for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([osmFix(completed(w.tags), "w" + w.id), [toXZ(wayLL(w))], [], "w" + w.id]);
 for (const r of rels) if (r.tags && r.tags.type === "multipolygon") {
   const { outer, inner } = relRings(r);
   tagged.push([r.tags, outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
@@ -434,6 +450,58 @@ for (const w of ways.values()) {
 }
 console.log(`  ${paths.length} paths`);
 
+// Buildings OSM is missing: Cuyahoga County 2023 footprints (photogrammetric, heights in US feet) that no OSM building covers.
+// A county footprint now under an OSM parking lot, pitch, pond or road was demolished since 2023 (e.g. Lot 54 east of
+// Mather Quad), so it is skipped. Ids are "c<objectid>".
+{
+  await ensureFootprints();
+  const { readFileSync } = await import("node:fs");
+  const feats = JSON.parse(readFileSync(FOOTPRINTS, "utf8")).features;
+  const bG = grid(24);
+  for (const b of buildings) bG.add(b, bbox(b.poly));
+  const aG = grid(32);
+  for (const a of areas) if (/^(parking|sports|water|plaza)$/.test(a.kind)) aG.add(a, bbox(a.poly));
+  const roadSegs = grid(16);
+  for (const p of paths) if (p.kind !== "footway" && p.kind !== "steps" && p.kind !== "cycleway") for (let i = 1; i < p.pts.length; i++) {
+    const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], hw = p.width / 2;
+    roadSegs.add({ ax, az, bx, bz, hw }, [Math.min(ax, bx) - hw, Math.min(az, bz) - hw, Math.max(ax, bx) + hw, Math.max(az, bz) + hw]);
+  }
+  // footprints checked by eye against the 2025 ortho (spatial-check.mjs CROP): gone since 2023
+  // (cleared lots: north of Hessler Rd, the wooded block along the south edge, East Blvd / Wade Park Ave yards; slivers
+  // that are platform canopies, fences or car rows)
+  const GONE = new Set([574311, 551418, 584117, 548100, 548311, 548391, 548531, 548596, 548604, 548619, 548623, 548629, 548633, 548696, 549415, 554803, 556353, 557074, 560623, 561965, 562883, 570313, 574965, 580516, 581595, 581709, 582590, 582712, 582891, 583132]);
+  let added = 0, skipped = 0;
+  for (const f of feats) {
+    const h = +f.properties.height * 0.3048; // US feet (Village House 1: 52.8 ft for 5 storeys)
+    const polys = f.geometry?.type === "Polygon" ? [f.geometry.coordinates] : f.geometry?.type === "MultiPolygon" ? f.geometry.coordinates : [];
+    for (const p of polys) {
+      let ring = openRing(p[0].map(([lo, la]) => xz(la, lo)));
+      // >= 100 m2: backyard garages and sheds are too uncertain against the photo (many are gone) and add little
+      if (ring.length < 3 || Math.abs(areaOf(ring)) < 100 || !(h >= 2.5 && h < 120)) continue;
+      const [x0, z0, x1, z1] = bbox(ring);
+      if (!inB(x0, z0, -2) || !inB(x1, z1, -2)) continue; // whole footprint inside the map
+      if (GONE.has(f.properties.objectid)) continue;
+      let n = 0, inOsm = 0, blocked = 0;
+      for (let z = z0 + 0.75; z < z1; z += 1.5) for (let x = x0 + 0.75; x < x1; x += 1.5) {
+        if (!pip(x, z, ring)) continue;
+        n++;
+        if ([...bG.near(x, z)].some((b) => pip(x, z, b.poly))) inOsm++;
+        else if ([...aG.near(x, z)].some((a) => pip(x, z, a.poly)) || [...roadSegs.near(x, z, 15)].some((s) => segDist(x, z, s.ax, s.az, s.bx, s.bz)[0] < s.hw)) blocked++;
+      }
+      if (n < 10 || inOsm > n * 0.1) continue;
+      // thin slivers (< 4 m wide: trailers, car rows) are not buildings either
+      const wide = (2 * Math.abs(areaOf(ring))) / ring.reduce((s, p, i) => s + Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]), 0);
+      if (blocked > n * 0.3 || wide < 2.6) { skipped++; if (process.env.SKIPLOG) console.log("  skip c" + f.properties.objectid, Math.round((x0 + x1) / 2), Math.round((z0 + z1) / 2), { blocked: +(blocked / n).toFixed(2), wide: +wide.toFixed(1), h }); continue; }
+      ring = orient(simplify(ring, 0.3, true), true);
+      if (ring.length < 3) continue;
+      const id = "c" + f.properties.objectid;
+      const bl = buildingOf({ building: "yes", height: String(Math.round(h * 10) / 10) }, ring, undefined, id);
+      if (bl) { buildings.push(styleBuilding(bl, { building: "yes" })); added++; }
+    }
+  }
+  console.log(`  county footprints: ${added} buildings OSM is missing added, ${skipped} skipped (now parking / road / pitch / water)`);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Spatial indexes for placement checks
 const pathSegs = grid(16);
@@ -483,10 +551,24 @@ const dem = createDem(15);
 await dem.load(BOX.s - 0.003, BOX.w - 0.003, BOX.n + 0.003, BOX.e + 0.003);
 let H = new Float64Array(cols * rows);
 for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) H[j * cols + i] = dem.at(...ll(BOUNDS.minX + i * STEP, BOUNDS.minZ + j * STEP));
-// DEM stair-steps read as bumps on a walkable lawn: blur them away on gentle ground (Gaussian, sigma 10 m), but
-// keep raw heights on and right next to real banks (Doan Brook, Cedar Hill escarpment, rail embankments).
-// Tuned against USGS 3DEP lidar spot heights (scratch script): RMSE 0.71 m vs 0.81 m for the old 10 m double blur.
-H = smoothTerrain(H, cols, rows, STEP, { sigma: 2, s0: 0.18, s1: 0.3, dilate: 2 });
+// The Terrarium z15 tiles are a resampled ~10 m product: they round off the Doan Brook ravine, the Cedar Hill bank,
+// the Wade Lagoon basin and the Elephant Steps, and read ~0.2 m low on average. Where the USGS 3DEP 1 m lidar
+// bare-earth DEM is available (fetched once by spatial-ref.mjs into scripts/.cache), each grid node takes the mean of
+// the lidar cells within +-2.5 m (one grid cell, so kerbs and lidar noise average out). Terrarium stays for the far field.
+if (["s", "n", "w", "e"].some((k) => DEM_REF_BOX[k] !== BOX[k])) throw new Error("spatial-ref.mjs BOX differs from build-campus.mjs BOX");
+{
+  await ensureDem();
+  const lidar = await readDem();
+  let nl = 0;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const [la, lo] = ll(BOUNDS.minX + i * STEP, BOUNDS.minZ + j * STEP);
+    if (lidar.inside(la, lo)) { H[j * cols + i] = lidar.mean(la, lo, STEP / 2 / MZ, STEP / 2 / MX); nl++; }
+  }
+  console.log(`  3DEP 1 m lidar on ${nl} of ${cols * rows} grid nodes`);
+}
+// Light blur on gentle ground only (a few decimetres of lidar noise remain), raw heights on and next to real banks
+// (Doan Brook, Cedar Hill escarpment, rail embankments).
+H = smoothTerrain(H, cols, rows, STEP, { sigma: 1, s0: 0.18, s1: 0.3, dilate: 1 });
 const gridH = (x, z) => {
   const fx = Math.min(cols - 1.001, Math.max(0, (x - BOUNDS.minX) / STEP)), fz = Math.min(rows - 1.001, Math.max(0, (z - BOUNDS.minZ) / STEP));
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -500,9 +582,14 @@ for (const a of areas) {
   const bank = [];
   for (const [x, z] of a.poly) bank.push(gridH(x, z));
   bank.sort((p, q) => p - q);
-  const level = bank[Math.floor(bank.length * 0.15)] - 0.35;
+  // lidar returns off open water are the surface itself: take the median 3+ m in from the bank, never above the
+  // low bank (the old rule, bank p15 - 0.35 m, sat 1 m under the lidar surface on the Rockefeller Park pond).
+  const [x0, z0, x1, z1] = bbox(a.poly), mid = [];
+  for (let z = z0; z <= z1; z += 2.5) for (let x = x0; x <= x1; x += 2.5) if (pip(x, z, a.poly) && ringDist(x, z, a.poly) > 3) mid.push(gridH(x, z));
+  mid.sort((p, q) => p - q);
+  const low = bank[Math.floor(bank.length * 0.15)];
+  const level = mid.length >= 4 ? Math.min(mid[mid.length >> 1], low - 0.1) : low - 0.35;
   a._y = Math.round(level * 10) / 10;
-  const [x0, z0, x1, z1] = bbox(a.poly);
   for (let j = Math.max(0, Math.floor((z0 - BOUNDS.minZ) / STEP)); j <= Math.min(rows - 1, Math.ceil((z1 - BOUNDS.minZ) / STEP)); j++)
     for (let i = Math.max(0, Math.floor((x0 - BOUNDS.minX) / STEP)); i <= Math.min(cols - 1, Math.ceil((x1 - BOUNDS.minX) / STEP)); i++) {
       const x = BOUNDS.minX + i * STEP, z = BOUNDS.minZ + j * STEP;
