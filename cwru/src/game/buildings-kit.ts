@@ -3,10 +3,11 @@
 import * as THREE from "three";
 import type { Collider, Quality, World, XZ } from "./contracts";
 import { Geo, type V3 } from "./buildings-geo";
+import { NORTH_FACADES, NORTH_SOLID } from "./buildings-tex-north";
 import { ashlarTex, facadeTex, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
 
 export type MatKey = FacadeKind | "ashlar" | "plain" | "roofFlat" | "slate" | "seam" | "steel" | "window" | "dark";
-export const FACADES: FacadeKind[] = ["brick", "dorm", "stone", "modern", "glass", "concrete", "house", "garage", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick"];
+export const FACADES: FacadeKind[] = ["brick", "dorm", "stone", "modern", "glass", "concrete", "house", "garage", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick", ...NORTH_FACADES];
 export const MAT_KEYS: MatKey[] = [...FACADES, "ashlar", "plain", "roofFlat", "slate", "seam", "steel", "window", "dark"];
 
 export interface Kit {
@@ -50,6 +51,7 @@ const SOLID: Record<FacadeKind, [number, number]> = {
   brick: [0.2, 0.62], dorm: [0.1, 0.72], stone: [0.08, 0.55], modern: [0.12, 0.85],
   glass: [0.1, 0.7], concrete: [0.12, 0.82], house: [0.05, 0.78], garage: [0.1, 1.0],
   gothic: [0.08, 0.6], georgian: [0.08, 0.6], midcentury: [0.36, 0.52], buff: [0.32, 0.85], limestone: [0.05, 0.7], modbrick: [0.08, 0.5],
+  ...NORTH_SOLID,
 };
 
 // Facade grade handling (walls only; aGround = NO_GROUND elsewhere): a plain plinth course from the ground up to
