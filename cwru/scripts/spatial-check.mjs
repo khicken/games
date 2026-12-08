@@ -381,6 +381,11 @@ for (const [name, a, b] of PROF) {
   const miss = cty.map((c, k) => ({ k, a: cA[k], f: cIn[k] / (cA[k] || 1), h: c.h, s: sum.get("c" + k) })).filter((m) => m.a >= 150 && m.f < 0.25).sort((a, b) => b.a - a.a);
   const extra = CAMPUS.buildings.map((b, k) => ({ b, a: oA[k], f: oIn[k] / (oA[k] || 1), s: sum.get("o" + k) })).filter((m) => m.a >= 150 && m.f < 0.25).sort((a, b) => b.a - a.a);
   const bad = offs.filter((p) => Math.hypot(p.dx, p.dz) > 3 || p.ratio < 0.7 || p.ratio > 1.4).sort((a, b) => Math.hypot(b.dx, b.dz) - Math.hypot(a.dx, a.dz));
+  // heights: the county height field is US feet (roof height above ground); compare for matched pairs
+  const hd = offs.map((p) => ({ p, b: CAMPUS.buildings[p.o], hc: cty[p.c].h * 0.3048 })).filter((r) => r.hc > 2 && r.b.height > 0);
+  const dh = hd.map((r) => r.b.height - r.hc);
+  say(`heights (game - county, ${hd.length} matched): median ${med(dh).toFixed(1)} m, mean |d| ${mean(dh.map(Math.abs)).toFixed(1)} m; |d| > 5 m: ${dh.filter((d) => Math.abs(d) > 5).length}`);
+  for (const r of hd.filter((r) => r.b.name).sort((a, c) => Math.abs(c.b.height - c.hc) - Math.abs(a.b.height - a.hc)).slice(0, 15)) say(`  ${r.b.id} ${r.b.name}: game ${r.b.height.toFixed(1)} m, county ${r.hc.toFixed(1)} m`);
   say(`county buildings missing from the map (>= 150 m2, < 25% covered): ${miss.length}, ${(miss.reduce((s, m) => s + m.a, 0) / 1e4).toFixed(2)} ha`);
   for (const m of miss.slice(0, 40)) say(`  missing ${m.a.toFixed(0)} m2 h ${(m.h || 0).toFixed(1)} m at ${(m.s[0] / m.s[2]).toFixed(0)}, ${(m.s[1] / m.s[2]).toFixed(0)}  (county ${cty[m.k].id})`);
   say(`map buildings not in the county data (>= 150 m2, < 25% covered): ${extra.length}`);
