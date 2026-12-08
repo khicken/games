@@ -332,8 +332,62 @@ for (const [t, outers, inners, id] of tagged) {
 }
 console.log(`  ${buildings.length} buildings, ${areas.length} areas`);
 
+// Street cross-section, left to right looking along the way, as space-separated tokens for world-markings.ts:
+//   f / r      travel lane with / against the way direction, then optional ":" + turn ("l", "t", "r", "tl", "tr", "lr")
+//              and "B" for a bus-only lane (bus:lanes=designated), "S" for a shared-lane bike marking (sharrow)
+//   y          double yellow centre line (no width)       c   two-way centre turn lane (lanes:both_ways)
+//   b          bike lane (cycleway:*=lane)                 p   parallel parking lane (parking:*=street_side|lane)
+//   |          the carriageway has no lane paint (lane_markings=no, or an unmarked residential street)
+// Widths: lanes 3.3 m (primary / secondary) or 3.1 m, centre turn lane 3.3, bike lane 1.6, parking 2.4, plus 0.3 m of
+// gutter pan each side. NACTO / ODOT L&D Vol. 1 typical urban values; lanes:width overrides the lane width.
+function laneSection(t, kind) {
+  if (kind !== "major" && kind !== "road") return null;
+  const hw = t.highway;
+  const ow = t.oneway === "yes" || t.oneway === "1" || t.oneway === "-1" || /_link$/.test(hw) && t.oneway !== "no";
+  const lw = meters(t["lanes:width"]) > 2.5 ? meters(t["lanes:width"]) : kind === "major" ? 3.3 : 3.1;
+  const both = Math.min(1, +t["lanes:both_ways"] || 0);
+  let n = +t.lanes || 0, fw = +t["lanes:forward"] || 0, bw = +t["lanes:backward"] || 0;
+  if (ow) { fw = n || (/_link$/.test(hw) ? 1 : kind === "major" ? 2 : 1); bw = 0; }
+  else {
+    if (!n) n = fw + bw + both || 2;
+    if (!fw && !bw) { fw = Math.ceil((n - both) / 2); bw = n - both - fw; }
+    else if (!fw) fw = Math.max(1, n - both - bw);
+    else if (!bw) bw = Math.max(1, n - both - fw);
+  }
+  const side = (k, s) => t[`${k}:${s}`] ?? t[`${k}:both`] ?? (s === "right" || !ow ? t[k] : undefined);
+  const bikeL = side("cycleway", "left") === "lane", bikeR = side("cycleway", "right") === "lane";
+  const sharrow = /shared_lane/.test([t.cycleway, t["cycleway:right"], t["cycleway:both"]].join(" "));
+  const park = (s) => /^(street_side|lane|on_street|parallel|half_on_kerb)$/.test(t[`parking:${s}`] || t["parking:both"] || t[`parking:lane:${s}`] || t["parking:lane:both"] || "");
+  const parkL = park("left"), parkR = park("right");
+  // turn lanes per direction, left to right as the driver sees them
+  const turnOf = (v) => {
+    if (!v) return "";
+    const l = /left/.test(v), th = /through/.test(v), r = /right/.test(v);
+    return l && th ? "tl" : r && th ? "tr" : l && r ? "lr" : l ? "l" : r ? "r" : th ? "t" : "";
+  };
+  const fwT = (ow ? t["turn:lanes"] : t["turn:lanes:forward"])?.split("|") || [];
+  const bwT = t["turn:lanes:backward"]?.split("|") || [];
+  const bus = (ow ? t["bus:lanes"] : t["bus:lanes:forward"])?.split("|") || [];
+  const busway = hw === "busway";
+  const lane = (d, turn, isBus, s) => d + (turn ? ":" + turn : "") + (isBus ? "B" : "") + (s ? "S" : "");
+  const toks = [];
+  if (parkL) toks.push("p");
+  if (bikeL) toks.push("b");
+  // backward lanes: the driver's left-to-right order is our right-to-left
+  for (let k = bw - 1; k >= 0; k--) toks.push(lane("r", turnOf(bwT[k]), false, sharrow && k === bw - 1 && !bikeL));
+  if (!ow) toks.push(both ? "c" : "y");
+  for (let k = 0; k < fw; k++) toks.push(lane("f", turnOf(fwT[k]), busway || bus[k] === "designated", sharrow && k === fw - 1 && !bikeR));
+  if (bikeR) toks.push("b");
+  if (parkR) toks.push("p");
+  const W = { p: 2.4, b: 1.6, c: 3.3, y: 0 };
+  const width = toks.reduce((s, k) => s + (W[k] ?? lw), 0) + 0.6;
+  // unmarked streets: residential / unclassified without lane tags, or lane_markings=no
+  const plain = t.lane_markings === "no" || (/^(residential|unclassified|living_street|road)$/.test(hw) && t.lane_markings !== "yes" && !t.lanes);
+  return { width, spec: plain ? "|" : toks.join(" ") };
+}
+
 // Paths
-const BRICK = /^(brick|bricks|paving_stones|sett|cobblestone)$/;
+const BRICK =/^(brick|bricks|paving_stones|sett|cobblestone)$/;
 for (const w of ways.values()) {
   const t = w.tags;
   if (!t) continue;
@@ -347,11 +401,15 @@ for (const w of ways.values()) {
   if (rw) { kind = "rail"; width = 3.2; }
   else if (/^(motorway|trunk|primary|secondary)(_link)?$/.test(hw)) { kind = "major"; width = lanes ? lanes * 3.3 + 1 : hw.startsWith("primary") ? 15 : 11; if (hw.endsWith("_link")) width = 6; }
   else if (/^(tertiary|tertiary_link|residential|unclassified|living_street|busway|road)$/.test(hw)) { kind = "road"; width = lanes ? lanes * 3.2 + 1 : hw === "busway" ? 7.5 : 7.5; }
-  else if (hw === "service") { kind = "service"; width = t.service === "parking_aisle" ? 5.5 : t.service === "driveway" ? 3.5 : t.service === "alley" ? 4 : 5; }
+  else if (hw === "service") { kind = "service"; width = t.service === "parking_aisle" ? 6.5 : t.service === "driveway" ? 3.5 : t.service === "alley" ? 4 : 5; }
   else if (hw === "steps") { kind = "steps"; width = 2.6; }
   else if (hw === "cycleway") { kind = "cycleway"; width = 2.4; }
   else if (/^(footway|path|pedestrian|track|bridleway)$/.test(hw)) { kind = "footway"; width = hw === "pedestrian" ? 4.5 : t.footway === "sidewalk" ? 1.9 : t.footway === "crossing" ? 3 : hw === "path" ? 1.6 : 2.4; }
   else continue;
+  // street cross-section from the OSM lane tags (lanes, turn lanes, bike / bus lanes, street parking): sets the
+  // carriageway width and the paint drawn by world-markings.ts
+  const section = laneSection(t, kind);
+  if (section) width = section.width;
   const wt = meters(t.width);
   if (wt > 0.8 && wt < 40) width = kind === "major" || kind === "road" ? Math.max(wt, width * 0.7) : wt;
   let flags = 0;
@@ -361,11 +419,13 @@ for (const w of ways.values()) {
   if (hw === "busway" || /HealthLine/i.test(t.name || "")) flags |= 8;
   if (rw && /contact_line/.test(t.electrified || "")) flags |= 16; // Red Line overhead wire
   if (kind === "footway" && t.covered === "yes") flags |= 32; // covered walkway (canopy)
+  if (kind === "service" && t.service === "parking_aisle") flags |= 128; // parking aisle: stalls painted both sides
   const pts = toXZ(wayLL(w));
+  if (t.oneway === "-1") pts.reverse();
   for (const part of clipLine(pts)) {
     const s = simplify(part, kind === "footway" ? 0.2 : 0.3, false);
     if (s.length < 2 || polyLen(s) < 0.8) continue;
-    paths.push({ pts: s, width: Math.round(width * 10) / 10, kind, name: t.name, _f: flags, _t: t });
+    paths.push({ pts: s, width: Math.round(width * 10) / 10, kind, name: t.name, _f: flags, _t: t, _ln: section?.spec });
   }
 }
 console.log(`  ${paths.length} paths`);
@@ -1126,7 +1186,7 @@ const RAW = {
   e0: Math.round(base * 100) / 100,
   st: streams.map((s) => ({ w: q(s.w), p: s.pts.flatMap(([x, z, y]) => [q(x), q(z), q(y)]) })),
   b: buildings.map((b) => strip({ i: b.id, n: b.name, k: KINDS.indexOf(b.kind), r: ROOFS.indexOf(b.roof), h: q(b.height), m: b.minHeight ? q(b.minHeight) : undefined, l: b.levels, rh: b.roofHeight ? q(b.roofHeight) : undefined, lm: b.landmark ? LM_IDS.indexOf(b.landmark) : undefined, c: b.color, p: flat(b.poly), o: b.holes?.map(flat), ...packStyle(b) })),
-  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, p: flat(p.pts), y: p._y?.map(q) })),
+  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, m: p._ln, p: flat(p.pts), y: p._y?.map(q) })),
   sx: stairs,
   gs: {
     pf: ground.platforms.map((p) => ({ n: p.name, y: q(p.y), c: p.covered, p: flat(p.poly) })),
@@ -1164,7 +1224,8 @@ const PRKS: Prop["kind"][] = ${JSON.stringify(PRK)};
 /** Extra per-item data not in the contracts. Index-aligned with CAMPUS.paths / CAMPUS.areas. */
 export interface CampusExtra {
   /** Path flags: 1 = brick/pavers surface, 2 = crosswalk, 4 = bridge (deck heights in pathY), 8 = HealthLine busway,
-   * 16 = electrified rail (overhead wire), 32 = covered walkway, 64 = inside a skywalk (not drawn on its own). */
+   * 16 = electrified rail (overhead wire), 32 = covered walkway, 64 = inside a skywalk (not drawn on its own),
+   * 128 = parking aisle (stalls painted along it). */
   pathFlags: Uint8Array;
   /** Water surface height (m) for water areas, NaN for other areas. */
   waterY: Float32Array;
@@ -1178,6 +1239,8 @@ export interface CampusExtra {
   stairs: { path: number; steps: number; bits: number }[];
   /** Baked heights per path vertex (rail top for rail, deck top for bridges), or null (draped on the terrain). */
   pathY: (Float32Array | null)[];
+  /** Street cross-section per road path (lane tokens, see laneSection in build-campus.mjs), or null. */
+  lanes: (string | null)[];
   /** Rail station platforms (top height y), station canopies, skywalks (floor y0 .. roof y1), retaining walls. */
   ground: {
     platforms: { name?: string; y: number; covered: number; poly: XZ[] }[];
@@ -1209,7 +1272,7 @@ function unpack2d(s: string, nc: number, nr: number): Float32Array {
 }
 
 type RawB = { i: string; n?: string; k: number; r: number; h: number; m?: number; l?: number; rh?: number; lm?: number; c?: string; p: number[]; o?: number[][]; st?: number; tn?: string; tr?: string; ft?: number[]; ta?: number[] };
-type RawP = { k: number; w: number; n?: string; f?: number; p: number[]; y?: number[] };
+type RawP = { k: number; w: number; n?: string; f?: number; m?: string; p: number[]; y?: number[] };
 type RawGs = { pf: { n?: string; y: number; c: number; p: number[] }[]; cn: { y: number; p: number[] }[]; sk: { n?: string; y0: number; y1: number; p: number[] }[]; rw: { s: number; p: number[]; t: number[]; b: number[] }[] };
 const dm = (a: number[]) => Float32Array.from(a, (v) => v / 10);
 type RawA = { k: number; n?: string; y?: number; p: number[]; o?: number[][] };
@@ -1289,7 +1352,7 @@ function decode(): { data: CampusData; extra: CampusExtra } {
   };
   return {
     data: { origin: j.origin, bounds: j.bounds, terrain: { step: t.step, cols: t.cols, rows: t.rows, h }, buildings, paths, areas, trees, props, zones: j.zones, spawn: j.spawn },
-    extra: { pathFlags, waterY, elev0: j.e0, streams, far, stairs: ((j.sx || []) as number[][]).map(([path, steps, bits]) => ({ path, steps, bits })), pathY, ground },
+    extra: { pathFlags, waterY, elev0: j.e0, streams, far, stairs: ((j.sx || []) as number[][]).map(([path, steps, bits]) => ({ path, steps, bits })), pathY, lanes: rp.map((p) => p.m ?? null), ground },
   };
 }
 

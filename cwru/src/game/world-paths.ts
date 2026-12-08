@@ -1,7 +1,8 @@
 // Paths: OSM ways as ribbons draped on the terrain, merged per material. Roads get lane markings,
 // crossings get zebra stripes. Bridge ways follow their baked deck heights instead of the ground; railway track is
 // built by world-rail.ts. Draw order between overlapping ribbons comes from a small lift plus polygonOffset per
-// layer, so sidewalks sit on roads and markings on both.
+// layer, so sidewalks sit on roads and markings on both. Street paint (lanes, arrows, stop bars, parking stalls) is laid
+// out by world-markings.ts from the OSM lane tags baked by build-campus.mjs.
 
 import * as THREE from "three";
 import type { CampusData, Path, XZ } from "./contracts";
@@ -9,6 +10,7 @@ import { addSnow, ENV } from "./render-env";
 import { asphaltTexture, brickPathTexture, pathTexture } from "./textures";
 import type { Terrain } from "./world-geom";
 import { heightAlong } from "./world-struct";
+import { DecalBuilder, decalMaterial, type LinePaint, paintSection, parkingStalls, parseSection, stopBars } from "./world-markings";
 
 /** Anything a ribbon can be draped on: the terrain, or a bridge deck's height along its path. */
 type Ground = Pick<Terrain, "at">;
@@ -198,17 +200,13 @@ function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: num
 }
 
 /**
+ * `lanes`: street cross-section per path (world-markings.ts); without it roads get generic paint.
  * `solid`: steps paths drawn as 3D stairs by world-stairs.ts (skipped here). `pathY`: baked heights per path vertex;
  * bridge ways (flag 4) are laid on them instead of the ground, ways inside a skywalk (flag 64) are not drawn.
  */
-export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array, solid?: Set<number>, pathY?: (Float32Array | null)[]): Paths {
+export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array, solid?: Set<number>, pathY?: (Float32Array | null)[], lanes?: (string | null)[]): Paths {
   const group = new THREE.Group();
   group.name = "paths";
-  const quads = data.zones.filter((z) => z.kind === "quad");
-  const onQuad = (p: Path) => {
-    const m = p.pts[Math.floor(p.pts.length / 2)];
-    return quads.some((q) => (q.x - m[0]) ** 2 + (q.z - m[1]) ** 2 < q.r * q.r);
-  };
 
   const asphaltRB = new RibbonBuilder(terrain, 6);
   const concreteRB = new RibbonBuilder(terrain, 3);
@@ -219,6 +217,9 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
   const yellowRB = new RibbonBuilder(terrain, 1);
   const curbRB = new RibbonBuilder(terrain, 3);
   const all = [asphaltRB, concreteRB, brickRB, stepsRB, cycleRB, whiteRB, yellowRB, curbRB];
+  const decals = new DecalBuilder(terrain);
+  const paint: LinePaint = { white: (a, b, c, d, l) => whiteRB.quad(a, b, c, d, l), yellow: (a, b, c, d, l) => yellowRB.quad(a, b, c, d, l) };
+  const sections = data.paths.map((p, i) => (lanes?.[i] && (p.kind === "major" || p.kind === "road") ? parseSection(lanes[i]!, p.width / 2) : null));
 
   data.paths.forEach((p, i) => {
     const f = flags[i] || 0;
@@ -227,6 +228,7 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
     const ys = f & 4 ? pathY?.[i] : null;
     const ground: Ground = ys && ys.length === p.pts.length ? { at: heightAlong(p.pts, ys) } : terrain;
     for (const rb of all) rb.terrain = ground;
+    decals.ground = ground;
     switch (p.kind) {
       case "major":
       case "road":
@@ -238,7 +240,11 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
           curbRB.add(offsetLine(p.pts, hw + 0.15), 0.18, lift + 0.01);
           curbRB.add(offsetLine(p.pts, -hw - 0.15), 0.18, lift + 0.01);
         }
-        if (p.kind === "major" || p.width >= 9) {
+        if (lanes?.[i]) {
+          // real cross-section from OSM (unmarked streets: "|", no paint)
+          const toks = sections[i];
+          if (toks) paintSection(toks, p.pts, lift, paint, decals);
+        } else if (p.kind === "major" || p.width >= 9) {
           // double yellow centre + white edge lines
           if (!(f & 8)) {
             dashes(yellowRB, offsetLine(p.pts, 0.12), 0.11, 1e9, 1, lift + 0.012);
@@ -277,7 +283,7 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
             }
             if (acc < 0) acc = 0;
           }
-        } else if (f & 1 || onQuad(p)) brickRB.add(p.pts, hw, 0.06);
+        } else if (f & 1) brickRB.add(p.pts, hw, 0.06); // brick / pavers only where OSM says so: the Case Quad walks are concrete
         else concreteRB.add(p.pts, hw, 0.065);
         break;
       }
@@ -290,6 +296,9 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
     }
   });
   for (const rb of all) rb.terrain = terrain;
+  decals.ground = terrain;
+  stopBars(data.paths, flags, sections, paint, (i) => !!((flags[i] || 0) & 4));
+  parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
 
   const mats: THREE.Material[] = [];
   const geos: THREE.BufferGeometry[] = [];
@@ -327,6 +336,23 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
   add(stepsRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xb0aaa0, roughness: 0.9, map: concrete }), 0.6, "steps"), 4);
   add(yellowRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xd8a920, roughness: 0.6 }), 0.35, "yellow"), 5, true);
   add(whiteRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.6 }), 0.35, "white"), 5, true);
+  const dg = decals.build();
+  let symbolTex: THREE.Texture | null = null;
+  if (dg) {
+    const dm = addSnow(decalMaterial(), 0.35, "decal");
+    symbolTex = dm.map;
+    dm.polygonOffset = true;
+    dm.polygonOffsetFactor = -5;
+    dm.polygonOffsetUnits = -10;
+    const m = new THREE.Mesh(dg, dm);
+    m.name = "street-symbols";
+    m.receiveShadow = true;
+    m.renderOrder = 5;
+    m.matrixAutoUpdate = false;
+    group.add(m);
+    mats.push(dm);
+    geos.push(dg);
+  }
 
 
   return {
@@ -334,6 +360,7 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
     dispose() {
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
+      symbolTex?.dispose();
     },
   };
 }
