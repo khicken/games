@@ -8,6 +8,7 @@ import { Frame, type Geo } from "./buildings-geo";
 import { band, cap, rev, walls, type Kit } from "./buildings-kit";
 import { offset, polyColliders, positive, type OBB } from "./buildings-shape";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
+import { nearestOnPath, signAt } from "./landmarks-kit";
 
 export interface DoorSpot { mx: number; mz: number; nx: number; nz: number; dx: number; dz: number; y: number; yaw: number }
 
@@ -307,14 +308,78 @@ export function buildFeatures(c: Ctx): number {
       k.g.plain.setCol("#3c4248").box(px, d.y - 0.2, pz, 0.3, py - d.y + 0.2, 0.3, d.yaw);
     }
   }
+  hiY = Math.max(hiY, northFeatures(c, feats as Set<string>, F));
+  if (feats.has("storefront")) storefronts(c);
   return hiY;
 }
+
+// ------------------------------------------------------------------------------------------------
+// Storefronts (Uptown on Euclid): a full-width glass shopfront ground floor with dark mullions, a slim canopy and
+// tenant signs, on every wall that faces a named street within ~30 m. Tenants are handed out in building order so
+// no name repeats.
+// ------------------------------------------------------------------------------------------------
+const TENANTS = ["Barnes & Noble", "Constantino's Market", "Chipotle", "The Corner Alley", "Starbucks", "Qdoba", "Jimmy John's", "Piada"];
+const tenantNext = new WeakMap<Kit, number>();
+
+function storefronts(c: Ctx) {
+  const { k, lo, outer } = c;
+  const shopH = 4.6, detail = k.quality !== "low";
+  for (let i = 0; i < outer.length; i++) {
+    const a = outer[i], bb = outer[(i + 1) % outer.length];
+    const L = Math.hypot(bb[0] - a[0], bb[1] - a[1]);
+    if (L < 8) continue;
+    const dx = (bb[0] - a[0]) / L, dz = (bb[1] - a[1]) / L, nx = dz, nz = -dx;
+    const mx = (a[0] + bb[0]) / 2, mz = (a[1] + bb[1]) / 2;
+    const st = nearestOnPath(k.world, /Euclid|Ford|Mayfield|Uptown|Feltz/i, mx, mz);
+    if (!st) continue;
+    const ex = st[0] - mx, ez = st[1] - mz, ed = Math.hypot(ex, ez);
+    if (ed > 32 || (ex * nx + ez * nz) / (ed || 1) < 0.35) continue;
+    const yaw = Math.atan2(-dz, dx);
+    const P = (t: number, o: number): [number, number] => [a[0] + dx * t + nx * o, a[1] + dz * t + nz * o];
+    // glass (night-lit) and the head band above it
+    const [gx, gz] = P(L / 2, 0.08);
+    k.g.dark.setCol("#2c3741").box(gx, lo - 0.3, gz, L - 0.6, shopH + 0.3, 0.16, yaw);
+    k.g.plain.setCol("#33373c").box(gx, lo + shopH, gz, L - 0.2, 0.7, 0.3, yaw);
+    // canopy
+    const [cx, cz] = P(L / 2, 1.0);
+    k.g.plain.setCol("#3d4146").box(cx, lo + 3.7, cz, L - 1.2, 0.22, 1.8, yaw);
+    if (detail) {
+      const n = Math.max(2, Math.round(L / 3.2));
+      for (let m = 0; m <= n; m++) {
+        const [px, pz] = P(0.3 + ((L - 0.6) * m) / n, 0.2);
+        k.g.plain.setCol("#2a2d31").box(px, lo - 0.3, pz, 0.2, shopH + 0.3, 0.16, yaw);
+      }
+    }
+    // one tenant sign per ~22 m bay, on the head band
+    const bays = Math.max(1, Math.floor(L / 22));
+    for (let s = 0; s < bays; s++) {
+      const ti = tenantNext.get(k) ?? 0;
+      if (ti >= TENANTS.length) break;
+      tenantNext.set(k, ti + 1);
+      const name = TENANTS[ti];
+      const w = Math.min(L / bays - 2, Math.max(3.5, name.length * 0.42)), h = 0.62;
+      const [sx, sz] = P((L * (s + 0.5)) / bays, 0.27);
+      const rx = -dx, rz = -dz;
+      const y = lo + shopH + 0.35;
+      k.signs.push({
+        lines: [{ text: name, size: 0.62, y: 0.55, weight: "700", family: "Helvetica, Arial, sans-serif" }],
+        color: "#ffffff",
+        bg: "#23272b",
+        corners: [[sx - rx * w / 2, y - h / 2, sz - rz * w / 2], [sx + rx * w / 2, y - h / 2, sz + rz * w / 2], [sx + rx * w / 2, y + h / 2, sz + rz * w / 2], [sx - rx * w / 2, y + h / 2, sz - rz * w / 2]],
+        aspect: w / h,
+      });
+    }
+  }
+}
+
 
 const capCone = new THREE.ConeGeometry(1, 1, 4, 1);
 
 /** A name sign over the main door of a named campus building (packed into the shared sign atlas). */
 export function nameSign(k: Kit, b: Building, d: DoorSpot, top: number, fk: FacadeKind) {
   if (!b.name || b.name.length > 48) return;
+  if (b.features?.includes("letters")) return brickLetters(k, b, d, top);
+  if (b.features?.includes("granite") || b.features?.includes("pavilion")) return; // their own lettering (northFeatures)
   const porch = b.features?.includes("porch");
   const name = b.name.replace(/\s*\(.*\)$/, "");
   const h = 0.6, w = Math.min(10, Math.max(2.6, name.length * 0.3));
@@ -335,4 +400,143 @@ export function nameSign(k: Kit, b: Building, d: DoorSpot, top: number, fk: Faca
     corners: [bl, br, tr, tl],
     aspect: w / h,
   });
+}
+
+// ------------------------------------------------------------------------------------------------
+// North of Euclid (facades-north audit, docs/map-audit2-facades-north.md): Glennan's roof masts, Veale's
+// copper-capped entrance pavilion, Strosacker's granite base with its name, the glazed stair towers of Fayette
+// and Noyes, the Village at 115's cream window-bay stacks, A. W. Smith's observatory dome. Shared materials only.
+// ------------------------------------------------------------------------------------------------
+const doorFrame = (d: DoorSpot) => new Frame(d.mx, 0, d.mz, d.yaw); // local +x along the wall, local -z outward
+
+function northFeatures(c: Ctx, feats: Set<string>, F: Frame): number {
+  const { k, b, ob, top, lo, trim } = c;
+  const detail = k.quality !== "low";
+  let hiY = c.roofTop;
+  if (feats.has("masts") && !c.pitched) {
+    // Glennan: a mechanical penthouse and tall lattice antenna masts on the roof (Flickr 9348228786)
+    const y = top + 1.0;
+    const pg = k.g.plain.setCol("#d6cfbf");
+    F.box(pg, -ob.L * 0.1, y - 1, 0, Math.min(ob.L * 0.45, 16), 3.2, Math.min(ob.W * 0.5, 9));
+    const st = k.g.steel.setCol("#a7adb2");
+    const masts: [number, number, number][] = [[-ob.L * 0.32, -ob.W * 0.2, 11], [ob.L * 0.28, ob.W * 0.18, 8], [ob.L * 0.05, -ob.W * 0.28, 6]];
+    for (const [x, z, h] of masts) {
+      F.box(st, x, y, z, 0.35, h, 0.35);
+      for (let q = 2; q < h; q += 2.5) F.box(st, x, y + q, z, 1.6, 0.08, 0.08); // cross arms
+      F.box(k.g.plain.setCol("#c2302a"), x, y + h, z, 0.25, 0.3, 0.25); // aviation light cap
+      hiY = Math.max(hiY, y + h + 0.3);
+    }
+  }
+  if (feats.has("obsdome") && !c.pitched) {
+    // A. W. Smith: a small observatory dome on the roof (Commons 28593863747)
+    const p = F.p(ob.L * 0.22, 0, 0), y = c.roofTop + 0.6;
+    const drum = new THREE.CylinderGeometry(2.1, 2.1, 1.6, 16, 1, true);
+    k.g.plain.setCol("#d9d4c8").add(drum, new THREE.Matrix4().makeTranslation(p[0], y + 0.8, p[2]));
+    const dome = new THREE.SphereGeometry(2.2, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    k.g.steel.setCol("#c4c8cb").add(dome, new THREE.Matrix4().makeTranslation(p[0], y + 1.6, p[2]));
+    k.g.dark.setCol("#1d2226").box(p[0], y + 1.7, p[2], 0.7, 2.0, 4.42, ob.yaw); // shutter slot
+    drum.dispose();
+    dome.dispose();
+    hiY = Math.max(hiY, y + 3.9);
+  }
+  if (feats.has("granite")) {
+    // Strosacker: a dark granite base course under the blank brick, "STROSACKER AUDITORIUM" in metal letters
+    const out = offset(c.outer, 0.12);
+    walls(k.g.ashlar.setCol("#7a7874"), out, lo - 0.4, lo + 1.9, lo, null);
+    band(k.g.ashlar, c.outer, out, lo + 1.9, true);
+    if (c.door) {
+      const d = c.door, DF = doorFrame(d);
+      const name = (b.name ?? "").replace(/\s*\(.*\)$/, "").toUpperCase();
+      const w = Math.min(11, name.length * 0.42);
+      signAt(k, DF, 0, Math.max(lo + 1.05, d.y + 3.5), -0.25, w, 0.55, [{ text: name, size: 0.7, y: 0.54, weight: "600", family: "Helvetica, Arial, sans-serif" }], "#e2e2de", d.y + 3.5 > lo + 1.9 ? "#7c3c2c" : "#7a7874");
+    }
+  }
+  const pav = feats.has("pavilion") ? longestWall(c) : undefined;
+  if (pav) {
+    // Veale: a square brick entrance pavilion with a clerestory, cast-stone bands, a green copper hip cap, and
+    // "VEALE CENTER" in a stone band over the glass entry (Commons VealeCenter.jpg). It stands on the middle of the
+    // longest wall: the door entrance() picks can face a neighbour across a narrow gap.
+    const d = pav, DF = doorFrame(d);
+    const tw = 10, z0 = -0.7, zc = z0 + tw / 2, y1 = Math.max(top + 4.5, d.y + 12);
+    const ring = square(DF, 0, zc, tw, tw);
+    walls(k.g[c.fk].setCol(c.wallCol), ring, lo - 0.4, y1, lo, facadeTex(c.fk), 0);
+    cap(k.g.roofFlat.setCol("#d8d4cc"), ring, undefined, y1);
+    const sg = k.g.ashlar.setCol(trim);
+    for (const yb of [d.y + 5.2, y1 - 3.2, y1 - 0.5]) {
+      const o = offset(ring, 0.1);
+      walls(sg, o, yb, yb + 0.5, 0, null);
+      band(sg, ring, o, yb + 0.5, true);
+      band(sg, ring, o, yb, false);
+    }
+    // clerestory: a dark glass band all round between the top two stone bands
+    walls(k.g.dark.setCol("#2c3844"), offset(ring, 0.06), y1 - 2.7, y1 - 0.5, 0, null);
+    // copper hip roof
+    const pc = DF.p(0, 0, zc);
+    const cone = new THREE.ConeGeometry(tw * 0.74, 3.6, 4, 1);
+    k.g.seam.setCol("#86b9a3").add(cone, new THREE.Matrix4().compose(new THREE.Vector3(pc[0], y1 + 0.5 + 1.8, pc[2]), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), d.yaw + Math.PI / 4), new THREE.Vector3(1, 1, 1)), "geo", 4);
+    cone.dispose();
+    // glass entry wall with mullions, stone name band above it
+    DF.box(k.g.dark.setCol("#33414c"), 0, d.y - 0.1, z0 - 0.06, tw * 0.7, 4.9, 0.1);
+    const mg = k.g.plain.setCol("#8a9196");
+    for (let i = -3; i <= 3; i++) DF.box(mg, (i * tw * 0.7) / 6, d.y - 0.1, z0 - 0.13, 0.12, 4.9, 0.08);
+    DF.box(mg, 0, d.y + 2.6, z0 - 0.13, tw * 0.7, 0.12, 0.08);
+    signAt(k, DF, 0, d.y + 5.45, z0 - 0.2, 6.4, 0.75, [{ text: "VEALE CENTER", size: 0.62, y: 0.55, weight: "600", family: "Helvetica, Arial, sans-serif" }], "#3b3631", "#dcd2bd");
+    hiY = Math.max(hiY, y1 + 4.1);
+  }
+  if (feats.has("glassstair")) {
+    // Fayette / Noyes: full-height glazed stair towers at the ends of the brick bars (case.edu housing rendering)
+    for (const sx of [-1, 1]) {
+      const x = sx * (ob.L / 2 - 1.6), z = 0;
+      const ring = square(F, x, z, 4.6, Math.min(6, ob.W * 0.45));
+      walls(k.g.glass.setCol("#ffffff"), offset(ring, 0.35), lo - 0.4, top + 0.6, lo, facadeTex("glass"), 0);
+      cap(k.g.roofFlat.setCol("#cfcbc2"), offset(ring, 0.35), undefined, top + 0.6);
+      walls(k.g.plain.setCol("#3c4248"), offset(ring, 0.45), top + 0.3, top + 0.9, 0, null);
+    }
+    hiY = Math.max(hiY, top + 0.9);
+  }
+  if (feats.has("bays") && detail) {
+    // Village at 115: tall cream window-bay stacks rising up the red brick, every ~9 m along each long wall
+    const floors = Math.max(2, Math.round((top - lo) / 3.05));
+    const fh = (top - lo) / floors;
+    const cg = k.g.plain.setCol("#e4dac4"), dg = k.g.dark.setCol("#2a333b");
+    for (let i = 0; i < c.outer.length; i++) {
+      const a = c.outer[i], q = c.outer[(i + 1) % c.outer.length];
+      const L = Math.hypot(q[0] - a[0], q[1] - a[1]);
+      if (L < 12) continue;
+      const dx = (q[0] - a[0]) / L, dz = (q[1] - a[1]) / L, nx = dz, nz = -dx; // outward for a CCW-positive ring
+      const yaw = Math.atan2(-dz, dx);
+      const n = Math.max(1, Math.round((L - 4) / 10));
+      for (let j = 0; j < n; j++) {
+        const t = 2 + ((L - 4) * (j + 0.5)) / n;
+        const x = a[0] + dx * t, z = a[1] + dz * t;
+        cg.box(x + nx * 0.2, lo + 0.6, z + nz * 0.2, 2.6, top - lo - 0.4, 0.4, yaw);
+        for (let f = 0; f < floors; f++) dg.box(x + nx * 0.42, lo + f * fh + 0.9, z + nz * 0.42, 1.8, fh - 1.3, 0.04, yaw);
+      }
+    }
+  }
+  return hiY;
+}
+
+/** A door-like spot at the middle of the footprint's longest wall (16 m or more). */
+function longestWall(c: Ctx): DoorSpot | undefined {
+  let best: DoorSpot | undefined, bl = 16;
+  for (let i = 0; i < c.outer.length; i++) {
+    const a = c.outer[i], q = c.outer[(i + 1) % c.outer.length];
+    const L = Math.hypot(q[0] - a[0], q[1] - a[1]);
+    if (L <= bl) continue;
+    const dx = (q[0] - a[0]) / L, dz = (q[1] - a[1]) / L, mx = (a[0] + q[0]) / 2, mz = (a[1] + q[1]) / 2;
+    bl = L;
+    best = { mx, mz, nx: dz, nz: -dx, dx, dz, y: c.k.world.heightAt(mx + dz * 3, mz - dx * 3), yaw: Math.atan2(-dz, dx) };
+  }
+  return best;
+}
+
+/** Aluminum name letters straight on the brick, high over the door (the Murray Hill / SRV halls: "HOWE", "STALEY"). */
+function brickLetters(k: Kit, b: Building, d: DoorSpot, top: number) {
+  const name = (b.name ?? "").replace(/\s*\(.*\)$/, "").replace(/ House$/, "").toUpperCase();
+  if (!name) return;
+  const h = 1.0, w = Math.max(2.4, name.length * 0.78);
+  const y = Math.min(d.y + 7.2, top - 1.4);
+  if (y < d.y + 3.75) return;
+  signAt(k, doorFrame(d), 0, y, -0.12, w, h, [{ text: name, size: 0.8, y: 0.54, weight: "700", family: "Helvetica, Arial, sans-serif" }], "#d9d9d4", "#8e4434");
 }

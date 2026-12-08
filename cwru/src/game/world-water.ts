@@ -1,5 +1,6 @@
 // Water (Wade Lagoon and friends): flat triangulated surfaces at the baked water level, with an animated
-// ripple normal, sky reflections via scene.environment, and ice when the snow cover is high.
+// ripple normal, sky reflections via scene.environment, and ice when the snow cover is high. On high/ultra
+// (ENV.reflect) the nearest lake also gets a half-resolution planar mirror of the scene (trees, buildings, sky).
 
 import * as THREE from "three";
 import type { CampusData } from "./contracts";
@@ -72,10 +73,104 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
   }
   geo.computeVertexNormals();
 
+  // planar reflection: an oblique-clipped mirror camera rendered from the water mesh's onBeforeRender
+  const refl = {
+    rt: null as THREE.WebGLRenderTarget | null,
+    cam: new THREE.PerspectiveCamera(),
+    on: { value: 0 },
+    y: { value: 0 },
+    tex: { value: null as THREE.Texture | null },
+    mtx: { value: new THREE.Matrix4() },
+  };
+  const _size = new THREE.Vector2(), _plane = new THREE.Plane(), _clip = new THREE.Vector4(), _q = new THREE.Vector4();
+  const _camPos = new THREE.Vector3(), _look = new THREE.Vector3(), _up = new THREE.Vector3();
+  const _bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+  let hidden: THREE.Object3D[] | null = null;
+  const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _box = new THREE.Box3();
+  const lakeNear = (x: number, z: number, cam: THREE.Camera): number => {
+    // water level of the nearest on-screen lake (not a stream) whose box is within 150 m (farther, it is a sliver), or NaN
+    _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    let best = NaN, bd = 150;
+    for (const w of list) {
+      _box.min.set(w.box[0], w.y - 0.1, w.box[1]);
+      _box.max.set(w.box[2], w.y + 0.1, w.box[3]);
+      if (!_frustum.intersectsBox(_box)) continue;
+      const dx = Math.max(w.box[0] - x, 0, x - w.box[2]), dz = Math.max(w.box[1] - z, 0, z - w.box[3]);
+      const d = Math.hypot(dx, dz);
+      if (d < bd) {
+        bd = d;
+        best = w.y;
+      }
+    }
+    return best;
+  };
+  const renderReflection = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => {
+    refl.on.value = 0;
+    if (ENV.reflect.value < 0.5 || ENV.snow.value > 0.6 || camera === refl.cam || !(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return;
+    const cam = camera as THREE.PerspectiveCamera;
+    _camPos.setFromMatrixPosition(cam.matrixWorld);
+    const y = lakeNear(_camPos.x, _camPos.z, cam);
+    if (Number.isNaN(y) || _camPos.y < y + 0.05) return;
+    renderer.getDrawingBufferSize(_size);
+    const w = Math.max(2, Math.round(_size.x * 0.5)), h = Math.max(2, Math.round(_size.y * 0.5));
+    if (!refl.rt) refl.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true });
+    else if (refl.rt.width !== w || refl.rt.height !== h) refl.rt.setSize(w, h);
+    // mirror the camera about y = water level
+    const rc = refl.cam;
+    rc.copy(cam, false);
+    rc.position.set(_camPos.x, 2 * y - _camPos.y, _camPos.z);
+    _look.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    _look.y = -_look.y;
+    _up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    _up.y = -_up.y;
+    rc.up.copy(_up);
+    rc.lookAt(_look.add(rc.position));
+    rc.far = Math.min(cam.far, 700);
+    rc.updateMatrixWorld();
+    rc.updateProjectionMatrix();
+    refl.mtx.value.copy(_bias).multiply(rc.projectionMatrix).multiply(rc.matrixWorldInverse);
+    // oblique near plane = the water plane (Lengyel), so nothing under the water leaks into the mirror
+    _plane.set(new THREE.Vector3(0, 1, 0), -y).applyMatrix4(rc.matrixWorldInverse);
+    _clip.set(_plane.normal.x, _plane.normal.y, _plane.normal.z, _plane.constant);
+    const pm = rc.projectionMatrix.elements;
+    _q.set((Math.sign(_clip.x) + pm[8]) / pm[0], (Math.sign(_clip.y) + pm[9]) / pm[5], -1, (1 + pm[10]) / pm[14]);
+    _clip.multiplyScalar(2 / _clip.dot(_q));
+    pm[2] = _clip.x;
+    pm[6] = _clip.y;
+    pm[10] = _clip.z + 1;
+    pm[14] = _clip.w;
+    // fine detail (lawn tufts, benches and bins, the water itself) is not worth a second draw in a rippled mirror
+    if (!hidden) {
+      hidden = [];
+      scene.traverse((o) => {
+        if (o.name === "grass" || o.name === "props") hidden!.push(o);
+      });
+    }
+    const vis = hidden.map((o) => o.visible);
+    for (const o of hidden) o.visible = false;
+    mesh.visible = false;
+    const prevRT = renderer.getRenderTarget(), prevShadow = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(refl.rt);
+    renderer.clear();
+    renderer.render(scene, rc);
+    renderer.setRenderTarget(prevRT);
+    renderer.shadowMap.autoUpdate = prevShadow;
+    mesh.visible = true;
+    hidden.forEach((o, i) => (o.visible = vis[i]));
+    refl.tex.value = refl.rt.texture;
+    refl.y.value = y;
+    refl.on.value = 1;
+  };
+
   const mat = new THREE.MeshStandardMaterial({ color: 0x284a52, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.2 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = ENV.time;
     sh.uniforms.uSnow = ENV.snow;
+    sh.uniforms.uReflOn = refl.on;
+    sh.uniforms.uReflY = refl.y;
+    sh.uniforms.tRefl = refl.tex;
+    sh.uniforms.uReflMtx = refl.mtx;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWW;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
@@ -84,7 +179,10 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
         "#include <common>",
         `#include <common>
 varying vec3 vWW;
-uniform float uTime, uSnow;
+uniform float uTime, uSnow, uReflOn, uReflY;
+uniform sampler2D tRefl;
+uniform mat4 uReflMtx;
+vec3 waterWN;
 float wH(vec2 p) {
   // incommensurate directions so the pattern never reads as a grid
   return sin(dot(p, vec2(0.83, 0.31)) + uTime * 1.1) * 0.45 + sin(dot(p, vec2(-0.42, 1.21)) - uTime * 0.9) * 0.4
@@ -114,14 +212,30 @@ float wH(vec2 p) {
     float amp = 0.05 * mix(1.0, 0.35, smoothstep(25.0, 160.0, length(vViewPosition)));
     vec3 wn = normalize(vec3(-(hx - h0) / e * amp, 1.0, -(hz - h0) / e * amp));
     wn = normalize(mix(wn, vec3(0.0, 1.0, 0.0), ice));
+    waterWN = wn;
     normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
   }`,
+      )
+      .replace(
+        "#include <lights_fragment_maps>",
+        `#include <lights_fragment_maps>
+#if defined( RE_IndirectSpecular )
+  if (uReflOn > 0.5) {
+    // mirrored scene instead of the sky-only env map; ripples shift the lookup, streams at other levels keep the sky
+    vec4 rp = uReflMtx * vec4(vWW, 1.0);
+    vec2 ruv = rp.xy / rp.w + waterWN.xz * 0.06 / (1.0 + length(vViewPosition) * 0.04);
+    vec3 rc = texture2D(tRefl, clamp(ruv, vec2(0.001), vec2(0.999))).rgb;
+    float k = (1.0 - smoothstep(0.15, 0.4, abs(vWW.y - uReflY))) * (1.0 - smoothstep(0.45, 0.8, uSnow));
+    radiance = mix(radiance, rc, k);
+  }
+#endif`,
       );
   };
-  mat.customProgramCacheKey = () => "cwru-water";
+  mat.customProgramCacheKey = () => "cwru-water2";
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.renderOrder = 1;
+  mesh.onBeforeRender = (renderer, scene, camera) => renderReflection(renderer, scene, camera);
   group.add(mesh);
 
   return {
@@ -136,6 +250,7 @@ float wH(vec2 p) {
     dispose() {
       geo.dispose();
       mat.dispose();
+      refl.rt?.dispose();
     },
   };
 }

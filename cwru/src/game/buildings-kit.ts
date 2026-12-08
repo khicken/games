@@ -3,10 +3,11 @@
 import * as THREE from "three";
 import type { Collider, Quality, World, XZ } from "./contracts";
 import { Geo, type V3 } from "./buildings-geo";
+import { NORTH_FACADES, NORTH_SOLID } from "./buildings-tex-north";
 import { ashlarTex, facadeTex, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
 
 export type MatKey = FacadeKind | "ashlar" | "plain" | "roofFlat" | "slate" | "seam" | "steel" | "window" | "dark";
-export const FACADES: FacadeKind[] = ["brick", "dorm", "stone", "modern", "glass", "concrete", "house", "garage", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick"];
+export const FACADES: FacadeKind[] = ["brick", "dorm", "stone", "modern", "glass", "concrete", "house", "garage", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick", ...NORTH_FACADES];
 export const MAT_KEYS: MatKey[] = [...FACADES, "ashlar", "plain", "roofFlat", "slate", "seam", "steel", "window", "dark"];
 
 export interface Kit {
@@ -50,6 +51,7 @@ const SOLID: Record<FacadeKind, [number, number]> = {
   brick: [0.2, 0.62], dorm: [0.1, 0.72], stone: [0.08, 0.55], modern: [0.12, 0.85],
   glass: [0.1, 0.7], concrete: [0.12, 0.82], house: [0.05, 0.78], garage: [0.1, 1.0],
   gothic: [0.08, 0.6], georgian: [0.08, 0.6], midcentury: [0.36, 0.52], buff: [0.32, 0.85], limestone: [0.05, 0.7], modbrick: [0.08, 0.5],
+  ...NORTH_SOLID,
 };
 
 // Facade grade handling (walls only; aGround = NO_GROUND elsewhere): a plain plinth course from the ground up to
@@ -60,6 +62,7 @@ const FACADE_VERT = `vGround = aGround;\nvRawV = uv.y;`;
 const FACADE_FRAG_HEAD = `uniform float uFloorH;\nuniform float uRepY;\nuniform vec2 uSolid;\nvarying float vGround;\nvarying float vRawV;`;
 const FACADE_MAP = `
   float facMask = 0.0;
+  vec2 facUv = vMapUv; // facade uv after the grade fix (the spec map follows it)
   {
     vec2 fuv = vMapUv;
     if (vGround > -1e4) {
@@ -74,6 +77,7 @@ const FACADE_MAP = `
         facMask = 1.0;
       }
     }
+    facUv = fuv;
     vec4 sampledDiffuseColor = textureGrad( map, fuv, dFdx( vMapUv ), dFdy( vMapUv ) );
     diffuseColor *= sampledDiffuseColor;
     if (vGround > -1e4 && vWp.y < vGround + 0.5) {
@@ -85,6 +89,18 @@ const FACADE_MAP = `
     }
   }
 `;
+
+// Facade spec map (buildings-tex: R = glass mask, G = roughness) sampled at the grade-fixed facade uv: window glass
+// is glossy and dark, so it shows the real sky / sunset from the environment map instead of a painted gradient.
+const FACADE_SPEC = `
+  float roughnessFactor = roughness;
+  vec4 texelRoughness = textureGrad( roughnessMap, facUv, dFdx( vMapUv ), dFdy( vMapUv ) );
+  float facGlass = texelRoughness.r * (1.0 - facMask);
+  roughnessFactor *= mix(texelRoughness.g, 0.9, facMask);
+  diffuseColor.rgb *= 1.0 - 0.55 * facGlass;
+`;
+// scene.environmentIntensity is tuned for diffuse fill (~0.5 by day); a window reflects the sky at full strength
+const FACADE_SPEC_LIGHT = `  radiance *= 1.0 + 1.2 * facGlass;`;
 
 function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
   const fu = fac ? { uFloorH: { value: fac.floorH }, uRepY: { value: 1 / (fac.floorH * fac.floors) }, uSolid: { value: new THREE.Vector2(...SOLID[fac.kind]) } } : null;
@@ -98,7 +114,9 @@ function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + FACADE_FRAG_HEAD)
         .replace("#include <map_fragment>", FACADE_MAP)
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - facMask;");
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - facMask;")
+        .replace("#include <roughnessmap_fragment>", FACADE_SPEC)
+        .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n" + FACADE_SPEC_LIGHT);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uSnow;\nvarying float vUpY;\nvarying vec3 vWp;")
       .replace(
@@ -124,15 +142,16 @@ export function makeMats(): Mats {
   const glow: THREE.MeshStandardMaterial[] = [];
   for (const k of FACADES) {
     const f = facadeTex(k);
-    const glassy = k === "glass" || k === "modern";
+    // roughness comes from the facade spec map (glass, frames, wall); see FACADE_SPEC
     const mat = new THREE.MeshStandardMaterial({
       map: f.map,
       emissiveMap: f.emissive,
+      roughnessMap: f.spec,
       emissive: new THREE.Color(1, 1, 1),
       emissiveIntensity: 0,
       vertexColors: true,
-      roughness: glassy ? 0.45 : 0.88,
-      metalness: glassy ? 0.15 : 0,
+      roughness: 1,
+      metalness: 0,
     });
     glow.push(mat);
     m[k] = mat;

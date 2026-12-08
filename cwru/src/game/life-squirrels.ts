@@ -114,7 +114,9 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
     if (!a) grid.set(k, (a = []));
     a.push(i);
   }
-  const nearestTree = (x: number, z: number, maxD: number): number => {
+  // climbable = a broadleaf with a real trunk (conifer branches reach the ground). Trunks are filled in by the tree
+  // renderer, so check lazily.
+  const nearestTree = (x: number, z: number, maxD: number, climbable = false): number => {
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
     let best = -1, bd = maxD * maxD;
     for (let dx = -1; dx <= 1; dx++)
@@ -122,6 +124,7 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
         const a = grid.get(key(cx + dx, cz + dz));
         if (!a) continue;
         for (const i of a) {
+          if (climbable && !trees[i].trunk) continue;
           const d = (trees[i].x - x) ** 2 + (trees[i].z - z) ** 2;
           if (d < bd) { bd = d; best = i; }
         }
@@ -134,6 +137,9 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
   const st = new Uint8Array(N), t = new Float32Array(N), tx = new Float32Array(N), tz = new Float32Array(N);
   const phase = new Float32Array(N), fed = new Float32Array(N), tree = new Int32Array(N).fill(-1), ty = new Float32Array(N);
   const shy = new Float32Array(N);
+  const pitchT = new Float32Array(N); // target pitch: the shown pitch eases toward it, so poses never snap
+  const ang = new Float32Array(N); // which side of the trunk a climber is on (radians around the trunk)
+  const grow = new Float32Array(N).fill(1); // 0..1 scale-in after a respawn, so squirrels never pop into view
   let approaching = 0;
   let still = 0; // seconds the player has stood still
 
@@ -162,9 +168,20 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
     st[i] = FORAGE;
     t[i] = 1 + Math.random() * 3;
     yaw[i] = Math.random() * Math.PI * 2;
-    pitch[i] = 0;
+    pitch[i] = pitchT[i] = 0.1;
     shy[i] = Math.random();
     tree[i] = -1;
+    grow[i] = 0;
+  };
+  // A climber's spot on the trunk surface at height hb above the base: follows the trunk's lean and taper.
+  const trunkSpot = (i: number, hb: number) => {
+    const T = trees[tree[i]], k = T.trunk!;
+    const f = Math.min(1, Math.max(0, hb / k.top));
+    const cx = T.x + k.lx * f, cz = T.z + k.lz * f;
+    const rad = k.r * (1 - 0.35 * f) + 0.012;
+    x[i] = cx + Math.cos(ang[i]) * rad;
+    z[i] = cz + Math.sin(ang[i]) * rad;
+    return Math.atan2(-(cx - x[i]), -(cz - z[i])); // yaw that faces the trunk
   };
   let inited = false;
 
@@ -185,36 +202,47 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
     const dx = tx[i] - x[i], dz = tz[i] - z[i];
     const d = Math.hypot(dx, dz);
     if (d <= stop) return true;
-    const s = Math.min(d - stop, speed * dt);
-    x[i] += (dx / d) * s;
-    z[i] += (dz / d) * s;
+    // Turn at a capped rate (a squirrel pivots fast, but not in one frame), and only scamper forward once it roughly
+    // faces the target, so it never slides sideways or backwards.
     const want = Math.atan2(-dx, -dz);
     let dy = want - yaw[i];
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    yaw[i] += dy * Math.min(1, dt * 12);
-    phase[i] += dt * (10 + speed * 3);
+    const maxTurn = (speed > 4 ? 14 : 9) * dt;
+    yaw[i] += Math.max(-maxTurn, Math.min(maxTurn, dy * Math.min(1, dt * 10)));
+    const facing = Math.max(0, Math.cos(dy));
+    const s = Math.min(d - stop, speed * dt * facing * facing);
+    x[i] += (dx / d) * s;
+    z[i] += (dz / d) * s;
+    phase[i] += dt * (10 + speed * 3) * (0.3 + 0.7 * facing);
     return false;
   };
-  const goTree = (i: number) => {
-    const ti = nearestTree(x[i], z[i], 22);
+  // Run for the nearest climbable trunk; with none near, dash away from the threat across open ground.
+  const goTree = (i: number, fromX: number, fromZ: number) => {
+    const ti = nearestTree(x[i], z[i], 22, true);
     if (ti >= 0) {
+      const T = trees[ti], k = T.trunk!;
       tree[i] = ti;
-      const a = Math.atan2(z[i] - trees[ti].z, x[i] - trees[ti].x);
-      tx[i] = trees[ti].x + Math.cos(a) * 0.32;
-      tz[i] = trees[ti].z + Math.sin(a) * 0.32;
-      ty[i] = Math.min(4.5, Math.max(2, trees[ti].h * 0.45));
+      ang[i] = Math.atan2(z[i] - T.z, x[i] - T.x);
+      tx[i] = T.x + Math.cos(ang[i]) * (k.r + 0.06);
+      tz[i] = T.z + Math.sin(ang[i]) * (k.r + 0.06);
+      // up to just under the first fork, and never higher than 6 m
+      ty[i] = Math.min(6, k.top * 0.85, Math.max(1.6, T.h * 0.4));
       st[i] = FLEE;
-    } else {
-      tree[i] = -1;
-      const a = Math.random() * Math.PI * 2;
+      return;
+    }
+    tree[i] = -1;
+    const away = Math.atan2(z[i] - fromZ, x[i] - fromX);
+    for (let k = 0; k < 5; k++) {
+      const a = away + (Math.random() - 0.5) * (0.6 + k * 0.5);
       tx[i] = x[i] + Math.cos(a) * 8;
       tz[i] = z[i] + Math.sin(a) * 8;
-      st[i] = FLEE;
+      if (okGround(tx[i], tz[i])) break;
     }
+    st[i] = FLEE;
   };
 
   const m = new THREE.Matrix4(), mt = new THREE.Matrix4(), tailLocal = new THREE.Matrix4();
-  const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, "YXZ"), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, "YXZ"), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), sc = new THREE.Vector3(1, 1, 1);
   const tailOff = new THREE.Vector3(0, 0.07, 0.11), tq = new THREE.Quaternion(), te = new THREE.Euler();
   let clock = 0;
 
@@ -244,11 +272,20 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
         // Runners scare squirrels up trees.
         if (grounded && s !== FLEE && s !== EAT && pspeed > 4.2 && dp < 4 + shy[i] * 3) {
           if (s === APPROACH || s === BEG) approaching--;
-          goTree(i);
+          goTree(i, px, pz);
+        }
+        if (grow[i] < 1) grow[i] = Math.min(1, grow[i] + dt * 1.5);
+        // a climber whose tree has no trunk data (should not happen) just drops back to the ground
+        if ((st[i] === CLIMB || st[i] === UP || st[i] === DESCEND) && (tree[i] < 0 || !trees[tree[i]].trunk)) {
+          st[i] = FORAGE;
+          tree[i] = -1;
+          t[i] = 1;
         }
         switch (st[i]) {
-          case FORAGE:
-            pitch[i] = Math.sin(clock * 9 + i) > 0.3 ? 0.45 : 0.1; // peck
+          case FORAGE: {
+            // smooth peck: mostly heads-down nibbling with a look-up now and then
+            const c = Math.sin(clock * 2.3 + i * 1.7);
+            pitchT[i] = c > 0.55 ? -0.15 : 0.3 + Math.max(0, Math.sin(clock * 7 + i)) * 0.2;
             t[i] -= dt;
             if (food && fed[i] <= 0 && dp < 9 && dp > 1.3 && still > 1.5 && approaching < 2 && shy[i] < 0.6) {
               st[i] = APPROACH;
@@ -258,56 +295,72 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
               pickHop(i, 3);
             }
             break;
+          }
           case HOP:
-            pitch[i] = -0.15;
+            pitchT[i] = -0.15;
             if (moveTo(i, dt, 2.2, 0.05)) {
               st[i] = FORAGE;
               t[i] = 1 + Math.random() * 3;
             }
             break;
           case FLEE:
-            pitch[i] = -0.25;
+            pitchT[i] = -0.25;
             if (moveTo(i, dt, 5.5, 0.02)) {
-              if (tree[i] >= 0) {
+              if (tree[i] >= 0 && trees[tree[i]].trunk) {
                 st[i] = CLIMB;
-                yaw[i] = Math.atan2(-(trees[tree[i]].x - x[i]), -(trees[tree[i]].z - z[i]));
+                ty[i] += world.heightAt(trees[tree[i]].x, trees[tree[i]].z); // absolute top of the climb
               } else {
+                tree[i] = -1;
                 st[i] = FORAGE;
                 t[i] = 2;
               }
             }
             break;
           case CLIMB: {
-            pitch[i] = -1.45;
-            const g = world.heightAt(x[i], z[i]);
-            y[i] = Math.min(g + ty[i], y[i] + dt * 2.6);
+            pitchT[i] = -1.45;
+            const base = world.heightAt(trees[tree[i]].x, trees[tree[i]].z);
+            y[i] = Math.min(ty[i], y[i] + dt * 2.6);
+            // spiral a little as it goes, like real squirrels do
+            ang[i] += dt * 0.6;
+            const want = trunkSpot(i, y[i] - base);
+            yaw[i] += Math.atan2(Math.sin(want - yaw[i]), Math.cos(want - yaw[i])) * Math.min(1, dt * 14);
             phase[i] += dt * 16;
-            if (y[i] >= g + ty[i]) {
+            if (y[i] >= ty[i]) {
               st[i] = UP;
               t[i] = 5 + Math.random() * 8;
             }
             break;
           }
-          case UP:
-            pitch[i] = -1.45 + Math.sin(clock * 2 + i) * 0.1;
+          case UP: {
+            pitchT[i] = -1.45 + Math.sin(clock * 2 + i) * 0.1;
+            const base = world.heightAt(trees[tree[i]].x, trees[tree[i]].z);
+            const want = trunkSpot(i, y[i] - base);
+            yaw[i] += Math.atan2(Math.sin(want - yaw[i]), Math.cos(want - yaw[i])) * Math.min(1, dt * 8);
             t[i] -= dt;
             if (t[i] <= 0 && (dp > 6 || pspeed < 1)) st[i] = DESCEND;
             break;
+          }
           case DESCEND: {
-            pitch[i] = 1.4;
-            const g = world.heightAt(x[i], z[i]);
-            y[i] = Math.max(g, y[i] - dt * 2);
+            // head first, belly to the bark: face away from the trunk and tip nose-down
+            pitchT[i] = 1.4;
+            const base = world.heightAt(trees[tree[i]].x, trees[tree[i]].z);
+            y[i] = Math.max(base, y[i] - dt * 2);
+            const want = trunkSpot(i, y[i] - base) + Math.PI;
+            yaw[i] += Math.atan2(Math.sin(want - yaw[i]), Math.cos(want - yaw[i])) * Math.min(1, dt * 10);
             phase[i] += dt * 14;
-            if (y[i] <= g) {
-              const a = Math.random() * Math.PI * 2;
+            if (y[i] <= base + 0.02) {
+              // hop off away from the trunk
+              const T = trees[tree[i]];
+              const a = Math.atan2(z[i] - T.z, x[i] - T.x) + (Math.random() - 0.5);
               tx[i] = x[i] + Math.cos(a) * 2;
               tz[i] = z[i] + Math.sin(a) * 2;
+              tree[i] = -1;
               st[i] = HOP;
             }
             break;
           }
           case APPROACH:
-            pitch[i] = -0.1;
+            pitchT[i] = -0.1;
             tx[i] = px;
             tz[i] = pz;
             if (pspeed > 1.5 || dp > 12 || !food) {
@@ -321,8 +374,8 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
             break;
           case BEG: {
             // sit up and stare at the player
-            pitch[i] = -0.9 + Math.sin(clock * 6 + i) * 0.06;
-            yaw[i] = Math.atan2(-dpx, -dpz);
+            pitchT[i] = -0.9 + Math.sin(clock * 6 + i) * 0.06;
+            { const w = Math.atan2(-dpx, -dpz); yaw[i] += Math.atan2(Math.sin(w - yaw[i]), Math.cos(w - yaw[i])) * Math.min(1, dt * 6); }
             t[i] -= dt;
             if (t[i] <= 0 || dp > 3 || pspeed > 1.5) {
               st[i] = FORAGE;
@@ -332,7 +385,7 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
             break;
           }
           case EAT:
-            pitch[i] = -0.95 + Math.sin(clock * 22) * 0.04;
+            pitchT[i] = -0.95 + Math.sin(clock * 22) * 0.04;
             t[i] -= dt;
             if (t[i] <= 0) {
               st[i] = FORAGE;
@@ -346,10 +399,15 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
         }
         // matrices
         // pitch > 0 = nose down (peck, head-first descent); pitch < 0 = nose up (beg, climb)
-        e.set(-pitch[i] * (st[i] === CLIMB || st[i] === UP || st[i] === DESCEND ? 1 : 0.6), yaw[i], 0);
+        const onTree = st[i] === CLIMB || st[i] === UP || st[i] === DESCEND;
+        const pt = pitchT[i] * (onTree ? 1 : 0.6);
+        pitch[i] += (pt - pitch[i]) * Math.min(1, dt * 12);
+        e.set(-pitch[i], yaw[i], 0);
         q.setFromEuler(e);
         pos.set(x[i], y[i], z[i]);
-        m.compose(pos, q, one);
+        const gs = grow[i] * grow[i] * (3 - 2 * grow[i]);
+        sc.set(gs, gs, gs);
+        m.compose(pos, q, sc);
         body.setMatrixAt(i, m);
         const flick = st[i] === BEG || st[i] === EAT ? 0.25 + Math.sin(clock * 5 + i) * 0.15 : Math.sin(clock * 3 + i * 1.7) * 0.12 + (st[i] === FLEE ? -0.5 : 0);
         te.set(-flick, 0, 0);
@@ -392,7 +450,7 @@ export function createSquirrels(group: THREE.Group, world: World): Squirrels {
         if (s === CLIMB || s === UP || s === DESCEND || s === FLEE) continue;
         if (Math.hypot(sx - x[i], sz - z[i]) < r) {
           if (s === APPROACH || s === BEG) approaching--;
-          goTree(i);
+          goTree(i, sx, sz);
         }
       }
     },

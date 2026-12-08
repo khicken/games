@@ -12,15 +12,15 @@ import { createPrecip } from "./render-weather";
 import { createSkyDome, skyPalette, sunDirection, type SkyPalette } from "./render-sky";
 
 // One table for every heavy setting. post = HDR target + grade pass, msaa = samples on that target,
-// bloom = soft glow on lamps/windows/sun, grass = instanced tuft grid side (0 = none), grassSpacing in m.
+// bloom = soft glow on lamps/windows/sun, ao = SSAO taps (0 = off), reflect = planar lagoon mirror, grass = instanced tuft grid side (0 = none), grassSpacing in m.
 export const QUALITY: Record<
   Quality,
-  { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean; post: boolean; msaa: number; bloom: boolean; grass: number; grassSpacing: number }
+  { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean; post: boolean; msaa: number; bloom: boolean; ao: number; reflect: boolean; grass: number; grassSpacing: number }
 > = {
-  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 70, fogFar: 420, particles: 1500, shadows: true, post: false, msaa: 0, bloom: false, grass: 0, grassSpacing: 0.6 },
-  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 110, fogFar: 700, particles: 4000, shadows: true, post: true, msaa: 4, bloom: true, grass: 150, grassSpacing: 0.4 },
-  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 140, fogFar: 950, particles: 8000, shadows: true, post: true, msaa: 4, bloom: true, grass: 200, grassSpacing: 0.34 },
-  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 180, fogFar: 1250, particles: 14000, shadows: true, post: true, msaa: 4, bloom: true, grass: 260, grassSpacing: 0.3 },
+  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 70, fogFar: 420, particles: 1500, shadows: true, post: false, msaa: 0, bloom: false, ao: 0, reflect: false, grass: 0, grassSpacing: 0.6 },
+  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 110, fogFar: 700, particles: 4000, shadows: true, post: true, msaa: 4, bloom: true, ao: 8, reflect: false, grass: 150, grassSpacing: 0.4 },
+  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 140, fogFar: 950, particles: 8000, shadows: true, post: true, msaa: 4, bloom: true, ao: 12, reflect: true, grass: 200, grassSpacing: 0.34 },
+  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 180, fogFar: 1250, particles: 14000, shadows: true, post: true, msaa: 4, bloom: true, ao: 16, reflect: true, grass: 260, grassSpacing: 0.3 },
 };
 
 const MAX_PARTICLES = 14000;
@@ -105,7 +105,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     cam.updateProjectionMatrix();
     precip.setCount(weather === "snow" || weather === "rain" ? q.particles : 0);
     post?.dispose();
-    post = q.post ? createPost(renderer, scene, camera, { msaa: q.msaa, bloom: q.bloom }) : null;
+    post = q.post ? createPost(renderer, scene, camera, { msaa: q.msaa, bloom: q.bloom, ao: q.ao }) : null;
     post?.setSize(vw, vh, pr);
   };
 
@@ -175,6 +175,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       const wetT = weather === "rain" ? 1 : 0;
       ENV.wet.value += (wetT - ENV.wet.value) * Math.min(1, dt * 0.4);
       ENV.night.value = pal.night;
+      ENV.reflect.value = q.reflect && q.post ? 1 : 0;
       const hazeT = weather === "clear" ? 0 : weather === "cloudy" ? 0.55 : weather === "rain" ? 0.85 : 0.92;
       ENV.haze.value += (hazeT - ENV.haze.value) * Math.min(1, dt * 0.5);
       ENV.fogColor.value.copy(pal.fog);
@@ -202,13 +203,17 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       if (post) {
         const u = post.u;
         u.uExposure.value = exposure;
-        // grade: richer by day, cooler and less saturated at night, soft in snow/overcast
+        // grade: photographic by day (near-neutral saturation, only a hint of cool shadow / warm highlight; the old
+        // 1.16 saturation and strong blue shadows read as a cartoon next to campus photos), cooler at night, soft
+        // in snow/overcast. Night values are unchanged from the lighting pass (e81ac67).
         const n = pal.night, grey = weather === "clear" ? 0 : weather === "snow" ? 0.5 : 0.7;
-        u.uSat.value = 1.16 - n * 0.12 - grey * 0.06;
-        u.uWarm.value.setRGB(1.05 + pal.gold * 0.04, 1.0, 0.92 - pal.gold * 0.04).lerp(_rainCol.setRGB(1.04, 0.98, 0.9), n);
-        u.uCool.value.setRGB(0.9 - n * 0.04, 0.97, 1.08 + n * 0.06);
-        u.uContrast.value = 1.06 - grey * 0.03;
-        u.uVignette.value = 0.2 + n * 0.12;
+        u.uSat.value = THREE.MathUtils.lerp(1.03 - grey * 0.05, 1.04 - grey * 0.06, n);
+        u.uWarm.value.setRGB(1.03 + pal.gold * 0.05, 1.0, 0.95 - pal.gold * 0.05).lerp(_rainCol.setRGB(1.04, 0.98, 0.9), n);
+        u.uCool.value.setRGB(0.96 - n * 0.1, 0.985 - n * 0.015, 1.03 + n * 0.11);
+        u.uContrast.value = 1.08 - grey * 0.04 - n * 0.02;
+        u.uVignette.value = 0.16 + n * 0.16;
+        // contact shadows: full by day and under overcast (where they are most of the shading), softer at night
+        post.setAO(1 - n * 0.35);
         if (post.bloom) {
           // Threshold sits above sunlit snow / white stone (HDR ~1.3 at noon) so daylight never haloes; at night
           // only real light sources (lamp glass, lit windows) bloom, and softly, like a camera lens, not a fog.

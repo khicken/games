@@ -69,31 +69,35 @@ function blotch(g: Ctx, n: number, r: () => number, count: number, rad: number, 
   g.globalAlpha = 1;
 }
 
-/** Lawn grass. One tile = 8 m. Stylized: saturated base with painted clumps of short strokes (tufts). */
+/**
+ * Mown lawn. One tile = 8 m. Olive-green like the lawns in campus photos (bluegrass / rye with clover and a little
+ * dry thatch), not a saturated cartoon green: dense fine strokes, clover clumps, drier and lusher patches.
+ */
 export function grassTexture(): THREE.CanvasTexture {
-  return make("grass2", 512, 8, (g, n, r) => {
-    g.fillStyle = "#6a9a44";
+  return make("grass3", 512, 8, (g, n, r) => {
+    g.fillStyle = "#66843c";
     g.fillRect(0, 0, n, n);
-    blotch(g, n, r, 22, 80, "rgba(150,180,80,1)", 0.22);
-    blotch(g, n, r, 16, 70, "rgba(50,95,45,1)", 0.22);
-    // tufts: small fans of strokes with a darker base and a lighter tip, like a painted lawn
-    const cols = ["#4e7d32", "#5d8c3a", "#7fb04f", "#8cbc58", "#6d9f44"];
-    for (let i = 0; i < 2600; i++) {
-      const x = r() * n, y = r() * n, k = 3 + ((r() * 4) | 0), L = 4 + r() * 6;
+    blotch(g, n, r, 22, 80, "rgba(150,158,80,1)", 0.2); // drier, yellower patches
+    blotch(g, n, r, 16, 70, "rgba(46,78,36,1)", 0.24); // lusher, darker patches
+    blotch(g, n, r, 40, 12, "rgba(66,100,50,1)", 0.35); // clover clumps
+    // blades: small fans of fine strokes with a darker base and a lighter tip
+    const cols = ["#4f6f30", "#5c7c36", "#7a9446", "#8a9e52", "#6a8a3c", "#97985a"];
+    for (let i = 0; i < 4200; i++) {
+      const x = r() * n, y = r() * n, k = 3 + ((r() * 4) | 0), L = 3 + r() * 4.5;
       const c = cols[(r() * cols.length) | 0];
       for (const dx of [0, -n, n])
         for (const dy of [0, -n, n]) {
           const xx = x + dx, yy = y + dy;
           if (xx < -12 || xx > n + 12 || yy < -12 || yy > n + 12) continue;
-          g.strokeStyle = "rgba(40,70,28,0.35)";
-          g.lineWidth = 2;
+          g.strokeStyle = "rgba(38,54,26,0.3)";
+          g.lineWidth = 1.6;
           g.beginPath();
-          g.moveTo(xx - 3, yy + 1);
-          g.lineTo(xx + 3, yy + 1);
+          g.moveTo(xx - 2.5, yy + 1);
+          g.lineTo(xx + 2.5, yy + 1);
           g.stroke();
           g.strokeStyle = c;
-          g.lineWidth = 1.2;
-          g.globalAlpha = 0.85;
+          g.lineWidth = 0.9;
+          g.globalAlpha = 0.8;
           g.beginPath();
           for (let b = 0; b < k; b++) {
             const a = -Math.PI / 2 + (b / (k - 1) - 0.5) * 1.3 + (r() - 0.5) * 0.3;
@@ -104,7 +108,7 @@ export function grassTexture(): THREE.CanvasTexture {
           g.globalAlpha = 1;
         }
     }
-    speckle(g, n, r, 400, 1.6, ["#a6c96a", "#486f2c"], 0.4);
+    speckle(g, n, r, 900, 1.4, ["#b0b070", "#3e5a26", "#c2b47a"], 0.4); // straw and shadow flecks
   });
 }
 
@@ -149,18 +153,21 @@ export function brickPathTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Asphalt. One tile = 6 m. */
+/**
+ * Asphalt. One tile = 6 m. Weathered city asphalt is a light warm grey (albedo ~0.15), not black: Euclid and the
+ * campus drives photograph near (125,125,120) in sun. Light aggregate, darker tar-sealed cracks and patches.
+ */
 export function asphaltTexture(): THREE.CanvasTexture {
-  return make("asphalt", 256, 6, (g, n, r) => {
-    g.fillStyle = "#4a4b4e";
+  return make("asphalt2", 512, 6, (g, n, r) => {
+    g.fillStyle = "#6e6d6a";
     g.fillRect(0, 0, n, n);
-    blotch(g, n, r, 8, 60, "rgba(30,30,34,1)", 0.35);
-    blotch(g, n, r, 6, 50, "rgba(110,110,112,1)", 0.15);
-    speckle(g, n, r, 6000, 1, ["#5d5e60", "#3a3a3d", "#6a6a6a", "#2e2f31"], 0.6);
-    // a crack or two
-    g.strokeStyle = "rgba(20,20,22,0.5)";
-    g.lineWidth = 1;
-    for (let i = 0; i < 3; i++) {
+    blotch(g, n, r, 10, 110, "rgba(78,77,76,1)", 0.35); // darker, newer patches
+    blotch(g, n, r, 8, 90, "rgba(140,138,132,1)", 0.18); // sun-bleached wear
+    speckle(g, n, r, 16000, 1.1, ["#8a8884", "#55544f", "#9a978f", "#48474a", "#77746e"], 0.55); // aggregate
+    // tar-sealed cracks
+    g.strokeStyle = "rgba(34,34,36,0.55)";
+    g.lineWidth = 1.6;
+    for (let i = 0; i < 5; i++) {
       let x = r() * n,
         y = r() * n;
       g.beginPath();

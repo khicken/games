@@ -44,6 +44,9 @@ export type LandmarkId =
   | "allen" // Allen Memorial Medical Library
   | "uptown" // Uptown shops on Euclid
   | "iseb" // Roger E. Susi Interdisciplinary Research Building (ISEB, 2026), west edge of the Case Quad
+  | "moca" // Museum of Contemporary Art Cleveland (black steel prism)
+  | "cmnh" // Cleveland Museum of Natural History
+  | "cbg" // Cleveland Botanical Garden
   | "other";
 
 export interface Building {
@@ -65,9 +68,18 @@ export interface Building {
   trim?: string; // cornice / sill / parapet color
   features?: BuildingFeature[];
   towerAt?: XZ; // where a "bigtower" stands
+  // Taller (or differently roofed) parts measured from LiDAR: towers, stage houses, high wings, penthouses. Each is
+  // drawn from the ground up to its own height in the same facade, overlapping the main footprint.
+  parts?: BuildingPart[];
 }
-export type BuildingStyle = "gothic" | "stone" | "limestone" | "georgian" | "midcentury" | "buff" | "modbrick" | "glass" | "modern" | "concrete";
-export type BuildingFeature = "tower" | "bigtower" | "crenel" | "cupola" | "porch" | "chimneys" | "dormers" | "turret" | "fins" | "cornice" | "quoins" | "base" | "gables" | "midtower";
+export interface BuildingPart {
+  poly: XZ[]; // counter-clockwise like Building.poly, inside the footprint
+  height: number; // meters above the building's lowest ground (same reference as Building.height)
+  roof: RoofKind;
+  roofHeight?: number;
+}
+export type BuildingStyle = "gothic" | "stone" | "limestone" | "georgian" | "midcentury" | "buff" | "modbrick" | "glass" | "modern" | "concrete" | "precast" | "ribbed" | "punched" | "warehouse";
+export type BuildingFeature = "tower" | "bigtower" | "crenel" | "cupola" | "porch" | "chimneys" | "dormers" | "turret" | "fins" | "cornice" | "quoins" | "base" | "gables" | "midtower" | "masts" | "pavilion" | "letters" | "granite" | "glassstair" | "bays" | "obsdome" | "storefront";
 
 export type PathKind = "footway" | "road" | "major" | "service" | "steps" | "cycleway" | "rail";
 export interface Path {
@@ -95,6 +107,9 @@ export interface Tree {
   h: number; // meters
   sp?: TreeSpecies; // missing in synthetic test data: renderer picks by kind
   r?: number; // crown radius in meters (from the canopy mask); missing: about h / 3
+  // Filled in by the tree renderer: the climbable trunk (base radius, fork height, lean of its top), in world meters.
+  // Missing for conifers, whose branches reach the ground.
+  trunk?: { r: number; top: number; lx: number; lz: number };
 }
 
 // A named place: HUD location label, minimap label, fast travel, quest targets.
@@ -498,6 +513,7 @@ export type GameEvent =
   | { t: "hit"; x: number; y: number; z: number; me: boolean; by?: string } // snowball or jab landed
   | { t: "catch"; x: number; z: number }
   | { t: "squirrel"; x: number; z: number } // fed / chittered
+  | { t: "flutter"; x: number; z: number } // a flock of birds took off near the player
   | { t: "coffee" }
   | { t: "bell" } // class bell (Amasa chapel bells / Severance) for class quest
   | { t: "quest"; id: string; done: boolean; title: string; xp: number }

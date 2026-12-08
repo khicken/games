@@ -49,7 +49,7 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
 
   const ground = createGround(data, terrain, quality, extra.far);
   const stairs = createStairs(data, terrain, extra.stairs);
-  const paths = createPaths(data, terrain, extra.pathFlags, stairs.built, extra.pathY);
+  const paths = createPaths(data, terrain, extra.pathFlags, stairs.built, extra.pathY, data === CAMPUS ? CAMPUS_EXTRA.lanes : undefined);
   const rail = createRail(data, extra, terrain);
   const bridges = createBridges(data, extra, terrain);
   const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes), extra.streams);

@@ -98,6 +98,8 @@ type Variant = {
   haze: THREE.BufferGeometry | null;
   crown: THREE.BufferGeometry | null;
   crownFar: THREE.BufferGeometry | null;
+  // climbable trunk at REF_H scale: base radius, height of the first fork, lean of the trunk top. Conifers: null.
+  trunk: { r: number; top: number; lx: number; lz: number } | null;
 };
 
 type ShapeP = { trunk: [number, number]; mains: [number, number]; up: [number, number]; out: number; len: number; leader: number; flat: number; vase: number; narrow: number; forkLow: number };
@@ -122,6 +124,7 @@ function broadleaf(seed: number, shape: "round" | "vase" | "column" | "orn", lea
   wood.limb(new THREE.Vector3(0, -0.3, 0), lean, r0, r0 * 0.65, 8, bark);
   far.limb(new THREE.Vector3(0, -0.3, 0), lean, r0, r0 * 0.65, 5, barkFar);
   wood.cyl(0.22, 0.46, 0.55, 8, 0, -0.2, 0, bark); // root flare
+  const trunk = { r: r0, top: trunkTop, lx: lean.x, lz: lean.z };
   const tips: THREE.Vector3[] = [];
   const maxDepth = leafy ? 2 : 3;
   const grow = (from: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, depth: number) => {
@@ -230,9 +233,9 @@ function broadleaf(seed: number, shape: "round" | "vase" | "column" | "orn", lea
   if (leafy) {
     // in leaf the fine twigs are hidden by the canopy: one coarse skeleton at every distance
     woodG.dispose();
-    return { shape, crownR, wood: farG, far: null, haze: hz, crown, crownFar };
+    return { shape, crownR, wood: farG, far: null, haze: hz, crown, crownFar, trunk };
   }
-  return { shape, crownR, wood: woodG, far: farG, haze: hz, crown, crownFar };
+  return { shape, crownR, wood: woodG, far: farG, haze: hz, crown, crownFar, trunk };
 }
 
 // Spruce / fir / hemlock: stacked tiers, dense to the ground.
@@ -248,7 +251,7 @@ function spruce(seed: number): Variant {
     const rr = (3.0 - f * 2.45) * slim, h = 2.9 - f * 0.8;
     k.cone(rr, h, 9, (r() - 0.5) * 0.12, 1.2 + f * 6.6, (r() - 0.5) * 0.12, c);
   }
-  return { shape: "spruce", crownR: 3.0 * slim, wood: k.build(), far: null, haze: null, crown: null, crownFar: null };
+  return { shape: "spruce", crownR: 3.0 * slim, wood: k.build(), far: null, haze: null, crown: null, crownFar: null, trunk: null };
 }
 
 // Eastern white / Austrian pine: tall bare trunk, a few flat irregular needle masses up top.
@@ -271,7 +274,7 @@ function pine(seed: number): Variant {
   }
   const c = new THREE.Color().setHSL(0.38, 0.35, 0.17);
   k.sphere(1.1, top.x, 9.2, top.z, c, 1, 1, 0.8, 1);
-  return { shape: "pine", crownR: maxR, wood: k.build(), far: null, haze: null, crown: null, crownFar: null };
+  return { shape: "pine", crownR: maxR, wood: k.build(), far: null, haze: null, crown: null, crownFar: null, trunk: null };
 }
 
 // Wind sway for instanced foliage: displacement grows with height inside the tree, phase from instance position.
@@ -363,7 +366,8 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
     // crown radius from the data, kept within a plausible aspect so trunks and limbs never look stretched
     const sx = THREE.MathUtils.clamp(cr / v.crownR, sy * 0.6, sy * 1.9);
     _p.set(t.x, terrain.at(t.x, t.z) - 0.05, t.z);
-    _q.setFromAxisAngle(_y, hash(t.x, t.z, 3) * Math.PI * 2);
+    const yaw = hash(t.x, t.z, 3) * Math.PI * 2;
+    _q.setFromAxisAngle(_y, yaw);
     _s.set(sx * (0.95 + hash(t.x, t.z, 4) * 0.1), sy, sx * (0.95 + hash(t.x, t.z, 5) * 0.1));
     const pal = PAL[sp];
     const leaf = new THREE.Color(pal[Math.floor(hash(t.x, t.z, 6) * pal.length) % pal.length]);
@@ -375,6 +379,11 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
       leaf.offsetHSL((hash(t.x, t.z, 10) - 0.5) * 0.02, (hash(t.x, t.z, 11) - 0.5) * 0.08, (hash(t.x, t.z, 12) - 0.5) * 0.05);
     }
     const bark = shape === "spruce" || shape === "pine" ? white : new THREE.Color(BARK[sp]).offsetHSL(0, 0, (hash(t.x, t.z, 13) - 0.5) * 0.04);
+    // where squirrels can climb: this instance's real trunk in world space (rotation about Y by `yaw`)
+    if (v.trunk) {
+      const c = Math.cos(yaw), s = Math.sin(yaw), lx = v.trunk.lx * _s.x, lz = v.trunk.lz * _s.z;
+      t.trunk = { r: v.trunk.r * Math.max(_s.x, _s.z), top: v.trunk.top * sy, lx: lx * c + lz * s, lz: -lx * s + lz * c };
+    } else t.trunk = undefined;
     lists[variants.indexOf(v)].push({ x: t.x, z: t.z, m: new THREE.Matrix4().compose(_p, _q, _s), leaf, bark });
   }
 

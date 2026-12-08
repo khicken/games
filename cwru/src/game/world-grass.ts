@@ -18,16 +18,16 @@ export interface Grass {
 }
 
 function tuftGeometry(): THREE.InstancedBufferGeometry {
-  // 7 blades fanned around the centre (one triangle each) + a small flower head of 2 crossed quads.
+  // 9 thin blades fanned around the centre (one triangle each) + a small flower head of 2 crossed quads.
   const pos: number[] = [], tip: number[] = [], fl: number[] = [];
-  const B = 7;
+  const B = 9;
   for (let i = 0; i < B; i++) {
     const a = (i / B) * Math.PI * 2 + (i % 2) * 0.4;
-    const r = 0.03 + (i % 3) * 0.035;
+    const r = 0.02 + (i % 3) * 0.03;
     const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
-    const h = 0.15 + ((i * 37) % 5) * 0.025;
-    const lean = 0.06 + (i % 2) * 0.05;
-    const w = 0.045;
+    const h = 0.075 + ((i * 37) % 5) * 0.014; // mown lawn: 7-13 cm
+    const lean = 0.03 + (i % 2) * 0.03;
+    const w = 0.016;
     // blade faces roughly outward (perpendicular to its lean direction)
     const px = -Math.sin(a) * w, pz = Math.cos(a) * w;
     pos.push(cx - px, 0, cz - pz, cx + px, 0, cz + pz, cx + Math.cos(a) * lean, h, cz + Math.sin(a) * lean);
@@ -35,7 +35,7 @@ function tuftGeometry(): THREE.InstancedBufferGeometry {
     fl.push(0, 0, 0);
   }
   // flower: a flat 5-petal star facing up (5 triangles) on a thin stem triangle
-  const fh = 0.19, fr = 0.035;
+  const fh = 0.11, fr = 0.028;
   for (let k = 0; k < 5; k++) {
     const a0 = (k / 5) * Math.PI * 2, a1 = a0 + 0.55, a2 = a0 - 0.55;
     pos.push(0, fh + 0.006, 0, Math.cos(a1) * fr, fh, Math.sin(a1) * fr, Math.cos(a2) * fr, fh, Math.sin(a2) * fr);
@@ -107,7 +107,7 @@ export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, 
   const flowers = season === "spring" ? 0.09 : season === "summer" ? 0.06 : season === "fall" ? 0.015 : 0;
   const tall = season === "winter" ? 0.7 : season === "fall" ? 0.9 : 1.05;
   // base and tip colour of the blades (linear), tuned to sit on the lawn texture
-  const base = new THREE.Color(season === "winter" ? 0x4e6c38 : 0x4f7e30), tipC = new THREE.Color(season === "winter" ? 0x6a8c4c : season === "fall" ? 0x8aa652 : 0x94c85c);
+  const base = new THREE.Color(season === "winter" ? 0x4e6c38 : 0x4a6a2c), tipC = new THREE.Color(season === "winter" ? 0x6a8c4c : season === "fall" ? 0x8e9a52 : 0x8aa456);
 
   const uniforms = {
     uCenter: { value: new THREE.Vector3() },
@@ -174,7 +174,7 @@ float gTerrain(vec2 p) {
   // wind: two travelling waves across the lawn, stronger gusts now and then
   float gust = 0.6 + 0.4 * sin(uTime * 0.35 + wp.x * 0.02);
   float w = (sin(uTime * 1.9 + wp.x * 0.32 + wp.y * 0.21) * 0.6 + sin(uTime * 3.3 + wp.x * 0.9 - wp.y * 0.7) * 0.25) * gust;
-  lp.xz += vec2(0.11, 0.06) * w * aTip * s;
+  lp.xz += vec2(0.05, 0.03) * w * aTip * s;
   vec3 transformed = vec3(wp.x, gTerrain(wp) - 0.02, wp.y) + lp;
   // colour: dark at the root, sunlit at the tip; shade grass under trees is deeper
   vec3 fc = h4 < uFlowers * 0.4 ? vec3(0.95, 0.93, 0.85) : h4 < uFlowers * 0.75 ? vec3(0.98, 0.78, 0.18) : vec3(0.72, 0.5, 0.92);
