@@ -372,6 +372,7 @@ function facade(kind: FacadeKind): Facade {
   const wallRough: Record<FacadeKind, number> = {
     brick: 0.9, dorm: 0.9, stone: 0.86, modern: 0.55, glass: 0.4, concrete: 0.9, house: 0.7, garage: 0.95,
     gothic: 0.9, georgian: 0.9, midcentury: 0.88, buff: 0.88, limestone: 0.8, modbrick: 0.86,
+    precast: 0.86, ribbed: 0.9, punched: 0.88, warehouse: 0.86,
   };
   sctx.fillStyle = `rgb(0,${Math.round(wallRough[kind] * 255)},0)`;
   sctx.fillRect(0, 0, W, H);
