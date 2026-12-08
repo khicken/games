@@ -216,6 +216,9 @@ const LANDMARKS = [
   ["cma", /^Cleveland Museum of Art$/],
   ["allen", /^Allen Memorial/],
   ["uptown", /^Uptown (Apartments|- North)/],
+  ["moca", /^Museum of Contemporary Art/],
+  ["cmnh", /^Cleveland Museum of Natural History$/],
+  ["cbg", /^Cleveland Botanical Gardens?$/],
   ["iseb", /^(Roger E\. )?Susi Interdisciplinary|^Interdisciplinary Science and Engineering Building$/],
 ];
 // Finished buildings OSM still tags as under construction. ISEB opened October 2026 as the Roger E. Susi Interdisciplinary
@@ -226,7 +229,7 @@ function completed(t) {
   const fix = COMPLETED.find(([re]) => re.test(t.name));
   return fix ? { ...t, ...fix[1] } : t;
 }
-const LM_IDS = ["ksl", "tink", "adelbert", "pbl", "severance", "amasa", "thwing", "strosacker", "nord", "glennan", "sears", "veale", "harcourt", "guilford", "clark", "mather", "wade", "leutner", "fribley", "cma", "allen", "uptown", "iseb", "other"];
+const LM_IDS = ["ksl", "tink", "adelbert", "pbl", "severance", "amasa", "thwing", "strosacker", "nord", "glennan", "sears", "veale", "harcourt", "guilford", "clark", "mather", "wade", "leutner", "fribley", "cma", "allen", "uptown", "iseb", "other", "moca", "cmnh", "cbg"];
 const KINDS = ["brick", "stone", "modern", "glass", "dorm", "house", "church", "garage", "other"];
 const ROOFS = ["flat", "gable", "hip", "dome", "spire"];
 

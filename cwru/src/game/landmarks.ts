@@ -8,18 +8,22 @@ import { facadeTex } from "./buildings-tex";
 import { buildGeneric } from "./buildings";
 import { landmarkDoor } from "./interiors-doors";
 import { isebBrick } from "./landmarks-north";
+import { cbg, cmaSouth, cmnh, moca, severanceSouth } from "./landmarks-south";
 import { bandWall, colBox, column, curvedCap, facing, fit, nearestOnPath, pediment, pilasters, ringWindows, signAt, steps, windowQ, zoneOr, type Fit } from "./landmarks-kit";
 
-export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "tink", "adelbert", "cma", "iseb"]);
+export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "tink", "adelbert", "cma", "iseb", "moca", "cmnh", "cbg"]);
 
 export function buildLandmark(k: Kit, b: Building) {
   switch (b.landmark) {
-    case "severance": return severance(k, b);
+    case "severance": return severanceSouth(k, b, euclid); // landmarks-south.ts (real stone color)
     case "amasa": return amasa(k, b);
     case "ksl": return ksl(k, b);
     case "tink": return tink(k, b);
     case "adelbert": return adelbert(k, b);
-    case "cma": return cma(k, b);
+    case "cma": return cmaSouth(k, b); // landmarks-south.ts
+    case "moca": return moca(k, b);
+    case "cmnh": return cmnh(k, b);
+    case "cbg": return cbg(k, b);
     case "pbl": return pbl(k, b);
     case "iseb": return iseb(k, b), isebBrick(k, b);
     default: return buildGeneric(k, b);
