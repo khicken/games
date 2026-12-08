@@ -7,6 +7,10 @@ import type { Collider, Prop } from "./contracts";
 import { addSnow, ENV } from "./render-env";
 import { Kit } from "./world-kit";
 import type { Terrain } from "./world-geom";
+import { CAMPUS } from "./data/campus";
+import { STREET } from "./data/campus-street";
+import { createArt } from "./world-art";
+import { createStreet } from "./world-street";
 
 export interface Props {
   group: THREE.Group;
@@ -177,7 +181,17 @@ export function createProps(props: Prop[], terrain: Terrain, quality: string): P
   type Inst = { x: number; y: number; z: number; yaw: number };
   const lists = new Map<Prop["kind"], Inst[]>();
   const colliders: Collider[] = [];
+  // The real campus also gets its public art (world-art.ts, which replaces the generic statue) and street furniture
+  // (world-street.ts). Test maps with their own data keep the plain props.
+  const real = props === CAMPUS.props;
+  const art = real ? createArt(STREET, terrain) : null;
+  const street = real ? createStreet(STREET, terrain, quality) : null;
+  for (const x of [art, street]) if (x) {
+    group.add(x.group);
+    colliders.push(...x.colliders);
+  }
   for (const p of props) {
+    if (art && p.kind === "statue") continue;
     const y = terrain.at(p.x, p.z);
     const yaw = p.yaw ?? 0;
     (lists.get(p.kind) || lists.set(p.kind, []).get(p.kind)!).push({ x: p.x, y, z: p.z, yaw });
@@ -266,6 +280,7 @@ export function createProps(props: Prop[], terrain: Terrain, quality: string): P
       haloMat.opacity = night * 0.5;
       poolMat.opacity = night * 0.42;
       halos.visible = pools.visible = night > 0.02;
+      street?.update(focus);
       if ((focus.x - lastX) ** 2 + (focus.z - lastZ) ** 2 < 25 * 25) return;
       lastX = focus.x;
       lastZ = focus.z;
@@ -283,6 +298,8 @@ export function createProps(props: Prop[], terrain: Terrain, quality: string): P
       poolMat.dispose();
       pools.dispose();
       glowTex.dispose();
+      art?.dispose();
+      street?.dispose();
     },
   };
 }
