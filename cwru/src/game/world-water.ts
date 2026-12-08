@@ -88,9 +88,9 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
   let hidden: THREE.Object3D[] | null = null;
   const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _box = new THREE.Box3();
   const lakeNear = (x: number, z: number, cam: THREE.Camera): number => {
-    // water level of the nearest on-screen lake (not a stream) whose box is within 260 m, or NaN
+    // water level of the nearest on-screen lake (not a stream) whose box is within 150 m (farther, it is a sliver), or NaN
     _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    let best = NaN, bd = 260;
+    let best = NaN, bd = 150;
     for (const w of list) {
       _box.min.set(w.box[0], w.y - 0.1, w.box[1]);
       _box.max.set(w.box[2], w.y + 0.1, w.box[3]);
