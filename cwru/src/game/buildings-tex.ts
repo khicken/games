@@ -3,6 +3,7 @@
 // (u = meters along the wall snapped to whole bays, v = meters above the building base) and the texture's
 // repeat converts meters to tiles. Each facade also has an emissive map: the windows that glow at night.
 import * as THREE from "three";
+import { NORTH_FACADES, NORTH_SPEC, northFacade, type NorthFacadeKind } from "./buildings-tex-north";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -18,7 +19,7 @@ export function rng(seed: number) {
 
 // The last six are the real-building families (scripts/campus-buildings.mjs): Mather Quad Collegiate Gothic,
 // Georgian red brick, 1950-70s brick slabs, tan brick towers, Indiana limestone, and 2000s+ brick.
-export type FacadeKind = "brick" | "dorm" | "stone" | "modern" | "glass" | "concrete" | "house" | "garage" | "gothic" | "georgian" | "midcentury" | "buff" | "limestone" | "modbrick";
+export type FacadeKind = "brick" | "dorm" | "stone" | "modern" | "glass" | "concrete" | "house" | "garage" | "gothic" | "georgian" | "midcentury" | "buff" | "limestone" | "modbrick" | NorthFacadeKind;
 
 export interface Facade {
   kind: FacadeKind;
@@ -342,6 +343,7 @@ function facade(kind: FacadeKind): Facade {
     buff: [3.0, 3.05, 8, 4],
     limestone: [3.4, 4.0, 6, 4],
     modbrick: [3.4, 3.5, 6, 4],
+    ...NORTH_SPEC,
   };
   const [bayW, floorH, bays, floors] = spec[kind];
   const PW = 128, PH = 128;
@@ -566,6 +568,8 @@ function facade(kind: FacadeKind): Facade {
       }
   } else if (kind === "gothic" || kind === "georgian" || kind === "midcentury" || kind === "buff" || kind === "limestone" || kind === "modbrick") {
     campusFacade(kind, m, e, r, { W, H, PW, PH, sx, sy, bays, floors, cellY });
+  } else if ((NORTH_FACADES as string[]).includes(kind)) {
+    northFacade(kind as NorthFacadeKind, m, e, r, { W, H, PW, PH, sx, sy, bays, floors, cellY }, { bricks, speckle, sash });
   } else {
     // Parking garage: concrete with open slots.
     m.fillStyle = "#aaa69c";

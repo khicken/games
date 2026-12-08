@@ -7,6 +7,7 @@ import { centroid, offset, polyColliders, signedArea } from "./buildings-shape";
 import { facadeTex } from "./buildings-tex";
 import { buildGeneric } from "./buildings";
 import { landmarkDoor } from "./interiors-doors";
+import { isebBrick } from "./landmarks-north";
 import { bandWall, colBox, column, curvedCap, facing, fit, nearestOnPath, pediment, pilasters, ringWindows, signAt, steps, windowQ, zoneOr, type Fit } from "./landmarks-kit";
 
 export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "tink", "adelbert", "cma", "iseb"]);
@@ -20,7 +21,7 @@ export function buildLandmark(k: Kit, b: Building) {
     case "adelbert": return adelbert(k, b);
     case "cma": return cma(k, b);
     case "pbl": return pbl(k, b);
-    case "iseb": return iseb(k, b);
+    case "iseb": return iseb(k, b), isebBrick(k, b);
     default: return buildGeneric(k, b);
   }
 }
