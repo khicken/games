@@ -103,17 +103,17 @@ const F = [
   // ---- Mather Quad (Flora Stone Mather College): red brick Tudor / Collegiate Gothic, limestone dressings
   ["r18151393", "Mather Memorial Building", 3, "gothic", "#ffffff", "#e2d6bc", "flat", ["midtower", "crenel", "quoins"]],
   ["r18151390", "Guilford House", 4, "stone", "#fff0c4", "#e2d6bc", "gable", ["gables", "chimneys"]],
-  ["w108357458", "Haydn Hall", 3, "gothic", "#ffffff", "#e2d6bc", "gable", ["gables", "chimneys"]],
+  ["w108357458", "Haydn Hall", 3, "gothic", "#ffffff", "#e2d6bc", "gable", ["midtower", "gables", "chimneys"]], // tall stone-capped entrance tower
   ["w108357457", "Clark Hall", 3, "stone", "#e4c6b2", "#cdbd9c", "gable", ["turret", "chimneys"]],
   ["r18151387", "Florence Harkness Memorial Chapel", 2, "stone", "#f4e6d0", "#cdbd9c", "gable", ["tower"]],
   ["w108358034", "Mather House", 3, "gothic", "#f6e8e0", "#e2d6bc", "gable", ["dormers", "chimneys"]],
   ["w108358037", "Mather Dance Center", 2, "gothic", "#ffffff", "#e2d6bc", "gable", []],
   ["w108358309", "Thwing Center", 4, "gothic", "#ffffff", "#e2d6bc", "flat", ["crenel"]],
-  ["w409566395", "Church of the Covenant", 3, "stone", "#fff4e4", "#d8cdb6", "gable", ["bigtower"]],
+  ["w409566395", "Church of the Covenant", 3, "stone", "#eef2fc", "#e0ddd6", "gable", ["bigtower"]], // pale grey-beige limestone: the least yellow the stone family allows
   ["w409566398", null, 2, "gothic", "#f6e8e0", "#e2d6bc", "gable", []], // Interfaith Center
   // ---- Bellflower Rd / Euclid
   ["w108349143", "George Gund Hall (School of Law)", 4, "midcentury", "#e8cfc0", "#b9b4aa", "flat", ["fins", "cornice"]],
-  ["w108358035", "Dively Building", 3, "midcentury", "#ffffff", "#d8d0c0", "flat", []],
+  ["w108358035", "Dively Building", 3, "georgian", "#ffffff", "#ece6d8", "flat", ["chimneys"]], // red brick Georgian revival, white trim
   ["w108358036", "Wolstein Hall", 3, "georgian", "#ffffff", "#ece6d8", "hip", []],
   ["w108349153", "Mandel School of Applied Social Sciences", 4, "limestone", "#fffaf2", "#e8e2d6", "flat", ["base"]],
   ["w108349158", "Mandel Center for Nonprofit Organizations", 3, "georgian", "#ffffff", "#ece6d8", "gable", ["chimneys"]],
@@ -121,18 +121,22 @@ const F = [
   ["w109733156", "Glidden House", 3, "gothic", "#e8cabc", "#e2d6bc", "gable", ["turret", "chimneys", "gables"]],
   ["w109394543", "Bellflower House", 3, "georgian", "#ffffff", "#f2efe8", "hip", ["chimneys"]],
   ["w109394545", "Steiner House", 3, "georgian", "#f6e8e0", "#f2efe8", "gable", ["chimneys"]],
-  ["w109339732", "Cleveland Institute of Music", 3, "buff", "#f4e2cc", "#d9d2c4", "flat", []],
+  ["w109339732", "Cleveland Institute of Music", 3, "concrete", "#fbfaf6", "#e6e3dc", "flat", ["base"]], // white board-formed concrete and glass
+  // ---- Uptown (2012-15, Collins Gordon Bostwick): light grey fibre-cement panels, irregular punched windows, glass shops on Euclid
+  ["w174828096", null, 4, "concrete", "#f6f6f4", "#6d7378", "flat", ["storefront"]],
+  ["w174828095", null, 4, "concrete", "#f0f0ee", "#6d7378", "flat", ["storefront"]],
+  ["w208907499", null, 6, "concrete", "#f4f4f2", "#6d7378", "flat", ["storefront"]],
 ];
 
 const BY_ID = new Map(F.map((r) => [r[0], r]));
 export const STYLES = ["gothic", "stone", "limestone", "georgian", "midcentury", "buff", "modbrick", "glass", "modern", "concrete"];
-export const FEATURES = ["tower", "bigtower", "crenel", "cupola", "porch", "chimneys", "dormers", "turret", "fins", "cornice", "quoins", "base", "gables", "midtower"];
+export const FEATURES = ["tower", "bigtower", "crenel", "cupola", "porch", "chimneys", "dormers", "turret", "fins", "cornice", "quoins", "base", "gables", "midtower", "storefront"];
 // meters per storey by family; residence halls are lower (about 3 m floor to floor)
 const STOREY = { gothic: 4.2, stone: 4.4, limestone: 4.0, georgian: 3.4, midcentury: 3.6, buff: 3.4, modbrick: 3.6, glass: 4.0, modern: 4.0, concrete: 4.0 };
 const DORM_STOREY = 3.05;
 // where a bigtower stands when it is not the footprint corner nearest the street (x, z meters)
 const TOWER_AT = { w409566395: [62, -479] }; // Church of the Covenant: the OSM building:part w1221586169
-const NOT_DORM = /Bellflower|Glidden|Steiner|Linsalata|Harcourt|Mather House|Guilford|Mandel|Sears Tower|Research|Health|Overlook/;
+const NOT_DORM = /Uptown|Bellflower|Glidden|Steiner|Linsalata|Harcourt|Mather House|Guilford|Mandel|Sears Tower|Research|Health|Overlook/;
 
 // Names that should change wherever they come from (OSM shorthand -> what CWRU calls it).
 const RENAME = [

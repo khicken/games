@@ -8,6 +8,7 @@ import { Frame, type Geo } from "./buildings-geo";
 import { band, cap, rev, walls, type Kit } from "./buildings-kit";
 import { offset, polyColliders, positive, type OBB } from "./buildings-shape";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
+import { nearestOnPath } from "./landmarks-kit";
 
 export interface DoorSpot { mx: number; mz: number; nx: number; nz: number; dx: number; dz: number; y: number; yaw: number }
 
@@ -307,8 +308,69 @@ export function buildFeatures(c: Ctx): number {
       k.g.plain.setCol("#3c4248").box(px, d.y - 0.2, pz, 0.3, py - d.y + 0.2, 0.3, d.yaw);
     }
   }
+  if (feats.has("storefront")) storefronts(c);
   return hiY;
 }
+
+// ------------------------------------------------------------------------------------------------
+// Storefronts (Uptown on Euclid): a full-width glass shopfront ground floor with dark mullions, a slim canopy and
+// tenant signs, on every wall that faces a named street within ~30 m. Tenants are handed out in building order so
+// no name repeats.
+// ------------------------------------------------------------------------------------------------
+const TENANTS = ["Barnes & Noble", "Constantino's Market", "Chipotle", "The Corner Alley", "Starbucks", "Qdoba", "Jimmy John's", "Piada"];
+const tenantNext = new WeakMap<Kit, number>();
+
+function storefronts(c: Ctx) {
+  const { k, lo, outer } = c;
+  const shopH = 4.6, detail = k.quality !== "low";
+  for (let i = 0; i < outer.length; i++) {
+    const a = outer[i], bb = outer[(i + 1) % outer.length];
+    const L = Math.hypot(bb[0] - a[0], bb[1] - a[1]);
+    if (L < 8) continue;
+    const dx = (bb[0] - a[0]) / L, dz = (bb[1] - a[1]) / L, nx = dz, nz = -dx;
+    const mx = (a[0] + bb[0]) / 2, mz = (a[1] + bb[1]) / 2;
+    const st = nearestOnPath(k.world, /Euclid|Ford|Mayfield|Uptown|Feltz/i, mx, mz);
+    if (!st) continue;
+    const ex = st[0] - mx, ez = st[1] - mz, ed = Math.hypot(ex, ez);
+    if (ed > 32 || (ex * nx + ez * nz) / (ed || 1) < 0.35) continue;
+    const yaw = Math.atan2(-dz, dx);
+    const P = (t: number, o: number): [number, number] => [a[0] + dx * t + nx * o, a[1] + dz * t + nz * o];
+    // glass (night-lit) and the head band above it
+    const [gx, gz] = P(L / 2, 0.08);
+    k.g.dark.setCol("#2c3741").box(gx, lo - 0.3, gz, L - 0.6, shopH + 0.3, 0.16, yaw);
+    k.g.plain.setCol("#33373c").box(gx, lo + shopH, gz, L - 0.2, 0.7, 0.3, yaw);
+    // canopy
+    const [cx, cz] = P(L / 2, 1.0);
+    k.g.plain.setCol("#3d4146").box(cx, lo + 3.7, cz, L - 1.2, 0.22, 1.8, yaw);
+    if (detail) {
+      const n = Math.max(2, Math.round(L / 3.2));
+      for (let m = 0; m <= n; m++) {
+        const [px, pz] = P(0.3 + ((L - 0.6) * m) / n, 0.2);
+        k.g.plain.setCol("#2a2d31").box(px, lo - 0.3, pz, 0.2, shopH + 0.3, 0.16, yaw);
+      }
+    }
+    // one tenant sign per ~22 m bay, on the head band
+    const bays = Math.max(1, Math.floor(L / 22));
+    for (let s = 0; s < bays; s++) {
+      const ti = tenantNext.get(k) ?? 0;
+      if (ti >= TENANTS.length) break;
+      tenantNext.set(k, ti + 1);
+      const name = TENANTS[ti];
+      const w = Math.min(L / bays - 2, Math.max(3.5, name.length * 0.42)), h = 0.62;
+      const [sx, sz] = P((L * (s + 0.5)) / bays, 0.27);
+      const rx = -dx, rz = -dz;
+      const y = lo + shopH + 0.35;
+      k.signs.push({
+        lines: [{ text: name, size: 0.62, y: 0.55, weight: "700", family: "Helvetica, Arial, sans-serif" }],
+        color: "#ffffff",
+        bg: "#23272b",
+        corners: [[sx - rx * w / 2, y - h / 2, sz - rz * w / 2], [sx + rx * w / 2, y - h / 2, sz + rz * w / 2], [sx + rx * w / 2, y + h / 2, sz + rz * w / 2], [sx - rx * w / 2, y + h / 2, sz - rz * w / 2]],
+        aspect: w / h,
+      });
+    }
+  }
+}
+
 
 const capCone = new THREE.ConeGeometry(1, 1, 4, 1);
 
