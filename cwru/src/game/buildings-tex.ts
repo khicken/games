@@ -24,6 +24,8 @@ export interface Facade {
   kind: FacadeKind;
   map: THREE.CanvasTexture;
   emissive: THREE.CanvasTexture;
+  /** Linear spec map, half resolution: R = glass mask (1 = window glass), G = roughness. Same repeat as map. */
+  spec: THREE.CanvasTexture;
   bayW: number; // meters per window bay
   floorH: number; // meters per floor
   bays: number; // bays per tile
@@ -79,8 +81,20 @@ function bricks(g: Ctx, x0: number, y0: number, w: number, h: number, r: () => n
   }
 }
 
+// Spec map being painted alongside the facade (null outside facade()): R = glass mask, G = roughness. Every glass()
+// call marks its pane glossy glass with a satin frame border, so the material can reflect the real sky there.
+let S: Ctx | null = null;
+const SPEC_FRAME = "rgb(0,130,0)", SPEC_GLASS = "rgb(255,12,0)";
+function specRect(x: number, y: number, w: number, h: number, style: string) {
+  if (!S) return;
+  S.fillStyle = style;
+  S.fillRect(x, y, w, h);
+}
+
 // Glass pane with a sky reflection gradient.
 function glass(g: Ctx, x: number, y: number, w: number, h: number, r: () => number, tint: [number, number, number] = [70, 88, 105]) {
+  specRect(x - 3, y - 3, w + 6, h + 6, SPEC_FRAME);
+  specRect(x, y, w, h, SPEC_GLASS);
   const gr = g.createLinearGradient(x, y, x + w * 0.3, y + h);
   gr.addColorStop(0, rgb(tint[0] + 70, tint[1] + 70, tint[2] + 70));
   gr.addColorStop(0.45, rgb(tint[0], tint[1], tint[2]));
@@ -350,6 +364,16 @@ function facade(kind: FacadeKind): Facade {
   const [ec, e] = canvas(W, H);
   e.fillStyle = "#000";
   e.fillRect(0, 0, W, H);
+  // spec map at half resolution, drawn in the same coordinates; the wall's own roughness first
+  const [scv, sctx] = canvas(W / 2, H / 2);
+  sctx.scale(0.5, 0.5);
+  const wallRough: Record<FacadeKind, number> = {
+    brick: 0.9, dorm: 0.9, stone: 0.86, modern: 0.55, glass: 0.4, concrete: 0.9, house: 0.7, garage: 0.95,
+    gothic: 0.9, georgian: 0.9, midcentury: 0.88, buff: 0.88, limestone: 0.8, modbrick: 0.86,
+  };
+  sctx.fillStyle = `rgb(0,${Math.round(wallRough[kind] * 255)},0)`;
+  sctx.fillRect(0, 0, W, H);
+  S = sctx;
   const r = rng(kind.length * 977 + kind.charCodeAt(0) * 13);
   // px per meter
   const sx = PW / bayW, sy = PH / floorH;
@@ -475,6 +499,7 @@ function facade(kind: FacadeKind): Facade {
       }
       m.fillStyle = "rgba(30,40,48,0.85)";
       m.fillRect(0, y0 + PH - 0.8 * sy, W, 0.8 * sy); // spandrel
+      specRect(0, y0 + PH - 0.8 * sy, W, 0.8 * sy, "rgb(0,90,0)"); // spandrel glass is opaque-backed: satin
       e.fillStyle = "#000";
       e.fillRect(0, y0 + PH - 0.8 * sy, W, 0.8 * sy);
     }
@@ -589,10 +614,12 @@ function facade(kind: FacadeKind): Facade {
     }
   }
 
+  S = null;
   const map = tex(mc);
   const emissive = tex(ec);
-  for (const t of [map, emissive]) t.repeat.set(1 / (bayW * bays), 1 / (floorH * floors));
-  const f: Facade = { kind, map, emissive, bayW, floorH, bays, floors };
+  const specT = tex(scv, false);
+  for (const t of [map, emissive, specT]) t.repeat.set(1 / (bayW * bays), 1 / (floorH * floors));
+  const f: Facade = { kind, map, emissive, spec: specT, bayW, floorH, bays, floors };
   cache.set("f-" + kind, f);
   return f;
 }
