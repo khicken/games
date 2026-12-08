@@ -107,6 +107,9 @@ export interface Tree {
   h: number; // meters
   sp?: TreeSpecies; // missing in synthetic test data: renderer picks by kind
   r?: number; // crown radius in meters (from the canopy mask); missing: about h / 3
+  // Filled in by the tree renderer: the climbable trunk (base radius, fork height, lean of its top), in world meters.
+  // Missing for conifers, whose branches reach the ground.
+  trunk?: { r: number; top: number; lx: number; lz: number };
 }
 
 // A named place: HUD location label, minimap label, fast travel, quest targets.
@@ -510,6 +513,7 @@ export type GameEvent =
   | { t: "hit"; x: number; y: number; z: number; me: boolean; by?: string } // snowball or jab landed
   | { t: "catch"; x: number; z: number }
   | { t: "squirrel"; x: number; z: number } // fed / chittered
+  | { t: "flutter"; x: number; z: number } // a flock of birds took off near the player
   | { t: "coffee" }
   | { t: "bell" } // class bell (Amasa chapel bells / Severance) for class quest
   | { t: "quest"; id: string; done: boolean; title: string; xp: number }

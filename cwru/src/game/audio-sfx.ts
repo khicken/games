@@ -63,6 +63,16 @@ function splat(c: Core, t: number, me: boolean) {
   if (me) tone(c, c.sfx, t, { freq: 110, freqTo: 55, peak: 0.25, attack: 0.002, decay: 0.15 });
 }
 
+// A flock taking off: a rush of quick, papery wingbeats that fade as the birds climb away.
+function flutter(c: Core, t: number) {
+  const beats = 22;
+  for (let i = 0; i < beats; i++) {
+    const tt = t + (i / beats) * 0.9 + rand(0, 0.03);
+    const fade = 1 - i / beats;
+    noiseShot(c, c.sfx, tt, { type: "bandpass", freq: rand(500, 1300), q: rand(0.8, 1.6), peak: 0.06 * fade * rand(0.6, 1), attack: 0.004, decay: rand(0.03, 0.06), buf: c.pink });
+  }
+}
+
 function chitter(c: Core, t: number) {
   // Eastern gray squirrel: a fast burst of short nasal chirps, then a churr.
   const n = 7 + Math.floor(rand(0, 5));
@@ -324,6 +334,9 @@ export function playEvent(c: Core, ev: GameEvent) {
       break;
     case "squirrel":
       chitter(c, t);
+      break;
+    case "flutter":
+      flutter(c, t);
       break;
     case "coffee":
       pour(c, t);

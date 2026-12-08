@@ -12,6 +12,7 @@ import { anchorNear, blocked, buildCart, buildClubTable, buildStage, createBeaco
 import { createProgressStore } from "./life-progress";
 import { createQuestRunner, type QuestDef } from "./life-quests";
 import { createSquirrels } from "./life-squirrels";
+import { createWildlife } from "./life-wildlife";
 import { aimBallistic, aimFrisbee, createThrowables, type Proj } from "./life-throwables";
 
 export { UNLOCKS, UNLOCK_NAMES, isUnlocked, titleFor, xpToNext } from "./life-progress";
@@ -241,6 +242,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
   };
 
   const sq = createSquirrels(group, world);
+  const wild = createWildlife(group, world);
   const beacon = createBeacon();
   group.add(beacon.group);
 
@@ -618,6 +620,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
 
       npcs.update(dt, px, pz, P.yaw, ctx.hours);
       sq.update(dt, px, pz, P.speed, true);
+      if (wild.update(dt, px, pz, P.speed, ctx.hours, snowing) > 0) add({ t: "flutter", x: px, z: pz });
       fr.update(dt, px, pz);
 
       // ---- projectiles vs people ----
@@ -693,6 +696,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
             }
           }
         if (isSnow && !p.active) sq.scare(p.x, p.z, 4);
+        if (!p.active) wild.scare(p.x, p.z, 4);
       }
       // frisbee pair: pick up landed frisbees nearby
       for (const n of npcs.list) {
@@ -1047,6 +1051,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
       store.save();
       npcs.dispose();
       sq.dispose();
+      wild.dispose();
       fr.dispose();
       beacon.dispose();
       for (const b of built) b.dispose();
