@@ -81,8 +81,12 @@ function hash(s: string) {
   return h >>> 0;
 }
 
+// A LiDAR part (tower, stage house, high wing) is drawn by buildGeneric with the main body's ground, facade phase and
+// colour, and walls only from the main body's top up (below that it is inside the main body).
+interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
+
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean; part?: PartRef }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -90,23 +94,25 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   if (area < 6) return;
   const holes = (b.holes ?? []).map((h) => negative(clean(h))).filter((h) => h.length >= 3);
   const r = rng(hash(b.id));
-  const { lo, hi } = groundRange(k.world, outer);
+  const part = opts?.part;
+  const gr = groundRange(k.world, outer);
+  const lo = part ? Math.min(part.lo, gr.lo) : gr.lo, hi = gr.hi;
   const H = Math.max(3, b.height || 10);
   const base = lo - 0.4;
   // on a steep site keep at least one storey above the highest ground (the uphill side reads as a building)
-  const top = Math.max(lo + H, hi + Math.min(H, 4.5));
-  const y0 = b.minHeight ? lo + b.minHeight : base;
+  const top = part ? Math.max(part.lo + H, part.top + 1) : Math.max(lo + H, hi + Math.min(H, 4.5));
+  const y0 = part ? part.top - 0.05 : b.minHeight ? lo + b.minHeight : base;
   const fk = facOverride ?? facadeFor(b, r);
   const fac = facadeTex(fk);
   const g = k.g[fk];
   const tints = TINTS[fk];
-  const wallCol = b.tint ?? (b.color && fk !== "glass" ? mixHex(b.color, tints[0], 0.35) : tints[(r() * tints.length) | 0]);
+  const wallCol = part?.wallCol ?? b.tint ?? (b.color && fk !== "glass" ? mixHex(b.color, tints[0], 0.35) : tints[(r() * tints.length) | 0]);
   g.setCol(wallCol);
-  const uOff = Math.floor(r() * fac.bays) * fac.bayW;
+  const uOff = part?.uOff ?? Math.floor(r() * fac.bays) * fac.bayW;
   // One window row per real storey: when the building knows its storey count, stretch the facade so its floorH
   // matches the storey height (walls minus the parapet), within reason.
-  const vs = b.levels && b.levels > 0 ? Math.min(1.35, Math.max(0.75, fac.floorH / Math.max(2.4, (H - (b.roof === "flat" || !b.roof ? 1.2 : 0.4)) / b.levels))) : 1;
-  const vBase = lo - (Math.floor(r() * fac.floors) * fac.floorH) / vs;
+  const vs = part ? part.vs : b.levels && b.levels > 0 ? Math.min(1.35, Math.max(0.75, fac.floorH / Math.max(2.4, (H - (b.roof === "flat" || !b.roof ? 1.2 : 0.4)) / b.levels))) : 1;
+  const vBase = part?.vBase ?? lo - (Math.floor(r() * fac.floors) * fac.floorH) / vs;
   walls(g, outer, y0, top, vBase, fac, uOff, 3, vs);
   for (const h of holes) walls(g, h, y0, top, vBase, fac, uOff, 3, vs);
   if (b.minHeight) cap(k.g.plain.setCol("#6d6a66"), outer, holes, y0, false);
@@ -116,7 +122,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const detail = k.quality !== "low";
 
   // Stone water table at the base of masonry buildings.
-  if (detail && !b.minHeight && MASONRY.has(fk)) {
+  if (detail && !b.minHeight && !part && MASONRY.has(fk)) {
     const out = offset(outer, 0.08);
     walls(k.g.ashlar.setCol(fk === "stone" ? "#b8a888" : fk === "modbrick" ? "#8f8a84" : "#c9c0ae"), out, base, lo + 0.7, base, null);
     band(k.g.ashlar, outer, out, lo + 0.7, true);
@@ -173,6 +179,20 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
       cone.dispose();
       roofTop = top + sh;
     }
+  }
+
+  // LiDAR parts rise from the main body (they share its facade, colour and window rows).
+  if (b.parts && !part)
+    for (const p of b.parts) {
+      try {
+        buildGeneric(k, { id: b.id, poly: p.poly, height: p.height, roof: p.roof, roofHeight: p.roofHeight, kind: b.kind, style: b.style, trim: b.trim, color: b.color }, fk, { noRoofDetail: opts?.noRoofDetail || p.roof !== "flat", part: { lo, top, vBase, uOff, wallCol, vs } });
+      } catch (e) {
+        console.warn("building part failed", b.id, e);
+      }
+    }
+  if (part) {
+    addColliders(k, outer, undefined, top - 1, (roofTop + top) / 2 + 0.6);
+    return;
   }
 
   // Entrance: a door bay with a canopy on the longest street-facing wall.
