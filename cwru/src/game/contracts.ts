@@ -44,6 +44,9 @@ export type LandmarkId =
   | "allen" // Allen Memorial Medical Library
   | "uptown" // Uptown shops on Euclid
   | "iseb" // Roger E. Susi Interdisciplinary Research Building (ISEB, 2026), west edge of the Case Quad
+  | "moca" // Museum of Contemporary Art Cleveland (black steel prism)
+  | "cmnh" // Cleveland Museum of Natural History
+  | "cbg" // Cleveland Botanical Garden
   | "other";
 
 export interface Building {
@@ -67,7 +70,7 @@ export interface Building {
   towerAt?: XZ; // where a "bigtower" stands
 }
 export type BuildingStyle = "gothic" | "stone" | "limestone" | "georgian" | "midcentury" | "buff" | "modbrick" | "glass" | "modern" | "concrete";
-export type BuildingFeature = "tower" | "bigtower" | "crenel" | "cupola" | "porch" | "chimneys" | "dormers" | "turret" | "fins" | "cornice" | "quoins" | "base" | "gables" | "midtower";
+export type BuildingFeature = "tower" | "bigtower" | "crenel" | "cupola" | "porch" | "chimneys" | "dormers" | "turret" | "fins" | "cornice" | "quoins" | "base" | "gables" | "midtower" | "storefront";
 
 export type PathKind = "footway" | "road" | "major" | "service" | "steps" | "cycleway" | "rail";
 export interface Path {
