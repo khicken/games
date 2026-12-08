@@ -1300,3 +1300,11 @@ export const CAMPUS_EXTRA: CampusExtra = decoded.extra;
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, src);
 console.log(`wrote ${OUT} (${(src.length / 1024).toFixed(0)} KB)`);
+
+// ---------------------------------------------------------------------------------------------
+// Street furniture and public art (signals, parked cars, phones, fences, banners, storefronts, sculptures):
+// a separate OSM point query and output file, src/game/data/campus-street.ts. See campus-street.mjs.
+{
+  const { buildStreet } = await import("./campus-street.mjs");
+  await buildStreet({ BOX, xz, inB, paths, inBuilding, pathClear, nearestPath, treeNear, props, buildings, segDist, pip, hash01, OUT: join(HERE, "..", "src", "game", "data", "campus-street.ts") });
+}
