@@ -65,6 +65,15 @@ export interface Building {
   trim?: string; // cornice / sill / parapet color
   features?: BuildingFeature[];
   towerAt?: XZ; // where a "bigtower" stands
+  // Taller (or differently roofed) parts measured from LiDAR: towers, stage houses, high wings, penthouses. Each is
+  // drawn from the ground up to its own height in the same facade, overlapping the main footprint.
+  parts?: BuildingPart[];
+}
+export interface BuildingPart {
+  poly: XZ[]; // counter-clockwise like Building.poly, inside the footprint
+  height: number; // meters above the building's lowest ground (same reference as Building.height)
+  roof: RoofKind;
+  roofHeight?: number;
 }
 export type BuildingStyle = "gothic" | "stone" | "limestone" | "georgian" | "midcentury" | "buff" | "modbrick" | "glass" | "modern" | "concrete";
 export type BuildingFeature = "tower" | "bigtower" | "crenel" | "cupola" | "porch" | "chimneys" | "dormers" | "turret" | "fins" | "cornice" | "quoins" | "base" | "gables" | "midtower";
