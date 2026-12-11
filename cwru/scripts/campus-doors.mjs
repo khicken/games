@@ -42,7 +42,7 @@ export const HAND = {
   r1544595: { doors: [{ x: 67.8, z: -146.9, dir: [0.743, 0.669], main: true, kind: "glass2" }, { x: 177.2, z: -10.4, dir: [-0.71, 0.7], free: true, kind: "glass4", w: 4.2, acc: true }] },
   // Visitor Information Center: the staffed booth at the gate of the visitor lot, 10940 Euclid (OSM; hours on case.edu/parking). Which side its door is on: guess
   // Celeste (BRB): the glass drum on Cornell that the model builds out over OSM's door
-  w108821912: { doors: [{ x: 292.5, z: -131.8, dir: [-0.72, -0.69], free: true, kind: "glass2" }], drop: [[294.4, -129.9]] },
+  w108821912: { doors: [{ x: 292.5, z: -131.8, dir: [-0.72, -0.69], free: true, kind: "glass2" }, { x: 299.6, z: -90.2, dir: [-0.695, 0.719], main: true, kind: "glass2", acc: true }], drop: [[294.4, -129.9]] },
   w978151364: { doors: [{ x: -117.1, z: -111.3, dir: [0.6, 0.8], main: true, kind: "glass1", w: 1 }] },
   w981454862: { drop: [[286.5, -805.4]] }, // Bon Appetit: a full parking row stands against that door
   w546926990: { skip: true }, // back yard at the map edge, fenced in
