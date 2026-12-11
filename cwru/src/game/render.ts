@@ -8,6 +8,8 @@ import * as THREE from "three";
 import type { Quality, Render, Weather } from "./contracts";
 import { ENV } from "./render-env";
 import { createCuller } from "./render-cull";
+import { lampsOn, setLampLight } from "./render-lamps";
+import { POCKET_Y } from "./interiors-build";
 import { createPost, type Post } from "./render-post";
 import { createPrecip } from "./render-weather";
 import { createSkyDome, skyPalette, sunDirection, type SkyPalette } from "./render-sky";
@@ -259,6 +261,10 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       const wetT = weather === "rain" ? 1 : 0;
       ENV.wet.value += (wetT - ENV.wet.value) * Math.min(1, dt * 0.4);
       ENV.night.value = pal.night;
+      // Inside a building (the rooms sit far above campus) the hour outside changes nothing: rooms carry their own
+      // baked light, so people get the same soft ceiling light and the picture keeps a neutral daytime grade.
+      const inside = Math.abs(focus.y - POCKET_Y - 10) < 70;
+      setLampLight(inside ? 0 : lampsOn(pal.night));
       ENV.reflect.value = q.reflect && q.post ? 1 : 0;
       const hazeT = weather === "clear" ? 0 : weather === "cloudy" ? 0.55 : weather === "rain" ? 0.85 : 0.92;
       ENV.haze.value += (hazeT - ENV.haze.value) * Math.min(1, dt * 0.5);
@@ -267,24 +273,34 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       // fog opens up as the camera climbs (aerial/map/title views) and stays tight at street level
       const fogK = Math.min(3.2, 1 + Math.max(0, camera.position.y - focus.y - 20) / 120);
       const fog = scene.fog as THREE.Fog;
-      fog.near = fogNear0 * fogK;
-      fog.far = fogFar0 * fogK;
+      fog.near = inside ? 400 : fogNear0 * fogK;
+      fog.far = inside ? 1200 : fogFar0 * fogK;
 
       // sun by day, moon by night (the key light never disappears: night stays readable)
-      const useMoon = sunDir.y < 0.02;
+      // each fades out before the other takes over, so the shadows never jump from one side to the other
+      const useMoon = sunDir.y < 0;
       lightDir.copy(useMoon ? moonDir : sunDir);
       ENV.sunDir.value.copy(lightDir);
       sun.color.copy(pal.sun);
-      sun.intensity = useMoon ? pal.sunI : pal.sunI * THREE.MathUtils.smoothstep(sunDir.y, 0.0, 0.06);
+      sun.intensity = pal.sunI * (useMoon ? THREE.MathUtils.smoothstep(-sunDir.y, 0.02, 0.16) : THREE.MathUtils.smoothstep(sunDir.y, 0.0, 0.07));
       hemi.color.copy(pal.hemiSky);
       hemi.groundColor.copy(pal.hemiGround);
       hemi.intensity = pal.hemiI;
-      scene.environmentIntensity = pal.env * (useMoon ? 0.6 : 0.5);
+      scene.environmentIntensity = pal.env * (0.5 + 0.4 * pal.night);
+      if (inside) {
+        lightDir.set(0.25, 0.93, 0.27).normalize();
+        sun.color.setRGB(1, 0.95, 0.88);
+        sun.intensity = 1.1;
+        hemi.color.setRGB(1, 0.97, 0.92);
+        hemi.groundColor.setRGB(0.62, 0.56, 0.5);
+        hemi.intensity = 1.7;
+        scene.environmentIntensity = 0.2;
+      }
       // Night gets only a small lift: the moonlit fill (render-sky) keeps it readable, and a big exposure push
       // also multiplied every lit window, lamp and sign into a white blowout. Snow is bright: pull it down a bit.
       // A low winter sun gives the ground little light, so the exposure opens up a bit then too, like a camera's.
       const low = 1 - THREE.MathUtils.smoothstep(sunDir.y, 0.05, 0.5);
-      const exposure = 1.04 + low * 0.2 + pal.night * 0.1 + (weather === "snow" ? -0.16 * (1 - pal.night) : 0);
+      const exposure = inside ? 1.08 : 1.04 + low * 0.2 + pal.night * 0.1 + (weather === "snow" ? -0.16 * (1 - pal.night) : 0);
       renderer.toneMappingExposure = exposure;
       if (post) {
         const u = post.u;
@@ -292,9 +308,10 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
         // grade: photographic by day (near-neutral saturation, only a hint of cool shadow / warm highlight; the old
         // 1.16 saturation and strong blue shadows read as a cartoon next to campus photos), cooler at night, soft
         // in snow/overcast. Night values are unchanged from the lighting pass (e81ac67).
-        const n = pal.night, grey = weather === "clear" ? 0 : weather === "snow" ? 0.5 : 0.7;
-        u.uSat.value = THREE.MathUtils.lerp(1.03 - grey * 0.05, 0.84 - grey * 0.04, n);
-        u.uWarm.value.setRGB(1.03 + pal.gold * 0.05, 1.0, 0.95 - pal.gold * 0.05).lerp(_rainCol.setRGB(1.04, 0.98, 0.9), n);
+        const n = inside ? 0 : pal.night, grey = inside || weather === "clear" ? 0 : weather === "snow" ? 0.5 : 0.7;
+        const gold = inside ? 0 : pal.gold;
+        u.uSat.value = THREE.MathUtils.lerp(1.03 - grey * 0.14, 0.74, n);
+        u.uWarm.value.setRGB(1.03 + gold * 0.05, 1.0, 0.95 - gold * 0.05).lerp(_rainCol.setRGB(1.04, 0.98, 0.9), n);
         u.uCool.value.setRGB(0.97 - n * 0.04, 0.985 - n * 0.005, 1.02 + n * 0.06);
         u.uContrast.value = 1.1 - grey * 0.04 - n * 0.06;
         u.uVignette.value = 0.14 + n * 0.04;

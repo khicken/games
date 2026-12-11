@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import type { Collider, Prop } from "./contracts";
 import { addSnow, ENV } from "./render-env";
+import { addLampLight, lampsOn } from "./render-lamps";
 import { Kit } from "./world-kit";
 import type { Terrain } from "./world-geom";
 import { CAMPUS } from "./data/campus";
@@ -159,6 +160,30 @@ function glowTexture() {
   return t;
 }
 
+/** True within a couple of metres of a road's kerb. */
+function roadIndex() {
+  const C = 16, grid = new Map<number, number[]>();
+  const key = (x: number, z: number) => Math.floor(x / C) * 8192 + Math.floor(z / C);
+  for (const p of CAMPUS.paths) {
+    if (p.kind !== "major" && p.kind !== "road") continue;
+    for (let i = 1; i < p.pts.length; i++) {
+      const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 4));
+      for (let s = 0; s <= n; s++) {
+        const x = ax + ((bx - ax) * s) / n, z = az + ((bz - az) * s) / n, k = key(x, z);
+        (grid.get(k) || grid.set(k, []).get(k)!).push(x, z, p.width / 2 + 3);
+      }
+    }
+  }
+  return (x: number, z: number) => {
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const a = grid.get(key(x + i * C, z + j * C));
+        if (a) for (let q = 0; q < a.length; q += 3) if ((a[q] - x) ** 2 + (a[q + 1] - z) ** 2 < a[q + 2] ** 2) return true;
+      }
+    return false;
+  };
+}
+
 export function* createProps(props: Prop[], terrain: Terrain, quality: string): Generator<void, Props, void> {
   const group = new THREE.Group();
   group.name = "props";
@@ -223,8 +248,11 @@ export function* createProps(props: Prop[], terrain: Terrain, quality: string): 
     }
   }
 
-  // Night: halo sprites at lamp heads (one Points draw) and warm light pools on the ground (instanced quads).
+  // Night: halo sprites at lamp heads (one Points draw); the light itself goes into the lamp map (render-lamps.ts).
+  // A lamp at the kerb of a road is a street light: brighter, wider and lit from higher up.
   const lamps = lists.get("lamp") || [];
+  const roadside = roadIndex();
+  for (const l of lamps) addLampLight(roadside(l.x, l.z) ? { x: l.x, z: l.z, ch: 1, e: 2.6, h: 6.5, r: 24 } : { x: l.x, z: l.z, ch: 0, e: 3.6, h: 4.5, r: 18 });
   const glowTex = glowTexture();
   const haloGeo = new THREE.BufferGeometry();
   haloGeo.setAttribute("position", new THREE.Float32BufferAttribute(lamps.flatMap((l) => [l.x, l.y + 3.95, l.z]), 3));
@@ -233,14 +261,6 @@ export function* createProps(props: Prop[], terrain: Terrain, quality: string): 
   halos.frustumCulled = false;
   halos.renderOrder = 5;
   group.add(halos);
-  const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const poolMat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffb466, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
-  const pools = new THREE.InstancedMesh(poolGeo, poolMat, Math.max(1, lamps.length));
-  pools.frustumCulled = false;
-  pools.renderOrder = 4;
-  pools.count = 0;
-  group.add(pools);
-  const poolList = lamps;
 
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _y = new THREE.Vector3(0, 1, 0);
   let lastX = Infinity, lastZ = Infinity;
@@ -259,29 +279,17 @@ export function* createProps(props: Prop[], terrain: Terrain, quality: string): 
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
     }
-    let n = 0;
-    for (const t of poolList) {
-      if ((t.x - fx) ** 2 + (t.z - fz) ** 2 > r2) continue;
-      _p.set(t.x, t.y + 0.12, t.z);
-      _q.identity();
-      _s.set(11, 1, 11);
-      _m.compose(_p, _q, _s);
-      pools.setMatrixAt(n++, _m);
-    }
-    pools.count = n;
-    pools.instanceMatrix.needsUpdate = true;
   };
 
   return {
     group,
     colliders,
     update(focus) {
-      const night = ENV.night.value;
-      // lamp globe bright enough to bloom a little; halo and ground pool soft, like a real 70 W campus lantern
-      glassMat.emissiveIntensity = 0.05 + night * 1.8;
-      haloMat.opacity = night * 0.5;
-      poolMat.opacity = night * 0.42;
-      halos.visible = pools.visible = night > 0.02;
+      const on = lampsOn(ENV.night.value);
+      // lamp globe bright enough to bloom a little, in a soft halo, like a real 70 W campus lantern
+      glassMat.emissiveIntensity = 0.05 + on * 1.8;
+      haloMat.opacity = on * 0.26;
+      halos.visible = on > 0.02;
       street?.update(focus);
       if ((focus.x - lastX) ** 2 + (focus.z - lastZ) ** 2 < 25 * 25) return;
       lastX = focus.x;
@@ -296,9 +304,6 @@ export function* createProps(props: Prop[], terrain: Terrain, quality: string): 
       glassMat.dispose();
       haloGeo.dispose();
       haloMat.dispose();
-      poolGeo.dispose();
-      poolMat.dispose();
-      pools.dispose();
       glowTex.dispose();
       art?.dispose();
       street?.dispose();

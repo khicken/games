@@ -1,6 +1,7 @@
 // Campus life: find quest places on the real campus data, and build the life props
 // (club fair tables, open-mic stage, KSL coffee cart, quest beacon). Runs once at create.
 
+import { softBeam } from "./render-env";
 import { face } from "./type";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -354,7 +355,7 @@ export function createBeacon(): Beacon {
     col[i * 3 + 2] = a;
   }
   beamGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const beamMat = new THREE.MeshBasicMaterial({ color: "#ffcf3a", vertexColors: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const beamMat = softBeam(new THREE.MeshBasicMaterial({ color: "#ffcf3a", vertexColors: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   const beam = new THREE.Mesh(beamGeo, beamMat);
   beam.frustumCulled = false;
   beam.renderOrder = 5;

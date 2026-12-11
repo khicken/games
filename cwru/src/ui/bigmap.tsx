@@ -272,10 +272,10 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
           </span>
           <span className="text-white/50">
             {hud.device === "touch" ? (
-              "Skateboard: its button, anywhere"
+              "Bike or skateboard: tap Ride"
             ) : (
               <>
-                Skateboard: <Key k={hud.device === "gamepad" ? "LB" : "K"} device={hud.device} /> anywhere
+                Bike or skateboard: hold <Key k="E" device={hud.device} />
               </>
             )}
           </span>

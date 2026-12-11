@@ -19,7 +19,7 @@ for (const kind of WHICH === "both" ? ["desktop", "phone"] : [WHICH]) {
   await p.goto(`${BASE}?t=11&w=clear&room=uishots&offline=1`, { waitUntil: "load" });
   await p.waitForTimeout(9000);
   await shot("title");
-  await p.getByRole("button", { name: "Explore campus" }).click();
+  await p.getByRole("button", { name: "Explore" }).click();
   await p.waitForTimeout(1500);
   await shot("explore");
   await p.keyboard.press("Escape");
@@ -56,7 +56,8 @@ for (const kind of WHICH === "both" ? ["desktop", "phone"] : [WHICH]) {
     await key("Enter");
     await shot("chat");
     await key("Escape");
-    await key("KeyB", 2500);
+    await p.evaluate(() => window.__cwru.game.act({ t: "bike" }));
+    await p.waitForTimeout(2500);
     await shot("bike");
   }
   await ctx.close();

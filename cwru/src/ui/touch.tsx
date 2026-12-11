@@ -97,8 +97,8 @@ export function TouchControls({ game, prompt, held, onEmote }: { game: Game; pro
     home();
   };
 
-  const use = prompt && prompt.key === "E" ? prompt.label : null;
-  const grab = prompt && prompt.key === "R" ? prompt.label : held !== "none" ? "Drop" : null;
+  const use = prompt && (prompt.key === "Use" || prompt.key === "E") ? prompt.label : null;
+  const grab = prompt && (prompt.key === "Grab" || prompt.key === "R") ? prompt.label : held !== "none" ? "Drop" : null;
   const hitLabel = held === "snowball" || held === "frisbee" ? "Throw" : "Jab";
 
   return (
