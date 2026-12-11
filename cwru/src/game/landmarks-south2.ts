@@ -1,6 +1,7 @@
 // South campus buildings modelled from photos (memory/cwru-buildings-south.md): each "skin" runs buildGeneric for the
 // body, door and colliders with the painted windows switched off, then hangs real windows, curtain walls, canopies,
 // roofs and signs on the surveyed footprint. Everything goes into the shared per-material geometry (no new draw calls).
+import * as THREE from "three";
 import type { Building, XZ } from "./contracts";
 import { Frame, type V3 } from "./buildings-geo";
 import { band, cap, groundRange, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
@@ -402,6 +403,157 @@ function hall(kind: "tower" | "carlton" | "walkup", tint = "#d8c4c0") {
   };
 }
 
+// ------------------------------------------------------------------------------------------------
+// University Hospitals and the School of Medicine. Old hospital: tan brick, small punched windows, limestone foot and
+// cornice. Seidman: white-fritted glass slab whose Euclid end is scooped into a dark hourglass. Rainbow (Horvitz): tan
+// tower with the UH shield, teal glass. Lerner: tan blocks with round glass bays on Adelbert.
+// ------------------------------------------------------------------------------------------------
+const HOSP = "#dccab2", HOSP_TRIM = "#d9cfb8", TEAL = "#2f5f60";
+
+/** A block that climbs out of a bigger building, standing just proud of its walls. */
+function block(k: Kit, b: Building, tag: string, poly: XZ[], height: number, tint: string, fk: FacadeKind, plain = false, trim = HOSP_TRIM): Edge[] {
+  const ring = offset(positive(clean(poly)), 0.13);
+  const nb = { id: b.id + tag, poly: ring, height, kind: b.kind, roof: "flat", tint, trim } as Building;
+  if (plain) plainBody(k, nb, fk);
+  else buildGeneric(k, nb, fk);
+  return edgesOf(positive(clean(ring)));
+}
+
+/** Part of a round glass bay, angles in degrees (0 = east, 90 = south). */
+function roundBay(k: Kit, cx: number, cz: number, r: number, a0: number, a1: number, y0: number, y1: number, fh: number, tint = "#a9c9c9", frame = "#5d6b6a") {
+  const n = 8, at = (i: number): XZ => {
+    const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
+    return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
+  };
+  const floors: number[] = [];
+  for (let y = y0 + fh; y < y1 - 1; y += fh) floors.push(y);
+  for (let i = 0; i < n; i++) curtain(k, edge(at(i), at(i + 1)), 0, edge(at(i), at(i + 1)).L, y0, y1, { o: 0, floors, vx: 3, tint, frame });
+  const pts = Array.from({ length: n + 1 }, (_, i) => at(i));
+  cap(k.g.roofFlat.setCol("#e4e1da"), positive(clean(pts)), undefined, y1);
+  for (const c of polyColliders(positive(clean(pts)), undefined, y0, y1, 0.5)) k.colliders.push(c);
+}
+
+function hospital(k: Kit, b: Building) {
+  const ps = b.parts ?? [], mid = (p: { poly: XZ[] }): XZ => [p.poly.reduce((s, q) => s + q[0], 0) / p.poly.length, p.poly.reduce((s, q) => s + q[1], 0) / p.poly.length];
+  const near = (x: number, z: number, h: number) => ps.find((p) => { const m = mid(p); return Math.hypot(m[0] - x, m[1] - z) < 4 && Math.abs(p.height - h) < 2; });
+  const seid = near(195, -390, 42), sign = near(256, -264, 42), horv = near(232, -244, 42);
+  const own = new Set([seid, sign, horv]);
+  const lerner = [near(178, -42, 26), near(186, -21, 26)];
+  const parts = ps.filter((p) => !own.has(p)).map((p) => (lerner.includes(p) ? { ...p, height: 36 } : p));
+  buildGeneric(k, { ...b, style: undefined, levels: 5, tint: HOSP, trim: HOSP_TRIM, parts }, "punched");
+  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, belt = offset(ring, 0.12);
+  for (const [y, h] of [[4.3, 0.4]]) {
+    walls(k.g.plain.setCol(HOSP_TRIM), belt, lo + y, lo + y + h, 0, null);
+    band(k.g.plain, ring, belt, lo + y + h, true);
+  }
+
+  if (seid) {
+    const A: XZ = [145.5, -416.2], B: XZ = [168.2, -436.6], W = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    const E = block(k, b, "s", [B, [165.3, -431.8], [160.4, -421.2], A, [210.3, -355.4], [230.6, -377.6]], seid.height, "#eef0ee", "concrete", true, "#eef0ee"), g0 = groundRange(k.world, seid.poly).lo, top = g0 + seid.height;
+    const fh = 4.15, floors = Array.from({ length: 9 }, (_, i) => g0 + 4.6 + fh * i);
+    for (const e of E) {
+      const end = e.L < 36, euclid = end && e.nx < 0 && e.nz < 0;
+      if (end && !euclid) {
+        grid(k, b, e, { w: 2.2, h: 1.7, gap: 3.4, rows: floors.map((y) => y + 1), frame: "#c9cecd", margin: 1 });
+        continue;
+      }
+      if (!euclid) {
+        for (const y of floors) { // ribbons of glass between white fritted bands
+          if (y > top - 3) continue;
+          panel(k, e, 0.4, e.L - 0.4, y + 0.7, y + 3, "#8fa3ad", 0.05, "glass");
+          const m = Math.round(e.L / 1.7);
+          for (let j = 1; j < m; j++) e.F.box(k.g.plain.setCol("#e6e9e8"), (e.L * j) / m, y + 0.7, -0.08, 0.08, 2.3, 0.06);
+        }
+        continue;
+      }
+      // the scooped Euclid front
+      curtain(k, e, 0.3, e.L - 0.3, g0 + 4.6, top, { o: 0.1, floors, vx: 2.2, tint: "#6f8594", frame: "#3b444a" });
+      const u = (p: XZ) => ((p[0] - A[0]) * (B[0] - A[0]) + (p[1] - A[1]) * (B[1] - A[1])) / W, ua = u(e.a), uq = u(e.q);
+      const xAt = (v: number) => Math.min(e.L, Math.max(0, ((v - ua) / (uq - ua)) * e.L));
+      for (let i = 0; i < 18; i++) {
+        const t = (i + 0.5) / 18, m = W * (0.5 - 0.16 - 0.26 * Math.pow(Math.abs(t - 0.62) / 0.62, 1.6));
+        const ya = g0 + 4.6 + ((top - g0 - 4.6) * i) / 18, yb = g0 + 4.6 + ((top - g0 - 4.6) * (i + 1)) / 18 - 0.14;
+        for (const [v0, v1] of [[0, m], [W - m, W]]) {
+          const x0 = Math.min(xAt(v0), xAt(v1)), x1 = Math.max(xAt(v0), xAt(v1));
+          if (x1 - x0 > 0.1) panel(k, e, x0, x1, ya, yb, "#e8ebea", 0.24);
+        }
+      }
+    }
+  }
+  if (horv) {
+    const E = block(k, b, "h", horv.poly, horv.height, HOSP, "punched");
+    for (const e of E) if (e.L > 30 && e.nx < 0) curtain(k, e, 3, e.L * 0.62, lo + 4.4, lo + horv.height + 0.6, { o: 0.4, vx: 1.8, floors: [9, 13.2, 17.4, 21.6, 25.8, 30, 34.2, 38.4].map((y) => lo + y), tint: "#4f8d8f", frame: TEAL });
+  }
+  if (sign) {
+    const H = 51, E = block(k, b, "t", sign.poly, H, "#dccdb0", "concrete", true);
+    const y0 = groundRange(k.world, sign.poly).lo;
+    for (const e of E) {
+      if (e.L < 8) continue;
+      grid(k, b, e, { w: 1.2, h: 1.5, gap: e.L, rows: Array.from({ length: 8 }, (_, i) => y0 + 8 + i * 4), frame: "#8c8577", x0: e.L / 2 - 2, x1: e.L / 2 + 2, margin: 0 });
+      panel(k, e, e.L / 2 - 2.1, e.L / 2 + 2.1, y0 + H - 8.6, y0 + H - 3.2, "#9b1c2f", 0.12);
+      const p = (x: number, y: number): V3 => e.F.p(e.L / 2 + x, y, -0.12);
+      k.g.plain.setCol("#9b1c2f").quadOut(p(-2.1, y0 + H - 8.6), p(0, y0 + H - 10.6), p(0, y0 + H - 10.6), p(2.1, y0 + H - 8.6), e.nx, 0, e.nz);
+      letters(k, e, e.L / 2, y0 + H - 6, 3.6, 2.2, "UH", "#ffffff", "#9b1c2f", 0.18);
+      letters(k, e, e.L / 2, y0 + H - 12.6, Math.min(9, e.L - 1), 1.5, "University Hospitals", "#6b1f2c", "#dccdb0", 0.14);
+    }
+  }
+  // Lerner Tower: round glass bays and the drop-off canopy towards Adelbert
+  const g = k.world.heightAt(150, -14);
+  roundBay(k, 150.6, -18.1, 4.2, 45, 225, g + 5.4, g + 34, 4.1);
+  roundBay(k, 163.5, -18.2, 4, -45, 135, g + 5.4, g + 34, 4.1);
+  canopy(k, edge([157.8, -11.9], [143.5, -24.3]), 4, 15, 6, g + 4.8, true, "#e3e2dc", "#d8d8d2");
+}
+
+// Biomedical Research Building: red brick on a pale stone base, white cornice, steep green metal roof round the top.
+function brb(k: Kit, b: Building) {
+  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, H = b.height - 6, T = lo + H;
+  buildGeneric(k, { ...b, height: H, levels: 12, parts: undefined, roof: "flat", tint: "#e9c9bd", trim: "#e6e1d4" }, "modbrick", { exactTop: true });
+  const out = offset(ring, 0.55), up = offset(ring, -3.4);
+  walls(k.g.plain.setCol("#e6e1d4"), out, T - 0.7, T + 1, 0, null);
+  band(k.g.plain, ring, out, T - 0.7, false);
+  const sg = k.g.seam.setCol("#86b8a3");
+  ring.forEach((_, i) => {
+    const j = (i + 1) % ring.length, a = out[i], q = out[j], ia = up[i], iq = up[j], L = Math.hypot(q[0] - a[0], q[1] - a[1]);
+    sg.quadOut([a[0], T + 1, a[1]], [q[0], T + 1, q[1]], [iq[0], T + 7, iq[1]], [ia[0], T + 7, ia[1]], q[1] - a[1], 1, a[0] - q[0], [0, 0, L, 0, L, 7, 0, 7]);
+  });
+  cap(k.g.roofFlat.setCol("#b9b6b0"), up, undefined, T + 6.6);
+  footBand(k, ring, lo - 0.4, lo + 5.2, "#d9d3c5", "#efeadd");
+  roundBay(k, 293.8, -129.3, 3.2, 135, 315, lo, T - 3, 4.4, "#8fb9c0", TEAL);
+}
+
+// Wolstein Research: cream stone and white ribbons, rounded stone wall with the name on Cornell Road.
+function wolstein(k: Kit, b: Building) {
+  buildGeneric(k, { ...b, style: undefined, tint: "#f4efe2", trim: "#ece7da" }, "modern");
+}
+
+const reskin = (fk: FacadeKind, tint: string, trim = HOSP_TRIM, more: Partial<Building> = {}) => (k: Kit, b: Building) => buildGeneric(k, { ...b, style: undefined, tint, trim, ...more }, fk);
+
+// Robbins: pink-tan concrete, thin fins the full height, hardly any windows.
+function robbins(k: Kit, b: Building) {
+  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, top = lo + b.height;
+  plainBody(k, { ...b, style: undefined, tint: "#dcc6a6", trim: "#d2bf9f" }, "concrete", false);
+  for (const e of edgesOf(ring)) {
+    if (e.L < 8) continue;
+    const n = Math.round(e.L / 3.2), s = e.L / n;
+    for (let i = 0; i <= n; i++) e.F.box(k.g.plain.setCol("#cdb694"), i * s, lo + 4.4, -0.13, 0.35, top - lo - 4.4, 0.3);
+    grid(k, b, e, { w: 1.5, h: 2.2, gap: s, rows: [lo + 9.4], frame: "#6f675a", margin: 0.1 });
+    grid(k, b, e, { w: 0.8, h: 1.6, gap: s, rows: [top - 3], frame: "#6f675a", margin: 0.1 });
+    panel(k, e, 0.2, e.L - 0.2, lo + 0.9, lo + 4.2, "#3b4348", 0.06, "glass");
+  }
+}
+
+// Power plant: two tall brick stacks over the roof.
+function powerPlant(k: Kit, b: Building) {
+  buildGeneric(k, { ...b, style: undefined, tint: "#d9c6a2", trim: "#cbbd9f" }, "warehouse");
+  for (const [x, z, h, r, col, tip] of [[328.2, 53.6, 58, 2.6, "#8d5a44", "#cdb06c"], [340.2, 56.4, 64, 2.1, "#7b6c60", "#5c5650"]] as const) {
+    const y = k.world.heightAt(x, z), top = new THREE.CylinderGeometry(r * 0.8, r * 0.84, h * 0.2, 20), low = new THREE.CylinderGeometry(r * 0.84, r, h * 0.8, 20);
+    k.g.plain.setCol(col).add(low, new THREE.Matrix4().makeTranslation(x, y + h * 0.4, z));
+    k.g.plain.setCol(tip).add(top, new THREE.Matrix4().makeTranslation(x, y + h * 0.9, z));
+    low.dispose();
+    top.dispose();
+  }
+}
+
 const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w1287485113: noyes,
   w1287485113c: noyesCommons,
@@ -414,6 +566,20 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w108629794: hall("carlton"), // Michelson
   w108629799: hall("carlton"), // Kusch
   r13185170: hall("carlton"), // Glaser
+  r1544595: hospital,
+  w979435085: reskin("punched", HOSP), // Pathology
+  w985631886: reskin("punched", HOSP), // Atrium
+  w986284433: (k, b) => plainBody(k, { ...b, style: undefined, tint: "#5f8582", trim: "#35605c" }, "concrete"), // Horvitz Tower canopy
+  w993785563: reskin("punched", HOSP),
+  w993785564: reskin("punched", HOSP),
+  w108821912: brb,
+  w190818685: wolstein,
+  w108756516: robbins,
+  w108756521: reskin("warehouse", "#e3d2b0"), // Wood: tall windows between pilasters
+  w108756515: reskin("concrete", "#dcc6a6"), // Sears Tower
+  w108756517: reskin("warehouse", "#dcc8a4"), // Service Building
+  w108756514: powerPlant,
+  w108821913: reskin("concrete", "#e0dccf"), // Nursing
 };
 
 /** Builds `b` if this file models it. */
