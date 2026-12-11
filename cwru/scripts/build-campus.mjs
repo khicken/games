@@ -1275,6 +1275,10 @@ function stairsInfo() {
     console.warn("  stairs fallback:", f.name || f.near.join(","));
     paths.push({ pts: f.ll.map(([la, lo]) => xz(la, lo)), width: f.w, kind: "steps", name: f.name, _f: 0, _t: { highway: "steps", step_count: String(f.n), _bits: f.bits } });
   }
+  // Hovorka Hall: the sandstone steps from Adelbert Road's sidewalk up to the walk before the doors, a landing between
+  // the two flights (Fall 2026 county aerial; OSM has none).
+  if (!paths.some((p) => p.kind === "steps" && p.pts.some(([x, z]) => Math.hypot(x - 114, z + 15) < 8)))
+    paths.push({ pts: [[116.2, -18], [111.26, -12.79]], width: 12.2, kind: "steps", _f: 0, _t: { highway: "steps", step_count: "6", surface: "stone", _flat: [2, 5.7] } });
   // small shelters a covered flight runs through (the Elephant Stairs' roofed landings are mapped as
   // amenity=shelter buildings): world-stairs.ts builds those landings, a solid box would block the stairs
   const covered = paths.filter((p) => p.kind === "steps" && p._t?.covered === "yes");
@@ -1293,7 +1297,7 @@ function stairsInfo() {
     if (/^(sett|paving_stones|stone|granite|cobblestone)/.test(t.surface || "") || t.material === "granite") bits |= 16;
     if (t.incline === "down") bits |= 32;
     const n = Math.min(400, Math.max(0, Math.round(+t.step_count || 0)));
-    out.push([i, n, bits]);
+    out.push([i, n, bits, ...(t._flat || [])]);
   });
   console.log(`  stairs: ${out.length} steps ways, ${out.filter((s) => s[1]).length} with step_count, ${out.reduce((a, s) => a + s[1], 0)} steps counted`);
   return out;
@@ -1384,7 +1388,7 @@ export interface CampusExtra {
   /** Coarse ground beyond the map (5 km past each edge), same datum as the terrain. Row-major from (x0, z0). */
   far: { step: number; x0: number; z0: number; cols: number; rows: number; h: Float32Array; lake: number };
   /** OSM steps tags per steps path: step_count (0 = unknown), bits 1/2 handrail left/right, 4 covered, 8 wood, 16 stone, 32 incline down. */
-  stairs: { path: number; steps: number; bits: number }[];
+  stairs: { path: number; steps: number; bits: number; flat?: [number, number] }[];
   /** Baked heights per path vertex (rail top for rail, deck top for bridges), or null (draped on the terrain). */
   pathY: (Float32Array | null)[];
   /** Street cross-section per road path (lane tokens, see laneSection in build-campus.mjs), or null. */
@@ -1507,7 +1511,7 @@ function decode(): { data: CampusData; extra: CampusExtra } {
   };
   return {
     data: { origin: j.origin, bounds: j.bounds, terrain: { step: t.step, cols: t.cols, rows: t.rows, h }, buildings, paths, areas, trees, props, zones: j.zones, spawn: j.spawn },
-    extra: { pathFlags, waterY, elev0: j.e0, streams, far, stairs: ((j.sx || []) as number[][]).map(([path, steps, bits]) => ({ path, steps, bits })), pathY, lanes: rp.map((p) => p.m ?? null), ground },
+    extra: { pathFlags, waterY, elev0: j.e0, streams, far, stairs: ((j.sx || []) as number[][]).map(([path, steps, bits, f0, f1]) => ({ path, steps, bits, ...(f1 ? { flat: [f0, f1] as [number, number] } : {}) })), pathY, lanes: rp.map((p) => p.m ?? null), ground },
   };
 }
 

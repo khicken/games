@@ -18,6 +18,8 @@ export interface StairInfo {
   path: number;
   steps: number;
   bits: number;
+  /** A level landing along the way: from, to (m from the bottom). */
+  flat?: [number, number];
 }
 
 export interface Stairs {
@@ -223,6 +225,7 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
     // depth pulls risers downhill (treads rise above the ground, never sink into it)
     if (st.bits & 4) for (const c of pl.corners) if (c.zone) c.zone = Math.max(c.zone, LANDING_R); // the whole deck is level
     for (let pass = 0; pass < 3; pass++) {
+      if (st.flat) for (let k = 1; k <= N; k++) if (sR[k] > st.flat[0] && sR[k] < st.flat[1]) sR[k] = st.flat[0];
       for (const c of pl.corners) if (c.zone) for (let k = 1; k <= N; k++) if (sR[k] > c.s - c.zone && sR[k] < c.s + c.zone) sR[k] = c.s - c.zone;
       sR[N] = Math.min(sR[N], pl.L - MIN_TREAD * 0.5);
       for (let k = N - 1; k >= 1; k--) sR[k] = Math.min(sR[k], sR[k + 1] - MIN_TREAD);
@@ -439,6 +442,7 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
     }
     // landing pads: from each end the paving eases from the tread down (or up) to the walk it meets
     for (const top of [false, true]) {
+      if (st.flat && !top) continue; // broad steps on a sloping walk: the first riser stands on the paving
       const e = pl.at(top ? pl.L : 0), d = top ? 1 : -1, y = yT(top ? N : 0), ux = e.tx * d, uz = e.tz * d;
       let drop = 0; // a long way down to the walk takes a longer ramp (about 1 in 2)
       for (const b of [-1, 0, 1]) drop = Math.max(drop, y - terrain.at(e.x + ux * PAD_L - uz * hw * b, e.z + uz * PAD_L + ux * hw * b));

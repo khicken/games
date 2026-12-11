@@ -23,7 +23,8 @@ const EAST: XZ[] = [[157, 374], [163.3, 369], [165.5, 371.3], [171.1, 366.4], [1
 const LOW: XZ[] = [[125.2, 372.4], [145.4, 395.2], [162.4, 379.8], [157, 374], [143, 357.5], [126, 370.5]];
 const ARENA: XZ[] = [[213.9, 239.2], [166.2, 316.4], [169.1, 318.6], [194.5, 334.5], [216.1, 337.1], [225.1, 322], [250.4, 281.4], [259.3, 266.9]];
 const LEANTO: XZ[] = [[225.1, 322], [230.9, 325.3], [256.2, 285.4], [250.4, 281.4]];
-const PROW: XZ[] = [[70.6, 330.6], [76.4, 327], [84.6, 337.4], [79, 340.6]];
+const PROW: XZ[] = [[73.2, 332.7], [78.3, 328.4], [84, 335.4], [79.1, 339.4]]; // gravel-roofed box at the wall's foot, its corners from the Fall 2026 county aerial
+const WELL: XZ[] = [[73.2, 332.7], [70.2, 329.5], [74.3, 326]]; // white screen round the chiller beside it
 
 const mid = (w: Wall): XZ => [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
 
@@ -134,12 +135,6 @@ function mlkSide(k: Kit, gym: XZ[], isMlk: (w: Wall) => boolean, q: number, base
     const a = at(L * 0.42), c = at(L - 1);
     win(k, F, { x0: Math.min(a, c), x1: Math.max(a, c), y0: top - 2.6, y1: top - 0.5 }, -0.04, { cols: 16, rows: 2, frame: "#8fb7b4", depth: 0.02, t: 0.1 });
     for (let yy = gr + 8.2; yy < top; yy += 1.9) F.box(P.setCol("#a69882"), L / 2, yy, 0, L, 0.04, 0.03);
-    // low brick wall across the corner
-    const s = at(1), e = at(17), zz = -8;
-    bare(k.g.buff.setCol(BRICK), () => F.box(k.g.buff, (s + e) / 2, base, zz, Math.abs(e - s), gr + 2.2 - base, 0.4));
-    F.box(k.g.ashlar.setCol(STONE), (s + e) / 2, gr + 2.2, zz, Math.abs(e - s) + 0.1, 0.12, 0.5);
-    const K = (lx: number, lz: number): XZ => { const v = F.p(lx, 0, lz); return [v[0], v[2]]; };
-    for (const col of polyColliders(positive([K(s, zz - 0.2), K(e, zz - 0.2), K(e, zz + 0.2), K(s, zz + 0.2)]), undefined, base, gr + 2.3, 0.4)) k.colliders.push(col);
   }
   const r = positive(PROW), T = q + 3.3;
   for (let i = 0; i < 4; i++) {
@@ -150,4 +145,10 @@ function mlkSide(k: Kit, gym: XZ[], isMlk: (w: Wall) => boolean, q: number, base
   }
   flatTop(k, r, T, 0.2, "#cfd5d8");
   for (const c of polyColliders(r, undefined, base, T, 0.6)) k.colliders.push(c);
+  for (let i = 1; i < WELL.length; i++) {
+    const w = wallAt(WELL[i - 1], WELL[i]), K = (lx: number, lz: number): XZ => { const v = w.F.p(lx, 0, lz); return [v[0], v[2]]; };
+    w.F.box(P.setCol("#dfe4e6"), w.L / 2, base, 0, w.L, q - 6.2 - base, 0.2);
+    for (const c of polyColliders(positive([K(0, -0.1), K(w.L, -0.1), K(w.L, 0.1), K(0, 0.1)]), undefined, base, q - 6.2, 0.4)) k.colliders.push(c);
+  }
+  wallAt([73, 330.3], [75, 328.6]).F.box(k.g.steel.setCol("#b9c2c8"), 1.3, base, 0, 2.2, q - 7.2 - base, 2);
 }
