@@ -35,5 +35,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
 - On the way in, while the screen is black, the game's own camera takes four 120 degree pictures (one per wall of the
   room) from just outside the building into one 2048 x 1280 target. About 30 ms (80 the first time). Freed on exit.
 - The `window`, `view` and front-door `panel` materials of the rooms show it, by direction you look, with a little shift
-  along the wall. Right place, hour and weather at the moment you came in; it does not move or change until you leave.
+  along the wall. Right place, hour and weather; retaken about every 12 minutes of game clock. Nothing moves in it, and a change of weather shows at the next retake.
 - If it fails, the panes keep their painted view.
+
+## Still open
+- Tint and mirror of real curtain walls not checked against photos.
+- A room behind glass is the same made-up kind for every building of its type; it does not match that building's walk-in room.

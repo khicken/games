@@ -6,6 +6,10 @@ import { covenant, thwing } from "./north2-euclid";
 import { tinkham } from "./north2-tink";
 import { lewis } from "./north2-pbl";
 import { moca, uptown } from "./north2-uptown";
+import { dively, gund } from "./north2-bell";
+import { allen, cmaHall } from "./north2-civic";
+import { natural } from "./north2-nature";
+import { greyHouse, tanHouse } from "./north2-dorms";
 import { clark, guilford, harkness, haydn, matherHouse, memorial } from "./north2-mather";
 
 export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined> = {
@@ -23,5 +27,22 @@ export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined>
   w174828095: uptown,
   w174828096: uptown,
   w190818686: moca,
+  w108349143: gund,
+  w108358035: dively,
+  w109114109: cmaHall,
+  w108445641: allen,
+  r1548581: natural,
+  w108349150: tanHouse,
+  w108349156: tanHouse,
+  w108349139: tanHouse,
+  w108335022: tanHouse,
+  w108291897: greyHouse,
+  w108291896: greyHouse,
+  w108291893: greyHouse,
+  w108291895: greyHouse,
+  w108334915: greyHouse,
+  w108334916: greyHouse,
+  w108334917: greyHouse,
+  w108334919: greyHouse,
 };
 export type { XZ };

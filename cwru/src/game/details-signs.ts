@@ -235,6 +235,20 @@ function buildingSigns(s: Site, doors: (b: Building) => XZ | null) {
         bump(s, "signsNoBuilding");
         continue;
       }
+      // street number on a small plate beside the main door
+      const num = addr && /^\d+/.exec(addr)?.[0], dr = num ? s.doors.find((q) => q.b === b && q.main && q.kind !== "model") : undefined;
+      if (num && dr) {
+        const tx = -dr.nz, tz = dr.nx, k = -(dr.w / 2 + 0.55), plate = s.boards.board("num" + num, 0.46, 0.18, (g, w, h) => {
+          g.fillStyle = NAVY;
+          g.fillRect(0, 0, w, h);
+          g.fillStyle = "#ffffff";
+          g.textAlign = "center";
+          g.font = `700 13px ${face("ui")}`;
+          g.fillText(num, w / 2, 14, w - 4);
+        }, 200);
+        s.boards.face(plate, dr.x + tx * k + dr.nx * 0.05, s.terrain.at(dr.x + dr.nx * 1.2, dr.z + dr.nz * 1.2) + dr.rise, dr.z + tz * k + dr.nz * 0.05, yawTo(dr.nx, dr.nz), 0, 2.2, 0);
+        bump(s, "plates");
+      }
       const at = signSpot(s, b, doors(b), addr ? STREET_LONG(addr) : undefined);
       if (!at) continue;
       buildPanel(s, at.x, at.z, yawTo(at.tx, at.tz), head, sub, [{ name: head, addr }], res);
@@ -276,17 +290,11 @@ function totem(s: Site, t: Totem) {
   const b = s.boards.board("totem:" + t.area + t.to.map((a) => a.join("")).join("|"), 0.57, navyH, (c, w, h) => {
     c.fillStyle = NAVY;
     c.fillRect(0, 0, w, h);
-    // plain ray tile on top
-    c.strokeStyle = "#ffffff";
-    c.lineWidth = 1.2;
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI * (1.08 + (i / 6) * 0.84);
-      c.beginPath();
-      c.moveTo(w / 2 + Math.cos(a) * 4, 26 + Math.sin(a) * 4);
-      c.lineTo(w / 2 + Math.cos(a) * 15, 26 + Math.sin(a) * 15);
-      c.stroke();
-    }
-    c.strokeRect(w / 2 - 18, 5, 36, 24);
+    // plain name tile on top (the real sign has the university's mark here)
+    c.fillStyle = "#ffffff";
+    c.textAlign = "center";
+    c.font = `700 15px ${face("ui")}`;
+    c.fillText("CWRU", w / 2, 23);
     c.fillStyle = t.band;
     c.fillRect(0, 36, w, 13);
     c.fillStyle = "#ffffff";
@@ -481,7 +489,7 @@ const GATES: { x: number; z: number; to: XZ; w: number }[] = [
 ];
 function gateways(s: Site) {
   for (const gt of GATES) {
-    const at = s.map.spot(gt.x, gt.z, gt.w * 0.42, B_BUILD | B_ROAD | B_PATH | B_WATER, 26);
+    const at = s.map.spot(gt.x, gt.z, gt.w < 6 ? gt.w * 0.5 + 0.9 : gt.w * 0.42, B_BUILD | B_ROAD | B_PATH | B_WATER, 26);
     if (!at) continue;
     const [x, z] = at, yaw = yawTo(gt.to[0] - x, gt.to[1] - z), y = s.terrain.at(x, z), W = gt.w, k = new Kit();
     const STONE = 0xd9d2c0, CAP = 0xe6e0d1;
@@ -508,18 +516,8 @@ function gateways(s: Site) {
     const b = s.boards.board("gate" + W, W, 1.25, (c, w, h) => {
       c.fillStyle = "#0536a0";
       c.fillRect(0, 0, w, h);
-      c.strokeStyle = c.fillStyle = "#ffffff";
-      c.lineWidth = 3;
-      const q = h * 0.62, y0 = (h - q) / 2, x0 = h * 0.3;
-      c.strokeRect(x0, y0, q, q);
-      for (let i = 0; i < 9; i++) {
-        const a = Math.PI * (1.06 + (i / 8) * 0.88);
-        c.beginPath();
-        c.moveTo(x0 + q / 2 + Math.cos(a) * q * 0.14, y0 + q * 0.82 + Math.sin(a) * q * 0.14);
-        c.lineTo(x0 + q / 2 + Math.cos(a) * q * 0.44, y0 + q * 0.82 + Math.sin(a) * q * 0.62);
-        c.stroke();
-      }
-      const tx = x0 + q + h * 0.28, room = w - tx - h * 0.25;
+      c.fillStyle = "#ffffff";
+      const tx = h * 0.45, room = w - tx - h * 0.4;
       let z1 = h * 0.34;
       c.font = `700 ${z1}px ${face("head")}`;
       z1 = Math.min(z1, (z1 * room) / c.measureText("CASE WESTERN RESERVE").width);

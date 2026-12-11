@@ -6,7 +6,9 @@ import * as THREE from "three";
 import type { Building, CampusData, Collider, XZ } from "./contracts";
 import { buildAuto, decalCanvas } from "./details-auto";
 import { B_PATH, Boards, Decals, doorsAt, SiteMap, Stamps, type Site } from "./details-kit";
-import { buildBusStops, buildHealthLine, buildPlaces, makeProtos } from "./details-props";
+import { buildMapped } from "./details-mapped";
+import { buildBusStops, buildPlaces, makeProtos } from "./details-props";
+import { buildGarden } from "./details-garden";
 import { buildSigns } from "./details-signs";
 import { addSnow, ENV } from "./render-env";
 import { freeCanvas } from "./sign-pack";
@@ -33,9 +35,10 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
   yield;
   buildPlaces(s, protos);
   buildBusStops(s, protos);
-  buildHealthLine(s, protos);
+  buildMapped(s, protos);
   yield;
   yield* buildAuto(s, protos);
+  yield* buildGarden(s);
   for (const p of Object.values(protos)) p.g.dispose();
   yield;
 
