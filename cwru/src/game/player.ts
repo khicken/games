@@ -308,7 +308,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       const vmax = S.sprint * 1.35;
       if (bikeV > vmax) bikeV = vmax;
     }
-    if (grounded && world.brushAt && Math.abs(bikeV) > 1) bikeV *= 1 - Math.min(0.5, world.brushAt(pos.x, pos.y, pos.z) * 0.7 * dt); // branches and hedges drag
+    if (grounded && world.brushAt && Math.abs(bikeV) > 1) bikeV *= 1 - Math.min(0.5, world.brushAt(pos.x, pos.y, pos.z) * 1.5 * dt); // branches and hedges drag
     yaw += yawRate * dt * (bikeV < 0 ? -0.6 : 1);
     if (yaw > Math.PI) yaw -= Math.PI * 2;
     if (yaw < -Math.PI) yaw += Math.PI * 2;
