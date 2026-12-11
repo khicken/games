@@ -144,7 +144,8 @@ export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
   const hard = areas.filter((a) => a.kind === "plaza" || a.kind === "parking");
   const open = (x, z) => hard.some((a) => pip(x, z, a.poly) && !(a.holes || []).some((h) => pip(x, z, h)));
   // walls a person would bump into: whole footprints, and not the parts held up in the air
-  const solids = buildings.filter((b) => !(b.minHeight >= 2.5));
+  // (the Cedar rapid station is a canopy over the platform, campus-ground.mjs: Cedar Road's sidewalks pass below)
+  const solids = buildings.filter((b) => !(b.minHeight >= 2.5) && !/Rapid Station/.test(b.name || ""));
   const inside = (b, x, z) => pip(x, z, b.poly) && !(b.holes || []).some((h) => pip(x, z, h));
   const W = segGrid(), B = new Map();
   for (const b of solids) {

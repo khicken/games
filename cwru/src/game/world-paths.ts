@@ -1,12 +1,15 @@
-// Paths: OSM ways as ribbons draped on the terrain, merged per material. Roads get lane markings,
+// Paths: streets and drives as ribbons, walks and plazas as one united surface per material (data/walks.ts, made by
+// scripts/campus-walks.mjs), all laid exactly on the terrain mesh (world-drape.ts). Roads get lane markings,
 // crossings get zebra stripes. Bridge ways follow their baked deck heights instead of the ground; railway track is
 // built by world-rail.ts. Draw order between overlapping ribbons comes from a small lift plus polygonOffset per
 // layer, so sidewalks sit on roads and markings on both. Street paint (lanes, arrows, stop bars, parking stalls) is laid
 // out by world-markings.ts from the OSM lane tags baked by build-campus.mjs.
 
 import * as THREE from "three";
-import type { CampusData, Path, XZ } from "./contracts";
+import type { CampusData, XZ } from "./contracts";
+import type { WalkSurface } from "./data/walks";
 import { addSnow, ENV } from "./render-env";
+import { createDrape, type Drape } from "./world-drape";
 import { asphaltTexture, brickPathTexture, pathTexture, plazaTexture } from "./textures";
 import type { Terrain } from "./world-geom";
 import { createPaving, type Paving } from "./world-paving";
@@ -65,18 +68,49 @@ function resample(pts: XZ[]): XZ[] {
   return out;
 }
 
-/** Builds a ribbon (triangle strip as indexed tris) along pts. uv = world xz / meters, uv1.x = distance along. */
+/** Builds a ribbon (triangle strip as indexed tris) along pts. uv = world xz / meters. */
 class RibbonBuilder {
   pos: number[] = [];
   uv: number[] = [];
-  along: number[] = [];
   idx: number[] = [];
   /** The triangles (a subset of idx) that lie on the ground: what paving.at() reads. */
   laid: number[] = [];
-  constructor(public terrain: Ground, private meters: number) {}
+  private drape: Drape;
+  constructor(public terrain: Ground, private meters: number, base: Terrain) {
+    this.drape = createDrape(base, this.pos, this.uv, this.idx, meters);
+  }
+  /** Lays a ribbon on the ground: mitred at the bends, every piece flat on its terrain triangle. */
+  private lay(pts: XZ[], halfW: number, lift: number, offset: number, sides?: Float32Array) {
+    const n = pts.length, loop = n > 3 && pts[0][0] === pts[n - 1][0] && pts[0][1] === pts[n - 1][1], i0 = this.idx.length;
+    let lx = 0, lz = 0, rx = 0, rz = 0;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], a = i ? pts[i - 1] : loop ? pts[n - 2] : null, c = i < n - 1 ? pts[i + 1] : loop ? pts[1] : null;
+      const u = a && Math.hypot(p[0] - a[0], p[1] - a[1]) > 1e-4 ? a : null, v = c && Math.hypot(c[0] - p[0], c[1] - p[1]) > 1e-4 ? c : null;
+      const l1 = u ? Math.hypot(p[0] - u[0], p[1] - u[1]) : 1, l2 = v ? Math.hypot(v[0] - p[0], v[1] - p[1]) : 1;
+      const d1x = u ? (p[0] - u[0]) / l1 : 0, d1z = u ? (p[1] - u[1]) / l1 : 0, d2x = v ? (v[0] - p[0]) / l2 : 0, d2z = v ? (v[1] - p[1]) / l2 : 0;
+      const tx = d1x + d2x, tz = d1z + d2z, tl = Math.hypot(tx, tz);
+      const nx = tl > 1e-3 ? -tz / tl : -d1z, nz = tl > 1e-3 ? tx / tl : d1x;
+      const scale = u && v ? 1 / Math.max(0.5, -nx * d1z + nz * d1x) : 1;
+      const left = sides ? sides[i * 2] : halfW, right = sides ? sides[i * 2 + 1] : halfW;
+      const ax = p[0] + nx * (offset - left) * scale, az = p[1] + nz * (offset - left) * scale, bx = p[0] + nx * (offset + right) * scale, bz = p[1] + nz * (offset + right) * scale;
+      if (i) {
+        this.drape.add([lx, lz, rx, rz, ax, az], lift);
+        this.drape.add([rx, rz, bx, bz, ax, az], lift);
+      }
+      lx = ax; lz = az; rx = bx; rz = bz;
+    }
+    for (let k = i0; k < this.idx.length; k++) this.laid.push(this.idx[k]);
+  }
+  /** Lays a flat shape (outer ring, then holes) on the ground. */
+  fill(rings: XZ[][], lift: number) {
+    const v = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z))), all = rings.flat(), i0 = this.idx.length;
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) this.drape.add([all[a][0], all[a][1], all[b][0], all[b][1], all[c][0], all[c][1]], lift);
+    for (let k = i0; k < this.idx.length; k++) this.laid.push(this.idx[k]);
+  }
   /** sides: half-widths left, right at each point of pts0 (Path.sides), instead of halfW. */
   add(pts0: XZ[], halfW: number, lift: number, offset = 0, onGround = true, sides?: Float32Array) {
     if (pts0.length < 2) return;
+    if (onGround) return this.lay(pts0, halfW, lift, offset, sides);
     if (sides) for (let i = 0; i < sides.length; i++) halfW = Math.max(halfW, sides[i]);
     let seg = 1, segS = 0; // the piece of pts0 the current point is on, and the distance to its start
     const pts = resampleDraped(pts0, this.terrain, halfW, offset);
@@ -120,7 +154,6 @@ class RibbonBuilder {
         const y = this.terrain.at(x, z) + lift;
         this.pos.push(x, y, z);
         this.uv.push(x / this.meters, z / this.meters);
-        this.along.push(s, f);
       }
       if (i > 0) {
         const k0 = base + (i - 1) * cols, k1 = base + i * cols;
@@ -129,7 +162,6 @@ class RibbonBuilder {
       }
     }
     this.clearCrests(base, idxStart, lift);
-    if (onGround) for (let k = idxStart; k < this.idx.length; k++) this.laid.push(this.idx[k]);
   }
   /**
    * Vertices sit on the ground, but a triangle spanning a terrain crease (a crest between its vertices) would let
@@ -156,12 +188,12 @@ class RibbonBuilder {
     for (let i = 0; i < n; i++) P[(v0 + i) * 3 + 1] += raise[i];
   }
   /** Flat quad strip pieces (dashes, stripes): explicit corners, draped. */
-  quad(a: XZ, b: XZ, c: XZ, d: XZ, lift: number) {
+  quad(a: XZ, b: XZ, c: XZ, d: XZ, lift: number, onGround: boolean) {
+    if (onGround) return this.drape.add([a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]], lift);
     const base = this.pos.length / 3, idxStart = this.idx.length;
     for (const p of [a, b, c, d]) {
       this.pos.push(p[0], this.terrain.at(p[0], p[1]) + lift, p[1]);
       this.uv.push(p[0] / this.meters, p[1] / this.meters);
-      this.along.push(0, 0);
     }
     this.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
     this.clearCrests(base, idxStart, lift);
@@ -171,7 +203,6 @@ class RibbonBuilder {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute("uv1", new THREE.Float32BufferAttribute(this.along, 2));
     g.setIndex(this.idx);
     g.computeVertexNormals();
     // ribbons are wound consistently; force normals up if a strip came out flipped
@@ -250,7 +281,7 @@ function offsetLine(pts: XZ[], off: number): XZ[] {
 }
 
 /** Dash quads along a polyline (dash/gap in m). */
-function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: number, lift: number) {
+function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: number, lift: number, onGround: boolean) {
   const pts = resample(pts0);
   let t = 0, on = true, rem = dash;
   for (let i = 1; i < pts.length; i++) {
@@ -262,7 +293,7 @@ function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: num
       const step = Math.min(rem, L - s);
       if (on) {
         const x0 = ax + ux * s, z0 = az + uz * s, x1 = ax + ux * (s + step), z1 = az + uz * (s + step);
-        rb.quad([x0 - nx, z0 - nz], [x1 - nx, z1 - nz], [x1 + nx, z1 + nz], [x0 + nx, z0 + nz], lift);
+        rb.quad([x0 - nx, z0 - nz], [x1 - nx, z1 - nz], [x1 + nx, z1 + nz], [x0 + nx, z0 + nz], lift, onGround);
       }
       s += step;
       rem -= step;
@@ -281,21 +312,17 @@ function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: num
  * `solid`: steps paths drawn as 3D stairs by world-stairs.ts (skipped here). `pathY`: baked heights per path vertex;
  * bridge ways (flag 4) are laid on them instead of the ground, ways inside a skywalk (flag 64) are not drawn.
  */
-export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array, solid?: Set<number>, pathY?: (Float32Array | null)[], lanes?: (string | null)[]): Generator<void, Paths, void> {
+export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array, solid?: Set<number>, pathY?: (Float32Array | null)[], lanes?: (string | null)[], walks?: WalkSurface): Generator<void, Paths, void> {
   const group = new THREE.Group();
   group.name = "paths";
 
-  const asphaltRB = new RibbonBuilder(terrain, 6);
-  const concreteRB = new RibbonBuilder(terrain, 3);
-  const brickRB = new RibbonBuilder(terrain, 2);
-  const stepsRB = new RibbonBuilder(terrain, 3);
-  const cycleRB = new RibbonBuilder(terrain, 6);
-  const whiteRB = new RibbonBuilder(terrain, 1);
-  const yellowRB = new RibbonBuilder(terrain, 1);
-  const curbRB = new RibbonBuilder(terrain, 3);
-  const all = [asphaltRB, concreteRB, brickRB, stepsRB, cycleRB, whiteRB, yellowRB, curbRB];
+  const builder = (meters: number) => new RibbonBuilder(terrain, meters, terrain);
+  const asphaltRB = builder(6), concreteRB = builder(3), brickRB = builder(2), stepsRB = builder(3), cycleRB = builder(6);
+  const plazaRB = builder(4), whiteRB = builder(1), yellowRB = builder(1), curbRB = builder(3);
+  let grounded = true; // the current path lies on the terrain, not on a deck
+  const all = [asphaltRB, plazaRB, concreteRB, brickRB, stepsRB, cycleRB, whiteRB, yellowRB, curbRB];
   const decals = new DecalBuilder(terrain);
-  const paint: LinePaint = { white: (a, b, c, d, l) => whiteRB.quad(a, b, c, d, l), yellow: (a, b, c, d, l) => yellowRB.quad(a, b, c, d, l) };
+  const paint: LinePaint = { white: (a, b, c, d, l) => whiteRB.quad(a, b, c, d, l, grounded), yellow: (a, b, c, d, l) => yellowRB.quad(a, b, c, d, l, grounded) };
   const cutCurb = curbCutter(data, flags);
   const sections = data.paths.map((p, i) => (lanes?.[i] && (p.kind === "major" || p.kind === "road") ? parseSection(lanes[i]!, p.width / 2) : null));
 
@@ -307,13 +334,14 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
     yield;
     const ys = f & 4 ? pathY?.[i] : null;
     const ground: Ground = ys && ys.length === p.pts.length ? { at: heightAlong(p.pts, ys) } : terrain;
+    grounded = ground === terrain;
     for (const rb of all) rb.terrain = ground;
     decals.ground = ground;
     switch (p.kind) {
       case "major":
       case "road":
       case "service": {
-        const lift = p.kind === "service" ? 0.03 : 0.04;
+        const lift = p.kind === "service" ? 0.025 : 0.03;
         (f & 1 ? brickRB : asphaltRB).add(p.pts, hw, lift, 0, ground === terrain, p.sides); // Murray Hill Road and a few alleys are brick
         // concrete curb strip on the edges of real streets
         if (p.kind !== "service" && !(f & 8)) {
@@ -331,29 +359,29 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
         } else if (p.kind === "major" || p.width >= 9) {
           // double yellow centre + white edge lines
           if (!(f & 8)) {
-            dashes(yellowRB, offsetLine(p.pts, 0.12), 0.11, 1e9, 1, lift + 0.012);
-            dashes(yellowRB, offsetLine(p.pts, -0.12), 0.11, 1e9, 1, lift + 0.012);
+            dashes(yellowRB, offsetLine(p.pts, 0.12), 0.11, 1e9, 1, lift + 0.012, grounded);
+            dashes(yellowRB, offsetLine(p.pts, -0.12), 0.11, 1e9, 1, lift + 0.012, grounded);
           } else {
-            dashes(whiteRB, p.pts, 0.12, 3, 6, lift + 0.012);
+            dashes(whiteRB, p.pts, 0.12, 3, 6, lift + 0.012, grounded);
           }
           if (hw > 4) {
-            dashes(whiteRB, offsetLine(p.pts, hw - 0.5), 0.12, 1e9, 1, lift + 0.012);
-            dashes(whiteRB, offsetLine(p.pts, -hw + 0.5), 0.12, 1e9, 1, lift + 0.012);
+            dashes(whiteRB, offsetLine(p.pts, hw - 0.5), 0.12, 1e9, 1, lift + 0.012, grounded);
+            dashes(whiteRB, offsetLine(p.pts, -hw + 0.5), 0.12, 1e9, 1, lift + 0.012, grounded);
           }
           if (hw > 6.5) {
             // lane dividers on wide avenues (Euclid, MLK)
-            dashes(whiteRB, offsetLine(p.pts, hw / 2), 0.12, 3, 9, lift + 0.012);
-            dashes(whiteRB, offsetLine(p.pts, -hw / 2), 0.12, 3, 9, lift + 0.012);
+            dashes(whiteRB, offsetLine(p.pts, hw / 2), 0.12, 3, 9, lift + 0.012, grounded);
+            dashes(whiteRB, offsetLine(p.pts, -hw / 2), 0.12, 3, 9, lift + 0.012, grounded);
           }
         } else if (p.kind === "road" && p.width >= 6.5) {
-          dashes(yellowRB, p.pts, 0.11, 3, 6, lift + 0.012);
+          dashes(yellowRB, p.pts, 0.11, 3, 6, lift + 0.012, grounded);
         }
         break;
       }
       case "footway": {
         if (f & 2) {
           // crossing: asphalt underlay + zebra bars across the walking direction
-          asphaltRB.add(p.pts, hw, 0.045, 0, ground === terrain);
+          asphaltRB.add(p.pts, hw, 0.035, 0, ground === terrain);
           const pts = resample(p.pts);
           let acc = 0.3;
           for (let k = 1; k < pts.length; k++) {
@@ -362,36 +390,47 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
             const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * hw, nz = ux * hw;
             for (let s = acc; s < L; s += 1.1) {
               const x0 = ax + ux * s, z0 = az + uz * s, x1 = x0 + ux * 0.55, z1 = z0 + uz * 0.55;
-              whiteRB.quad([x0 - nx, z0 - nz], [x1 - nx, z1 - nz], [x1 + nx, z1 + nz], [x0 + nx, z0 + nz], 0.06);
+              whiteRB.quad([x0 - nx, z0 - nz], [x1 - nx, z1 - nz], [x1 + nx, z1 + nz], [x0 + nx, z0 + nz], 0.047, grounded);
               acc = s + 1.1 - L;
             }
             if (acc < 0) acc = 0;
           }
-        } else if (f & 1) brickRB.add(p.pts, hw, 0.06, 0, ground === terrain, p.sides); // brick / pavers only where OSM says so: the Case Quad walks are concrete
-        else concreteRB.add(p.pts, hw, 0.065, 0, ground === terrain, p.sides);
+        } else if (walks && grounded) break; // part of the united surface, below
+        else if (f & 1) brickRB.add(p.pts, hw, 0.04, 0, ground === terrain, p.sides); // brick / pavers only where OSM says so: the Case Quad walks are concrete
+        else concreteRB.add(p.pts, hw, 0.045, 0, ground === terrain, p.sides);
         break;
       }
       case "steps":
         if (!solid?.has(i)) stepsRB.add(p.pts, hw, 0.07, 0, ground === terrain);
         break;
       case "cycleway":
-        cycleRB.add(p.pts, hw, 0.055, 0, ground === terrain, p.sides);
+        if (walks && grounded && !(f & 2)) break;
+        cycleRB.add(p.pts, hw, 0.035, 0, ground === terrain, p.sides);
         break;
     }
   }
   for (const rb of all) rb.terrain = terrain;
   decals.ground = terrain;
+  grounded = true;
+  if (walks)
+    for (const [rb, list, lift] of [[concreteRB, walks.concrete, 0.045], [brickRB, walks.brick, 0.04], [cycleRB, walks.asphalt, 0.035], [plazaRB, walks.pavers, 0.04]] as const) {
+      let n = 0;
+      for (const s of list) {
+        rb.fill(s, lift);
+        if (!(++n % 200)) yield;
+      }
+    }
   stopBars(data.paths, flags, sections, paint, (i) => !!((flags[i] || 0) & 4));
   yield;
   yield* parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
 
   yield;
-  const paving = createPaving([asphaltRB, curbRB, concreteRB, brickRB, stepsRB, cycleRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
+  const paving = createPaving([asphaltRB, curbRB, plazaRB, concreteRB, brickRB, stepsRB, cycleRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
   yield;
 
   // laid patterns: cobbles round the Case Quad lawns, the bands of Toby's Plaza
-  const paversRB = new RibbonBuilder(terrain, 0.9);
-  for (const l of [...cobbleEdges(data), ...plazaBands(data)]) paversRB.add(l.pts, l.half, 0.035, l.offset);
+  const paversRB = builder(0.9);
+  for (const l of [...cobbleEdges(data), ...plazaBands(data)]) paversRB.add(l.pts, l.half, 0.049, l.offset);
   yield;
 
   const mats: THREE.Material[] = [];
@@ -423,7 +462,9 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   };
   const asphalt = asphaltTexture(), concrete = pathTexture(), brick = brickPathTexture();
   yield;
-  add(paversRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xa8a5a1, roughness: 0.9, map: plazaTexture() }), 0.5, "pavers")), 1);
+  const tiles = plazaTexture();
+  add(plazaRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: tiles }), 0.5, "plaza")), 2);
+  add(paversRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xa8a5a1, roughness: 0.9, map: tiles }), 0.5, "pavers")), 4);
   add(asphaltRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: asphalt }), 0.35, "asphalt")), 1);
   add(curbRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xc9c4ba, roughness: 0.9 }), 0.8, "curb"), 2);
   yield;

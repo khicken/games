@@ -95,6 +95,31 @@ console.log("2. Size, position and distances against the county's 2023 building 
 }
 
 // ---------------------------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------------
+console.log("3. The walk network: gaps, pinches and dead ends (walk-network.mjs)");
+{
+  const { walkNetwork } = await import("./walk-network.mjs"), { walkSurface } = await import("../src/game/data/walks.ts"), { DOORS } = await import("../src/game/data/doors.ts");
+  const net = walkNetwork(CAMPUS, CAMPUS_EXTRA.pathFlags, Object.values(DOORS).flat(), walkSurface());
+  // Walks that really end there: [x, z, why]. All compared with the county's Fall 2026 aerial.
+  const REAL = [
+    [-129, -153, "Euclid's median: the crossing's two halves meet on it"], [-525, -834, "Rockefeller Park trail ends in the woods"],
+    [-169, -792, "Botanical Garden bed"], [-185, -819, "garden ring, ends at the fountain bed"], [-232, -877, "garden"], [-278, -932, "garden"], [-410, -777, "garden"],
+    [305, -721, "stops at the hedge behind the lot"], [540, -1325, "lawn between it and the street"], [-628, -991, "lawn between two yards"],
+    [591, 365, "the tennis courts' gate"], [234, 336, "service yard"], [269, 260, "service yard by the tracks"], [202, -1023, "spur to the dining hall's side door"],
+    [401, -946, "the Village's bench court"], [-317, -616, "under the building's bridge"], [-363, -275, "woods over the lagoon"], [-117, -313, "Severance's loading dock"],
+    [-9, -1193, "house garden"], [453, -339, "the lot's edge, not mapped"], [-257, 806, "stub street at the tracks"], [270, 430, "the rapid station's fence"],
+    [270, -771, "back lot"], [-628, 248, "plaza of the clinic garage"], [-663, 473, "gate in a fence"], [960, -109, "drive ramp, not mapped"], [57, 579, "back yard"],
+    [-655, 110, "clinic plaza, not mapped"], [-674, -1074, "school yard"], [-685, -1109, "school yard"], [-687, -1143, "garage forecourt, not mapped"], [-181, -1071, "yard gate"],
+    [490, 208, "squeezed between a wall and the planting strip"], [481, 221, "the same strip"], [271, -143, "squeezed past the tower's corner"], [-225, 732, "squeezed past a wall"],
+    [650, -23, "house corner on the sidewalk"], [749, -369, "house on the sidewalk"], [-488, -760, "squeezed past a wall"],
+  ];
+  const ok = (g) => REAL.some(([x, z]) => Math.hypot(g.x - x, g.z - z) < 3);
+  const rows = [...net.gaps.map((g) => [g, `${g.d.toFixed(1)} m short of a ${g.to}`]), ...net.dead.map((g) => [g, "goes nowhere"]), ...net.pinched.map((g) => [g, `${g.w.toFixed(1)} m wide`]), ...net.notches.map((g) => [g, "notch at a joint"])].filter(([g]) => !ok(g));
+  for (const [g, why] of rows.slice(0, ALL ? 999 : 20)) console.log(`  ${g.cross ? "crossing" : "walk"} ${g.name || ""} at ${Math.round(g.x)},${Math.round(g.z)}: ${why}`);
+  console.log(`  ${rows.length} breaks in ${net.ends} walk ends (${REAL.length} known real ends)`);
+  failed += rows.length;
+}
+
 if (URL_) {
   const { chromium } = await import("playwright-core");
   const exe = "C:/Program Files/Google/Chrome/Application/chrome.exe";
@@ -111,7 +136,7 @@ if (URL_) {
 
   const doors = Object.values((await import("../src/game/data/doors.ts")).DOORS).flat();
   const { readFileSync, writeFileSync } = await import("node:fs");
-  console.log("3. Everything drawn 0.3-2 m above the ground, against pavement");
+  console.log("4. Everything drawn 0.3-2 m above the ground, against pavement");
   const hits = await page.evaluate(({ src, flags }) => {
     const C = window.__cwru, data = C.world.data, pave = eval("(" + src + ")")(data, flags);
     const SKIP = /ground|path|grass|tree|leaf|leaves|sky|cloud|water|rain|snow|stairs|rail|bridge|life|squirrel|label|player|remote|street-symbols|crowd|people|npc|flag|far|lamp-map|glow|beam|marker|bikes|scooter|shuttle|sun|star|bird|dust|interior|room/i;
@@ -186,7 +211,7 @@ if (URL_) {
   const bad = rows.filter((r) => r.m2 >= 0.12 && r.d > TOL && !ALLOW.some(([x, z, q]) => Math.hypot(r.x - x, r.z - z) < q) && !atDoor(r) && !gateArm(r));
   for (const r of ALL ? bad : bad.slice(0, 40)) console.log(`  ${r.mesh.slice(0, 30).padEnd(30)} ${r.m2.toFixed(1).padStart(6)} m2 ${r.d.toFixed(2)} m deep ${r.up.toFixed(1)} m tall at ${Math.round(r.x)},${Math.round(r.z)} on ${r.on} ${r.near ? "| " + r.near : ""}`);
   console.log(`  ${bad.length} things stand on pavement, ${bad.reduce((s, r) => s + r.m2, 0).toFixed(0)} m2 (${hits.meshes} meshes, ${hits.tris} triangles read)`);
-  console.log("4. Outdoor stairs: both ends against the walk they meet");
+  console.log("5. Outdoor stairs: both ends against the walk they meet");
   const flights = await page.evaluate(({ src, flags }) => {
     const C = window.__cwru, W = C.world, data = W.data, pave = eval("(" + src + ")")(data, flags);
     const inR = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
@@ -221,6 +246,29 @@ if (URL_) {
   for (const r of badS.slice(0, ALL ? 999 : 20)) console.log(`  ${r[0].slice(0, 30).padEnd(30)} at ${Math.round(r[1])},${Math.round(r[2])}  lip ${(r[3] * 100).toFixed(0)} cm  gap to paving ${r[4].toFixed(1)} m  (flight rises ${r[5].toFixed(1)} m)`);
   console.log(`  ${badS.length} of ${flights.length} stair ends do not meet their walk cleanly`);
   failed += badS.length;
+  console.log("6. Steps of over 5 cm along a walk (on top of a 1:3 slope)");
+  const steps = await page.evaluate((flags) => {
+    const W = window.__cwru.world, data = W.data, out = [];
+    const flight = data.paths.filter((p) => p.kind === "steps" || p.kind === "rail");
+    const near = (x, z) => flight.some((p) => p.pts.some((b, i) => { if (!i) return false; const a = p.pts[i - 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < p.width / 2 + 1; }));
+    data.paths.forEach((p, i) => {
+      if (!["footway", "path", "cycleway"].includes(p.kind) || flags[i] & (4 | 32 | 64)) return;
+      let worst = null;
+      for (let k = 1; k < p.pts.length; k++) {
+        const a = p.pts[k - 1], b = p.pts[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l < 0.2) continue;
+        for (let s = 0.1; s < l - 0.1; s += 0.16) {
+          const at = (d) => W.heightAt(a[0] + ((b[0] - a[0]) * (s + d)) / l, a[1] + ((b[1] - a[1]) * (s + d)) / l), j = Math.abs(at(0.08) - at(-0.08));
+          if (j > 0.05 + 0.16 * 0.33 && (!worst || j > worst[3])) { const x = a[0] + ((b[0] - a[0]) * s) / l, z = a[1] + ((b[1] - a[1]) * s) / l; if (!near(x, z)) worst = [p.name || "walk", x, z, j]; }
+        }
+      }
+      if (worst) out.push(worst);
+    });
+    return out;
+  }, [...CAMPUS_EXTRA.pathFlags]);
+  for (const r of steps.sort((a, b) => b[3] - a[3]).slice(0, ALL ? 999 : 20)) console.log(`  ${r[0]} at ${r[1].toFixed(0)},${r[2].toFixed(0)}: ${(r[3] * 100).toFixed(0)} cm`);
+  console.log(`  ${steps.length} walks with a step`);
+  failed += steps.length;
   if (process.argv.includes("--learn")) {
     // terraces, porches and plinths that a model really builds beyond its footprint: walks stop at them (campus-pavement.mjs)
     const file = new URL("./campus-solids.json", import.meta.url), old = process.argv.includes("--fresh") ? [] : JSON.parse(readFileSync(file, "utf8"));
