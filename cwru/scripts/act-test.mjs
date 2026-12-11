@@ -379,7 +379,7 @@ check("next to the parked scooter the prompt says E Ride scooter", /Ride scooter
 await key(A, "e");
 await sleep(500);
 sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle }));
-check("E gets back on it", sa.riding && sa.veh === "scooter", JSON.stringify(sa));
+check("E gets back on it", sa.riding && sa.veh === "scooter", JSON.stringify([sa, await W(A, () => [window.__cwru.ix.now?.label, window.__cwru.bikes.hud(), window.__cwru.player.crawling, window.__cwru.player.state])]));
 await key(A, "e");
 await sleep(400);
 
@@ -536,13 +536,16 @@ check("E picks the board up", !sa.riding && sa.kind === "none", JSON.stringify(s
     player.avatar.root.traverse((o) => o.isSkinnedMesh && legs.push(...o.skeleton.bones));
     // a clear straight 12 m: step along until a plain walk covers its full distance
     let ox = sx, oz = sz;
+    // the crouch flag toggles on change, so find the value that leaves you standing
+    let crawl = false;
     const run = ({ run = false, jabs = [], T = 2, stopAt = 99 }) => {
       player.teleport(ox, oz, yaw);
       let at = null, max = 0, feet = 0, n = 0, prev = null;
       for (let i = 0; i < T * 60; i++) {
         const t = i / 60;
-        const I = { moveX: 0, moveY: t < stopAt ? 1 : 0, run, jump: false, crawl: player.crawling, primary: jabs.some((x) => Math.abs(x - t) < 1 / 120), guard: false, interact: false, grab: false, lookX: 0, lookY: 0, zoom: 0, emote: null, map: false, chat: false, menu: false, device: "keyboard" };
+        const I = { moveX: 0, moveY: t < stopAt ? 1 : 0, run, jump: false, crawl, primary: jabs.some((x) => Math.abs(x - t) < 1 / 120), guard: false, interact: false, grab: false, lookX: 0, lookY: 0, zoom: 0, emote: null, map: false, chat: false, menu: false, device: "keyboard" };
         player.update(1 / 60, I, yaw);
+        if (player.crawling) crawl = !crawl;
         max = Math.max(max, player.state.speed);
         if (t >= stopAt && !at) at = { x: player.state.x, z: player.state.z };
         if (player.state.anim === "jab") {

@@ -13,6 +13,8 @@ import { pointIn } from "./buildings-shape";
 import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type OutDoor, type RoomExit, type Station } from "./interiors-build";
 import type { OutsideView } from "./interiors-view";
 import { npcLook } from "./life-npcs";
+import { insidePerson, tipFor } from "./people-lines";
+import type { Person } from "./person-card";
 
 export { POCKET_Y } from "./interiors-build";
 
@@ -44,6 +46,8 @@ export interface Interiors {
   /** life.ts act hook: an interior station that maps to a life action, "none" to block outdoor actions, null outside. */
   actHook(): { act: "coffee" | "use"; place?: string } | "none" | null;
   npcTags(maxD?: number): readonly InteriorTag[];
+  /** Everybody in this room, for the look-at card. */
+  people(): readonly Person[];
   /** dev / tests */
   enter(bid?: string): boolean;
   exit(): void;
@@ -279,7 +283,8 @@ export function createInteriors(o: {
   scene.add(glow);
 
   // ---- NPCs inside (made on entry, freed on exit) ----
-  let npcs: { av: AvatarX; sit: boolean; name: string; bubble: string | null; bubbleT: number; pos: THREE.Vector3 }[] = [];
+  let npcs: { av: AvatarX; sit: boolean; name: string; bubble: string | null; bubbleT: number; pos: THREE.Vector3; card: Person }[] = [];
+  const cards: Person[] = [];
   const tags: InteriorTag[] = [];
   // one a frame: an avatar takes ~10 ms to build, and a dozen at once froze the fade
   let coming: Built | null = null;
@@ -297,7 +302,9 @@ export function createInteriors(o: {
       av.update(0.016, sp.sit ? "sit" : "idle", 0);
       B.it.group.add(av.root);
       const [wx, wz] = toWorld(B, sp.x, sp.z);
-      npcs.push({ av, sit: sp.sit, name: sp.name, bubble: null, bubbleT: 0, pos: new THREE.Vector3(wx, POCKET_Y + sp.y + av.height + 0.35 - (sp.sit ? 0.45 : 0), wz) });
+      const who = insidePerson(sp.name, sp.seed, sp.sit, npcs.length, (nm) => npcs.some((n) => n.name === nm));
+      const card: Person = { key: "int-npc-" + npcs.length, name: who.name, x: wx, y: POCKET_Y + sp.y, z: wz, h: av.height - (sp.sit ? 0.45 : 0), line: () => who.line, tip: who.job ? "" : tipFor(sp.seed), met: false };
+      npcs.push({ av, sit: sp.sit, name: who.name, card, bubble: null, bubbleT: 0, pos: new THREE.Vector3(wx, POCKET_Y + sp.y + av.height + 0.35 - (sp.sit ? 0.45 : 0), wz) });
     }
   };
   const freeNpcs = () => {
@@ -317,12 +324,16 @@ export function createInteriors(o: {
   let autoT = 0;
   const evq: GameEvent[] = [];
 
+  /** Pictures of the campus for the room's windows (interiors-view.ts). */
+  const lookOut = (B: Built) => {
+    const p = B.door;
+    o.outside?.shoot({ poly: p.b.poly, door: p.doors[0].d, yaw: p.yaw, room: B.it.group.localToWorld(new THREE.Vector3((B.it.x0 + B.it.x1) / 2, 0, B.it.d / 2)), depth: B.it.d, hide: [player.avatar.root, glow, B.it.group] });
+  };
   const doEnter = (D: Door) => {
     const B = getBuilt(D.place);
     cur = B;
     lastDoor = D;
-    const md = D.place.doors[0].d;
-    o.outside?.shoot({ poly: D.b.poly, door: md, yaw: D.place.yaw, room: B.it.group.localToWorld(new THREE.Vector3((B.it.x0 + B.it.x1) / 2, 0, B.it.d / 2)), depth: B.it.d, hide: [player.avatar.root, glow] });
+    lookOut(B);
     scene.add(B.it.group);
     world.setCollisionExt(ext);
     hideOutdoors(B.it.group);
@@ -404,6 +415,11 @@ export function createInteriors(o: {
     },
     update(dt, I) {
       const out = evq.splice(0);
+      if (cur && o.outside?.stale()) {
+        showOutdoors();
+        lookOut(cur);
+        hideOutdoors(cur.it.group);
+      }
       // fade
       if (fadeT > 0) {
         fadeT -= dt;
@@ -511,7 +527,7 @@ export function createInteriors(o: {
           }
         }
         if (station && station.kind !== "coffee" && station.kind !== "use") {
-          promptLabel = station.label;
+          promptLabel = station.kind === "say" && station.npc !== undefined && npcs[station.npc] ? `Talk to ${npcs[station.npc].name}` : station.label;
           if (I.interact) {
             I.interact = false;
             const s = station;
@@ -525,6 +541,7 @@ export function createInteriors(o: {
               const n = npcs[s.npc];
               n.bubble = s.lines![Math.floor(Math.random() * s.lines!.length)];
               n.bubbleT = 4.5;
+              n.card.met = true;
               out.push({ t: "say", who: n.name, text: n.bubble, x: n.pos.x, y: n.pos.y, z: n.pos.z });
             }
           }
@@ -573,6 +590,11 @@ export function createInteriors(o: {
         tags.push({ key: "int-npc-" + i, pos: n.pos, name: n.name, bubble: n.bubble });
       });
       return tags;
+    },
+    people() {
+      cards.length = 0;
+      if (cur) for (const n of npcs) cards.push(n.card);
+      return cards;
     },
     enter(bid) {
       let D: Door | undefined;
