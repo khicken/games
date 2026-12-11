@@ -91,5 +91,26 @@ Code: landmarks-quad-list.ts (one entry per building), landmarks-quad-halls.ts (
 - Crawford (w108445643): white precast tower, windows in threes between broad upright piers, dark glass ground floor.
 - Adelbert Gym (r20976251): orange-red BRICK (the game had stone), a big arched window in each gable. Steel tower frame and
   scaffold at the Adelbert Road end for the DiSanto Arena work: position and size are a guess.
-- Not redone this pass: Bingham (close already), think[box], Veale, Kelvin Smith Library, Adelbert Hall, Amasa Stone Chapel,
-  Severance, Michelson. Bingham's real brick is browner, with a stone basement and wide many-paned white windows.
+
+## Second pass, 11 December 2026
+- Susi ramp to MLK (landmarks-quad-ramp.ts): traced from the Cuyahoga County fall 2026 aerial: switchback walk from the MLK
+  sidewalk up to the terrace. Guesses: handrail design, the last link to the sidewalk. A narrow strip beside the Susi wall may be
+  stairs; left as a planted slope. Old trees cleared for the site are removed in scripts/build-trees.mjs (SUSI polygon).
+- Tomlinson: the low annex on its south-west side was demolished for Susi (aerial); removed.
+- Adelbert Hall (landmarks-quad-adelbert.ts): tan sandstone with red bands, tall centre tower, pillared stone porch lettered
+  ADELBERT COLLEGE, bays, dormers, steep slate roof. Photo. The back (Adelbert Road) is less sure.
+- Amasa Stone Chapel (landmarks-quad-amasa.ts): grey-cream limestone, pinnacled tower at the front corner with the door in it,
+  big pointed window, side porch. Photo. Roof still reads darker and bluer than the real grey-brown.
+- Veale Center (landmarks-quad-veale.ts): was one flat three-storey block. Now roof heights from the 2019 LiDAR: long green
+  metal ridge roof over the arena (13 to 22 m), two-storey brick lobby with a square tower and green cap, VEALE CENTER over white
+  doors (Commons photo), and the MLK side from Street View, May 2026: blank brick pool wall, white glass corner box (it stands
+  outside the OSM outline, at about (77,333)), long tan concrete wall with two white strips. The sunburst logo on the box is left
+  off (it is the university's mark). Guess: the arena's side walls and their small high windows; no photo found.
+- Bingham: big white many-paned windows, sandstone base and band, west wings 15 m and east wing 12 m high (LiDAR). Street View 2017.
+- Hovorka Atrium: clear glass in a white steel grid, white canopy, sandstone name block in the walk (blank dark plaque). The real
+  approach climbs two broad flights of stone steps from Adelbert Road; the game's ground is flat there (place's).
+- Michelson-Morley Fountain: was a generic round fountain. Now the tall steel "lipstick" on its stone mound at (-52,21.4), with
+  the new curved bench wall (fall 2026 aerial). Pillar height 8.4 m is worked out from Street View.
+- think[box]: no outside photo found (Street View is all indoors); unchanged. Kelvin Smith Library: matches its photo; unchanged.
+- Night look at Strosacker and Nord, 21:00: entrances lit and readable. Raised Strosacker's letters clear of the canopy; counted
+  Nord as a laboratory building so more of its windows are lit at night.
