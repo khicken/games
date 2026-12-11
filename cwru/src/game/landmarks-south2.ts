@@ -7,6 +7,7 @@ import { Frame, type V3 } from "./buildings-geo";
 import { band, cap, groundRange, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
 import { clean, offset, polyColliders, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
+import { pavementOf } from "./pavement";
 import { textSign } from "./landmarks-quad-kit";
 import { colBox, colStrip, signAt, windowQ } from "./landmarks-kit";
 import { littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
@@ -95,9 +96,14 @@ export function canopy(k: Kit, e: Edge, x0: number, x1: number, d: number, y: nu
   if (!posts) return;
   const n = Math.max(1, Math.round((x1 - x0) / 5));
   for (let j = 0; j <= n; j++) {
-    const x = x0 + 0.25 + ((x1 - x0 - 0.5) * j) / n, w = e.F.p(x, 0, -d + 0.25), gy = k.world.heightAt(w[0], w[2]);
-    e.F.box(k.g.plain.setCol(col), x, gy - 0.2, -d + 0.25, 0.16, y - gy + 0.2, 0.16);
-    colBox(k, e.F, x, -d + 0.25, 0.2, 0.2, gy, y);
+    const x = x0 + 0.25 + ((x1 - x0 - 0.5) * j) / n;
+    // a post that would stand on a drive or walk moves in towards the wall, or is left out
+    let o = d - 0.25, w = e.F.p(x, 0, -o);
+    while (o > 0.5 && !pavementOf(k.world.data).clear(w[0], w[2], 0.2)) w = e.F.p(x, 0, -(o -= 0.25));
+    if (o <= 0.5) continue;
+    const gy = k.world.heightAt(w[0], w[2]);
+    e.F.box(k.g.plain.setCol(col), x, gy - 0.2, -o, 0.16, y - gy + 0.2, 0.16);
+    colBox(k, e.F, x, -o, 0.2, 0.2, gy, y);
   }
 }
 

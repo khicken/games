@@ -7,6 +7,7 @@ import type { V3 } from "./buildings-geo";
 import { band, cap, groundRange, setWallGround, walls, type Kit } from "./buildings-kit";
 import { clean, offset, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
+import { pavementOf } from "./pavement";
 import { facadeTex } from "./buildings-tex";
 import { colBox, signAt } from "./landmarks-kit";
 import { along, block, canopy, curtain, doorsOf, edge, edgesOf, grid, letters, panel, plainBody, win, type Edge } from "./landmarks-south2";
@@ -36,6 +37,9 @@ function slab(k: Kit, poly: XZ[], y: number, t: number, side: string, top: strin
   cap(k.g.plain.setCol(under), r, undefined, y, false);
   cap(k.g.roofFlat.setCol(top), r, undefined, y + t);
 }
+
+/** Does something standing here block a street or a walk? */
+const onPave = (k: Kit, x: number, z: number, r = 0.2) => !pavementOf(k.world.data).clear(x, z, r);
 
 function post(k: Kit, p: XZ, y1: number, w: number, col: string) {
   const g = k.world.heightAt(p[0], p[1]), e = edge(p, [p[0] + 1, p[1]]);
@@ -82,7 +86,10 @@ function decks(k: Kit, b: Building, d: Deck, only?: (e: Edge) => boolean) {
       k.g.plain.setCol(pc).quadOut(P(x0, 0), P(x1, 0), P(x1, o), P(x0, o), 0, 1, 0);
     }
     const n = Math.max(1, Math.round(e.L / (d.gap ?? 8.5)));
-    for (let j = 0; j <= n; j++) e.F.box(k.g.plain.setCol(pc), Math.min(e.L - 0.3, Math.max(0.3, (e.L * j) / n)), gy, -0.1, 0.6, top - gy + 0.2, 0.16);
+    for (let j = 0; j <= n; j++) {
+      const x = Math.min(e.L - 0.3, Math.max(0.3, (e.L * j) / n)), p = along(e, x, 0.1), y = onPave(k, p[0], p[1], 0.45) ? Math.max(lo + 3, k.world.heightAt(p[0], p[1]) + 2.9) : gy; // a drive or walk runs in here
+      e.F.box(k.g.plain.setCol(pc), x, y, -0.1, 0.6, top - y + 0.2, 0.16);
+    }
     if (d.foot) brickPanel(k, e, x0, x1, gy, lo + d.foot.h, 0.2, d.foot.col, "brick");
   }
 }
@@ -359,7 +366,14 @@ function busCanopy(k: Kit, b: Building) {
 // Picnic shelter in Tony Brush Park: eight posts under a shingled roof.
 function gazebo(k: Kit, b: Building) {
   const ring = positive(clean(b.poly)), y = groundRange(k.world, ring).hi + 2.7, c: XZ = [707.5, -468.2];
-  for (const p of offset(ring, -0.5)) post(k, p, y, 0.2, "#6a5442");
+  // posts at the corners, slid along the eave (or left out) where the walk through the shelter passes
+  const R0 = offset(ring, -0.5);
+  R0.forEach((p, i) => {
+    for (const t of [0, 0.15, 0.3, 0.45, -0.15, -0.3, -0.45]) {
+      const q = R0[(i + (t < 0 ? R0.length - 1 : 1)) % R0.length], s = Math.abs(t), at: XZ = [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s];
+      if (!onPave(k, at[0], at[1])) return post(k, at, y, 0.2, "#6a5442");
+    }
+  });
   const out = offset(ring, 0.3);
   out.forEach((a, i) => {
     const q = out[(i + 1) % out.length];
