@@ -313,7 +313,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       case "road":
       case "service": {
         const lift = p.kind === "service" ? 0.03 : 0.04;
-        asphaltRB.add(p.pts, hw, lift, 0, ground === terrain, p.sides);
+        (f & 1 ? brickRB : asphaltRB).add(p.pts, hw, lift, 0, ground === terrain, p.sides); // Murray Hill Road and a few alleys are brick
         // concrete curb strip on the edges of real streets
         if (p.kind !== "service" && !(f & 8)) {
           for (const sg of [1, -1]) {

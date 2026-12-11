@@ -304,7 +304,7 @@ export function buildCart(world: World, x: number, z: number, yaw: number): Buil
   awning.rotation.x = -0.18;
   awning.castShadow = true;
   g.add(awning);
-  const tex = textTex(["KSL COFFEE", "Starbucks · open late"], "#0b6b45", "#ffffff", 512, 128);
+  const tex = textTex(["KSL COFFEE", "Coffee · tea · snacks"], "#0b6b45", "#ffffff", 512, 128);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.42), new THREE.MeshStandardMaterial({ map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.25 }));
   sign.position.set(0, 0.62, -0.456);
   sign.rotation.y = Math.PI;

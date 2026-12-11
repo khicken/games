@@ -21,6 +21,8 @@ export type { NpcTag } from "./life-npcs";
 
 export interface LifeExt extends Life {
   npcTags(maxD?: number): readonly NpcTag[];
+  /** Everybody outside, for the look-at card. */
+  people(): readonly Npc[];
   setSelfId(id: string): void;
   resetProgress(): void;
   // XP (and a stat count) from activities outside life (Spartan Dash, tag). Returns the level/toast events.
@@ -116,7 +118,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   // Orientation leader right next to spawn.
   const npcs = yield* createNpcs(group, world, mkAvatar, winter);
   const olSpot = findOpen(world, spawn.x + fwdX * 5 + rightX * 1.5, spawn.z + fwdZ * 5 + rightZ * 1.5, 0.5, 12);
-  const ol = npcs.addStation("ol", olSpot.x, olSpot.z, Math.atan2(-(spawn.x - olSpot.x), -(spawn.z - olSpot.z)), { name: "Priya", major: "Orientation Leader", held: "book", seed: 77 });
+  const ol = npcs.addStation("ol", olSpot.x, olSpot.z, Math.atan2(-(spawn.x - olSpot.x), -(spawn.z - olSpot.z)), { name: "Priya", held: "book", seed: 77 });
 
   yield;
   // Spartie roams the Case Quad.
@@ -145,7 +147,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       addBuilt(t);
       // staffer stands behind the table (+z local)
       const bx = tx + Math.sin(faceYaw) * 0.9, bz = tz + Math.cos(faceYaw) * 0.9;
-      const n = npcs.addStation("club", bx, bz, faceYaw, { major: c.name, meta: c.name, held: i % 2 ? "none" : "phone", seed: 300 + i });
+      const n = npcs.addStation("club", bx, bz, faceYaw, { meta: c.name, held: i % 2 ? "none" : "phone", seed: 300 + i });
       clubs.push({ npc: n, x: tx, z: tz, name: c.name, pitch: c.pitch, pitched: false });
     }
   }
@@ -205,8 +207,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   };
   addPair(spawn.x - rightX * 9 + fwdX * 4, spawn.z - rightZ * 9 + fwdZ * 4, 500);
   {
-    const k = anchorOf("ksl");
-    if (k) addPair(k.x + 4, k.z + 3, 510);
+    if (findZone(world, "ksl")) addPair(-99, -347, 510); // beside the walk, not in the doorway
     const t = anchorOf("tink");
     if (t) addPair(t.x - 3, t.z + 4, 520);
   }
@@ -238,16 +239,14 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   // KSL coffee cart + barista.
   let cart: { x: number; z: number; fx: number; fz: number } | null = null;
   {
-    const k = anchorOf("ksl");
-    const kz = findZone(world, "ksl");
-    if (k && kz) {
-      const p = findOpen(world, k.x + (k.x - kz.x) * 0.15, k.z + (k.z - kz.z) * 0.15, 1.6, 25, true);
-      // cart front faces away from the library center
-      const yaw = Math.atan2(-(p.x - kz.x), -(p.z - kz.z));
+    if (findZone(world, "ksl")) {
+      // On the lawn right of the main doors, so the way in stays clear; the counter faces away from the library.
+      const p = findOpen(world, -90.5, -358.5, 1.6, 6, true);
+      const yaw = Math.atan2(-0.66, -0.75);
       addBuilt(buildCart(world, p.x, p.z, yaw));
       const fx = p.x - Math.sin(yaw) * 1.2, fz = p.z - Math.cos(yaw) * 1.2;
       cart = { x: p.x, z: p.z, fx, fz };
-      npcs.addStation("barista", p.x + Math.sin(yaw) * 0.9, p.z + Math.cos(yaw) * 0.9, yaw, { name: "Jess", major: "KSL Barista", seed: 88 });
+      npcs.addStation("barista", p.x + Math.sin(yaw) * 0.9, p.z + Math.cos(yaw) * 0.9, yaw, { name: "Jess", seed: 88 });
     }
   }
 
@@ -265,7 +264,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
     const st = buildStage(world, p.x, p.z, yaw);
     addBuilt(st);
     stage = st;
-    performer = npcs.addStation("perform", st.mic.x, st.mic.z, yaw, { name: "Theo", major: "Open Mic", anim: "dance", seed: 99 });
+    performer = npcs.addStation("perform", st.mic.x, st.mic.z, yaw, { name: "Theo", anim: "dance", seed: 99 });
     performer.y = world.heightAt(p.x, p.z) + 0.45;
     for (const si of [1, 4]) {
       const s = st.seats[si];
@@ -431,18 +430,17 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   // Contextual line for an NPC.
   const lineFor = (n: Npc, hours: number): string => {
     const r = Math.random();
-    if (snowing && r < 0.3) return D.pick(D.SNOW);
-    if ((hours >= 21 || hours < 5) && r < 0.3) return D.pick(D.NIGHT);
-    if (hours >= 6 && hours < 10 && r < 0.15) return D.pick(D.MORNING);
+    if (snowing && r < 0.3) return D.fresh(D.SNOW);
+    if ((hours >= 21 || hours < 5) && r < 0.3) return D.fresh(D.NIGHT);
+    if (hours >= 6 && hours < 10 && r < 0.15) return D.fresh(D.MORNING);
     const zone = world.zoneAt(n.x, n.z);
-    if (zone && D.ZONE_LINES[zone.id] && r < 0.5) return D.pick(D.ZONE_LINES[zone.id]);
+    if (zone && D.ZONE_LINES[zone.id] && r < 0.5) return D.fresh(D.ZONE_LINES[zone.id]);
     const ml = D.MAJORS[n.major];
     if (ml && r < 0.72) {
       n.lineSeed++;
       return ml[n.lineSeed % ml.length];
     }
-    n.lineSeed += 7;
-    return D.GENERAL[(n.lineSeed * 13 + n.idx * 5) % D.GENERAL.length];
+    return D.fresh(D.GENERAL);
   };
 
   const near = (x: number, z: number, px: number, pz: number, r: number) => (x - px) * (x - px) + (z - pz) * (z - pz) < r * r;
@@ -1123,6 +1121,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       outB = o;
       return o;
     },
+    people: () => npcs.list,
     npcTags(maxD = 40) {
       return npcs.tags(player.state.x, player.state.z, maxD);
     },
