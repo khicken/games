@@ -173,6 +173,19 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
   const pads: Pad[] = [], padGrid = new Map<number, Pad[]>();
   const discs: { x: number; z: number; r: number; y: number }[] = [];
 
+  // where two flights meet end to end (a landing between them) each end's tread height: the highest ground across
+  // the width, made monotone from the low end (and up to the walk at the top), read at that end (so a flight whose top meets another's top or foot
+  // stops at that flight's level rather than at the ground's)
+  const meets: { path: number; x: number; z: number; hw: number; y: number; top: boolean }[] = [];
+  for (const st of info) {
+    const p = data.paths[st.path];
+    if (!p || !build.has(st.path)) continue;
+    const hw = p.width / 2, pl = polyline(p.pts, hw), n = Math.max(2, Math.ceil(pl.L / DS) + 1), g: number[] = [];
+    for (let i = 0; i < n; i++) { const c = pl.at((pl.L * i) / (n - 1)); let m = -Infinity; for (const o of [-1, -0.5, 0, 0.5, 1]) m = Math.max(m, terrain.at(c.x + c.nx * hw * o, c.z + c.nz * hw * o)); g.push(m); }
+    const dh = g[n - 1] - g[0], up = !(dh < -0.05 || (Math.abs(dh) <= 0.05 && st.bits & 32)), lo = up ? g[0] : g[n - 1], e = up ? p.pts.at(-1)! : p.pts[0], t = walkAt(e[0], e[1], 0.055) - 0.02, hi = Math.max(...g, t - Math.max(...g) < 0.5 ? t : -Infinity);
+    meets.push({ path: st.path, x: p.pts[0][0], z: p.pts[0][1], hw, y: up ? lo : hi, top: !up }, { path: st.path, x: p.pts.at(-1)![0], z: p.pts.at(-1)![1], hw, y: up ? hi : lo, top: up });
+  }
+
   for (const st of info) {
     const path = data.paths[st.path];
     if (!path || !build.has(st.path)) continue;
@@ -205,6 +218,7 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       f[i] = Math.min(Math.max(f[i], paving(c.x, c.z)), (walkAt(c.x, c.z, 0.055) - 0.02) * (1 - k) + f[i] * k);
     }
     { const c = pl.at(pl.L), top = walkAt(c.x, c.z, 0.055) - 0.02; if (top - f[n - 1] < 0.5) f[n - 1] = Math.max(f[n - 1], top); } // and the top reaches the walk up there
+    { const c = pl.at(pl.L); for (const m of meets) if (m.path !== st.path && Math.hypot(m.x - c.x, m.z - c.z) < hw + m.hw && m.y > f[n - 1] && m.y - f[n - 1] < 0.5) f[n - 1] = m.y; } // or the flight it meets
     for (let i = 1; i < n; i++) f[i] = Math.max(f[i], f[i - 1]); // monotone uphill
     const y0 = f[0], R = f[n - 1] - y0;
     const flat = R < 0.1; // the terrain lost these few steps: one slab at the walk's level
@@ -447,10 +461,11 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       let drop = 0; // a long way down to the walk takes a longer ramp (about 1 in 2)
       for (const b of [-1, 0, 1]) drop = Math.max(drop, y - terrain.at(e.x + ux * PAD_L - uz * hw * b, e.z + uz * PAD_L + ux * hw * b));
       const padL = Math.min(PAD_MAX, Math.max(PAD_L, drop * 3));
+      const joined = top && meets.some((m) => m.top && m.path !== st.path && Math.hypot(m.x - e.x, m.z - e.z) < hw + m.hw && Math.abs(m.y - y) < 0.1); // two tops on one landing: it stays level
       const p: Pad = { x: e.x, z: e.z, ux, uz, hw, L: padL, h: [] };
       for (let a = 0; a <= PAD_N; a++) for (let b = -1; b <= 1; b++) {
         const s = (a / PAD_N) * padL, gx = e.x + ux * s - uz * hw * b, gz = e.z + uz * s + ux * hw * b, g = a === PAD_N ? terrain.at(gx, gz) - 0.02 : Math.max(terrain.at(gx, gz) + PAD_LIFT, paving(gx, gz) + 0.03), k = a / PAD_N;
-        p.h.push(a === 0 ? Math.max(y, g) : Math.max(g, y + (g - y) * k * k * (3 - 2 * k)));
+        p.h.push(a === 0 || joined ? Math.max(y, g) : Math.max(g, y + (g - y) * k * k * (3 - 2 * k)));
       }
       // first row: level with the tread unless the ground pokes out of it
       pads.push(p);

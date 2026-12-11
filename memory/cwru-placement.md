@@ -40,16 +40,31 @@ Both ends are level with the walk as it is really drawn, not with the ground und
 ## The audit
 `node scripts/placement-test.mjs [URL] [--all]`. Without a URL: outlines against pavement, sizes and distances (seconds). With the dev server's URL it also loads the game (2 to 4 minutes) and reads everything really drawn 0.3 to 2 m above the ground against the pavement, and both ends of all outdoor stairs. Fails above 15 cm. `--learn` adds model terraces to campus-solids.json (then rebuild campus.ts); `--ref` refreshes placement-ref.json from the county file.
 
-Since 2026-12-11: 0 buildings, 0 stair ends, 0 walk breaks. Named exceptions, each with its reason in the script: parking gate arms over their own drives; two drives that end at a door (Artisan, Ascent); stair ends at (401,-178) lawn, (-550,-221), (461,417) and (565,131) the house's own porch or patio, (-617,-349) and (389,-261) two flights end to end.
+Since 2026-12-11: 0 buildings, 0 stair ends, 0 walk breaks (still true after the lidar fit). Named exceptions, each with its reason in the script: parking gate arms over their own drives; two drives that end at a door (Artisan, Ascent); stair ends at (401,-178) lawn, (-550,-221), (461,417) and (565,131) the house's own porch or patio, (-617,-349) and (389,-261) two flights end to end.
 
 Other exceptions it allows: things at a real door (data/doors.ts), HealthLine stations, the Cedar-University bus shelter roof.
+
+## Ground height against the lidar (scripts/ground-error.mjs)
+`node scripts/ground-error.mjs [--top N] [--map]`: the game's ground (createTerrain, the two triangles it draws) against the 2019 3DEP bare earth every 2 m, buildings (+1.5 m), water, stairs, rail and bridges left out; worst 20 m cells by m3 off and by error on walks; `--map` writes shots/ground-error.png (red high, blue low).
+- Before (2026-12-11): rms 0.20 m, p95 0.34, p99 0.67; on walks 0.17. Now: rms 0.12, p95 0.19, p99 0.45; on walks 0.06.
+### What works
+- **Least-squares fit, not node means plus blur.** `fitTerrain` (campus-geo.mjs) samples the lidar 4 x 4 in every 5 m cell through the same triangles the game draws, with a membrane (lambda 0.4) between neighbours. The old way (box mean at each node, then blur) was 18 cm rms off; the fit alone is 11 cm. Lambda 0.1 fits a little closer but leaves more creases under walks; 1.0 costs 1 cm rms for nothing.
+- Walks and streets count 4 times in the fit (centre line every metre and 0.6 m each side): on-walk error 0.10 to 0.06 m. The ground 0.5 to 3 m beyond each stair end counts 10 times: a flight's rise is read from there (this is what made Hovorka 0.8 m).
+- No lidar under buildings or within 1 m of their walls (classifier fans across footprints).
+- Rail bed (campus-ground.mjs): side slopes 1:1 (were 1:1.8, 2 to 4 m too wide), bed level the upper quartile of the ground within 30 m (was the highest point: Cornell Rd's bed sat 2.2 m high and its approaches got 1.4 m of fill), and the side slope stops at a walk or street beside the line (a wall there in the lidar; the walk under the Red Line at Euclid was 3.6 m high).
+- Water carving stays 0.1 m under the level within a cell of a walk on the bank (the lagoon edges are walls).
+- Two flights meeting top to top on a landing (world-stairs.ts) take the higher landing and keep the pad level.
+### What failed first
+- Weighting stair ends at 12 with a 2 m disc: three new lips elsewhere. Weighting walks at 12: no better than 4.
+- The 5 m grid cannot hold a wall. Left (all banks a walk runs along, section 6 of placement-test, 10 walks 11 to 21 cm): lagoon outlet (-424,-432), (-667,-449), (-118,-313), (-231,-951), (-244,-952), (-518,-689), (-44,681), (262,-118), (610,-954) and (651,-521) by the Red Line. Behind Nord (8..14, 187) the lidar climbs 6.5 m in 4 m; the game spreads it over a cell and the slope reads as a dark lumpy bank. A 2.5 m grid (4 times the nodes) or wall meshes along these banks is the next step.
+- Worst cells by size: (250,830)/(270,850) 0.7 m low at the north edge; (730,-1290)/(710,-1250) 1.1 m high beside the rail south-east; (270,430) and (670,430) by Cedar; (670,-510) at Mayfield's rail bridge. Worst where people walk: (890,-30) 0.42 m, (670,430) 0.50 m, (290,-570) 0.14 m over 308 m2.
 
 ## Sources and confidence
 - OpenStreetMap (ODbL), outlines and centre lines: outlines good to about 1 m.
 - Cuyahoga County 2023 building footprints and 2017 land cover, 2026 spring and fall aerial photos, all from the county's public ArcGIS services (https://gis.cuyahogacounty.gov/server/rest/services): street widths good to about 0.5 m where the curb is not under trees.
 - USGS 3DEP LiDAR 2019 for heights: about 0.5 m, not valid for anything newer (hand list in memory/cwru-newest.md).
 - Quad paving and Toby's Plaza: the spring 2026 aerial shows buff concrete on both quads (we drew red brick), grey cobbles round the south Case Quad lawns, and dark bands folding round MOCA on Toby's Plaza, which is a park in OSM so we drew it as grass. Bands traced by eye (src/game/world-pavers.ts): spacing 2.75 m, good to about half a metre; the plain walk through the plaza should carry them too and does not.
-- Hovorka's steps, Veale's corner box and the Susi walk (no fence left) are from the Fall 2026 aerial. The game's ground rises about 0.8 m from Adelbert Road to Hovorka's walk, so the steps get 5 risers there; the real flights look like about 10 (not counted on a photo).
+- Hovorka's steps, Veale's corner box and the Susi walk (no fence left) are from the Fall 2026 aerial. Since the lidar fit the ground rises 1.2 m across the flight (lidar 0.68 to 1.86) and the steps get 8 risers of 15 cm; the real flights look like about 10 (not counted on a photo).
 - Guessed: the giant C-W-R-U letters' exact spot (news only says along the Binary Walkway / on Euclid; they are on the lawn at (-83,-183)). https://signalcleveland.org and https://case.edu/news/vision-cwru-blue-campus-signage-installations-underway
 - Walk surfaces: untagged plazas are poured concrete (as on the 2026 aerial), named or paving-tagged ones pavers; cycleways are concrete unless OSM says asphalt. Campus walks no longer change colour midway.
 - Guessed: widths of the 2,200 ways too short or shaded to measure; Severance's stair count and column count.

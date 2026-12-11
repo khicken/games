@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { overpass } from "./campus-net.mjs";
-import { areaOf, clipRect, createDem, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
+import { areaOf, clipRect, createDem, fitTerrain, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
 import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildings.mjs";
 import { groundStructures } from "./campus-ground.mjs";
 import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } from "./spatial-ref.mjs";
@@ -628,6 +628,39 @@ if (["s", "n", "w", "e"].some((k) => DEM_REF_BOX[k] !== BOX[k])) throw new Error
 // Light blur on gentle ground only (a few decimetres of lidar noise remain), raw heights on and next to real banks
 // (Doan Brook, Cedar Hill escarpment, rail embankments).
 H = smoothTerrain(H, cols, rows, STEP, { sigma: 1, s0: 0.18, s1: 0.3, dilate: 1 });
+// Then a least-squares fit of the grid to the lidar itself, sampled 4 x 4 in every cell through the same two triangles
+// the game draws, with a light membrane between neighbours (ground-error.mjs: the node means plus blur were 18 cm rms
+// off the lidar on a 2 m sample, and steepened or flattened every bank; the fit is 11 cm). Walks and streets count four
+// times: they are where the ground is seen and walked, and a bank beside them should take the slope rather than the
+// walk (centre lines every metre, and 0.6 m to each side; not bridges, tunnels or covered ways).
+{
+  const lidar = await readDem(), extra = [];
+  for (const p of paths) {
+    if (p.kind === "steps" || p.kind === "rail" || (p._t && (p._t.bridge || p._t.tunnel || p._t.covered === "yes" || +p._t.layer > 0))) continue;
+    for (let i = 1; i < p.pts.length; i++) {
+      const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l;
+      for (let d = 0; d < l; d += 1) for (const o of [-0.6, 0, 0.6]) extra.push([ax + ((bx - ax) * d) / l + nx * o, az + ((bz - az) * d) / l + nz * o, 4]);
+    }
+  }
+  // and the ground just beyond each end of a flight: a flight's rise is read from the ground at its two ends
+  for (const p of paths) if (p.kind === "steps" && p.pts.length > 1) for (const [e, b] of [[p.pts[0], p.pts[1]], [p.pts.at(-1), p.pts.at(-2)]]) {
+    const l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, ux = (e[0] - b[0]) / l, uz = (e[1] - b[1]) / l;
+    for (const s of [0.5, 1.5, 3]) for (const o of [-0.5, 0, 0.5]) extra.push([e[0] + ux * s - uz * o * p.width, e[1] + uz * s + ux * o * p.width, 10]);
+  }
+  // no lidar under a building or within 1 m of its walls: bare-earth there is the classifier's interpolation across
+  // the footprint (long sloping fans that left dark pits on the Nord hillside); the membrane carries the ground across
+  const W1 = Math.ceil(BOUNDS.maxX - BOUNDS.minX), roofed = new Uint8Array(W1 * Math.ceil(BOUNDS.maxZ - BOUNDS.minZ));
+  for (const b of buildings) {
+    const [bx0, bz0, bx1, bz1] = bbox(b.poly);
+    for (let z = Math.floor(bz0 - 1); z <= bz1 + 1; z++) for (let x = Math.floor(bx0 - 1); x <= bx1 + 1; x++) {
+      const i = x - Math.floor(BOUNDS.minX), j = z - Math.floor(BOUNDS.minZ);
+      if (i < 0 || j < 0 || i >= W1 || roofed[j * W1 + i]) continue;
+      if (pip(x + 0.5, z + 0.5, b.poly) || ringDist(x + 0.5, z + 0.5, b.poly) < 1) roofed[j * W1 + i] = 1;
+    }
+  }
+  const isRoofed = (x, z) => roofed[(Math.floor(z) - Math.floor(BOUNDS.minZ)) * W1 + Math.floor(x) - Math.floor(BOUNDS.minX)] === 1;
+  H = fitTerrain(H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, (x, z) => { const [la, lo] = ll(x, z); return lidar.inside(la, lo) && !isRoofed(x, z) ? lidar.at(la, lo) : NaN; }, { lambda: 0.4, iters: 150, extra });
+}
 const gridH = (x, z) => {
   const fx = Math.min(cols - 1.001, Math.max(0, (x - BOUNDS.minX) / STEP)), fz = Math.min(rows - 1.001, Math.max(0, (z - BOUNDS.minZ) / STEP));
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -644,6 +677,11 @@ for (const a of areas) {
   // lidar returns off open water are the surface itself: take the median 3+ m in from the bank, never above the
   // low bank (the old rule, bank p15 - 0.35 m, sat 1 m under the lidar surface on the Rockefeller Park pond).
   const [x0, z0, x1, z1] = bbox(a.poly), mid = [];
+  const shore = [];
+  for (const p of paths) if (p.kind !== "rail" && p.kind !== "steps" && !p._t?.bridge) for (let k = 1; k < p.pts.length; k++) {
+    const P = p.pts[k - 1], Q = p.pts[k];
+    if (Math.max(P[0], Q[0]) > x0 - 10 && Math.min(P[0], Q[0]) < x1 + 10 && Math.max(P[1], Q[1]) > z0 - 10 && Math.min(P[1], Q[1]) < z1 + 10) shore.push([P, Q, p.width / 2]);
+  }
   for (let z = z0; z <= z1; z += 2.5) for (let x = x0; x <= x1; x += 2.5) if (pip(x, z, a.poly) && ringDist(x, z, a.poly) > 3) mid.push(gridH(x, z));
   mid.sort((p, q) => p - q);
   const low = bank[Math.floor(bank.length * 0.15)];
@@ -653,8 +691,10 @@ for (const a of areas) {
     for (let i = Math.max(0, Math.floor((x0 - BOUNDS.minX) / STEP)); i <= Math.min(cols - 1, Math.ceil((x1 - BOUNDS.minX) / STEP)); i++) {
       const x = BOUNDS.minX + i * STEP, z = BOUNDS.minZ + j * STEP;
       if (pip(x, z, a.poly)) {
-        const d = ringDist(x, z, a.poly);
-        H[j * cols + i] = Math.min(H[j * cols + i], level - Math.min(1.6, 0.4 + d * 0.12));
+        // (within a cell of a walk or street on the bank only just under the water: the lagoon's edges are walls, and
+        // a deep node there tipped the walk beside it 2 m down into the water)
+        const d = ringDist(x, z, a.poly), wall = shore.some(([p, q, w]) => segDist(x, z, p[0], p[1], q[0], q[1]) < w + STEP);
+        H[j * cols + i] = Math.min(H[j * cols + i], level - (wall ? 0.1 : Math.min(1.6, 0.4 + d * 0.12)));
       }
     }
 }
@@ -1284,7 +1324,7 @@ function stairsInfo() {
   // Hovorka Hall: the broad tan steps from Adelbert Road's sidewalk up to the walk before the doors, a landing between
   // the two flights (Fall 2026 county aerial; OSM has none).
   if (!paths.some((p) => p.kind === "steps" && p.pts.some(([x, z]) => Math.hypot(x - 114, z + 15) < 8)))
-    paths.push({ pts: [[116.2, -18], [111.26, -12.79]], width: 12.2, kind: "steps", _f: 0, _t: { highway: "steps", step_count: "6", _flat: [2, 5.7] } });
+    paths.push({ pts: [[116.2, -18], [111.26, -12.79]], width: 12.2, kind: "steps", _f: 0, _t: { highway: "steps", step_count: "8", _flat: [2, 5.7] } });
   // small shelters a covered flight runs through (the Elephant Stairs' roofed landings are mapped as
   // amenity=shelter buildings): world-stairs.ts builds those landings, a solid box would block the stairs
   const covered = paths.filter((p) => p.kind === "steps" && p._t?.covered === "yes");
