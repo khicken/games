@@ -72,6 +72,6 @@ export function natural(k: Kit, b: Building) {
   const cyl = new THREE.CylinderGeometry(r * 0.95, r, h, 28, 1, false), pos = cyl.getAttribute("position");
   for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0) pos.setY(i, pos.getY(i) - 1 - (pos.getX(i) + pos.getZ(i)) * 0.23);
   cyl.computeVertexNormals();
-  k.g.seam.setCol("#75525a").add(cyl, new THREE.Matrix4().makeTranslation(-390, gx + h / 2 - 0.5, -848.3), "world");
+  k.g.seam.setCol("#5e4540").add(cyl, new THREE.Matrix4().makeTranslation(-390, gx + h / 2 - 0.5, -848.3), "world");
   cyl.dispose();
 }
