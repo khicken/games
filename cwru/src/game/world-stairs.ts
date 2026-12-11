@@ -24,6 +24,8 @@ export interface Stairs {
   group: THREE.Group;
   /** Tread top under (x, z), or NaN off the stairs. */
   at(x: number, z: number): number;
+  /** Top of the paved pad at a flight's end under (x, z), or NaN off the pads. */
+  pad(x: number, z: number): number;
   /** On a flight of steps (where wheels cannot go). */
   on(x: number, z: number): boolean;
   /** Path indices built as 3D stairs (the flat ribbon skips them). */
@@ -147,7 +149,7 @@ interface Flight { segs: Seg[]; hw: number; sR: Float64Array; N: number; y0: num
 
 /** Paving between a flight's end and the walk: a strip hw wide to each side, running PAD_L out along (ux, uz); heights 3 across. */
 interface Pad { x: number; z: number; ux: number; uz: number; hw: number; h: number[] }
-const PAD_L = 1, PAD_N = 4, PAD_LIFT = 0.072; // a hair above the walk's ribbon (world-paths.ts)
+const PAD_L = 1.3, PAD_N = 5, PAD_LIFT = 0.072; // a hair above the walk's ribbon (world-paths.ts); the last row dips into the ground
 
 export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo[]): Stairs {
   const group = new THREE.Group();
@@ -433,7 +435,7 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       const e = pl.at(top ? pl.L : 0), d = top ? 1 : -1, y = yT(top ? N : 0), ux = e.tx * d, uz = e.tz * d;
       const p: Pad = { x: e.x, z: e.z, ux, uz, hw, h: [] };
       for (let a = 0; a <= PAD_N; a++) for (let b = -1; b <= 1; b++) {
-        const s = (a / PAD_N) * PAD_L, gx = e.x + ux * s - uz * hw * b, gz = e.z + uz * s + ux * hw * b, g = terrain.at(gx, gz) + PAD_LIFT, k = a / PAD_N;
+        const s = (a / PAD_N) * PAD_L, gx = e.x + ux * s - uz * hw * b, gz = e.z + uz * s + ux * hw * b, g = terrain.at(gx, gz) + (a === PAD_N ? -0.02 : PAD_LIFT), k = a / PAD_N;
         p.h.push(a === 0 ? Math.max(y, g) : Math.max(g, y + (g - y) * k * k * (3 - 2 * k)));
       }
       // first row: level with the tread unless the ground pokes out of it
@@ -595,18 +597,20 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
         const h = treadY(fl, bestS[fi]);
         if (!(h <= y)) y = h;
       }
-      if (Number.isNaN(y)) {
-        const l = padGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-        if (l) for (const p of l) {
-          const dx = x - p.x, dz = z - p.z, s = dx * p.ux + dz * p.uz, o = (-dx * p.uz + dz * p.ux) / p.hw;
-          if (s < -0.03 || s > PAD_L || o < -1 || o > 1) continue;
-          const a = Math.min(PAD_N - 1, Math.max(0, Math.floor((s / PAD_L) * PAD_N))), fa = Math.max(0, (s / PAD_L) * PAD_N - a), b = o < 0 ? 0 : 1, fb = o + 1 - b, i = a * 3 + b;
-          const h = (p.h[i] * (1 - fb) + p.h[i + 1] * fb) * (1 - fa) + (p.h[i + 3] * (1 - fb) + p.h[i + 4] * fb) * fa;
-          if (!(h <= y)) y = h;
-        }
-      }
       // landing decks (only off the flights' own strips)
       if (Number.isNaN(y)) for (const d of discs) if (Math.abs(x - d.x) < d.r && Math.abs(z - d.z) < d.r && Math.hypot(x - d.x, z - d.z) < d.r) return d.y;
+      return y;
+    },
+    pad(x, z) {
+      let y = NaN;
+      const l = padGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+      if (l) for (const p of l) {
+        const dx = x - p.x, dz = z - p.z, s = dx * p.ux + dz * p.uz, o = (-dx * p.uz + dz * p.ux) / p.hw;
+        if (s < -0.03 || s > PAD_L || o < -1 || o > 1) continue;
+        const u = Math.max(0, (s / PAD_L) * PAD_N), a = Math.min(PAD_N - 1, Math.floor(u)), fa = u - a, b = o < 0 ? 0 : 1, fb = o + 1 - b, i = a * 3 + b;
+        const h = (p.h[i] * (1 - fb) + p.h[i + 1] * fb) * (1 - fa) + (p.h[i + 3] * (1 - fb) + p.h[i + 4] * fb) * fa;
+        if (!(h <= y)) y = h;
+      }
       return y;
     },
     on(x, z) {

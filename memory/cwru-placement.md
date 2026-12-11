@@ -28,6 +28,6 @@ Exceptions it allows: things at a real door (data/doors.ts), HealthLine stations
 
 ## Sources and confidence
 - OpenStreetMap (ODbL), outlines and centre lines: outlines good to about 1 m.
-- Cuyahoga County 2023 building footprints and 2017 land cover, 2026 spring and fall aerial photos, all from the county's public ArcGIS services (https://gis.cuyahogacounty.us): street widths good to about 0.5 m where the curb is not under trees.
+- Cuyahoga County 2023 building footprints and 2017 land cover, 2026 spring and fall aerial photos, all from the county's public ArcGIS services (https://gis.cuyahogacounty.gov/server/rest/services): street widths good to about 0.5 m where the curb is not under trees.
 - USGS 3DEP LiDAR 2019 for heights: about 0.5 m, not valid for anything newer (hand list in memory/cwru-newest.md).
 - Guessed: widths of the 2,200 ways too short or shaded to measure; Severance's stair count and column count.
