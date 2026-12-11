@@ -11,6 +11,7 @@ import type { PlayerX } from "./player";
 import type { AvatarX } from "./avatar";
 import { pointIn } from "./buildings-shape";
 import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type OutDoor, type RoomExit, type Station } from "./interiors-build";
+import type { OutsideView } from "./interiors-view";
 import { npcLook } from "./life-npcs";
 
 export { POCKET_Y } from "./interiors-build";
@@ -63,6 +64,7 @@ export function createInteriors(o: {
   ui?(kind: "open" | "close"): void;
   award?(xp: number, stat: string): GameEvent[];
   mkAvatar(look: AvatarLook): AvatarX;
+  outside?: OutsideView; // what the rooms' windows show
 }): Interiors {
   const { scene, world, player } = o;
 
@@ -311,6 +313,8 @@ export function createInteriors(o: {
     const B = getBuilt(D.place);
     cur = B;
     lastDoor = D;
+    const md = D.place.doors[0].d;
+    o.outside?.shoot({ poly: D.b.poly, door: md, yaw: D.place.yaw, room: B.it.group.localToWorld(new THREE.Vector3((B.it.x0 + B.it.x1) / 2, 0, B.it.d / 2)), depth: B.it.d, hide: [player.avatar.root, glow] });
     scene.add(B.it.group);
     world.setCollisionExt(ext);
     hideOutdoors(B.it.group);
@@ -344,6 +348,7 @@ export function createInteriors(o: {
     if (!B) return;
     freeNpcs();
     scene.remove(B.it.group);
+    o.outside?.drop();
     cur = null;
     const D = doorOut(B, e);
     lastDoor = D;
@@ -612,6 +617,7 @@ export function createInteriors(o: {
         freeNpcs();
         scene.remove(cur.it.group);
         showOutdoors();
+        o.outside?.drop();
         world.setCollisionExt(null);
         cur = null;
       }

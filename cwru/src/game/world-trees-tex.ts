@@ -11,7 +11,7 @@ export type Cell = "leafA" | "leafB" | "leafFine" | "twigA" | "twigB" | "spruce"
 const CELLS: Cell[] = ["leafA", "leafB", "leafFine", "bark", "twigA", "twigB", "spruce", "pine"];
 const C = 256, COLS = 4, AW = C * COLS, AH = C * 2;
 
-export interface CardSpec { c: THREE.Vector3; r: THREE.Vector3; u: THREE.Vector3; cell: Cell; shade: number }
+export interface CardSpec { c: THREE.Vector3; r: THREE.Vector3; u: THREE.Vector3; cell: Cell; shade: number; leaf?: boolean }
 export interface TubeSpec { pts: THREE.Vector3[]; rad: number[] }
 
 const cellXY = (k: Cell): [number, number] => {
@@ -229,17 +229,29 @@ export function atlasTexture(): THREE.DataTexture {
   return toTexture(atlasCv, isLeafCell);
 }
 
-// Impostor sheet: up to 16 variants. Side views 8 across in the top two rows, top views in the strip below.
-const SC = 256, TC = 128, IW = 2048, IH = 640;
+// Impostor sheet: up to 32 pictures. Side views 8 across, then top views 16 across in the strip below.
+const SC = 256, TC = 128, IW = 2048;
 export const IMP = {
   H: 10.6, // meters a side view covers, from the ground up
   cols: 8,
-  su: SC / IW, sv: SC / IH, tu: TC / IW, tv: TC / IH, top: 512 / IH,
+  su: SC / IW,
+  tu: TC / IW,
 };
 
-/** Draws every variant; userData.hw[i] is the half width (m, at reference scale) its cells cover. */
-export function impostorTexture(vs: { cards: CardSpec[]; tubes: TubeSpec[] }[]): THREE.DataTexture {
+/** Half width (m, at reference scale) of a crown of cards. */
+export function cardHalfWidth(cards: CardSpec[]): number {
+  let w = 1;
+  for (const c of cards) w = Math.max(w, Math.abs(c.c.x) + Math.abs(c.r.x) + Math.abs(c.u.x), Math.abs(c.c.z) + Math.abs(c.r.z) + Math.abs(c.u.z));
+  return w * 0.97;
+}
+
+/**
+ * Draws every picture. userData: hw[i], the half width (m, at reference scale) picture i covers; sv, tv, top, where the
+ * cells are on the sheet (it grows with the number of pictures).
+ */
+export function impostorTexture(vs: { cards: CardSpec[]; tubes: TubeSpec[]; hw?: number }[]): THREE.DataTexture {
   atlasCv ??= drawAtlas();
+  const TY = Math.ceil(vs.length / IMP.cols) * SC, IH = TY + Math.ceil(vs.length / 16) * TC;
   // brightness copies of the atlas, picked per card
   const src = atlasCv.getContext("2d")!.getImageData(0, 0, AW, AH);
   const SH = [0.55, 0.75, 0.95, 1.1];
@@ -259,14 +271,12 @@ export function impostorTexture(vs: { cards: CardSpec[]; tubes: TubeSpec[] }[]):
   g.imageSmoothingQuality = "high";
   const hw: number[] = [], leafy: boolean[] = [];
   vs.forEach((v, i) => {
-    let w = 1;
-    for (const c of v.cards) w = Math.max(w, Math.abs(c.c.x) + Math.abs(c.r.x) + Math.abs(c.u.x), Math.abs(c.c.z) + Math.abs(c.r.z) + Math.abs(c.u.z));
-    w *= 0.97;
+    const w = v.hw ?? cardHalfWidth(v.cards);
     hw.push(w);
     leafy.push(v.cards.some((c) => c.cell !== "twigA" && c.cell !== "twigB"));
     for (const top of [false, true]) {
       const S = top ? TC : SC;
-      const ox = top ? i * TC : (i % IMP.cols) * SC, oy = top ? 512 : Math.floor(i / IMP.cols) * SC;
+      const ox = top ? (i % 16) * TC : (i % IMP.cols) * SC, oy = top ? TY + Math.floor(i / 16) * TC : Math.floor(i / IMP.cols) * SC;
       const kx = (S / 2 - 1) / w, ky = top ? -kx : (S - 2) / IMP.H;
       // screen = origin + (x * kx, -b * ky), b = y (side) or z (top, so +z is down the cell like the level card's uv)
       const cx = ox + S / 2, cy = top ? oy + S / 2 : oy + S - 1;
@@ -301,7 +311,7 @@ export function impostorTexture(vs: { cards: CardSpec[]; tubes: TubeSpec[] }[]):
       g.restore();
     }
   });
-  const t = toTexture(out, (x, y) => leafy[y < 512 ? Math.floor(y / SC) * 8 + Math.floor(x / SC) : Math.floor(x / TC)] ?? false);
-  t.userData.hw = hw;
+  const t = toTexture(out, (x, y) => leafy[y < TY ? Math.floor(y / SC) * 8 + Math.floor(x / SC) : Math.floor((y - TY) / TC) * 16 + Math.floor(x / TC)] ?? false);
+  Object.assign(t.userData, { hw, sv: SC / IH, tv: TC / IH, top: TY / IH });
   return t;
 }
