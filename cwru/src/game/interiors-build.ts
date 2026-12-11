@@ -6,6 +6,8 @@ import * as THREE from "three";
 import type { Building, XZ } from "./contracts";
 import { pointIn } from "./buildings-shape";
 import { panelUV } from "./interiors-tex";
+import { anyHall } from "./interiors/class";
+import { house } from "./interiors/life";
 import { planFor } from "./interiors/plans";
 
 export const POCKET_Y = 420; // under the net wire's y cap (500) so remote players inside sync too
@@ -62,7 +64,7 @@ export function themeFor(b: Building): Theme {
   if (/commons|dining|cafe|café/.test(n)) return "dining";
   if (/think|maker|machine shop/.test(n)) return "maker";
   if (/gym|athletic|recreation|fieldhouse|natatorium/.test(n)) return "gym";
-  if (/museum|gallery|art/.test(n)) return "gallery";
+  if (/museum|gallery|institute of art/.test(n)) return "gallery";
   if (/student center|university center/.test(n)) return "student";
   if (b.kind === "dorm" || b.kind === "house" || /house|residence|village|dorm/.test(n)) return "dorm";
   return "academic";
@@ -545,30 +547,6 @@ function gym(b: Builder, name: string) {
   b.npc(x0 + 3, cz, 2, "Coach", false, 0, ["Hustle! Two more laps!", "Intramurals sign-up is open.", "Hydrate, people!"]);
 }
 
-function dorm(b: Builder, name: string) {
-  const { x0, x1, d } = b;
-  b.wain = { k: "plaster", col: "#b9a88e", h: 0.95 };
-  b.shell("carpet", "#8a7a6a", "plaster", "#efe6d6");
-  b.lightGrid(4, 4.5, 0.45);
-  b.entrance(name, "Residence hall", "#ffffff", "#5b3a7a");
-  // mailboxes, notice board, lounge
-  for (let i = 0; i < 4; i++) b.box("metal", "#b8913a", x1 - 0.3, 0.8 + i * 0.4, 3 + i * 0.01, 0.4, 0.38, 3, false);
-  b.collide(x1 - 0.5, x1, 0, 2.4, 1.5, 4.5);
-  b.panel(14, 4, 1.1, x0, 2, 1.5, 2, "#555");
-  const lz = Math.min(d - 3, 7);
-  b.m("carpet", "#3d6f8f").box(b.cx - 2, 0, lz, 5, 0.015, 4);
-  b.sofa(b.cx - 2, lz + 1.6, 4, 1, "#a0522d");
-  b.sofa(b.cx - 4.2, lz, 2.4, 2, "#40403a");
-  b.table(b.cx - 2, lz, 1.6, 0.8, 0.4, "#5a3d28", "wood");
-  b.panel(3, b.cx - 2, 1.2, d, 2, 1.2, 1, "#111");
-  b.table(b.cx + 3.5, lz, 1.2, 1.2, 0.75);
-  b.seat(b.cx + 2.6, lz, 2, 0, "#30343a", "plaster");
-  b.seat(b.cx + 4.4, lz, 3, 0, "#30343a", "plaster");
-  b.npc(b.cx + 2.6 + 0.36, lz, 2, "RA", true, 0, ["Quiet hours start at 11!", "Floor meeting tonight, free pizza.", "Don't microwave fish. Please."]);
-  b.stations.push({ kind: "toast", x: b.cx - 2, z: lz - 1, y: 0, r: 1.5, label: "Play Smash", text: "You lost to the RA again.", icon: "🎮" });
-  b.plant(x0 + 1, d - 1, 1);
-}
-
 /** Generic academic building: lobby, then a corridor with classrooms, labs, offices and a lounge. */
 function academic(b: Builder, name: string) {
   const { x0, x1, d } = b;
@@ -685,8 +663,13 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     case "dining": dining(B, name, b.landmark === "leutner" || /leutner/i.test(name)); break;
     case "maker": maker(B, name, b.landmark === "sears" || /think|sears/i.test(name)); break;
     case "gym": gym(B, name); break;
-    case "dorm": dorm(B, name); break;
-    default: academic(B, name);
+    case "dorm": house(B, name, b.kind === "brick" || b.kind === "dorm"); break;
+    default:
+      // room enough for a corridor with real classrooms either side: usually that, dressed by the building
+      if (rect.x0 <= -9 && rect.x1 >= 9 && rect.d >= 19 && hashStr(b.id) % 4) {
+        B.trueColor = true;
+        anyHall(hashStr(b.id), "").build(B, name, b);
+      } else academic(B, name);
   }
   B.otherExits(outDoors);
   const group = B.finish();
