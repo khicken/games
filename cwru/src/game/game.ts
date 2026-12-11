@@ -128,8 +128,11 @@ function makeCanvas(host: HTMLElement) {
   return canvas;
 }
 
+const lookKeys = new WeakMap<AvatarLook, string>();
 function lookKey(l: AvatarLook) {
-  return JSON.stringify(l);
+  let k = lookKeys.get(l);
+  if (!k) lookKeys.set(l, (k = JSON.stringify(l)));
+  return k;
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -738,6 +741,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     if (disposed) return;
     raf = requestAnimationFrame(loop);
     const now = performance.now();
+    render.pace(now - last);
     const dt = Math.min(1 / 30, Math.max(0, (now - last) / 1000));
     last = now;
 

@@ -6,6 +6,7 @@ import {
 } from "./avatar-geo";
 import { C, RIDE, animGroup, computePose, fadeTime, groundOffset, newPose, stepLength } from "./avatar-anim";
 import type { PoseCtx } from "./avatar-anim";
+import { ENV } from "./render-env";
 
 export { disposeAvatarCache } from "./avatar-geo";
 export { stepLength, RIDE } from "./avatar-anim";
@@ -146,6 +147,9 @@ export interface AvatarX extends Avatar {
 
 const ORDER_ZXY: THREE.EulerOrder = "ZXY";
 const ORDER_YXZ: THREE.EulerOrder = "YXZ";
+/** Skinned casters share one depth material of their own: three's default one is shared with instanced and plain
+ *  meshes, and every switch between the kinds makes it look its shader program up again. */
+const SKIN_DEPTH = new THREE.MeshDepthMaterial();
 const BIG_SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.35);
 let avatarSeq = 0;
 
@@ -182,16 +186,50 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
   mesh.boundingSphere = BIG_SPHERE.clone();
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  mesh.customDepthMaterial = SKIN_DEPTH;
   root.add(mesh);
 
   const prints: (THREE.SkinnedMesh | null)[] = [null, null];
+  let held: Held = "none";
+  let heldMesh: THREE.Mesh | null = null;
+
+  // A crowd is ~30 objects per person: skip the matrix walk and the bone upload of anyone hidden or standing
+  // exactly as they were drawn last (far people are only re-posed 15 to 30 times a second).
+  let moved = true, bonesDue = true, lastParent: THREE.Object3D | null = null;
+  const lastP = new THREE.Vector3(NaN), lastQ = new THREE.Quaternion(), lastS = new THREE.Vector3();
+  root.updateMatrixWorld = (force?: boolean) => {
+    if (!root.visible) {
+      moved = true;
+      return;
+    }
+    // shirt prints and shadows are only made out close by
+    const d2 = root.position.distanceToSquared(ENV.camPos.value);
+    mesh.castShadow = d2 < 50 * 50;
+    if (heldMesh) heldMesh.castShadow = d2 < 25 * 25;
+    for (const pm of prints) if (pm) pm.visible = pm.userData.on && d2 < 32 * 32;
+    if (!moved && !force && root.parent === lastParent && lastP.equals(root.position) && lastQ.equals(root.quaternion) && lastS.equals(root.scale)) return;
+    moved = false;
+    bonesDue = true;
+    lastParent = root.parent;
+    lastP.copy(root.position);
+    lastQ.copy(root.quaternion);
+    lastS.copy(root.scale);
+    THREE.Object3D.prototype.updateMatrixWorld.call(root, force);
+  };
+  const poseBones = skeleton.update.bind(skeleton);
+  skeleton.update = () => {
+    if (!bonesDue) return;
+    bonesDue = false;
+    poseBones();
+  };
+
   const syncPrint = () => {
     const mat = printMaterial(look.topPrint, look.topColor, 1 + (hashLook(look) % 99));
     for (let i = 0; i < 2; i++) {
       const back = i === 1;
       let pm = prints[i];
       if (!mat || (back && look.topPrint !== "number")) {
-        if (pm) pm.visible = false;
+        if (pm) pm.visible = pm.userData.on = false;
         continue;
       }
       const g = printPatchGeo(look.top, back);
@@ -205,13 +243,11 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
       }
       pm.geometry = g;
       pm.material = mat;
-      pm.visible = true;
+      pm.visible = pm.userData.on = true;
     }
   };
   syncPrint();
 
-  let held: Held = "none";
-  let heldMesh: THREE.Mesh | null = null;
 
   // animation state
   const out = newPose(), from = newPose(), target = newPose();
@@ -239,6 +275,7 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
   };
 
   const apply = () => {
+    moved = true;
     const p = out;
     const bn = bones;
     bn[B.hips].position.set(p[C.HXP], HIP_Y + p[C.HY] + p[C.GROUND] * groundOffset(p), p[C.HZ]);
@@ -302,9 +339,11 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
       mesh.geometry = geo.g;
       releaseLookGeo(old);
       syncPrint();
+      moved = true;
     },
     setHeld(h) {
       if (h === held) return;
+      moved = true;
       held = h;
       const g = heldGeo(h);
       if (!g) {

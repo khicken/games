@@ -86,6 +86,7 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
   const _camPos = new THREE.Vector3(), _look = new THREE.Vector3(), _up = new THREE.Vector3();
   const _bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   let hidden: THREE.Object3D[] | null = null;
+  let tick = 0, lastY = NaN;
   const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _box = new THREE.Box3();
   const lakeNear = (x: number, z: number, cam: THREE.Camera): number => {
     // water level of the nearest on-screen lake (not a stream) whose box is within 150 m (farther, it is a sliver), or NaN
@@ -106,11 +107,20 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
   };
   const renderReflection = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => {
     refl.on.value = 0;
+    const had = lastY;
+    lastY = NaN;
     if (ENV.reflect.value < 0.5 || ENV.snow.value > 0.6 || camera === refl.cam || !(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return;
     const cam = camera as THREE.PerspectiveCamera;
     _camPos.setFromMatrixPosition(cam.matrixWorld);
     const y = lakeNear(_camPos.x, _camPos.z, cam);
     if (Number.isNaN(y) || _camPos.y < y + 0.05) return;
+    lastY = y;
+    // every other frame is enough behind the ripples: the lookup uses the matrix the mirror was drawn with, so
+    // the picture stays put while it waits
+    if (y === had && tick++ % 2) {
+      refl.on.value = 1;
+      return;
+    }
     renderer.getDrawingBufferSize(_size);
     const w = Math.max(2, Math.round(_size.x * 0.5)), h = Math.max(2, Math.round(_size.y * 0.5));
     if (!refl.rt) refl.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true });
@@ -143,7 +153,7 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
     if (!hidden) {
       hidden = [];
       scene.traverse((o) => {
-        if (o.name === "grass" || o.name === "props") hidden!.push(o);
+        if (o.name === "grass" || o.name === "grass-flowers" || o.name === "props" || o.name === "racks" || o.name === "rail-ties") hidden!.push(o);
       });
     }
     const vis = hidden.map((o) => o.visible);
@@ -151,11 +161,14 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
     mesh.visible = false;
     const prevRT = renderer.getRenderTarget(), prevShadow = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
+    const prevAuto = scene.matrixWorldAutoUpdate;
+    scene.matrixWorldAutoUpdate = false; // nothing has moved since the main pass started
     renderer.setRenderTarget(refl.rt);
     renderer.clear();
     renderer.render(scene, rc);
     renderer.setRenderTarget(prevRT);
     renderer.shadowMap.autoUpdate = prevShadow;
+    scene.matrixWorldAutoUpdate = prevAuto;
     mesh.visible = true;
     hidden.forEach((o, i) => (o.visible = vis[i]));
     refl.tex.value = refl.rt.texture;
