@@ -10,7 +10,7 @@ import type { KitDoor } from "./buildings-kit";
 import type { PlayerX } from "./player";
 import type { AvatarX } from "./avatar";
 import { pointIn } from "./buildings-shape";
-import { buildInterior, fitRect, POCKET_Y, themeFor, type Interior, type Station } from "./interiors-build";
+import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type Station } from "./interiors-build";
 import { npcLook } from "./life-npcs";
 
 export { POCKET_Y } from "./interiors-build";
@@ -58,10 +58,6 @@ export function createInteriors(o: {
   ui?(kind: "open" | "close"): void;
   award?(xp: number, stat: string): GameEvent[];
   mkAvatar(look: AvatarLook): AvatarX;
-  /** CaseCard access (access.ts): false keeps the door shut. Absent = every door opens. */
-  canEnter?(b: Building): boolean;
-  /** A shut door was tried (E or walking into it); the UI explains and offers sign-in. */
-  locked?(name: string): void;
 }): Interiors {
   const { scene, world, player } = o;
 
@@ -109,7 +105,7 @@ export function createInteriors(o: {
     let B = built.get(D.d.bid!);
     if (!B) {
       const theme = themeFor(D.b);
-      const rect = fitRect(D.b, D.ox, D.oz, D.yaw, theme);
+      const rect = rectFor(D.b, D.ox, D.oz, D.yaw, theme);
       const it = buildInterior(D.b, theme, rect);
       it.group.position.set(D.ox, POCKET_Y, D.oz);
       it.group.rotation.y = D.yaw;
@@ -146,7 +142,7 @@ export function createInteriors(o: {
       let hit = false;
       for (let pass = 0; pass < 2; pass++)
         for (const c of B.it.boxes) {
-          if (ly + height <= c.y0 || ly >= c.y1 - STEP_UP) continue;
+          if (ly + height <= c.y0 || ly >= (c.ramp ? boxTop(c, lx, lz) : c.y1) - STEP_UP) continue;
           if (lx < c.x0 - radius || lx > c.x1 + radius || lz < c.z0 - radius || lz > c.z1 + radius) continue;
           const cx = Math.max(c.x0, Math.min(lx, c.x1)), cz = Math.max(c.z0, Math.min(lz, c.z1));
           const dx = lx - cx, dz = lz - cz;
@@ -179,7 +175,7 @@ export function createInteriors(o: {
       const [lx, lz] = toLocal(B, x, z);
       const r2 = radius * radius * 0.25;
       for (const c of B.it.boxes) {
-        const top = POCKET_Y + c.y1;
+        const top = POCKET_Y + (c.ramp ? boxTop(c, lx, lz) : c.y1);
         if (top > y + STEP_UP || top <= f || c.y1 - c.y0 > 60) continue;
         const cx = Math.max(c.x0, Math.min(lx, c.x1)), cz = Math.max(c.z0, Math.min(lz, c.z1));
         if ((lx - cx) ** 2 + (lz - cz) ** 2 > r2) continue;
@@ -195,6 +191,7 @@ export function createInteriors(o: {
       const dx = d.x * B.c - d.z * B.s, dz = d.x * B.s + d.z * B.c, dy = d.y;
       let best = Infinity;
       for (const c of B.it.boxes) {
+        if (c.ramp) continue; // stairs never pull the camera in
         let t0 = 0, t1 = maxDist;
         let ok = true;
         for (let a = 0; a < 3 && ok; a++) {
@@ -396,21 +393,13 @@ export function createInteriors(o: {
         if (!armed && (!D || D !== lastDoor || along > 2)) armed = true;
         if (D && armed) {
           doorHere = D;
-          const open = o.canEnter ? o.canEnter(D.b) : true;
-          promptLabel = open ? `Enter ${D.b.name ?? "building"}` : "CaseCard required";
+          promptLabel = `Enter ${D.b.name ?? "building"}`;
           const facing = -(fx * D.d.nx + fz * D.d.nz);
           if (along < 1.05 && Math.abs(lat) < 1.15 && facing > 0.5 && ps.speed > 0.4) autoT += dt;
           else autoT = 0;
           if (I.interact || autoT > 0.12) {
             I.interact = false;
-            if (open) startFade(() => doEnter(D));
-            else {
-              // shut: say why once, then stay quiet until the player steps away from this door
-              autoT = 0;
-              armed = false;
-              lastDoor = D;
-              o.locked?.(D.b.name ?? "This building");
-            }
+            startFade(() => doEnter(D));
           }
           // glow on the door
           glow.visible = true;
@@ -539,7 +528,7 @@ export function createInteriors(o: {
       return cur ? cur.it.stations.filter((s) => s.kind !== "sit").map((s) => ({ kind: s.kind, label: s.label, x: s.x, z: s.z, y: s.y })) : [];
     },
     doors() {
-      return doors.map((D) => ({ bid: D.b.id, name: D.b.name ?? "", landmark: D.b.landmark ?? null, x: D.d.x, z: D.d.z, y: D.d.y, nx: D.d.nx, nz: D.d.nz, open: o.canEnter ? o.canEnter(D.b) : true }));
+      return doors.map((D) => ({ bid: D.b.id, name: D.b.name ?? "", landmark: D.b.landmark ?? null, x: D.d.x, z: D.d.z, y: D.d.y, nx: D.d.nx, nz: D.d.nz, open: true }));
     },
     info() {
       const ps = player.state;

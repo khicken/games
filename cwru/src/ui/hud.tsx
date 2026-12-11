@@ -10,7 +10,6 @@ import { xpToNext } from "@/game/life-progress";
 import { ICloud, IGear, IMic, IMicOff, IMoon, IRain, ISnow, ISun } from "./icons";
 import { IconBtn, Key, cx, type Device } from "./kit";
 import { Minimap } from "./minimap";
-import { CaseBadge } from "./auth";
 
 export function Wordmark({ className }: { className?: string }) {
   return <span className={cx("font-display ", className)}>CWRU Simulator</span>;
@@ -168,7 +167,6 @@ export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMi
           {hud.people.map((p, i) => (
             <div key={i} className="flex items-center gap-[.5rem] rounded-full px-[.5rem] py-[.3rem] text-[.8rem] text-white/85">
               <span className="min-w-0 truncate">{p.name}</span>
-              {p.verified && <CaseBadge />}
               {p.me && <span className="lbl ml-auto text-[.76rem] text-white/40">You</span>}
             </div>
           ))}
