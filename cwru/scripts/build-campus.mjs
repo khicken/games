@@ -299,7 +299,24 @@ const OSM_FIX = {
   w988373176: { building: "demolished" },
   // Park Lane Villa "Underground and Surface Parking": the deck is a surface lot at street level, not a 12 m garage box.
   w986920675: { building: undefined, parking: "surface" },
+  // --- December 2026 check (memory/cwru-newest.md; Cuyahoga County 2026 spring and fall aerials) ---
+  // Cleveland Clinic "Building X", Carnegie at E 105th: demolished (neo-trans.blog 2026-12-08).
+  w979819778: { building: "demolished" },
+  // Built after the 2019 LiDAR, so their height is storeys or a published height, not a measurement.
+  r18786186: { height: "81.4", "building:levels": "24" }, // The Artisan: 267 ft
+  w1345173966: { height: "38", "building:levels": "11" }, // Library Lofts + MLK library: 2 library floors, 9 of flats
+  w1359186935: { height: "22.5", "building:levels": "7", name: "Skyline on Stokes" },
+  w1359186941: { height: "10.5", "building:levels": "3" }, // its townhouses on Cedar
+  w1359186934: { height: "10.5", "building:levels": "3" },
+  w1240504165: { height: "20", "building:levels": "6" }, // Medley / Fairfax Market
+  w1197734091: { height: "32", "building:levels": "10", name: "The Ascent" }, // Top of the Hill, corner tower
+  w1197734092: { height: "17.5", "building:levels": "5", name: "The Ascent" },
+  w1232818621: { height: "10.7", "building:levels": "3" }, // Flats on Ford, Hessler side: about 35 ft
+  // The Monroe: OSM outlines the whole lot; the building comes from the county footprint below.
+  w1088263271: { building: undefined },
 };
+// Roads OSM marks as under construction that are still there, just closed (Stokes Blvd, Chester to Reserve Ct, 2026-28).
+const closedRoad = (t) => (t.highway === "construction" && /^Stokes Boulevard$/.test(t.name || "") ? { ...t, highway: "secondary", lanes: "4", lane_markings: "no", "turn:lanes": undefined, _closed: true } : t);
 const osmFix = (t, id) => {
   const f = OSM_FIX[id];
   if (!f) return t;
@@ -310,7 +327,7 @@ const osmFix = (t, id) => {
 for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([osmFix(completed(w.tags), "w" + w.id), [toXZ(wayLL(w))], [], "w" + w.id]);
 for (const r of rels) if (r.tags && r.tags.type === "multipolygon") {
   const { outer, inner } = relRings(r);
-  tagged.push([r.tags, outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
+  tagged.push([osmFix(r.tags, "r" + r.id), outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
 }
 
 function areaKind(t) {
@@ -411,8 +428,8 @@ function laneSection(t, kind) {
 // Paths
 const BRICK =/^(brick|bricks|paving_stones|sett|cobblestone)$/;
 for (const w of ways.values()) {
-  const t = w.tags;
-  if (!t) continue;
+  if (!w.tags) continue;
+  const t = closedRoad(w.tags);
   const hw = t.highway, rw = t.railway;
   if (!hw && !/^(rail|subway|light_rail|tram)$/.test(rw || "")) continue;
   if (t.area === "yes" || t.tunnel === "yes" || t.tunnel === "building_passage" && false || t.indoor === "yes" || (+t.layer || 0) < 0 && t.tunnel) continue;
@@ -475,13 +492,22 @@ console.log(`  ${paths.length} paths`);
   // footprints checked by eye against the 2025 ortho (spatial-check.mjs CROP): gone since 2023
   // (cleared lots: north of Hessler Rd, the wooded block along the south edge, East Blvd / Wade Park Ave yards; slivers
   // that are platform canopies, fences or car rows)
-  const GONE = new Set([574311, 551418, 584117, 548100, 548311, 548391, 548531, 548596, 548604, 548619, 548623, 548629, 548633, 548696, 549415, 554803, 556353, 557074, 560623, 561965, 562883, 570313, 574965, 580516, 581595, 581709, 582590, 582712, 582891, 583132]);
+  const GONE = new Set([574311, 551418, 584117, 548100, 548311, 548391, 548531, 548596, 548604, 548619, 548623, 548629, 548633, 548696, 549415, 554803, 556353, 557074, 560623, 561965, 562883, 570313, 574965, 580516, 581595, 581709, 582590, 582712, 582891, 583132,
+    562296]); // 562296: old MLK Jr. branch library, 1962 Stokes, demolished 2026
+  // County outlines that also cover a neighbour or yards: keep only the part inside this box [x0, z0, x1, z1].
+  const CLIP = {
+    557218: [-70, 402.5, 0, 470], // 11000 block Cedar, the clinic office block OSM lacks (joined to its neighbour in the data)
+  };
+  // under construction when the county measured it, finished since
+  const NEW_H = { 576884: 14.5 }; // The Monroe, 1862 E 123rd (4 storeys)
   let added = 0, skipped = 0;
   for (const f of feats) {
-    const h = +f.properties.height * 0.3048; // US feet (Village House 1: 52.8 ft for 5 storeys)
+    const h = NEW_H[f.properties.objectid] ?? +f.properties.height * 0.3048; // US feet (Village House 1: 52.8 ft for 5 storeys)
     const polys = f.geometry?.type === "Polygon" ? [f.geometry.coordinates] : f.geometry?.type === "MultiPolygon" ? f.geometry.coordinates : [];
     for (const p of polys) {
       let ring = openRing(p[0].map(([lo, la]) => xz(la, lo)));
+      const cl = CLIP[f.properties.objectid];
+      if (cl) ring = clipRect(ring, ...cl);
       // >= 100 m2: backyard garages and sheds are too uncertain against the photo (many are gone) and add little
       if (ring.length < 3 || Math.abs(areaOf(ring)) < 100 || !(h >= 2.5 && h < 120)) continue;
       const [x0, z0, x1, z1] = bbox(ring);
@@ -1474,5 +1500,7 @@ console.log(`wrote ${OUT} (${(src.length / 1024).toFixed(0)} KB)`);
 // a separate OSM point query and output file, src/game/data/campus-street.ts. See campus-street.mjs.
 {
   const { buildStreet } = await import("./campus-street.mjs");
-  await buildStreet({ BOX, xz, inB, paths, inBuilding, pathClear, nearestPath, treeNear, props, buildings, segDist, pip, hash01, OUT: join(HERE, "..", "src", "game", "data", "campus-street.ts") });
+  // building sites fenced off in December 2026: East Stokes (pit and crane) and the Fine Arts Garden
+  const sites = [1563650218, 1563652639].map((id) => ways.get(id)).filter(Boolean).map((w) => openRing(toXZ(wayLL(w))));
+  await buildStreet({ sites, BOX, xz, inB, paths, inBuilding, pathClear, nearestPath, treeNear, props, buildings, segDist, pip, hash01, OUT: join(HERE, "..", "src", "game", "data", "campus-street.ts") });
 }
