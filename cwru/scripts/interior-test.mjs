@@ -226,7 +226,9 @@ check("exit prompt by the door", /exit/i.test(ep ?? ""), ep);
 await hold(A, "e", 80);
 await sleep(1000);
 g1 = await info(A);
-check("E at the exit: back outside", !g1.inside && Math.hypot(g1.x - gen.x, g1.z - gen.z) < 4, `${Math.hypot(g1.x - gen.x, g1.z - gen.z).toFixed(1)} m from the door`);
+// the room's front exit leads to the building's front door, which may not be the one we came in by
+const outD = await W(A, ([x, z]) => Math.min(...window.__cwru.interiors.doors().map((d) => Math.hypot(d.x - x, d.z - z))), [g1.x, g1.z]);
+check("E at the exit: back outside", !g1.inside && outD < 4, `${outD.toFixed(1)} m from a door`);
 
 // ---- no riding in ----
 await atDoor(A, gen, 6);

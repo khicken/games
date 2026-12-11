@@ -1081,7 +1081,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         // at a dock or the dash pad E does something else, and the prompt says so
         if (ix.now?.who === "ride" && (ix.now.ref as RideOffer).use === "off") chips.push({ key: K.use, label: ix.now.label, act: "off" });
         if (bh.kind !== "skate") chips.push({ key: K.bell, label: "Bell", act: "bell" });
-      } else if (canCall && !rideMenu.open) chips.push({ key: K.ride, label: "Bike or skateboard", act: "ride" });
+      } else if (canCall && !rideMenu.open && (st.device === "touch" || now - startedAt > 65_000)) chips.push({ key: K.ride, label: "Bike or skateboard", act: "ride" });
       let near: ActivityHud["bike"]["near"] = null;
       if (bh.near && !interiors.inside) {
         const dx = bh.near.x - ps.x, dz = bh.near.z - ps.z;
