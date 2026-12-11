@@ -52,7 +52,7 @@ export interface FarField {
   lake: number;
 }
 
-export function createGround(data: CampusData, terrain: Terrain, quality: string, far?: FarField | null): Ground {
+export function* createGround(data: CampusData, terrain: Terrain, quality: string, far?: FarField | null): Generator<void, Ground, void> {
   const group = new THREE.Group();
   group.name = "ground";
   const b = data.bounds;
@@ -102,15 +102,19 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
     trace(gB, a);
     gB.fill("evenodd");
   }
+  yield;
   {
     const da = gA.getImageData(0, 0, W, H).data, db = gB.getImageData(0, 0, W, H).data;
+    const ch = [0, 0, 0, 0, 0, 0];
     for (let p = 0, k = 0; p < W * H; p++, k += 4) {
       let id: number = SURF.grass, best = 96;
-      const ch = [da[k], da[k + 1], da[k + 2], db[k], db[k + 1], db[k + 2]];
+      ch[0] = da[k]; ch[1] = da[k + 1]; ch[2] = da[k + 2]; ch[3] = db[k]; ch[4] = db[k + 1]; ch[5] = db[k + 2];
       for (let c = 0; c < 6; c++) if (ch[c] > best) { best = ch[c]; id = c + 1; }
       idMap[p] = id;
+      if ((p & 0x3ffff) === 0x3ffff) yield;
     }
   }
+  yield;
   // water: paint ids from the polygons (CPU only)
   {
     const cw = document.createElement("canvas");
@@ -122,6 +126,7 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
     const dw = gw.getImageData(0, 0, W, H).data;
     for (let p = 0, k = 0; p < W * H; p++, k += 4) if (dw[k] > 127) idMap[p] = SURF.water;
   }
+  yield;
   const texA = new THREE.CanvasTexture(cA), texB = new THREE.CanvasTexture(cB);
   for (const t of [texA, texB]) {
     t.flipY = false; // canvas row 0 is z = minZ, same as the CPU id map (flipped, the splat was mirrored in z)
@@ -133,7 +138,20 @@ export function createGround(data: CampusData, terrain: Terrain, quality: string
   }
 
   // ---- Material: MeshStandardMaterial with the splat blend injected.
-  const grass = grassTexture(), plaza = plazaTexture(), asphalt = asphaltTexture(), dirt = dirtTexture(), brick = brickPathTexture(), snow = snowTexture(), noise = noiseTexture();
+  const grass = grassTexture();
+  yield;
+  const plaza = plazaTexture();
+  yield;
+  const asphalt = asphaltTexture();
+  yield;
+  const dirt = dirtTexture();
+  yield;
+  const brick = brickPathTexture();
+  yield;
+  const snow = snowTexture();
+  yield;
+  const noise = noiseTexture();
+  yield;
   const season = currentSeason();
   // lawn tint (rgb) and leaf litter under trees (a), per season
   const seasonTint =
@@ -354,12 +372,14 @@ ${SUBURB_GLSL}
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       group.add(m);
+      yield;
     }
 
   // ---- Far field beyond the mapped area: real coarse ground out past the fog, stitched to the map edge.
   const farGeo = far ? farFieldGeometry(terrain, far) : flatFarGeometry(terrain);
   const farMesh = new THREE.Mesh(farGeo, farMat);
   farMesh.name = "far-field";
+  farMesh.userData.keepGeometry = true; // farAt samples it
   const farAt = triSampler(farGeo);
   farMesh.receiveShadow = false;
   farMesh.matrixAutoUpdate = false;

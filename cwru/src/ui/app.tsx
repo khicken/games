@@ -3,6 +3,7 @@
 // The whole CWRU Simulator UI: title screen -> loading -> game HUD and overlays.
 // page.tsx passes startGame (and an optional startBackdrop for the title fly-over) from @/game/game.
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AvatarLook, CampusData, EmoteId, Game, GameOptions, HudState, Quality } from "@/game/contracts";
 import type { Backdrop } from "@/game/game";
@@ -21,9 +22,11 @@ import { FALLBACK_LOOK, cleanRoom, detectQuality, loadPrefs, randomName, savePre
 import { Title } from "./title";
 import { Toasts } from "./toasts";
 import { TouchControls } from "./touch";
-import { Wardrobe } from "./wardrobe";
 
 export type StartGame = (host: HTMLElement, opts: GameOptions) => Promise<Game>;
+// brings three.js with it, so it loads on demand: the menu must not wait for it
+const Wardrobe = dynamic(() => import("./wardrobe").then((m) => m.Wardrobe), { ssr: false });
+
 export type StartBackdrop = (host: HTMLElement) => Promise<Backdrop>;
 
 // Optional extras a game may implement beyond the contract (settings the contract has no setter for).

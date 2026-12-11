@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { Building, BuildingStyle, Buildings, Collider, Quality, World, XZ } from "./contracts";
 import { buildFeatures, nameSign, type DoorSpot } from "./buildings-features";
 import { Geo } from "./buildings-geo";
-import { band, cap, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
+import { band, cap, FACADES, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
@@ -363,7 +363,8 @@ function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => numb
 
 // ------------------------------------------------------------------------------------------------
 
-export function createBuildings(scene: THREE.Scene, world: World, quality: Quality): Buildings {
+/** Builds in steps (drive it with runSteps / drain from loading.ts); yields the finished group at the end. */
+export function* createBuildings(scene: THREE.Scene, world: World, quality: Quality): Generator<THREE.Object3D | void, Buildings, void> {
   const group = new THREE.Group();
   group.name = "buildings";
   const kit = newKit(world, quality);
@@ -379,6 +380,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
   const heroIds = new Set([...heroFor.values()].map((b) => b.id));
   for (const b of world.data.buildings) {
     if (heroIds.has(b.id)) continue;
+    yield;
     try {
       buildGeneric(kit, b);
     } catch (e) {
@@ -386,6 +388,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
     }
   }
   for (const b of heroFor.values()) {
+    yield;
     try {
       if (MASSING_LANDMARKS.has(b.landmark!)) buildMassingLandmark(kit, b);
       else buildLandmark(kit, b);
@@ -394,6 +397,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
       buildGeneric(kit, b);
     }
   }
+  yield;
   try {
     buildStreetDetails(kit);
   } catch (e) {
@@ -401,11 +405,18 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
   }
 
   setWallGround(null);
+  yield;
+  for (const k of MAT_KEYS) {
+    if ((FACADES as string[]).includes(k)) facadeTex(k as FacadeKind); // paint each facade in its own step
+    yield;
+  }
   const mats = makeMats();
+  yield;
   const meshes: THREE.Mesh[] = [];
   for (const key of MAT_KEYS) {
     const geo = kit.g[key];
     if (!geo.count) continue;
+    yield;
     const mesh = new THREE.Mesh(geo.build(), mats.m[key]);
     mesh.name = "bld-" + key;
     mesh.castShadow = key !== "window";
@@ -441,6 +452,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
 
   world.addColliders(kit.colliders);
   group.userData.doors = kit.doors; // dev audits read door sills from the scene graph
+  yield group;
   scene.add(group);
 
   let lastNight = -1;

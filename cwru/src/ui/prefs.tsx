@@ -167,7 +167,11 @@ export function resetSeen() {
 // ---------------------------------------------------------------------------------------------
 // Quality auto-detect: phones low, integrated GPUs medium, discrete high. Ultra is opt-in.
 
+let detected: Quality | null = null; // making a WebGL context is slow: ask once
 export function detectQuality(): Quality {
+  return (detected ??= detect());
+}
+function detect(): Quality {
   try {
     const coarse = matchMedia("(pointer: coarse)").matches;
     if (coarse && Math.min(screen.width, screen.height) < 600) return "low";

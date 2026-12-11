@@ -12,6 +12,7 @@ import type { StreetData } from "./data/campus-street";
 import { addSnow, ENV } from "./render-env";
 import { Kit, Mesher } from "./world-kit";
 import type { Terrain } from "./world-geom";
+import { ATLAS_W, freeCanvas, packSigns, signPx } from "./sign-pack";
 import { rot, rotBoxes } from "./world-art";
 
 export interface Street {
@@ -25,42 +26,41 @@ const POLE = 0x2a2d30, HEAD = 0x1c1d1f, WOOD = 0x8a5a36, IRON = 0x1e2224, GALV =
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 // ------------------------------------------------------------------------------------------------
-// Sign atlas: rows of 128 px, shelf-packed; each entry is drawn by a callback into its cell.
+// Sign atlas, shelf-packed (sign-pack.ts). Each entry is drawn by a callback as if its cell were 128 px tall, scaled
+// to the pixels a sign of its real height (metres) needs.
 type Cell = { u0: number; v0: number; u1: number; v1: number };
 class Atlas {
-  private items: { w: number; draw: (g: CanvasRenderingContext2D, w: number, h: number) => void; cell?: Cell }[] = [];
-  add(aspect: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
-    const it: { w: number; draw: typeof draw; cell?: Cell } = { w: Math.max(16, Math.min(1024, Math.round(128 * aspect))), draw };
+  private items: { w: number; px: number; draw: (g: CanvasRenderingContext2D, w: number, h: number) => void; cell?: Cell }[] = [];
+  add(metres: number, aspect: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
+    const it: { w: number; px: number; draw: typeof draw; cell?: Cell } = { w: Math.max(16, Math.min(1024, Math.round(128 * aspect))), px: signPx(metres), draw };
     this.items.push(it);
     return it;
   }
   build(): THREE.CanvasTexture {
-    const AW = 2048, RH = 128;
-    let x = 0, row = 0;
-    const at: [number, number][] = [];
-    for (const it of this.items) {
-      if (x + it.w > AW) (x = 0), row++;
-      at.push([x, row * RH]);
-      x += it.w + 4;
-    }
+    const AW = ATLAS_W, RH = 128;
+    const size = this.items.map((it) => ({ w: Math.round((it.w * it.px) / RH), h: it.px }));
+    const { at, height } = packSigns(size);
     const c = document.createElement("canvas");
     c.width = AW;
-    c.height = Math.max(1, THREE.MathUtils.ceilPowerOfTwo((row + 1) * RH));
+    c.height = height;
     const g = c.getContext("2d")!;
     this.items.forEach((it, i) => {
       const [x0, y0] = at[i];
       g.save();
+      const { w, h } = size[i];
       g.translate(x0, y0);
       g.beginPath();
-      g.rect(0, 0, it.w, RH);
+      g.rect(0, 0, w, h);
       g.clip();
+      g.scale(w / it.w, h / RH);
       it.draw(g, it.w, RH);
       g.restore();
-      it.cell = { u0: (x0 + 0.5) / AW, u1: (x0 + it.w - 0.5) / AW, v1: 1 - (y0 + 0.5) / c.height, v0: 1 - (y0 + RH - 0.5) / c.height };
+      it.cell = { u0: (x0 + 0.5) / AW, u1: (x0 + w - 0.5) / AW, v1: 1 - (y0 + 0.5) / c.height, v0: 1 - (y0 + h - 0.5) / c.height };
     });
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
+    freeCanvas(t);
     return t;
   }
 }
@@ -266,7 +266,7 @@ function carGeo(suv: boolean) {
 const PAINT = [0xe9e9e6, 0xe9e9e6, 0x1a1b1d, 0x1a1b1d, 0x6b6e72, 0x6b6e72, 0xb4b8bc, 0xb4b8bc, 0x1f3c72, 0x8e1b1b, 0x2d4a3a, 0xa89a80, 0x5a3b2a, 0x9aa7b8];
 
 // ------------------------------------------------------------------------------------------------
-export function createStreet(data: StreetData, terrain: Terrain, quality: string): Street {
+export function* createStreet(data: StreetData, terrain: Terrain, quality: string): Generator<void, Street, void> {
   const group = new THREE.Group();
   group.name = "street";
   const colliders: Collider[] = [];
@@ -320,6 +320,7 @@ export function createStreet(data: StreetData, terrain: Terrain, quality: string
     }
   }
 
+  yield;
   // --- traffic signals ---
   const bladeCache = new Map<string, ReturnType<Atlas["add"]>>();
   const blade = (name: string) => {
@@ -327,7 +328,7 @@ export function createStreet(data: StreetData, terrain: Terrain, quality: string
     if (!it)
       bladeCache.set(
         name,
-        (it = atlas.add(5.2, (g, w, h) => {
+        (it = atlas.add(0.44, 5.2, (g, w, h) => {
           g.fillStyle = "#1d6b3c";
           g.fillRect(0, 0, w, h);
           g.strokeStyle = "#ffffff";
@@ -359,7 +360,7 @@ export function createStreet(data: StreetData, terrain: Terrain, quality: string
   }
 
   // --- CWRU banners on lamp posts along campus roads ---
-  const bannerIt = atlas.add(0.58, (g, w, h) => {
+  const bannerIt = atlas.add(1.05, 0.58, (g, w, h) => {
     g.fillStyle = "#0a304e";
     g.fillRect(0, 0, w, h);
     g.fillStyle = "#62b5e5";
@@ -378,12 +379,13 @@ export function createStreet(data: StreetData, terrain: Terrain, quality: string
   }
   bracket.dispose();
 
+  yield;
   // --- storefront signs and awnings ---
   const SHOP_BG = ["#1f4d2f", "#6d1a24", "#14284b", "#1c1c1c", "#7a5a32", "#a32020"];
   const AWN = [0x1f4d2f, 0x6d1a24, 0x14284b, 0x1c1c1c, 0x8a6b45, 0xa32020];
   for (const s of data.shops) {
     const w = Math.max(2.4, Math.min(7, s.n.length * 0.3 + 0.8)), h = 0.7, y = terrain.at(s.x, s.z);
-    const it = atlas.add(w / h, (g, cw, ch) => {
+    const it = atlas.add(h, w / h, (g, cw, ch) => {
       g.fillStyle = SHOP_BG[s.c % 6];
       g.fillRect(0, 0, cw, ch);
       g.fillStyle = "#f6efdc";
@@ -401,6 +403,7 @@ export function createStreet(data: StreetData, terrain: Terrain, quality: string
     signQuad(s.x, y, s.z, s.y, 0, 3.75, -0.12, w, h, it);
   }
 
+  yield;
   // --- barriers ---
   const ms = new Mesher();
   const fx: number[] = [], fuv: number[] = [], fidx: number[] = [];
@@ -444,6 +447,7 @@ export function createStreet(data: StreetData, terrain: Terrain, quality: string
     const t = k === "hedge" ? 0.45 : k === "wall" ? 0.25 : 0.08;
     colliders.push({ minX: Math.min(x0, x1) - t, minY: Math.min(y0, y1) - 0.2, minZ: Math.min(z0, z1) - t, maxX: Math.max(x0, x1) + t, maxY: Math.max(y0, y1) + h, maxZ: Math.max(z0, z1) + t });
   }
+  yield;
   const mg = ms.build();
   if (mg) {
     const ni = mg.toNonIndexed();
@@ -473,15 +477,19 @@ export function createStreet(data: StreetData, terrain: Terrain, quality: string
     group.add(mesh);
     disposables.push(geo);
   };
+  yield;
   addMerged(solid, mat, "street-solid", true);
+  yield;
   addMerged(glow, lensMat, "street-lenses", false);
   for (const P of Object.values(PROTOS)) {
     P.g.dispose();
     P.l?.dispose();
   }
 
+  yield;
   // atlas mesh
   const tex = atlas.build();
+  yield;
   const Q = new Quads();
   for (const it of quads) Q.add(...(it.args.slice(0, 7) as [number, number, number, number, number, number, number]), it.cell(), it.args[7]);
   const signGeo = Q.geo();

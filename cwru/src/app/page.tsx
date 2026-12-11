@@ -1,6 +1,6 @@
 "use client";
 
-import * as G from "@/game/game";
+import * as G from "@/game/boot";
 import { App, type StartBackdrop } from "@/ui/app";
 
 // The game module may also export startBackdrop(host) for the title-screen fly-over; it is optional.
