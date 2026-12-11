@@ -38,7 +38,6 @@ out is in `src/game/interiors.ts`. `scripts/doors-test.mjs` walks to every door 
 
 ## Not checked / still wrong
 - Wickenden: OSM has a glass door at -53,104 on the slope side, but it is behind a chain-link fence, so it is left out.
-- Art Museum south doors (north's model): you can go in, but no door is visible on the wall; told north on BOARD.
 - Samson Pavilion and the Dental Clinic are off the map. Alta House has no usable door (map edge).
 - The look of most doors (wood or glass, width) follows the building's style, not a photo.
 - Nearly all "guess" lines below have never been seen in a photo.
