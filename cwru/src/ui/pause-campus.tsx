@@ -18,6 +18,9 @@ export const fmtDist = (d: number) => (d < 1000 ? `${Math.round(d)} m` : `${(d /
 /** Small text: never under 12 px, whatever the phone. */
 export const SMALL = "text-[max(.92rem,12px)]";
 
+/** Fingers need 40 px. */
+export const TAP = "pointer-coarse:h-[40px]";
+
 /** Closer than this a teleport is silly. */
 const WALK = 40;
 
@@ -47,7 +50,7 @@ export function CampusPage({
   const at = sel ? stopXZ(sel, zone) : null;
   const focus = at ?? hud.quest?.target ?? null;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-[1.2rem]">
+    <div className="flex min-h-0 flex-1 flex-col gap-[1.2rem] short:gap-[.5rem]">
       <div className="flex min-h-[13rem] flex-1 gap-[1.4rem] portrait:flex-col">
         <CampusMap hud={hud} data={data} device={device} focus={focus} onOpen={onMap} />
         <div key={sel?.id ?? "quest"} className="cwru-fade flex min-w-0 flex-1 flex-col">
@@ -59,10 +62,10 @@ export function CampusPage({
               meta={at ? fmtDist(Math.hypot(at.x - hud.me.x, at.z - hud.me.z)) : undefined}
               onClose={() => setSel(null)}
             >
-              <Btn variant="primary" onClick={() => onShow(sel.id)}>
+              <Btn variant="primary" className={TAP} onClick={() => onShow(sel.id)}>
                 Show me
               </Btn>
-              <Btn onClick={() => onGo(sel.id)} className="border-force/35">
+              <Btn onClick={() => onGo(sel.id)} className={cx("border-force/35", TAP)}>
                 Take me there
               </Btn>
             </Card>
@@ -72,18 +75,18 @@ export function CampusPage({
         </div>
       </div>
       <div className="shrink-0">
-        <div className="mb-[.6rem] flex items-center gap-[.9rem]">
+        <div className="mb-[.6rem] flex items-center gap-[.9rem] short:mb-[.1rem]">
           <h3 className="font-display text-[1.35rem] leading-none">Campus tour</h3>
           <span className={cx("font-semibold text-white/60 tabular-nums", SMALL)}>
             {n} of {TOUR.length}
           </span>
           {onDash && (
             <button type="button" onClick={() => (click(), onDash())} className={cx("lbl ml-auto flex cursor-pointer items-center gap-[.4rem] rounded-full px-[.8rem] py-[.4rem] text-sky transition hover:bg-sky/10", SMALL)} title="A timed run past six landmarks">
-              <IBolt /> Spartan Dash
+              <IBolt /> Spartan Dash race
             </button>
           )}
         </div>
-        <div className="grid grid-cols-6 gap-[.5rem] portrait:grid-cols-4">
+        <div className="grid grid-cols-6 gap-[.5rem] short:gap-[.1rem] portrait:grid-cols-4">
           {TOUR.map((s) => (
             <Tile key={s.id} s={s} been={been(s.id)} on={sel?.id === s.id} onClick={() => setSel(sel?.id === s.id ? null : s)} />
           ))}
@@ -97,7 +100,10 @@ function Card({ eyebrow, right, title, detail, meta, children, onClose, foot }: 
   return (
     <>
       <div className={cx("flex items-center justify-between gap-[1rem] font-semibold text-sky", SMALL)}>
-        <span>{eyebrow}</span>
+        <span className="min-w-0 truncate">
+          {eyebrow}
+          {meta && <span className="text-white/60 tabular-nums">{"  ·  "}{meta}</span>}
+        </span>
         {right && <span className="text-white/50 tabular-nums">{right}</span>}
         {onClose && (
           <button type="button" aria-label="Back to what's next" onClick={() => (click(), onClose())} className="-my-[.6rem] grid h-[2.6rem] w-[2.6rem] cursor-pointer place-items-center rounded-full text-[1.1rem] text-white/60 transition hover:bg-white/8 hover:text-white">
@@ -107,9 +113,8 @@ function Card({ eyebrow, right, title, detail, meta, children, onClose, foot }: 
       </div>
       <div className="mt-[.35rem] font-display text-[1.9rem] leading-[1.12]">{title}</div>
       {detail && <div className="mt-[.35rem] text-[max(1rem,13px)] leading-snug text-white/75">{detail}</div>}
-      {meta && <div className={cx("mt-[.4rem] font-semibold text-white/60 tabular-nums", SMALL)}>{meta}</div>}
-      <div className="mt-[1rem] flex flex-wrap gap-[.6rem]">{children}</div>
-      {foot && <div className="mt-auto pt-[1rem]">{foot}</div>}
+      <div className="mt-[1rem] flex flex-wrap gap-[.6rem] short:mt-[.7rem]">{children}</div>
+      {foot && <div className="mt-auto pt-[.8rem]">{foot}</div>}
     </>
   );
 }
@@ -124,17 +129,17 @@ function NextUp({ hud, onShow, onGo, onStop }: { hud: HudState; onShow: () => vo
   return (
     <Card eyebrow={guided ? "Heading to" : "Next up"} right={step >= 0 ? `${step + 1} of ${CHAIN.length}` : undefined} title={q.title} detail={q.detail || undefined} meta={meta || undefined} foot={foot}>
       {q.target && (
-        <Btn variant="primary" onClick={onShow}>
+        <Btn variant="primary" className={TAP} onClick={onShow}>
           Show me
         </Btn>
       )}
       {q.target && q.timer == null && (q.dist ?? 0) > WALK && (
-        <Btn onClick={onGo} className="border-force/35">
+        <Btn onClick={onGo} className={cx("border-force/35", TAP)}>
           Take me there
         </Btn>
       )}
       {guided && (
-        <Btn variant="text" onClick={onStop}>
+        <Btn variant="text" className={TAP} onClick={onStop}>
           Stop
         </Btn>
       )}
@@ -177,7 +182,7 @@ function Tile({ s, been, on, onClick }: { s: TourStop; been: boolean; on: boolea
       onMouseEnter={() => playUi("hover")}
       onClick={() => (click(), onClick())}
       className={cx(
-        "flex min-w-0 cursor-pointer flex-col items-center gap-[.4rem] rounded-tr-[1rem] border px-[.2rem] py-[.6rem] transition",
+        "flex min-w-0 cursor-pointer flex-col items-center gap-[.4rem] rounded-tr-[1rem] border py-[.6rem] transition short:gap-[.2rem] short:py-[.35rem]",
         on ? "border-force bg-force/10" : "border-transparent hover:bg-white/6",
       )}
     >
@@ -189,7 +194,7 @@ function Tile({ s, been, on, onClick }: { s: TourStop; been: boolean; on: boolea
           </span>
         )}
       </span>
-      <span className={cx("w-full truncate text-center leading-tight", SMALL, been ? "font-semibold text-white" : "text-white/75")}>{s.short}</span>
+      <span className={cx("w-full overflow-hidden text-center whitespace-nowrap leading-tight", SMALL, been ? "font-semibold text-white" : "text-white/75")}>{s.short}</span>
     </button>
   );
 }
@@ -211,7 +216,8 @@ function CampusMap({ hud, data, device, focus, onOpen }: { hud: HudState; data: 
   const mx = Math.round(hud.me.x), mz = Math.round(hud.me.z);
   const fx = focus ? Math.round(focus.x) : null, fz = focus ? Math.round(focus.z) : null;
   const others = hud.dots.filter((d) => d.kind === "player");
-  const key = others.map((d) => `${Math.round(d.x)},${Math.round(d.z)}`).join();
+  const done = hud.progress.done;
+  const key = done.length + others.map((d) => `${Math.round(d.x)},${Math.round(d.z)}`).join();
   useEffect(() => {
     const c = ref.current;
     if (!c || !size.w || !size.h) return;
@@ -232,6 +238,19 @@ function CampusMap({ hud, data, device, focus, onOpen }: { hud: HudState; data: 
       g.imageSmoothingQuality = "high";
       g.drawImage(img.canvas, X(img.minX), Z(img.minZ), img.canvas.width * k, img.canvas.height * k);
     }
+    // the tour's places: solid once you've been
+    if (data)
+      for (const s of TOUR) {
+        const p = stopXZ(s, (id) => data.zones.find((z) => z.id === id));
+        if (!p) continue;
+        g.fillStyle = done.includes("tour:" + s.id) ? "#2359ef" : "#fff";
+        g.strokeStyle = done.includes("tour:" + s.id) ? "#fff" : "#2359ef";
+        g.lineWidth = 2 * dpr;
+        g.beginPath();
+        g.arc(X(p.x), Z(p.z), 4.5 * dpr, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
     if (fx != null) {
       // a straight dotted line, then the gold target
       g.strokeStyle = "#ff9239";
@@ -255,16 +274,16 @@ function CampusMap({ hud, data, device, focus, onOpen }: { hud: HudState; data: 
       g.stroke();
     }
     for (const d of others) {
-      g.fillStyle = "#fff";
-      g.strokeStyle = "#2359ef";
-      g.lineWidth = 2.5 * dpr;
+      g.fillStyle = "#61a530";
+      g.strokeStyle = "#fff";
+      g.lineWidth = 2 * dpr;
       g.beginPath();
-      g.arc(X(d.x), Z(d.z), 4.5 * dpr, 0, Math.PI * 2);
+      g.arc(X(d.x), Z(d.z), 5 * dpr, 0, Math.PI * 2);
       g.fill();
       g.stroke();
     }
     drawArrow(g, X(mx), Z(mz), -hud.me.yaw, 10 * dpr, "#2359ef");
-  }, [data, size, mx, mz, hud.me.yaw, fx, fz, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, size, mx, mz, hud.me.yaw, fx, fz, key]);  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <button
       type="button"

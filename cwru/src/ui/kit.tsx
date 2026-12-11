@@ -170,7 +170,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
         click();
         onChange(!on);
       }}
-      className="flex cursor-pointer items-center justify-between gap-4 text-left"
+      className="flex cursor-pointer items-center justify-between gap-4 text-left pointer-coarse:min-h-[36px]"
     >
       <span className="lbl text-white/60">{label}</span>
       <span className={cx("relative h-[1.25rem] w-[2.3rem] rounded-full border transition", on ? "border-sky/70 bg-sky/35" : "border-white/20 bg-white/5")}>
@@ -195,7 +195,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
               onChange(o.v);
             }}
             className={cx(
-              "lbl flex-1 cursor-pointer px-[.4rem] py-[.5rem] text-[.86rem] transition",
+              "lbl flex-1 cursor-pointer px-[.4rem] py-[.5rem] text-[.86rem] transition pointer-coarse:min-h-[38px] pointer-coarse:text-[12px]",
               value === o.v ? "bg-sky text-[#fff]" : "text-white/55 hover:text-white",
             )}
           >

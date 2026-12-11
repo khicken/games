@@ -14,7 +14,7 @@ import { Btn, Key, Lbl, Segmented, Slider, Toggle, click, cx, type Device } from
 import { playUi } from "@/game/audio";
 import { ControlsList, ShowTipsAgain } from "./hints";
 import { useMenuNav } from "./menu-nav";
-import { CampusPage, SMALL, fmtDist } from "./pause-campus";
+import { CampusPage, SMALL, TAP, fmtDist } from "./pause-campus";
 import { copyText, type Prefs } from "./prefs";
 
 export type SettingsPatch = Partial<Pick<Prefs, "quality" | "volume" | "sens" | "invertY">>;
@@ -66,8 +66,8 @@ function InviteButton({ primary }: { primary?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <Btn
+      className={TAP}
       variant={primary ? "primary" : "ghost"}
-      className={primary ? undefined : "border-force/35"}
       onClick={async () => {
         setCopied(await copyText(window.location.origin + window.location.pathname));
         setTimeout(() => setCopied(false), 1800);
@@ -101,7 +101,7 @@ function PeoplePage({ hud, onGo }: { hud: HudState; onGo: (id: string) => void }
               <span className="block truncate text-[max(1.05rem,13px)] font-semibold">{p.name}</span>
               <span className={cx("text-white/60 tabular-nums", SMALL)}>{fmtDist(p.d)} away</span>
             </span>
-            <Btn size="sm" className="border-force/35" onClick={() => onGo(p.id)}>
+            <Btn size="sm" className={cx("border-force/35", TAP)} onClick={() => onGo(p.id)}>
               Go to
             </Btn>
           </div>
@@ -205,7 +205,7 @@ export function PauseMenu({
             </Row>
           </div>
         </nav>
-        <div key={page} className="cwru-fade cwru-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-[1.6rem] portrait:p-[1.2rem]">
+        <div key={page} className="cwru-fade cwru-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-[1.6rem] portrait:p-[1.2rem] short:px-[1.4rem] short:py-[1rem]">
           {page === "campus" && (
             <CampusPage
               hud={hud}
@@ -238,7 +238,7 @@ function Row({ children, icon, onClick, danger, active, count }: { children: Rea
       onMouseEnter={() => playUi("hover")}
       onClick={() => (click(), onClick())}
       className={cx(
-        "flex h-[3rem] cursor-pointer items-center gap-[.8rem] border-l-[.22rem] px-[.9rem] text-left text-[max(1.05rem,13px)] transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ff9239]",
+        "flex h-[max(3rem,38px)] cursor-pointer items-center gap-[.8rem] border-l-[.22rem] px-[.9rem] text-left text-[max(1.05rem,13px)] transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ff9239]",
         "portrait:h-[4.6rem] portrait:flex-col portrait:justify-center portrait:gap-[.3rem] portrait:border-b-[.22rem] portrait:border-l-0 portrait:px-0 portrait:text-[max(.92rem,12px)]",
         active ? "border-[#ff9239] bg-white/14 font-semibold text-white" : danger ? "border-transparent text-white/70 hover:bg-white/8 hover:text-white" : "border-transparent text-white/85 hover:bg-white/8 hover:text-white",
       )}
