@@ -43,3 +43,24 @@ Confidence: photo, except the court side toward Sears (guess).
   the bottom with a lettered glass gable (NORD HALL, number 2095).
 - The game had: a generic block with white fins, and the terrace paving laid straight down the hillside (that was the
   broken balcony). Rebuilt December 2026.
+
+## Roger E. Susi Interdisciplinary Research Building, "ISEB" (w1563671790)
+Opened 22 October 2026. Address 2049 (on the door glass). Architect: lead designer Peter D. Cook (written).
+Sources: news5cleveland.com opening story (photo of the finished quad entrance), case.edu/susi-building (opening-night photo
+and the architect's elevations), county fall 2026 aerial, Street View MLK May 2026. Confidence: quad front photo; roof shapes photo (aerial);
+MLK and Tomlinson sides from the architect's drawings; Wickenden side guess.
+- Materials: pale warm-grey masonry in long thin courses, dark bronze metal frames and fins, blue-grey glass.
+- From the quad, left (Wickenden) to right (Tomlinson): a tall, nearly blank pale block about 23 m high with one wide
+  bronze window box; in front of it a low bronze glass box one storey high; a set-back glass link; a pale wall with black
+  letters "Roger E. Susi / Interdisciplinary / Research Building"; a three-storey bronze glass box with tapering fins and
+  a dark louvred penthouse behind its roof edge.
+- The ground floor is all glass, with a pale band about 1.4 m deep over it. The band steps forward over the entrance and
+  carries a terrace with a glass balustrade.
+- Entrance: two pairs of dark bronze doors under the band, at about (-60.8,39.5) facing the quad, up four steps from
+  the walk, dark railings. A paved terrace runs along the front toward Wickenden, ramping back down. The doors are NOT in
+  the middle of the front (the game's older guess).
+- MLK side: two more storeys below. The right-hand box hangs over a glass ground floor on columns.
+- The game had: a uniform five-storey glass block with silver bands. Rebuilt December 2026.
+
+## Adelbert Gym, becoming DiSanto Arena (r20976251)
+Under construction in December 2026 (place agent): new steel-framed entry tower at the front, scaffolding. Due 2027.

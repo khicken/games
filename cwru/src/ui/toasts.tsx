@@ -67,7 +67,7 @@ export function Toasts({ level, title }: { level: number; title: string }) {
 
   return (
     <>
-      <div className="pointer-events-none absolute top-[max(5.4rem,calc(env(safe-area-inset-top)+4.6rem))] left-1/2 z-30 flex w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 flex-col items-center gap-[.5rem]">
+      <div className="pointer-events-none absolute top-[max(5.4rem,calc(env(safe-area-inset-top)+4.6rem))] left-1/2 z-30 flex w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 flex-col items-center gap-[.5rem] transition-[margin] duration-300" style={{ marginTop: lvl ? "12rem" : 0 }}>
         {list.map((t) =>
           t.kind === "place" ? (
             <div key={t.id} className="glass max-w-full overflow-hidden rounded-tr-[1.9rem]" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>

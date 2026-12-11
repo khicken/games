@@ -206,7 +206,7 @@ const FONT: Record<string, string> = {
   A: "0,0 2,6 4,0;0.8,2.2 3.2,2.2", B: "0,0 0,6 3,6 4,5.2 4,4 3,3.2 0,3.2;3,3.2 4,2.4 4,0.8 3,0 0,0", C: "4,1 3,0 1,0 0,1 0,5 1,6 3,6 4,5", D: "0,0 0,6 2.6,6 4,4.6 4,1.4 2.6,0 0,0",
   E: "4,0 0,0 0,6 4,6;0,3 3.2,3", F: "0,0 0,6 4,6;0,3 3.2,3", G: "4,5 3,6 1,6 0,5 0,1 1,0 3,0 4,1 4,3 2.4,3", H: "0,0 0,6;4,0 4,6;0,3 4,3", I: "2,0 2,6", J: "0,1 1,0 2,0 3,1 3,6", K: "0,0 0,6;4,6 0,2.6;1.4,3.6 4,0",
   L: "0,6 0,0 4,0", M: "0,0 0,6 2.2,2 4.4,6 4.4,0", N: "0,0 0,6 4,0 4,6", O, P: "0,0 0,6 3,6 4,5 4,4 3,3 0,3", Q: O + ";2.4,1.6 4,-0.4", R: "0,0 0,6 3,6 4,5 4,4.2 3,3.2 0,3.2;2.2,3.2 4,0", S: "0,1 1,0 3,0 4,1 4,2.2 3,3 1,3 0,3.8 0,5 1,6 3,6 4,5",
-  T: "0,6 4,6;2,6 2,0", U: "0,6 0,1 1,0 3,0 4,1 4,6", V: "0,6 2,0 4,6", W: "0,6 1.2,0 2.4,4 3.6,0 4.8,6", X: "0,0 4,6;0,6 4,0", Y: "0,6 2,3 4,6;2,3 2,0", Z: "0,6 4,6 0,0 4,0", "&": "4,0 0.6,4.6 1.4,6 2.6,5.2 0.2,2 1,0 2.2,0 4,2", ".": "0,0 0,0.5", "-": "0.6,3 3.4,3", "'": "1,6 1,4.8",
+  T: "0,6 4,6;2,6 2,0", U: "0,6 0,1 1,0 3,0 4,1 4,6", V: "0,6 2,0 4,6", W: "0,6 1.2,0 2.4,4 3.6,0 4.8,6", X: "0,0 4,6;0,6 4,0", Y: "0,6 2,3 4,6;2,3 2,0", Z: "0,6 4,6 0,0 4,0", "0": O, "2": "0,5 1,6 3,6 4,5 4,4 0,0 4,0", "4": "3,0 3,6 0,2 4,2", "9": "0,1 1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,4 1,3 4,3", "&": "4,0 0.6,4.6 1.4,6 2.6,5.2 0.2,2 1,0 2.2,0 4,2", ".": "0,0 0,0.5", "-": "0.6,3 3.4,3", "'": "1,6 1,4.8",
 };
 
 /** Metal letters standing off a wall: centred at local x (reads left to right for somebody facing the wall), baseline y, letter height h. */
@@ -237,6 +237,31 @@ export function letters(k: Kit, F: Frame, text: string, xc: number, y: number, l
     }
     x -= adv(c);
   }
+}
+
+/** Mixed-case lettering painted straight on a wall (no backing panel): w x h metres, centred at local x, baseline box from y. */
+export function textSign(k: Kit, F: Frame, lines: string[], xc: number, y: number, lz: number, w: number, h: number, col: string, align: "center" | "start" | "end" = "center", font = "600 {s}px Segoe UI, Helvetica, Arial, sans-serif") {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = Math.max(32, Math.round((512 * h) / w));
+  const x = c.getContext("2d")!, row = c.height / lines.length;
+  x.fillStyle = col;
+  x.textBaseline = "middle";
+  x.textAlign = align;
+  let s = row * 0.82;
+  x.font = font.replace("{s}", String(Math.round(s)));
+  const wide = Math.max(...lines.map((l) => x.measureText(l).width));
+  if (wide > c.width - 8) x.font = font.replace("{s}", String(Math.round((s *= (c.width - 8) / wide))));
+  lines.forEach((l, i) => x.fillText(l, align === "center" ? c.width / 2 : align === "start" ? 4 : c.width - 4, row * (i + 0.5)));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const p = F.p(xc, y + h / 2, lz - 0.03);
+  m.position.set(p[0], p[1], p[2]);
+  m.rotation.y = F.yaw + Math.PI;
+  m.renderOrder = 1;
+  k.extra.push(m);
 }
 
 export function doorLight(k: Kit, F: Frame, x: number, y: number, lz: number, r = 2.4, color = "#ffe9c4") {
