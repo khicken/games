@@ -618,7 +618,7 @@ export function* createStreet(data: StreetData, terrain: Terrain, quality: strin
   }
 
   // --- parked cars ---
-  const R = quality === "low" ? 140 : quality === "medium" ? 220 : quality === "high" ? 320 : 420;
+  const R = (globalThis as { __cwruKeepGeo?: boolean }).__cwruKeepGeo ? 1e9 : quality === "low" ? 140 : quality === "medium" ? 220 : quality === "high" ? 320 : 420;
   const carGeos = [carGeo(false), carGeo(true)];
   const carMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.45 });
   disposables.push(carMat, ...carGeos);

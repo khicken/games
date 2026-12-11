@@ -154,6 +154,7 @@ export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
   // terraces and porches of hand-built models that stand outside the footprint (placement-test.mjs --learn)
   const add = existsSync(SOLIDS) ? JSON.parse(readFileSync(SOLIDS, "utf8")).map((s) => s.poly) : [];
   const inAdd = (x, z) => add.some((p) => Math.abs(x - p[0][0]) < 60 && Math.abs(z - p[0][1]) < 60 && pip(x, z, p));
+  for (const ring of add) ring.forEach((q, i) => { const c = ring[(i + 1) % ring.length]; W.add({ ax: q[0], az: q[1], bx: c[0], bz: c[1] }, 14); });
   const St = segGrid();
   for (const p of paths) if (isStreet(p) && !bridge(p)) for (let i = 1; i < p.pts.length; i++) St.add({ ax: p.pts[i - 1][0], az: p.pts[i - 1][1], bx: p.pts[i][0], bz: p.pts[i][1], hw: p.width / 2 }, 14);
   const inStreet = (x, z, m = 0) => St.near(x, z).some((s) => dSeg(x, z, s) < s.hw + m);
@@ -330,7 +331,7 @@ export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
 
 /** Moves street furniture off the streets, walks and stairs it stands on (to the nearest clear spot within 4 m). */
 export function clearProps(props, paths, free) {
-  const R = { lamp: 0.3, bench: 0.55, bin: 0.45, statue: 0.7, bikerack: 0.8 };
+  const R = { lamp: 0.3, bench: 0.95, bin: 0.65, statue: 0.8, bikerack: 1.3, sign: 0.75, table: 1.0 };
   const G = segGrid(8);
   for (const p of paths) if (p.kind !== "rail" && !bridge(p)) for (let i = 1; i < p.pts.length; i++) {
     const h = p.width / 2, w = p.w;
@@ -342,18 +343,20 @@ export function clearProps(props, paths, free) {
     const o = (-(x - s.ax) * dz + (z - s.az) * dx) / L;
     return o >= 0 ? o < s.r0 + (s.r1 - s.r0) * t + r : -o < s.l0 + (s.l1 - s.l0) * t + r;
   });
-  let moved = 0, stuck = 0;
+  let moved = 0;
+  const stuck = new Set();
   for (const p of props) {
     const r = R[p.kind];
-    if (!r || !on(p.x, p.z, r - 0.15)) continue;
+    if (!r || !on(p.x, p.z, Math.max(0.2, r - 0.3))) continue;
     let hit = null;
-    for (let d = 0.25; d <= 4 && !hit; d += 0.25) for (let a = 0; a < 24 && !hit; a++) {
+    for (let d = 0.25; d <= 6 && !hit; d += 0.25) for (let a = 0; a < 24 && !hit; a++) {
       const x = p.x + Math.cos((a * Math.PI) / 12) * d, z = p.z + Math.sin((a * Math.PI) / 12) * d;
       if (!on(x, z, r) && free(x, z, r + 0.2)) hit = [x, z];
     }
-    if (hit) { p.x = hit[0]; p.z = hit[1]; moved++; } else stuck++;
+    if (hit) { p.x = hit[0]; p.z = hit[1]; moved++; } else stuck.add(p); // nowhere near to stand: left out
   }
-  return `street furniture: ${moved} moved off pavement, ${stuck} left`;
+  for (let i = props.length - 1; i >= 0; i--) if (stuck.has(props[i])) props.splice(i, 1);
+  return `street furniture: ${moved} moved off pavement, ${stuck.size} left out`;
 }
 
 function dense(pts, step) {

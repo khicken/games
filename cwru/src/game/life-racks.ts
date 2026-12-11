@@ -11,6 +11,7 @@ import type { Collider, World } from "./contracts";
 import { Kit } from "./world-kit";
 import { bikeKitGeo } from "./life-bike";
 import { scooterKitGeo } from "./life-vehicles";
+import { pavementOf } from "./pavement";
 import { WHEELBASE } from "./life-wheels";
 
 export type RackKind = "bike" | "scooter";
@@ -121,6 +122,7 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
   const list: Rack[] = [];
   const colliders: Collider[] = [];
 
+  const pave = pavementOf(world.data);
   const clear = (x: number, z: number, r: number) => {
     const s = world.surfaceAt(x, z);
     if (s === "water" || s === "road") return false;
@@ -144,7 +146,8 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
         const h = world.heightAt(x, z);
         if (Math.abs(h - h0) > 0.25) return -1;
         if (!clear(x, z, 0.4)) return -1;
-        if (lz > 1.5) continue;
+        if (lz > 1.5) continue; // the way in may be a walk; the rack and what is parked in it may not stand on one
+        if (!pave.clear(x, z, 0.3)) return -1;
         lo = Math.min(lo, h);
         hi = Math.max(hi, h);
       }

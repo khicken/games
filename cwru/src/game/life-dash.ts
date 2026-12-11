@@ -10,6 +10,7 @@ import { face } from "./type";
 import * as THREE from "three";
 import type { DashCheck, DashMode, GameEvent, InputState, Vehicle, World } from "./contracts";
 import { anchorNear, findZone } from "./life-places";
+import { pavementOf } from "./pavement";
 import type { PlayerX } from "./player";
 
 // [zone id, short name shown in the checklist, fallback x, z]
@@ -236,7 +237,15 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
   {
     // sign stands behind the pad, facing spawn
     const toSpawn = Math.atan2(sp.x - pad.x, sp.z - pad.z);
-    const sx = pad.x - Math.sin(toSpawn) * (PAD_R + 0.8), sz = pad.z - Math.cos(toSpawn) * (PAD_R + 0.8);
+    // (on the grass beside the pad: the nearest spot to straight behind it that is off the walk)
+    const pave = pavementOf(world.data);
+    let sx = 0, sz = 0;
+    find: for (let r = PAD_R + 0.8; r < 9; r += 0.4)
+      for (let k = 0; k < 24; k++) {
+        const a = toSpawn + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12);
+        (sx = pad.x - Math.sin(a) * r), (sz = pad.z - Math.cos(a) * r);
+        if (pave.clear(sx, sz, 1.45)) break find;
+      }
     sign.group.position.set(sx, world.heightAt(sx, sz), sz);
     sign.group.rotation.y = toSpawn;
   }

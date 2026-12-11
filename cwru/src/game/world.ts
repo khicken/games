@@ -15,7 +15,7 @@ import { createPaths } from "./world-paths";
 import { createRail } from "./world-rail";
 import { createDetails } from "./details";
 import { createProps } from "./world-props";
-import { createStairs } from "./world-stairs";
+import { createStairs, stairPaths } from "./world-stairs";
 import { createTerrain, pointInPoly } from "./world-geom";
 import { createTrees } from "./world-trees";
 import { createWater } from "./world-water";
@@ -55,10 +55,10 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
 
   const ground = yield* createGround(data, terrain, quality, extra.far);
   yield ground.group;
-  const stairs = createStairs(data, terrain, extra.stairs);
-  yield stairs.group;
-  const paths = yield* createPaths(data, terrain, extra.pathFlags, stairs.built, extra.pathY, data === CAMPUS ? CAMPUS_EXTRA.lanes : undefined);
+  const paths = yield* createPaths(data, terrain, extra.pathFlags, stairPaths(data, extra.stairs), extra.pathY, data === CAMPUS ? CAMPUS_EXTRA.lanes : undefined);
   yield paths.group;
+  const stairs = createStairs(data, terrain, extra.stairs, paths.paving.at);
+  yield stairs.group;
   const rail = createRail(data, extra, terrain);
   yield rail.group;
   const bridges = createBridges(data, extra, terrain);
@@ -154,15 +154,14 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   // ---------------------------------------------------------------------------------------------
   const heightAt = (x: number, z: number) => {
     // the ground as it looks: the terrain, the paving laid over it, or a stair tread (walkable ground too)
-    const s = stairs.at(x, z), t = terrain.at(x, z);
+    const s = stairs.at(x, z), t = terrain.at(x, z), pad = stairs.pad(x, z);
     let g = t;
-    if (!Number.isNaN(s)) g = Math.max(s, t);
-    else {
+    if (s > g) g = s;
+    else if (Number.isNaN(s)) {
       const p = paths.paving.at(x, z);
       if (p > g) g = p;
-      const pad = stairs.pad(x, z);
-      if (pad > g) g = pad;
     }
+    if (pad > g) g = pad;
     const w = water.levelAt(x, z);
     // wading: the lagoon is shallow at the edges and frozen when the snow is deep
     return Number.isNaN(w) ? g : Math.max(g, w - (ENV.snow.value > 0.6 ? 0 : 0.3));

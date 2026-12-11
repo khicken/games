@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import type { Building, CampusData, Collider, XZ } from "./contracts";
 import { DOOR_KINDS, DOORS } from "./data/doors";
+import { pavementOf, standing, type Pavement } from "./pavement";
 import { ATLAS_W, freeCanvas, packSigns } from "./sign-pack";
 import { pointInPoly, ringBox, type Terrain } from "./world-geom";
 import { rot, rotBoxes } from "./world-art";
@@ -14,10 +15,23 @@ export class Stamps {
   private pos: number[] = [];
   private nor: number[] = [];
   private col: number[] = [];
+  /** Every put(): first float in pos, and its anchor (x, y, z). */
+  private starts: number[] = [];
   get tris() {
     return this.pos.length / 9;
   }
+  get pieces(): { x: number; y: number; z: number; from: number; to: number }[] {
+    const s = this.starts, out = [];
+    for (let i = 0; i < s.length; i += 5) out.push({ x: s[i + 2], y: s[i + 3], z: s[i + 4], from: s[i], to: s[i + 1] });
+    return out;
+  }
+  standing = (q: { from: number; to: number }, y: number) => standing(this.pos, q.from, q.to, y);
+  /** Moves a run of vertices; a null move takes them out. */
+  move(q: { from: number; to: number }, d: [number, number, number] | null) {
+    for (let i = q.from; i < q.to; i++) this.pos[i] = d ? this.pos[i] + d[(i - q.from) % 3] : 0;
+  }
   put(g: THREE.BufferGeometry, x: number, y: number, z: number, yaw: number, sx = 1, sy = 1, sz = 1, tint?: THREE.Color) {
+    this.starts.push(this.pos.length, this.pos.length + g.attributes.position.array.length, x, y, z);
     const P = g.attributes.position.array, N = g.attributes.normal.array, C = g.attributes.color.array;
     const c = Math.cos(yaw), s = Math.sin(yaw), tr = tint ? tint.r : 1, tg = tint ? tint.g : 1, tb = tint ? tint.b : 1;
     for (let i = 0; i < P.length; i += 3) {
@@ -52,6 +66,7 @@ export class Stamps {
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
     g.computeBoundingSphere();
     this.pos = this.nor = this.col = [];
+    this.starts = [];
     return g;
   }
 }
@@ -72,6 +87,14 @@ export class Boards {
   private nor: number[] = [];
   private quads: Board[] = [];
   private byKey = new Map<string, Board>();
+  private at: number[] = []; // anchor x, z of each face
+  /** Moves every face that belongs to the thing standing at (x, z); a null move takes them out. */
+  move(x: number, z: number, d: [number, number, number] | null) {
+    this.quads.forEach((_, i) => {
+      if (Math.hypot(this.at[i * 2] - x, this.at[i * 2 + 1] - z) > 0.3) return;
+      for (let k = 0; k < 18; k++) this.pos[i * 18 + k] = d ? this.pos[i * 18 + k] + d[k % 3] : 0;
+    });
+  }
   /** A board w x h metres; same key = same board. */
   board(key: string, w: number, h: number, draw: Draw, res = 140): Board {
     let b = this.byKey.get(key);
@@ -87,6 +110,7 @@ export class Boards {
     this.pos.push(cx - hx, cy - hh, cz - hz, cx + hx, cy - hh, cz + hz, cx + hx, cy + hh, cz + hz, cx - hx, cy - hh, cz - hz, cx + hx, cy + hh, cz + hz, cx - hx, cy + hh, cz - hz);
     for (let i = 0; i < 6; i++) this.nor.push(nx, 0, nz);
     this.quads.push(b);
+    this.at.push(x, z);
   }
   build(): { geo: THREE.BufferGeometry; tex: THREE.CanvasTexture } | null {
     if (!this.quads.length) return null;
@@ -123,7 +147,7 @@ export class Boards {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     freeCanvas(tex);
-    this.pos = this.nor = [];
+    this.pos = this.nor = this.at = [];
     return { geo, tex };
   }
 }
@@ -180,6 +204,7 @@ export const B_BUILD = 1, B_ROAD = 2, B_PATH = 4, B_WATER = 8, B_THING = 16, B_P
 export const M_LAWN = B_BUILD | B_ROAD | B_PATH | B_WATER | B_THING | B_PARK | B_SPORT;
 
 export class SiteMap {
+  readonly paving: Pavement;
   private bits: Uint8Array;
   private w: number;
   private h: number;
@@ -188,6 +213,7 @@ export class SiteMap {
   static readonly S = 0.75;
   constructor(public data: CampusData) {
     const S = SiteMap.S, b = data.bounds;
+    this.paving = pavementOf(data);
     this.x0 = b.minX;
     this.z0 = b.minZ;
     this.w = Math.ceil((b.maxX - b.minX) / S);
@@ -198,7 +224,7 @@ export class SiteMap {
       const bit = a.kind === "water" ? B_WATER : a.kind === "parking" ? B_PARK : a.kind === "wood" ? B_WOOD : a.kind === "sports" ? B_SPORT : a.kind === "plaza" ? B_PATH : 0;
       if (bit) this.poly(a.poly, a.holes, bit);
     }
-    for (const p of data.paths) this.line(p.pts, p.width / 2, p.kind === "road" || p.kind === "major" || p.kind === "service" || p.kind === "rail" ? B_ROAD : B_PATH);
+    for (const p of data.paths) this.line(p.pts, p.sides ? Math.max(...p.sides) : p.width / 2, p.kind === "road" || p.kind === "major" || p.kind === "service" || p.kind === "rail" ? B_ROAD : B_PATH);
     for (const t of data.trees) this.disc(t.x, t.z, 0.6, B_THING);
     for (const p of data.props) this.disc(p.x, p.z, p.kind === "lamp" || p.kind === "bin" ? 0.4 : p.kind === "busstop" ? 4 : 1.2, B_THING);
   }
@@ -228,6 +254,7 @@ export class SiteMap {
   }
   /** Is a disc of radius r free of every kind in mask? */
   free(x: number, z: number, r: number, mask: number): boolean {
+    if (mask & B_ROAD && mask & B_PATH && !this.paving.clear(x, z, Math.min(3, r + 0.05))) return false; // the raster is too coarse for kerbs
     const S = SiteMap.S, n = Math.ceil(r / S);
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if ((i * i + j * j) * S * S <= r * r + 0.1 && this.at(x + i * S, z + j * S) & mask) return false;
     return true;
@@ -287,6 +314,8 @@ export interface Site {
   decals: Decals;
   colliders: Collider[];
   doors: DoorAt[];
+  /** things that really stand in the way: gate arms over a lane */
+  keep: XZ[];
   counts: Record<string, number>;
 }
 
@@ -331,5 +360,42 @@ export function block(s: Site, x: number, z: number, yaw: number, hx: number, hz
   if (collide) s.colliders.push(...rotBoxes(x, z, yaw, hx, hz, s.terrain.at(x, z), h));
   s.map.disc(x, z, Math.max(hx, hz), B_THING);
 }
+/**
+ * The last word on placement: whatever a person would walk into on a street, drive or walk is moved to the nearest
+ * clear spot within 3 m, with its signs and collider, or left out. `s.keep` = things that belong there.
+ */
+export function clearPavement(s: Site) {
+  const pave = s.map.paving;
+  let moved = 0, gone = 0;
+  const all = [s.solid, s.near].flatMap((st) => st.pieces.map((q) => ({ st, q, done: false })));
+  const byAnchor = new Map<string, typeof all>();
+  const key = (x: number, z: number) => x.toFixed(1) + "," + z.toFixed(1);
+  for (const a of all) (byAnchor.get(key(a.q.x, a.q.z)) ?? byAnchor.set(key(a.q.x, a.q.z), []).get(key(a.q.x, a.q.z))!).push(a);
+  for (const a of all) {
+    if (a.done || s.keep.some((k) => Math.hypot(k[0] - a.q.x, k[1] - a.q.z) < 0.3)) continue;
+    const mates = byAnchor.get(key(a.q.x, a.q.z))!, g = s.terrain.at(a.q.x, a.q.z);
+    for (const m of mates) m.done = true;
+    const pts = mates.flatMap((m) => m.st.standing(m.q, g));
+    let deep = 0;
+    for (let k = 0; k < pts.length; k += 2) deep = Math.max(deep, pave.depth(pts[k], pts[k + 1]));
+    if (deep < 0.1) continue;
+    const to = pave.shift(pts, 3, (dx, dz) => !(s.map.at(a.q.x + dx, a.q.z + dz) & (B_BUILD | B_WATER)));
+    const d: [number, number, number] | null = to && [to[0], s.terrain.at(a.q.x + to[0], a.q.z + to[1]) - g, to[1]];
+    d ? moved++ : gone++;
+    for (const m of mates) m.st.move(m.q, d);
+    s.boards.move(a.q.x, a.q.z, d);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < pts.length; k += 2) (x0 = Math.min(x0, pts[k])), (x1 = Math.max(x1, pts[k])), (z0 = Math.min(z0, pts[k + 1])), (z1 = Math.max(z1, pts[k + 1]));
+    for (let k = s.colliders.length - 1; k >= 0; k--) {
+      const c = s.colliders[k];
+      if (c.minX < x0 - 0.35 || c.maxX > x1 + 0.35 || c.minZ < z0 - 0.35 || c.maxZ > z1 + 0.35) continue;
+      if (!d) s.colliders.splice(k, 1);
+      else (c.minX += d[0]), (c.maxX += d[0]), (c.minZ += d[2]), (c.maxZ += d[2]), (c.minY += d[1]), (c.maxY += d[1]);
+    }
+  }
+  s.counts.offPavement = moved;
+  s.counts.droppedOnPavement = gone;
+}
+
 /** Yaw that turns local -z towards direction (dx, dz). */
 export const yawTo = (dx: number, dz: number) => Math.atan2(-dx, -dz);
