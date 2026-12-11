@@ -7,9 +7,9 @@ import { band, cap, groundRange, setWallGround, walls, type Kit, type MatKey } f
 import { clean, offset, polyColliders, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
 import { colBox, colStrip, signAt, windowQ } from "./landmarks-kit";
-import type { FacadeKind } from "./buildings-tex";
+import { facadeTex, type FacadeKind } from "./buildings-tex";
 
-const DARK = "#26292c", TIMBER = "#b5793f", SLATE_STONE = "#4b4e52";
+const DARK = "#26292c", TIMBER = "#a8794e", TAN = "#cfae98", SLATE_STONE = "#4b4e52";
 const SANS = "Helvetica, Arial, sans-serif";
 
 // ------------------------------------------------------------------------------------------------
@@ -29,10 +29,10 @@ const edge = (a: XZ, q: XZ): Edge => edgesOf([a, q])[0];
 const along = (e: Edge, t: number, o = 0): XZ => [e.a[0] + ((e.q[0] - e.a[0]) * t) / e.L + e.nx * o, e.a[1] + ((e.q[1] - e.a[1]) * t) / e.L + e.nz * o];
 
 /** buildGeneric with plain (window-free) walls. */
-function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail = true) {
+function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail = true, exactTop = false) {
   setWallGround(() => 1e4);
   try {
-    buildGeneric(k, b, fk, { noRoofDetail });
+    buildGeneric(k, b, fk, { noRoofDetail, exactTop });
   } finally {
     setWallGround((x, z) => k.world.heightAt(x, z));
   }
@@ -143,7 +143,7 @@ function noyes(k: Kit, b: Building) {
   const H = (x: number, z: number) => k.world.heightAt(x, z);
   const G = H(476, 226) + 0.1, F = (n: number) => G + 4.6 + (n - 2) * 3.35; // floor n = 2..5
   const ring = positive(clean(b.poly)), E = edgesOf(ring), lo = groundRange(k.world, ring).lo;
-  plainBody(k, { ...b, height: F(5) + 0.6 - lo, levels: undefined, features: [], trim: DARK });
+  plainBody(k, { ...b, height: F(5) + 0.6 - lo, levels: undefined, features: [], trim: DARK, tint: TAN }, "buff");
   footBand(k, ring, lo - 0.4, G + 4.1, SLATE_STONE);
   const rows = [2, 3, 4].map((n) => F(n) + 0.75), all = rows;
   const win0 = { w: 1.75, h: 2.05, gap: 3.1, rows: all, frame: DARK, clear: 0.6 };
@@ -160,11 +160,11 @@ function noyes(k: Kit, b: Building) {
     const xm = (x0 + x1) / 2, y0 = G + 4.44, y1 = F(5) + 1.5;
     const a = along(nw, x0, 0.1), m = along(nw, xm, 0.75), q = along(nw, x1, 0.1);
     const tri = positive([a, m, q]);
-    walls(k.g.modbrick.setCol(b.tint ?? "#f2dccc"), tri, y0, y1, y0, null);
+    setWallGround(() => 1e4);
+    walls(k.g.buff.setCol(TAN), tri, y0, y1, y0, facadeTex("buff"));
+    setWallGround((x, z) => H(x, z));
     cap(k.g.plain.setCol(DARK), tri, undefined, y0, false);
     cap(k.g.plain.setCol(DARK), tri, undefined, y1);
-    setWallGround(() => 1e4);
-    setWallGround((x, z) => H(x, z));
     for (const s of [edge(a, m), edge(m, q)]) {
       const n = Math.max(1, Math.round(s.L / 3.3));
       for (let j = 0; j < n; j++) for (const y of rows) {
@@ -179,27 +179,27 @@ function noyes(k: Kit, b: Building) {
   curtain(k, nw, 34.6, 37.4, G + 0.3, F(5) + 1.2, { floors: [F(2), F(3), F(4)], vx: 1.4 });
   curtain(k, nw, 17, 22.6, G + 4.4, F(3) - 0.1, { o: 0.8, vx: 1.15, floors: [F(2) + 1.6] });
   curtain(k, nw, 17, 20, F(3), F(5) + 1.2, { floors: [F(4)], vx: 1.5 });
-  panel(k, nw, 20, 22.6, F(3), F(5) + 1.2, "#a8603f");
+  panel(k, nw, 20, 22.6, F(3), F(5) + 1.2, "#8f5c48");
   // dark stone ground floor: tall panes between the patios, under thin timber-lined canopies
   for (const [x0, x1] of [[0.6, 15], [23.5, 33.5], [38.5, 49.5]])
     grid(k, b, nw, { w: 1.35, h: 2.7, gap: 3.3, rows: [Math.max(G, H(...along(nw, x0, 1)), H(...along(nw, x1, 1))) + 0.75], frame: "#33373b", x0, x1, o: 0.16, clear: 0.2 });
   for (const [x0, x1] of [[8, 17], [19, 25], [33.6, 41], [45, 49]]) canopy(k, nw, x0, x1, 2.4, G + 4.12);
   curtain(k, nw, 17, 22.6, G + 0.35, G + 4.1, { o: 0.18, vx: 1.4 });
   // set-back top storey in rust metal panel, with the glazed box at the plaza corner
-  const up = upper(k, [[470, 281], [469.6, 262], [472.4, 247], [475.6, 240.6], [497.6, 208], [505, 211.6], [489.5, 238.6], [481.4, 250.5], [480, 262], [476, 282.5]], F(5) + 0.4, F(5) + 4.2, "#a8603f");
+  const up = upper(k, [[470, 281], [469.6, 262], [472.4, 247], [475.6, 240.6], [497.6, 208], [505, 211.6], [489.5, 238.6], [481.4, 250.5], [480, 262], [476, 282.5]], F(5) + 0.4, F(5) + 4.2, "#8f5c48");
   for (const e of up) if (e.L > 6) grid(k, b, e, { w: 1.3, h: 1.2, gap: 4.4, rows: [F(5) + 1.75], frame: DARK, o: 0.06 });
   const s = E.find((e) => e.nz > 0.85 && e.L > 12)!, w = E.find((e) => e.nx < -0.95 && e.L > 18)!;
   const gy0 = G + 4.5, gy1 = F(5) + 4.5, fl = [F(3), F(4), F(5)];
   curtain(k, s, s.L - 8.2, s.L + 0.3, gy0, gy1, { o: 0.3, floors: fl, vx: 1.45 });
   curtain(k, w, -0.3, 8, gy0, gy1, { o: 0.3, floors: fl, vx: 1.45 });
   cap(k.g.plain.setCol("#3a3f44"), positive([along(w, -0.3, 0.3), along(w, 8, 0.3), along(w, 8, -6), along(w, -0.3, -7), along(s, s.L - 8.2, 0.3)]), undefined, gy1);
-  panel(k, s, 0.1, s.L - 8.2, gy0, F(5) + 1.4, "#a8603f");
+  panel(k, s, 0.1, s.L - 8.2, gy0, F(5) + 1.4, "#8f5c48");
   grid(k, b, s, { ...win0, x0: 0.6, x1: s.L - 8.4 });
   // north end: glass stair hall beside the name
   const n0 = E.find((e) => e.nz < -0.8 && e.L > 7 && e.a[0] < 498);
   if (n0) {
     curtain(k, n0, 3.7, n0.L - 0.1, G + 4.6, F(5) + 1.5, { floors: [F(3), F(4)], vx: 1.1 });
-    letters(k, n0, 2, G + 5.5, 2.5, 0.6, "NOYES", "#1d1f21", "#b98a62");
+    letters(k, n0, 2, G + 5.5, 2.5, 0.6, "NOYES", "#1d1f21", "#927257");
   }
 }
 
@@ -217,7 +217,7 @@ function noyesCommons(k: Kit, b: Building) {
   for (const e of edgesOf(glass)) if (e.nx < 0.9) panel(k, e, 0, e.L, lo - 0.3, wallTop, "#2f3a42", 0.03, "dark");
   // roof: a nearly level leaf over the link, and a triangular leaf rising to the point
   const A: XZ = [443.4, 277.7], B: XZ = [454.2, 254.7], C: XZ = [465.4, 259.6], D: XZ = [465.2, 281.9], M: XZ = [450.3, 263];
-  const yB = wallTop + 0.55, yM = wallTop + 0.25, yD = wallTop + 0.1, yA = wallTop + 4.3, t = 0.45;
+  const yB = wallTop + 0.55, yM = wallTop + 0.25, yD = wallTop + 0.1, yA = wallTop + 3.5, t = 0.45;
   const side = (p: XZ) => (D[0] - M[0]) * (p[1] - M[1]) - (D[1] - M[1]) * (p[0] - M[0]);
   const ny = (p: XZ) => {
     const s = side(p) / side(A); // 0 on the fold, 1 at the point
@@ -271,7 +271,7 @@ function noyesCommons(k: Kit, b: Building) {
 function fayette(k: Kit, b: Building) {
   const ring = positive(clean(b.poly)), E = edgesOf(ring), lo = groundRange(k.world, ring).lo;
   const G = k.world.heightAt(499, 296) + 0.1, F = (n: number) => G + 4 + (n - 2) * 3.25;
-  plainBody(k, { ...b, height: F(6) + 0.5 - lo, levels: undefined, features: [], trim: DARK, tint: "#f2dccc" });
+  plainBody(k, { ...b, height: F(6) + 0.5 - lo, levels: undefined, features: [], trim: DARK, tint: TAN }, "buff");
   footBand(k, ring, lo - 0.4, G + 3.7, SLATE_STONE);
   const rows = [2, 3, 4, 5].map((n) => F(n) + 0.7);
   const g0 = { w: 1.5, h: 1.95, gap: 3.0, rows, frame: DARK, margin: 0.25, clear: 0.6 };
@@ -299,12 +299,12 @@ function fayette(k: Kit, b: Building) {
     // brick relief lines between storeys
     if (e.L > 2.4) for (const y of fl) e.F.box(k.g.plain.setCol("#6d4a35"), e.L / 2, y - 0.1, -0.03, e.L - 0.3, 0.07, 0.06);
   }
-  const up = upper(k, [[505.5, 318], [505.8, 303], [506.5, 294], [510, 278], [516, 268.5], [526.5, 254.5], [533, 243.5], [522, 235.5], [527, 228], [543, 239.5], [545.5, 238], [550.5, 241.5], [525.5, 274.5], [519.5, 283], [517, 300], [516.5, 318.5]], F(6) + 0.3, F(6) + 4, "#a8603f");
+  const up = upper(k, [[505.5, 318], [505.8, 303], [506.5, 294], [510, 278], [516, 268.5], [526.5, 254.5], [533, 243.5], [522, 235.5], [527, 228], [543, 239.5], [545.5, 238], [550.5, 241.5], [525.5, 274.5], [519.5, 283], [517, 300], [516.5, 318.5]], F(6) + 0.3, F(6) + 4, "#8f5c48");
   for (const e of up) if (e.L > 5) grid(k, b, e, { w: 1.2, h: 1.1, gap: 4.6, rows: [F(6) + 1.8], frame: DARK });
   const front = E.find((e) => Math.abs(e.a[0] - 501.6) < 0.2 && Math.abs(e.a[1] - 293.6) < 0.5);
   if (front) {
     canopy(k, front, 0.5, front.L - 0.4, 2.4, G + 3.6);
-    letters(k, front, front.L / 2, G + 4.35, 3.4, 0.6, "FAYETTE", "#1d1f21", "#b98a62");
+    letters(k, front, front.L / 2, G + 4.35, 3.4, 0.6, "FAYETTE", "#1d1f21", "#927257");
   }
 }
 
@@ -315,9 +315,8 @@ function fayette(k: Kit, b: Building) {
 function fribley(k: Kit, b: Building) {
   const H = (x: number, z: number) => k.world.heightAt(x, z);
   const ring = positive(clean(b.poly)), E = edgesOf(ring), lo = groundRange(k.world, ring).lo;
-  const G = H(424, 318) + 0.15, yT = G + 6.6;
-  plainBody(k, { ...b, height: Math.max(yT, H(474, 318) + 3.4) - lo, levels: undefined, features: [], trim: "#3c434a" });
-  const T = Math.max(yT, H(474, 318) + 3.4);
+  const G = H(424, 318) + 0.15, T = Math.max(G + 6.6, H(474, 318) + 3.4);
+  plainBody(k, { ...b, height: T - 1 - lo, levels: undefined, features: [], trim: "#6f3d2d" }, undefined, true, true);
   const face = (nx: number, nz: number) => E.reduce((m, e) => (e.L > 12 && e.nx * nx + e.nz * nz > m.nx * nx + m.nz * nz ? e : m), E.find((e) => e.L > 12)!);
   const w = face(-1, 0), n = face(0, -1), s = face(0, 1), ea = face(1, 0), steel = "#333a41";
   footBand(k, ring, lo - 0.4, G + 0.75, "#a9aba9", "#b9bbb9");
@@ -350,13 +349,57 @@ function fribley(k: Kit, b: Building) {
     // gable infill between wall head and fold: glass to the plaza, brick to the south
     const zN = ring.reduce((v, p) => Math.min(v, p[1]), 1e9), zS = ring.reduce((v, p) => Math.max(v, p[1]), -1e9);
     k.g.dark.setCol("#3d4c55").quadOut([xa, T, zN + 0.05], [xb, T, zN + 0.05], [xb, yb, zN + 0.05], [xa, ya, zN + 0.05], 0, 0, -1);
-    k.g.modbrick.setCol("#ffffff").quadOut([xa, T, zS - 0.05], [xb, T, zS - 0.05], [xb, yb, zS - 0.05], [xa, ya, zS - 0.05], 0, 0, 1, [0, 0.1, 0, 0.1, 0, 0.3, 0, 0.3]);
+    k.g.plain.setCol("#6f3d2d").quadOut([xa, T, zS - 0.05], [xb, T, zS - 0.05], [xb, yb, zS - 0.05], [xa, ya, zS - 0.05], 0, 0, 1);
   }
   for (const [x, dir, i] of [[X0, -1, 0], [X1, 1, m]] as const) {
     k.g.plain.setCol(steel).quadOut([x, Y(i), Z0], [x, Y(i), Z1], [x, Y(i) + th, Z1], [x, Y(i) + th, Z0], dir, 0, 0);
     const wx = dir < 0 ? 426.2 : 472.35; // brick up to the eave at the two ends
-    k.g.modbrick.setCol("#ffffff").quadOut([wx, T, 310.6], [wx, T, 342.7], [wx, Y(i) - 0.02, 342.7], [wx, Y(i) - 0.02, 310.6], dir, 0, 0, [0, 0.1, 0, 0.1, 0, 0.3, 0, 0.3]);
+    k.g.plain.setCol("#6f3d2d").quadOut([wx, T - 1, 310.6], [wx, T - 1, 342.7], [wx, Y(i) - 0.02, 342.7], [wx, Y(i) - 0.02, 310.6], dir, 0, 0);
   }
+}
+
+// ------------------------------------------------------------------------------------------------
+// The 1960s South Residential Village halls: dark red brick over a ground floor of buff block (the "blockbase"
+// feature), with whole faces of buff panel and ribbon windows. Tower: the six-metre ends of the cross are ribbon
+// faces. Carlton: each corner wing has a blank brick end (with the name) between two ribbon faces. Walk-up: punched
+// windows, blank gable ends between narrow buff stair strips, low metal gables.
+// ------------------------------------------------------------------------------------------------
+const BUFF = "#cfbd9b", HALL_FRAME = "#8d867a";
+function hall(kind: "tower" | "carlton" | "walkup", tint = "#d8c4c0") {
+  return (k: Kit, b: Building) => {
+    const ring = positive(clean(b.poly)), E = edgesOf(ring), lo = groundRange(k.world, ring).lo, n = E.length;
+    const gable = kind === "walkup" ? { roof: "gable" as const, roofHeight: 1.3 } : {};
+    plainBody(k, { ...b, levels: undefined, tint, trim: "#c9bda4", ...gable }, "modbrick");
+    const y0 = lo + 3.75, top = lo + b.height, floors = Math.max(2, Math.round((top - y0 - 0.5) / 2.75)), fh = (top - y0 - 0.3) / floors;
+    const rows = Array.from({ length: floors }, (_, i) => y0 + fh * i + 0.95);
+    const ribbon = (e: Edge, x0 = 0.12, x1 = e.L - 0.12) => {
+      panel(k, e, x0, x1, y0 - 0.02, top - 0.2, BUFF, 0.04);
+      const m = Math.max(1, Math.round((x1 - x0) / 1.5)), w = (x1 - x0 - 0.3) / m;
+      for (const y of rows) {
+        const P = along(e, (x0 + x1) / 2, 0.8);
+        if (y < k.world.heightAt(P[0], P[1]) + 0.5) continue;
+        for (let j = 0; j < m; j++) win(k, e, x0 + 0.15 + w * (j + 0.5), y, w - 0.16, 1.3, HALL_FRAME, 0.06, 0.07);
+      }
+    };
+    const punched = (e: Edge, x0 = 0, x1 = e.L) => grid(k, b, e, { w: 1.25, h: 1.35, gap: 2.9, rows, frame: "#d3c9b4", x0, x1, margin: 0.3, sill: "#cabd9f" });
+    for (const e of E) {
+      const p = E[(e.i + n - 1) % n].L, q = E[(e.i + 1) % n].L;
+      if (kind === "tower") {
+        if (e.L > 5.2 && e.L < 6.8) ribbon(e);
+        else if (e.L > 8) for (const x of [1.1, e.L - 1.1]) punched(e, x - 1, x + 1);
+      } else if (kind === "carlton") {
+        if (e.L > 7.2 && !(p > 7 && q > 7)) ribbon(e);
+        else if (e.L > 3 && e.L < 7) punched(e);
+      } else if (e.L > 30) {
+        punched(e, 0.3, 19);
+        ribbon(e, 19.4, 21.2);
+        ribbon(e, 31, 32.8);
+        punched(e, 33.2, e.L - 0.2);
+      } else if (e.L > 8.6 && e.L < 10.6 && p < 1.1 && q < 1.1) continue; // blank gable end
+      else if (e.L > 1.4 && e.L < 4.6) ribbon(e, 0.1, e.L - 0.1);
+      else if (e.L > 7) punched(e);
+    }
+  };
 }
 
 const SKINS: Record<string, (k: Kit, b: Building) => void> = {
@@ -364,6 +407,13 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w1287485113c: noyesCommons,
   w1287485114: fayette,
   w979435563: fribley,
+  w108626616: hall("tower"), // Howe
+  w108626617: hall("tower"), // Staley
+  w108626615: hall("walkup"), // Tippit
+  w108626619: hall("walkup"), // Alumni
+  w108629794: hall("carlton"), // Michelson
+  w108629799: hall("carlton"), // Kusch
+  r13185170: hall("carlton"), // Glaser
 };
 
 /** Builds `b` if this file models it. */

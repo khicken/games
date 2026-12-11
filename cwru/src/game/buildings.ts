@@ -95,7 +95,7 @@ function hash(s: string) {
 interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
 
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean; part?: PartRef }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean; part?: PartRef; exactTop?: boolean }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -109,7 +109,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const H = Math.max(3, b.height || 10);
   const base = lo - 0.4;
   // on a steep site keep at least one storey above the highest ground (the uphill side reads as a building)
-  const top = part ? Math.max(part.lo + H, part.top + 1) : Math.max(lo + H, hi + Math.min(H, 4.5));
+  const top = part ? Math.max(part.lo + H, part.top + 1) : opts?.exactTop ? lo + H : Math.max(lo + H, hi + Math.min(H, 4.5));
   const y0 = part ? part.top - 0.05 : b.minHeight ? lo + b.minHeight : base;
   const fk = facOverride ?? facadeFor(b, r);
   const fac = facadeTex(fk);
