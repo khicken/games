@@ -527,17 +527,17 @@ export class Builder {
     else this.collide(c - 0.06, c + 0.06, y, y + h + 0.2, a0, a1);
   }
   /** Straight stairs in the rectangle, climbing toward dir (0 +z, 1 -z, 2 +x, 3 -x). Walkable (a ramp collider). */
-  stairs(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, dir: Dir, k: IMat = "tile", col = "#d9d6d0", sides: "" | "wall" | "bars" | "glass" = "bars", sideCol = "#c8ccd0") {
+  stairs(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, dir: Dir, k: IMat = "tile", col = "#d9d6d0", sides: "" | "wall" | "bars" | "glass" = "bars", sideCol = "#c8ccd0", thin = false) {
     const n = Math.max(2, Math.round((y1 - y0) / 0.17)), rise = (y1 - y0) / n;
     const alongX = dir >= 2;
     const L0 = alongX ? x0 : z0, L1 = alongX ? x1 : z1, run = (L1 - L0) / n;
     const up = dir === 0 || dir === 2;
     for (let i = 0; i < n; i++) {
       const a = up ? L0 + i * run : L1 - (i + 1) * run; // low edge of tread i
-      const h = (i + 1) * rise;
+      const h = (i + 1) * rise, t = thin ? Math.min(h, 0.45) : h; // thin: open underneath
       const m = a + run / 2;
-      if (alongX) this.m(k, col).box(m, y0, (z0 + z1) / 2, run, h, z1 - z0);
-      else this.m(k, col).box((x0 + x1) / 2, y0, m, x1 - x0, h, run);
+      if (alongX) this.m(k, col).box(m, y0 + h - t, (z0 + z1) / 2, run, t, z1 - z0);
+      else this.m(k, col).box((x0 + x1) / 2, y0 + h - t, m, x1 - x0, t, run);
       // nosing
       const e = up ? a : a + run;
       if (alongX) this.m("furn", "#77716a").box(e, y0 + h - 0.03, (z0 + z1) / 2, 0.05, 0.035, z1 - z0);
@@ -662,6 +662,21 @@ export class Builder {
     const { x0, x1, d } = this;
     const free = (ax: number, bx: number, az: number, bz: number) => !this.boxes.some((o) => !o.ramp && o.y1 > 0.3 && o.y0 < 2.2 && o.x1 > ax && o.x0 < bx && o.z1 > az && o.z0 < bz);
     const near = (x: number, z: number) => this.exits.some((e) => Math.hypot(e.x - x, e.z - z) < 4.2);
+    // a side door only goes where you can walk to from the front door, never into a closed-off back room
+    const C = 0.4, nx = Math.ceil((x1 - x0) / C), nz = Math.ceil(d / C), seen = new Uint8Array(nx * nz);
+    const solid = (i: number, j: number) => { const ax = x0 + i * C - 0.2, az = j * C - 0.2; return this.boxes.some((o) => !o.ramp && o.y1 > 0.45 && o.y0 < 1.7 && o.x1 > ax && o.x0 < ax + C + 0.4 && o.z1 > az && o.z0 < az + C + 0.4); };
+    const q = [Math.floor(-x0 / C) + 3 * nx];
+    seen[q[0]] = 1;
+    for (let n = 0; n < q.length; n++) {
+      const i = q[n] % nx, j = (q[n] - i) / nx;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const I = i + a, J = j + b, k = I + J * nx;
+        if (I < 0 || J < 0 || I >= nx || J >= nz || seen[k]) continue;
+        seen[k] = 1;
+        if (!solid(I, J)) q.push(k); else seen[k] = 2;
+      }
+    }
+    const reach = (x: number, z: number) => { const i = Math.floor((x - x0) / C), j = Math.floor(z / C); return i >= 0 && j >= 0 && i < nx && j < nz && seen[i + j * nx] === 1; };
     for (let i = 1; i < out.length && this.exits.length < 8; i++) {
       const o = out[i];
       const alongX = Math.abs(o.nz) >= Math.abs(o.nx);
@@ -675,7 +690,7 @@ export class Builder {
         const x = alongX ? a : c, z = alongX ? c : a;
         const s = dir === 0 || dir === 2 ? 1 : -1;
         const ok = alongX ? free(a - 1.2, a + 1.2, Math.min(c + s * 0.1, c + s * 2.2), Math.max(c + s * 0.1, c + s * 2.2)) : free(Math.min(c + s * 0.1, c + s * 2.2), Math.max(c + s * 0.1, c + s * 2.2), a - 1.2, a + 1.2);
-        if (!ok || near(x, z)) continue;
+        if (!ok || near(x, z) || !reach(x + (dir === 2 ? 1.2 : dir === 3 ? -1.2 : 0), z + (dir === 0 ? 1.2 : dir === 1 ? -1.2 : 0))) continue;
         this.doors(a, c, dir, 2.2);
         this.exits.push({ door: i, x, z, nx: dir === 2 ? 1 : dir === 3 ? -1 : 0, nz: dir === 0 ? 1 : dir === 1 ? -1 : 0, y: 0, w: 2.2 });
         break;
