@@ -93,11 +93,11 @@ type Pheno = {
 // Days: Apr 1 = 91, May 1 = 121, Jun 1 = 152, Sep 15 = 258, Oct 1 = 274, Oct 15 = 288, Nov 1 = 305, Nov 15 = 319, Dec 1 = 335.
 const PHENO: Partial<Record<TreeSpecies, Pheno>> = {
   // red, sugar and Freeman maples: a red haze of flowers in April, then scarlet to orange
-  maple: { out: [113, 134], turn: [269, 291], drop: [291, 317], bloom: { on: [95, 102], off: [112, 120], col: [0x8c3a30, 0x9a4a38], k: 0.3 }, fresh: [0x8ab84e, 0x9aa850], summer: [0x4c8a32, 0x4f8f36, 0x5a9638], fall: [0xb8301c, 0xd4561e, 0xe08a24, 0xa82820, 0xdc7a22, 0xc4421e] },
+  maple: { out: [113, 134], turn: [269, 291], drop: [291, 317], bloom: { on: [95, 102], off: [112, 120], col: [0xa0584a, 0xa8644c], k: 0.14 }, fresh: [0x8ab84e, 0x9aa850], summer: [0x4c8a32, 0x4f8f36, 0x5a9638], fall: [0xb8301c, 0xd4561e, 0xe08a24, 0xa82820, 0xdc7a22, 0xc4421e] },
   // Norway maple: chartreuse flowers, green late, plain yellow in early November
-  norway: { out: [110, 128], turn: [286, 306], drop: [305, 323], bloom: { on: [108, 112], off: [118, 126], col: [0xb6c84e], k: 0.45 }, fresh: [0x90ba4c], summer: [0x417a2e, 0x467f32], fall: [0xd8b02a, 0xd0a22c, 0xc8a83a] },
+  norway: { out: [110, 128], turn: [286, 306], drop: [305, 323], bloom: { on: [108, 112], off: [118, 126], col: [0xa8b45c], k: 0.35 }, fresh: [0x90ba4c], summer: [0x417a2e, 0x467f32], fall: [0xd8b02a, 0xd0a22c, 0xc8a83a] },
   // oaks: last out, last to turn, russet, and many keep dead leaves past Christmas
-  oak: { out: [122, 143], turn: [281, 306], drop: [308, 346], hold: [0.2, 420], spread: 9, bloom: { on: [119, 124], off: [132, 138], col: [0xb0a850], k: 0.25 }, fresh: [0x9ab858, 0xa8a45a, 0x8aa84e], summer: [0x3f7432, 0x46793a, 0x3c6e30], fall: [0x8a4422, 0x7a5228, 0x94381f, 0x85602e, 0x8e3a20] },
+  oak: { out: [122, 143], turn: [281, 306], drop: [304, 336], hold: [0.16, 420], spread: 9, bloom: { on: [119, 124], off: [132, 138], col: [0xb0a850], k: 0.25 }, fresh: [0x9ab858, 0xa8a45a, 0x8aa84e], summer: [0x3f7432, 0x46793a, 0x3c6e30], fall: [0x7e4a28, 0x74522e, 0x86402a, 0x7e6034, 0x80452a] },
   honeylocust: { out: [126, 146], turn: [260, 282], drop: [281, 303], fresh: [0xa8c860, 0xb0cc66], summer: [0x76a43e, 0x80aa44], fall: [0xe0c030, 0xd8b82c, 0xe2c840] },
   plane: { out: [122, 144], turn: [276, 302], drop: [298, 328], fresh: [0x94bc54], summer: [0x5a8c3a, 0x62923e], fall: [0xa8843a, 0x9a7a36, 0xb09040] },
   elm: { out: [110, 132], turn: [273, 296], drop: [294, 315], bloom: { on: [88, 94], off: [102, 110], col: [0x7a4a3c], k: 0.2 }, fresh: [0x86ba4a, 0x9ac05a], summer: [0x4e8636, 0x568c3a], fall: [0xd0b038, 0xc8a83a] },
@@ -109,7 +109,7 @@ const PHENO: Partial<Record<TreeSpecies, Pheno>> = {
   cherry: { out: [116, 134], turn: [270, 292], drop: [289, 310], spread: 4, bloom: { on: [103, 110], off: [121, 129], col: [0xf6d4de, 0xf2b6cc, 0xf8e4ea], k: 0.85 }, petals: true, fresh: [0x8aac4a, 0x96a04c], summer: [0x4a8238, 0x50883c], fall: [0xd0702a, 0xc04a28, 0xd89030] },
   crabapple: { out: [113, 133], turn: [268, 290], drop: [284, 308], spread: 5, bloom: { on: [117, 123], off: [130, 137], col: [0xe894b4, 0xf4dce6, 0xd86a94, 0xf8eef2], k: 0.85 }, petals: true, fresh: [0x8ab04c], summer: [0x4a8436, 0x528a38], fall: [0xc87a2c, 0xb85a28, 0xc89a34] },
   magnolia: { out: [118, 138], turn: [282, 302], drop: [300, 320], spread: 5, bloom: { on: [101, 108], off: [118, 126], col: [0xf0c8d6, 0xf6e6ea, 0xe4a0bc], k: 0.6 }, petals: true, fresh: [0x8ab850], summer: [0x4c8a3a], fall: [0xb89a3a, 0xa8843a] },
-  redbud: { out: [125, 145], turn: [278, 296], drop: [292, 312], spread: 4, bloom: { on: [106, 113], off: [125, 133], col: [0xc85aa0, 0xd470ac], k: 0.7 }, fresh: [0x9ab850], summer: [0x58903a], fall: [0xd8b834, 0xc8a83c] },
+  redbud: { out: [125, 145], turn: [278, 296], drop: [292, 312], spread: 4, bloom: { on: [106, 113], off: [125, 133], col: [0xb8608f, 0xc0709a], k: 0.7 }, fresh: [0x9ab850], summer: [0x58903a], fall: [0xd8b834, 0xc8a83c] },
   // callery pear: a white cloud in mid April, glossy green to the end of October, then dark red
   pear: { out: [112, 130], turn: [296, 314], drop: [317, 336], spread: 5, bloom: { on: [99, 104], off: [112, 119], col: [0xf8f6f2, 0xf4f2ee], k: 0.9 }, petals: true, fresh: [0x84b44a], summer: [0x427e34, 0x48843a], fall: [0x8e2620, 0xa83a22, 0xc0602a] },
   ornamental: { out: [113, 133], turn: [270, 292], drop: [286, 310], bloom: { on: [112, 118], off: [128, 136], col: [0xf2b6cc, 0xf6e6ee, 0xe28ab0], k: 0.8 }, petals: true, fresh: [0x8ab04c], summer: [0x4a8436, 0x528a38], fall: [0xc04424, 0xd0602a, 0xa83424, 0xd88a30] },
@@ -134,6 +134,7 @@ const _c1 = new THREE.Color(), _c2 = new THREE.Color();
 
 function leafColor(P: Pheno, d: number, u: number, out: THREE.Color): THREE.Color {
   const fresh = pick(P.fresh, u), summer = pick(P.summer, u), fall = pick(P.fall, u);
+  if (d < P.out[0] - 4) d += 365; // whatever still hangs on in winter is last year's
   if (d < 200) return out.setHex(fresh).lerp(_c1.setHex(summer), sstep(P.out[1] - 6, P.out[1] + 26, d));
   // tired, slightly yellower green by September
   out.setHex(summer).lerp(_c1.setHex(fresh).multiplyScalar(0.8), 0.22 * sstep(225, 270, d));
@@ -173,8 +174,8 @@ export function foliage(sp: TreeSpecies, j: number, day = DAY, out?: Foliage): F
   }
   const P = PHENO[sp] ?? PHENO.maple!;
   const run = (j - 0.5) * 2 * (P.spread ?? 6), d = day - run; // d > day: this tree runs ahead
-  // oaks hang on to dead leaves to very different degrees: some drop everything, some keep a third
-  const hold = P.hold ? { ...P, hold: [P.hold[0] * (0.2 + 1.6 * ((j * 13.7) % 1)), P.hold[1]] as [number, number] } : P;
+  // oaks hang on to dead leaves to very different degrees: most drop nearly everything, a few keep a quarter
+  const hold = P.hold ? { ...P, hold: [P.hold[0] * (0.1 + 1.7 * ((j * 13.7) % 1) ** 3), P.hold[1]] as [number, number] } : P;
   const leaf = bare(d, hold);
   leafColor(P, d - 5, u, o.a);
   leafColor(P, d + 6, u, o.b);
@@ -248,7 +249,7 @@ export function seasonAt(day = DAY): SeasonLook {
     season: currentSeason(),
     day,
     // dormant and strawy in winter, lush in May, a little burnt in August, recovered in fall
-    lawn: v([[20, 1.04, 0.91, 0.7], [75, 1.04, 0.93, 0.7], [100, 1.0, 1.03, 0.78], [122, 0.98, 1.12, 0.8], [155, 1.0, 1.04, 0.93], [195, 1.03, 1.0, 0.92], [230, 1.1, 0.99, 0.82], [270, 1.02, 1.01, 0.86], [312, 1.02, 0.98, 0.82], [345, 1.03, 0.93, 0.75]]),
+    lawn: v([[20, 1.34, 0.95, 0.72], [75, 1.32, 0.97, 0.72], [100, 1.1, 1.03, 0.78], [122, 0.98, 1.12, 0.8], [155, 1.0, 1.04, 0.93], [195, 1.03, 1.0, 0.92], [230, 1.18, 0.99, 0.8], [270, 1.02, 1.01, 0.86], [312, 1.02, 0.98, 0.82], [345, 1.2, 0.95, 0.75]]),
     litter: overYear([[60, 0.34], [110, 0.22], [150, 0.1], [262, 0.12], [290, 0.4], [318, 0.62], [345, 0.45]], day),
     blade: {
       base: colorOverYear([[30, 0x56663a], [90, 0x54683a], [118, 0x446c28], [160, 0x4a6a2c], [235, 0x56692e], [280, 0x4a6a2c], [325, 0x50683a]], day),

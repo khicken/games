@@ -47,6 +47,7 @@ export interface CollisionExt {
 export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Quality): Generator<THREE.Object3D | void, World & WorldExtra, void> {
   const group = new THREE.Group();
   group.name = "world";
+  if (data === CAMPUS) data.trees = TREES; // the surveyed trees (scripts/build-trees.mjs), not campus.ts's
   // The data grid is 5 m: mesh it 1:1 (10 m on low), the same triangle counts as the old 10 m grid at 2x / 1x.
   const terrain = createTerrain(data, data.terrain.step <= 5 ? (quality === "low" ? 0.5 : 1) : quality === "low" ? 1 : 2);
   const extra: WorldDataExtra = data === CAMPUS ? CAMPUS_EXTRA : synthExtra(data);
@@ -63,7 +64,6 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   yield bridges.group;
   const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes), extra.streams);
   yield water.group;
-  if (data === CAMPUS) data.trees = TREES; // the surveyed trees (scripts/build-trees.mjs), not campus.ts's
   const trees = createTrees(data.trees, terrain, quality);
   yield trees.group;
   const props = yield* createProps(data.props, terrain, quality);

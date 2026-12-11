@@ -63,7 +63,7 @@ function scatterLitter(data: CampusData, A: Uint8Array, B: Uint8Array, W: number
     if (f.litter < 0.03) continue;
     f.litterCol.getHSL(c, THREE.SRGBColorSpace);
     // place on the colour ramp: gold 0 .. orange 0.35 .. red 0.5 .. brown 0.8, petals 1
-    const hue = c.l > 0.7 || c.h > 0.6 ? 1 : c.s < 0.45 || c.l < 0.3 ? 0.8 : Math.max(0, Math.min(0.5, (0.13 - c.h) * 5));
+    const hue = c.l > 0.7 || c.h > 0.6 ? 1 : c.s < 0.45 || c.l < 0.345 ? 0.8 : Math.max(0, Math.min(0.5, (0.13 - c.h) * 5));
     const R = (t.r ?? t.h * 0.33) * 1.25, x0 = t.x - b.minX, z0 = t.z - b.minZ;
     for (let j = Math.max(0, Math.floor(z0 - R)); j <= Math.min(H - 1, z0 + R); j++)
       for (let i = Math.max(0, Math.floor(x0 - R)); i <= Math.min(W - 1, x0 + R); i++) {

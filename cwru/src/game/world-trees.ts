@@ -300,7 +300,7 @@ function broadleaf(seed: number, shape: Broad, lo: number, hi: number): Variant 
         // which leaves go first: the top and the outside of the crown
         const up01 = Math.min(1, Math.max(0, (n.p.y - 2) / 8));
         const tag = Math.min(0.999, 0.004 + r() * 0.72 + up01 * 0.27);
-        if (tag > hi) continue;
+        if (tag > Math.sqrt(hi)) continue; // half the thinning is whole clusters, half single leaves (see the shader)
         G.tag = tag;
         const ctr = n.p.clone().addScaledVector(rd(), 0.35).addScaledVector(dir, 0.15);
         const o = out(ctr), d = Math.min(1, o.length());
@@ -308,7 +308,7 @@ function broadleaf(seed: number, shape: Broad, lo: number, hi: number): Variant 
         const f = o.clone().normalize().add(rd().multiplyScalar(0.75)).normalize();
         const right = V(0, 1, 0).cross(f).normalize().applyAxisAngle(f, (r() - 0.5) * 1.6);
         const up = f.clone().cross(right);
-        const s = (P.leafSize / 2) * (0.8 + r() * 0.45) * (twiggy ? 1.12 : 1);
+        const s = (P.leafSize / 2) * (0.8 + r() * 0.45) * (twiggy && shape !== "airy" ? 1.08 : 1);
         const col = ramp(0.1 + d * 0.5 + o.y * 0.28 + (r() - 0.5) * 0.25);
         G.card(ctr, right.multiplyScalar(s), up.multiplyScalar(s), P.cells[(r() * P.cells.length) | 0], col, (p) => out(p).normalize().addScaledVector(p.clone().sub(ctr).normalize(), 0.45).normalize());
       }
@@ -414,10 +414,10 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
     prev.call(mat, sh, rr);
     sh.uniforms.uTime = ENV.time;
     let vs = sh.vertexShader
-      .replace("#include <common>", `#include <common>\nuniform float uTime;\nattribute vec3 aBark;\nattribute vec4 aLeafB;\nvarying vec3 vBark;${far ? "\nattribute vec4 aCell;\nvarying vec3 vLeafB;\nvarying vec3 vBareUv;" : "\nattribute float aCard;"}`)
+      .replace("#include <common>", `#include <common>\nuniform float uTime;\nattribute vec3 aBark;\nattribute vec4 aLeafB;\nvarying vec3 vBark;${far ? "\nattribute vec4 aCell;\nvarying vec3 vLeafB;\nvarying vec3 vBareUv;" : "\nattribute float aCard;\nvarying float vLeft;"}`)
       .replace("#include <color_vertex>", `#include <color_vertex>
   vBark = color.rgb * aBark;
-  ${far ? "vLeafB = color.rgb * aLeafB.rgb;" : "vColor.rgb = color.rgb * mix(instanceColor.rgb, aLeafB.rgb, aCard < 0.0 ? 0.5 : fract(aCard * 7.31));"}`);
+  ${far ? "vLeafB = color.rgb * aLeafB.rgb;" : "vColor.rgb = color.rgb * mix(instanceColor.rgb, aLeafB.rgb, aCard < 0.0 ? 0.5 : fract(aCard * 7.31));\n  vLeft = aCard < 0.0 ? 1.0 : sqrt(aLeafB.w);"}`);
     if (far)
       // billboard (yawed toward the camera) + a level card (normal.y = 1) with the top view
       vs = vs
@@ -444,7 +444,7 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
       vs = vs.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-  if (aCard > aLeafB.w) transformed = vec3(0.0, -2.0, 0.0); // a leaf cluster that has fallen
+  if (aCard > sqrt(aLeafB.w)) transformed = vec3(0.0, -2.0, 0.0); // a leaf cluster that has fallen
   {
     vec2 ip = instanceMatrix[3].xz;
     float k = max(0.0, transformed.y - 3.0) / 7.0;
@@ -469,7 +469,7 @@ float tNoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(tHash(i), tHash(i + vec2(1.0, 0.0)), f.x), mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }`
-    : ""
+    : "varying float vLeft;\nfloat tHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }"
 }`,
       )
       .replace(
@@ -488,7 +488,9 @@ ${
     tx.a *= mix(1.0, keep, tx.g);
     if (tx.a < 0.28) tx = tw;
   }`
-    : "  vec3 leafCol = vColor.rgb;"
+    : `  vec3 leafCol = vColor.rgb;
+  // a thinning cluster loses leaf-sized bites
+  if (vLeft < 0.99) tx.a *= mix(step(tHash(floor(vMapUv * ${size} / 11.0)), vLeft), vLeft, clamp(lod * 0.5, 0.0, 1.0));`
 }
   float leafK = smoothstep(0.25, 0.75, tx.g);
   diffuseColor.rgb *= tx.r * 1.275 * mix(vBark, leafCol, leafK);
@@ -519,7 +521,7 @@ function thinDepth(map: THREE.DataTexture): THREE.MeshDepthMaterial {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 aLeafB;\nattribute float aCard;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\n  if (aCard > aLeafB.w) transformed = vec3(0.0, -2.0, 0.0);");
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n  if (aCard > sqrt(aLeafB.w)) transformed = vec3(0.0, -2.0, 0.0);");
   };
   m.customProgramCacheKey = () => "treethin";
   return m;
@@ -597,14 +599,15 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
     // a little variation from tree to tree; in summer greens ease back toward campus photos under this sun
     const ever = !v.trunk, dh = (hash(t.x, t.z, 10) - 0.5) * 0.02, ds = (hash(t.x, t.z, 11) - 0.5) * 0.08, dl = (hash(t.x, t.z, 12) - 0.5) * 0.05;
     const sum = !ever && DAY > 145 && DAY < 268 ? 1 : 0;
-    for (const k of [leaf, leafB]) k.offsetHSL(dh - 0.004 * sum, ds - 0.1 * sum, dl - 0.015 * sum);
+    const aut = !ever && (DAY >= 268 || (DAY > 95 && DAY <= 145)) ? 1 : 0; // turned and brand-new leaves read too vivid as well
+    for (const k of [leaf, leafB]) k.offsetHSL(dh - 0.004 * sum, ds - 0.1 * sum - 0.12 * aut, dl - 0.015 * sum);
     const bark = new THREE.Color(BARK[sp]).offsetHSL(0, 0, (hash(t.x, t.z, 13) - 0.5) * 0.05);
     // where squirrels can climb: this instance's real trunk in world space (rotation about Y by `yaw`)
     if (v.trunk) {
       const c = Math.cos(yaw), s = Math.sin(yaw), lx = v.trunk.lx * _s.x, lz = v.trunk.lz * _s.z;
       t.trunk = { r: v.trunk.r * Math.max(_s.x, _s.z), top: v.trunk.top * sy, lx: lx * c + lz * s, lz: -lx * s + lz * c };
     } else t.trunk = undefined;
-    const inst: Inst = { x: t.x, z: t.z, v: vi, m: new THREE.Matrix4().compose(_p, _q, _s), f: new THREE.Matrix4(), leaf, leafB, dens: ever ? 1 : f.density, bark, n2: (NEAR * Math.min(1, 0.55 + t.h * 0.042)) ** 2 };
+    const inst: Inst = { x: t.x, z: t.z, v: vi, m: new THREE.Matrix4().compose(_p, _q, _s), f: new THREE.Matrix4(), leaf, leafB, dens: ever ? 1 : f.density, bark, n2: (NEAR * Math.min(1, 0.5 + t.h * 0.035)) ** 2 };
     inst.f.compose(_p, _id, _s.set(sx * hw[vi], sy, sx * hw[vi]));
     lists[vi].push(inst);
     all.push(inst);
