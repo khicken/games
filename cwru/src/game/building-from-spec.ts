@@ -255,7 +255,7 @@ function windowRow(c: Ctx, w: SWall, say: WinSay | undefined, floorY: number, st
     const x = edge + gap * (i + 0.5);
     if (groundAt(k, w.F, x - q.w / 2, x + q.w / 2).hi + 0.35 > y0 || !open(c, w, x, y0)) continue;
     if (!claim(w, { x0: x - q.w / 2 - tw, x1: x + q.w / 2 + tw, y0, y1: y1 + ah }, top)) continue;
-    win(k, w.F, x, y0, q.w, h, k.quality === "low" ? { arch: a, rise: q.o?.rise } : y0 - c.g0 > 13 && !a ? { ...q.o, sill: undefined, lintel: undefined, rows: 1 } : q.o); // high up, only the frame shows
+    win(k, w.F, x, y0, q.w, h, k.quality === "low" ? { arch: a, rise: q.o?.rise } : y0 - c.g0 > 24 && !a ? { tint: q.o?.tint } : y0 - c.g0 > 13 && !a ? { ...q.o, sill: undefined, lintel: undefined, rows: 1 } : q.o); // high up, only the frame shows; higher still, only the glass
   }
 }
 

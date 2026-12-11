@@ -10,17 +10,19 @@
   still generic, `--heavy` the triangle hogs. Run it before every push.
 - **Rows live by area**: `building-specs-campus.ts` (Village, Greek houses, Public Safety, Health Services, Stone Commons,
   Music Settlement...), `building-specs-uptown.ts` (Uptown, Triangle, Centric, Courtyard, Commodore, East 115th to 117th,
-  Magnolia). Add a file for a new area and spread it into `SPECS` in `building-specs.ts`. Each row's `src` and `sure`
+  Magnolia), `building-specs-town.ts` (Little Italy, Murray Hill, Cedar, Stokes, Euclid, Wade Park, garages). Add a file for a new area and spread it into `SPECS` in `building-specs.ts`. Each row's `src` and `sure`
   say where it was seen; that is the fact record.
 - **Helpers in a row file**: a small function that returns a row (`village(n)`, `mansion(is)`, `walkup(is)`) makes a
   group of look-alikes one line each.
 - **Colours are what you see.** Give roof colours as the colour in the photo: the builder converts them for the dark
   blue slate texture. Wall `col` tints the brick texture, so pick it a bit lighter and less red than the photo.
-- High-up windows (over 13 m) draw the frame only, and balcony rails above 10 m have fewer bars: nobody sees the
+- High-up windows draw the frame only over 13 m and only the glass over 24 m, and balcony rails above 10 m have fewer bars: nobody sees the
   difference and a tower costs half the triangles.
 - **Merged meshes.** Push into `k.g.<material>` and a building costs no draw call. `k.extra` costs one each: avoid it.
 
 ## What failed
+- 70 more rows took the whole map past the audit's 1.5 million triangles (every building is in a few merged meshes,
+  so all of them are drawn). Far, big buildings take `print` (windows printed on the wall, as the general model does).
 - Two kits with the same helpers under the same names (`win`, `wallAt`, `flat`) drifted apart. All helpers now live in
   `building-kit.ts`; `north2-kit.ts` and `landmarks-quad-kit.ts` only re-export it. Add new helpers there.
 - Glass that stops at the floor line reads as a fake door in doors-test (dark panel, bottom within 1.4 m of the ground).

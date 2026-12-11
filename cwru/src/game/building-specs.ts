@@ -3,5 +3,6 @@
 import type { Spec } from "./building-from-spec";
 import { CAMPUS_SPECS } from "./building-specs-campus";
 import { UPTOWN_SPECS } from "./building-specs-uptown";
+import { TOWN_SPECS } from "./building-specs-town";
 
-export const SPECS: Record<string, Spec> = { ...CAMPUS_SPECS, ...UPTOWN_SPECS };
+export const SPECS: Record<string, Spec> = { ...CAMPUS_SPECS, ...UPTOWN_SPECS, ...TOWN_SPECS };
