@@ -1,0 +1,105 @@
+# CWRU building interiors: what they really look like, and what the game has
+
+Written December 2026. "Photo" means seen in a photo or panorama, "written" means a page says so, "guess" means
+nobody checked. Coming in through the main door, **right is -x and left is +x** in the code.
+
+## Where the facts come from
+
+- Official virtual tour (panoramas, 2026): https://www.youvisit.com/tour/case, linked from https://case.edu/admission/visit/virtual-tour. The list of stops is at https://api.youvisit.com/v1.2/institutions/60771/locations/139582/stops?expand=all
+- Library floor maps: https://case.stackmap.com/map/?floor=5 (first), 6 (second), 7 (third), 9 (lower), from https://case.edu/library/spaces/interactive-map
+- Thwing and Tink room photos: https://case.edu/studentlife/studentcenters/programming-spaces/rooms
+- Classroom photos, one page per room: https://case.edu/utech/departments/client-experience/mediavision/technology-enhanced-classroom-tec/list-classrooms/ then strosacker-auditorium, schmitt-auditorium, rockefeller-301, nord-211, nord-400, bingham-304, clark-309, sears-541, guilford-301, white-411, thwing-101
+- Amasa Stone Chapel history: https://scalar.case.edu/archives/stone-chapel
+- Severance, CMA and Peter B. Lewis photos: Wikimedia Commons categories of the same names
+
+Photos were looked at only. None are in the repo.
+
+## How it is built
+
+- `src/game/interiors/kit.ts`: the builder (walls, stairs, railings, arches, chairs, glass doors, daylight, plaques).
+- `src/game/interiors/plans.ts`: which building gets which room. To give a building its own room, add it here.
+- `ksl.ts` library; `union.ts` Tink, Thwing, Peter B. Lewis; `halls.ts` concert hall, auditoriums, chapels; `life.ts` dining halls, gyms, think[box], house rooms; `class.ts` classroom buildings, Clark, Hovorka, Adelbert, CMA.
+- Give real colours in a plan: `trueColor` takes the texture's own colour back out.
+- Ramped colliders (`LBox.ramp`) make stairs walkable. `Builder.stairs` adds one by itself.
+- Every other real entrance from `data/doors.ts` gets its own glass doors and EXIT sign (`Builder.otherExits`), on the wall it faces, where 2.2 m of floor is clear.
+
+## Building by building
+
+### Kelvin Smith Library (opened 1996, 11055 Euclid) – built, two floors
+Photo and floor map. Entrance is on the southeast, in a concave glass front. Round stairs about 26 m ahead, a bit right. Service Center 21 m in, 9 m left, with pickup shelf and self checkout. Laptop kiosk and the Lot 29 garage elevator just inside, left. Cramelot Cafe 5 m in, 20 m right; leisure reading and the art gallery past it; Kulas Music Collection far right at the back. Elevators, restrooms and Collaboration Rooms M01–M03 behind the stairs. Freedman Center far left. Second floor: staff offices on the curved front, Classroom 215, Administration, Hatch Reading Room, Special Collections, Dampeer Room. Charcoal and tan plank carpet, white round columns with orange and grey banners, three-storey atrium with curved white balconies, pale stone ring path, grey help desk, orange-maple desks with grey partitions. Emergency-only doors at N, E and SW are not entrances.
+Wrong or missing: third floor and lower level are not built; the stair is straight-sided, not round.
+
+### Tinkham Veale University Center (2014) – built, two floors
+Photo. Glass walls to Freiberger Field, cobalt terrazzo along the glass, cream terrazzo with dark diagonal bands, white columns, sculpted white ceiling. Mezzanine lettered "Kent H. & Thelma G. Smith Commons" with the food under it. Blond forum steps. Zigzag mural "Cavern" by Natalie Lanese. "Bud & Katie Koch Lobby": video wall on grey stone, blue carpet oval, curved grey sofa, lime chairs, white stair.
+Guess: the food names (Melt University, Naan, 8Twenty6, Pinzas, Cool Beanz) come from an older list, and the order along the wall.
+
+### Thwing Center (student center since 1980) – built, one floor
+Photo. An atrium between two old brick houses: cream steel and glass roof, brick pavers with a black and white checkerboard, brick planters, navy modular sofas, white tables, navy lamp posts with globes. Excelsior Ballroom on the right from the south door (white coved ceiling, arched windows, black-curtained stage, blue carpet and wood floor). Spartan Room (navy wall, orange-oak fireplace), Hart Crane Reading Room (yellow, white trim), Bellflower Lounge, Cleveland Room (oval table, red rug), Room 101 (lime panels).
+Missing: upstairs rooms (201, 301, 302), Bellflower, Cleveland Room, 101.
+
+### Peter B. Lewis Building (Gehry, 2002) – built, with an upper walkway
+Photo. Polished concrete, white curving plaster, flared "mushrooms" with cherry undersides, leaning cherry columns, curved white reception with a glow under it, row of flags round the opening to the lower level, plank-clad drum with the stair, skylight, navy and lime egg chairs, orange tables, stock ticker. Yellow tables and red chairs by the door.
+Guess: what is left and right of the door.
+
+### Sears think[box] (Richey Mixon Building, seven floors) – built as one tall floor
+Photo. 1 Community, 2 Collaboration, 3 Prototyping, 4 Fabrication, 5 Project Space, 6 Entrepreneurship, 7 Incubation (written). Concrete floor, white mushroom columns, tan ceilings with white pipes, orange knotty-pine panels, navy hanging signs, blue snorkels, black benches on white legs, green shear and ironworker, black mills, blue tool cabinets, floor tape.
+Guess: all the floors are squeezed onto one, so where things sit is invented.
+
+### Leutner Commons – built
+Photo. Low white barrel vaults with uplights, brown plank floor, round island with "Local · Organic · Seasonal" and an orange and yellow drum, curved strand-board partitions, red and wood counters, white tables, red booths, a wall of windows.
+Guess: island in the middle, windows on the left.
+
+### Fribley Commons – built
+Photo. Arched wood-slat ceiling on blue steel arches, dark plank floor, white counter with blue tile and menu screens, navy/gold/white triangle art, blue booth niches with orange seats, maple tables, maroon banquettes, tall arched windows.
+Guess: which side is which.
+
+### Veale Center – built
+Photo. White ribbed curved roof, navy steel arches, blue 200 m track round grey courts, nets with navy skirts.
+Guess: you walk straight into the fieldhouse. Horsburgh Gymnasium and the pool are only signs.
+
+### Wyant Athletic and Wellness Center – built
+Photo. Blue carpet, treadmills and ellipticals facing windows, white ceiling with ducts. Guess: racks on the left.
+
+### First-year house (Smith House photo) – built for every house
+Photo. Honey-oak floor, cream walls, four-door maple wardrobe beside the door, oak bed on the left, lofted bed on the right over a black fridge and a desk, white five-drawer dresser, white blinds. Guess: the lounge and corridor. Suites and apartments (Village Houses, upperclass) use the same double and should not.
+
+### Strosacker Auditorium – built
+Photo. Mahogany-orange wood walls, blue-grey seats, balcony at the rear with a blond parapet, pendant cans, two screens over a green chalkboard, blond stage.
+
+### Schmitt Auditorium – built
+Photo. Pale brown brick, orange slat panels, dark teal seats, green sliding boards and a big screen, brown carpet, raked. Doors with EXIT either side of the stage.
+
+### Rockefeller 301 – built
+Photo. Steep grey seats, dark wood portal round the boards, oak demonstration benches, dark-framed tall windows. Guess: you come in by a passage between the seats.
+
+### Nord – built
+Photo of the rooms only. 400: tiered U-shaped white desks, brown chairs. 211: navy tablet chairs, cream walls, grey carpet. Guess: the lobby and café.
+
+### Other classroom buildings – built from a shared plan (lobby, corridor, four rooms)
+Photo: Bingham 304 (cream floor, navy tablet chairs, green chalkboard, dark window trim), Sears 541, White 411, Guilford 301 (big wood table, leaded glass, blackboard), Sears circuits lab (benches with scopes, red-orange chairs), the "#webelonghere" blue wall in Sears, ISEB's blond-wood "First Year Engineering Experience" nook.
+Guess: every corridor plan, which room is next to which, and most other room numbers.
+Also here: Olin, Glennan, Wickenden, A. W. Smith, Kent Hale Smith, Morley, Clapp, DeGrace, Millis, Crawford, Tomlinson, Mather House, Mather Memorial, Haydn, Gund, Mandel, Wolstein, Dively, Eldred. Big unnamed academic buildings use the same plan in one of five colour sets and six room sets.
+
+### Clark Hall 309 – built
+Photo. Dark hammerbeam roof, big tracery window, wood tablet chairs, wainscot, fireplace. Guess: it is upstairs in real life; here it is straight ahead.
+
+### Hovorka Atrium – built
+Photo. Terracotta tile with dark tiles, glass barrel roof, yellow columns, Morley's rock-faced sandstone wall, cream mezzanine bridge and stairs, "HOVORKA ATRIUM" on brick, café tables. Guess: left and right. The bridge is curved in real life.
+
+### Severance Music Center (1931) – built
+Photo. Oval Grand Foyer with red-brown marble columns, gold capitals and ceiling, two bowl chandeliers; hall with silver-leaf lace ceiling, gold and cream balconies and box tier, dark seats, gold grilles, organ pipes between dark posts. Guess: the painted lunettes are plain.
+
+### Amasa Stone Chapel (Henry Vaughan, 1911) – built
+Written and photo. English Gothic, limestone inside, 145 by 52 ft, nave, aisles and choir, 545 seats. Harkness Chapel and the Church of the Covenant use the same builder: guess.
+
+### Cleveland Museum of Art, Ames Family Atrium (Viñoly, 2012) – built
+Photo. Curved glass roof, grey granite, dark wood slat walls, bamboo and yellow flower beds, the 1916 marble front at the end. The galleries are not built.
+
+### Adelbert Hall (1882, rebuilt after a 1991 fire) – built
+Guess throughout: no photo found. A white-columned hall with a stair and gallery.
+
+## Not built, but documented
+
+- Maltz Performing Arts Center (photo): Silver Hall is a domed octagon with Guastavino arches and maroon seats; the Roe Green Theater has grey seats, blond wood and orange panels.
+- Health Education Campus, Samson Pavilion (photo): grey stone floor, white triangulated skylight roof, trees in wood planters.
+- MOCA, the Botanical Garden, the history museum, Allen Memorial Library: not researched; they use the general rooms.
