@@ -572,7 +572,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       const running = wantRun && !exhausted;
       let top = crawling ? CRAWL : guarding ? GUARD_SPEED : running ? RUN : WALK;
       if (!running && !crawling && !guarding) top = WALK * Math.min(1, mag / 0.85);
-      if (oneShot === "jab" || oneShot === "throw") top *= 0.55;
+      if (oneShot && grounded) top *= 0.85; // a punch or throw on the move costs a little speed, the legs keep going
       if (mag > 0.05 && wl > 1e-4) top *= walkSlope(gradeAt(wx, wz));
       const curSpeed = Math.hypot(vx, vz);
       if (running && curSpeed > 2.5) {
@@ -724,6 +724,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (Math.abs(visOff) < 1e-3) visOff = 0;
       avatar.root.position.set(pos.x, pos.y + visOff, pos.z);
       avatar.root.rotation.y = yaw;
+      avatar.setAir(grounded || stunned > 0 ? 0 : vy > 0 ? 1 : 2);
       avatar.update(dt, anim, crawling ? speed : speed);
 
       state.x = pos.x;
