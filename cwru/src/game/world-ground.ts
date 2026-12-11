@@ -324,7 +324,7 @@ ${SUBURB_GLSL}
   // fallen leaves (or petals) under the crowns: clumps of leaf-sized flecks, fewer on paving where they blow away
   if (leafy.x > 0.01) {
     float ln = texture2D(tNoise, vGW.xz / 1.7).r * 0.55 + texture2D(tNoise, vGW.xz / 0.31 + 0.2).r * 0.45;
-    float lk0 = smoothstep(0.0, 0.16, ln - (0.74 - 0.52 * leafy.x * (1.0 - 0.6 * paved)));
+    float lk0 = smoothstep(0.0, 0.16, ln - (0.72 - 0.36 * leafy.x * (1.0 - 0.6 * paved)));
     vec3 lc = leafy.y < 0.5 ? mix(vec3(0.62, 0.4, 0.03), vec3(0.46, 0.13, 0.02), leafy.y * 2.0) : leafy.y < 0.85 ? mix(vec3(0.46, 0.13, 0.02), vec3(0.17, 0.09, 0.04), (leafy.y - 0.5) / 0.35) : vec3(0.82, 0.6, 0.65);
     col = mix(col, lc * (0.6 + 0.8 * texture2D(tNoise, vGW.xz / 0.23 + 0.6).r), lk0 * 0.85);
   }
