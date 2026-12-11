@@ -212,5 +212,10 @@ export function frontPorch(k: Kit, b: Building) {
   cap(k.g.plain.setCol("#cfc8ba"), O, undefined, y, false);
   cap(k.g.roofFlat.setCol("#8c8984"), O, undefined, y + 0.44);
   walls(k.g.plain.setCol("#ddd6c8"), O, y, y + 0.45, 0, null);
-  for (const i of [1, 4, 7]) if (O[i]) post(k, new Frame(O[i][0], 0, O[i][1], 0.78), 0, 0, k.world.heightAt(O[i][0], O[i][1]) - 0.4, y, 0.28, "#ddd6c8");
+  const In = offset(O, -0.8);
+  for (const q of [[241.5, -869.4], [246.3, -873.1], [251.5, -879.2]]) {
+    const p = In.reduce((a, c) => (Math.hypot(c[0] - q[0], c[1] - q[1]) < Math.hypot(a[0] - q[0], a[1] - q[1]) ? c : a));
+    post(k, new Frame(p[0], 0, p[1], 0.78), 0, 0, k.world.heightAt(p[0], p[1]) - 0.4, y, 0.28, "#ddd6c8");
+    massCol(k, [[p[0] - 0.2, p[1] - 0.2], [p[0] + 0.2, p[1] - 0.2], [p[0] + 0.2, p[1] + 0.2], [p[0] - 0.2, p[1] + 0.2]], hi - 2, y);
+  }
 }

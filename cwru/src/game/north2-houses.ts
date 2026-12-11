@@ -35,7 +35,7 @@ export function manor(k: Kit, ring: XZ[], ds: DoorSpec[], o: HouseOpt) {
     course(k, O, yU - 0.16, yU + 0.1, 0.2, o.trim, "plain");
   }
   massCol(k, O, lo - 1.5, yE);
-  course(k, O, lo - 1.5, hi + 0.35, 0.07, "#a8a093", "ashlar");
+  course(k, O, lo - 1.5, hi + 0.35, 0.04, "#a8a093", "ashlar");
   cap(k.g.roofFlat.setCol("#6b6863"), O, undefined, yE - 0.02);
   for (const w of sides(O)) {
     if (w.L < 1.9) continue;
@@ -273,7 +273,7 @@ export function mandelCenter(k: Kit, b: Building) {
 const house = (o: HouseOpt) => (k: Kit, b: Building) => void manor(k, b.poly, doorsOf(k.world, b), o);
 export const HOUSES: Record<string, (k: Kit, b: Building) => void> = {
   // Bellflower House (Bellflower Hall): brick below, slate-grey above, two sharp dormers
-  w109394543: house({ eave: 7.2, rise: 0.95, mat: "brick", col: "#c79a8e", roof: "#948d84", trim: "#ddd6c8", dormers: 4.6, chimneys: 2, porch: true, gables: [[246.5, -879, 5, 0.4]] }),
+  w109394543: house({ eave: 7.2, rise: 0.95, mat: "brick", col: "#c79a8e", roof: "#948d84", trim: "#ddd6c8", dormers: 4.6, chimneys: 2, gables: [[246.5, -879, 5, 0.4]] }),
   // Alpha Chi Omega: pale stucco and dark timber, steep slates
   w109394547: house({ eave: 6.6, rise: 1.05, mat: "brick", col: "#c79a8e", upper: ["plain", "#ddd4c0"], roof: "#8c857c", trim: "#d8d0be", timber: true, dormers: 6, chimneys: 2, porch: true, gables: [[231, -858.5, 4.6, 0.4]] }),
   w109394545: house({ eave: 6, rise: 0.9, mat: "brick", col: "#b98e83", upper: ["shingle", "#a7a59f"], roof: "#a39c92", trim: "#e3ded2", dormers: 5, chimneys: 2, porch: true, gables: [[234, -807, 4.6, 0.4]] }),
