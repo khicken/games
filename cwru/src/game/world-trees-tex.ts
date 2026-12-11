@@ -134,20 +134,21 @@ function spruceBough(g: Ctx, r: () => number) {
       }
   };
   shoot(128, 252, 0, 225, 0.95);
-  for (let i = 0; i < 13; i++) {
-    const t = i / 13, y = 244 - t * 205, L = 108 * (1 - t * 0.8) * (0.8 + r() * 0.3);
-    for (const s of [-1, 1]) shoot(128, y, s * (0.95 - t * 0.2 + (r() - 0.5) * 0.2), L, 0.75 + r() * 0.4);
+  for (let i = 0; i < 9; i++) {
+    const t = i / 9, y = 240 - t * 190;
+    // uneven shoots with gaps between them, so a bough has fingers instead of a leaf outline
+    for (const s of [-1, 1]) shoot(128, y + (r() - 0.5) * 12, s * (0.75 - t * 0.2 + (r() - 0.5) * 0.3), 112 * (1 - t * 0.7) * (0.55 + r() * 0.55), 0.75 + r() * 0.4);
   }
 }
 
 // Pine: bursts of long needles.
 function pineTuft(g: Ctx, r: () => number) {
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 12; i++) {
     const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 76, x = 128 + Math.cos(a) * d, y = 135 + Math.sin(a) * d * 0.8;
     g.lineWidth = 1.8;
-    for (let k = 0; k < 60; k++) {
+    for (let k = 0; k < 38; k++) {
       const na = r() * Math.PI * 2, L = 22 + r() * 22;
-      g.strokeStyle = ink(0.55 + (i / 15) * 0.35 + r() * 0.3 - Math.sin(na) * 0.12, true);
+      g.strokeStyle = ink(0.55 + (i / 12) * 0.35 + r() * 0.3 - Math.sin(na) * 0.12, true);
       g.beginPath();
       g.moveTo(x, y);
       g.lineTo(x + Math.cos(na) * L, y + Math.sin(na) * L * 0.9);

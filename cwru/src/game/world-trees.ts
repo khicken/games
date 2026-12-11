@@ -358,16 +358,16 @@ function spruce(seed: number): Variant {
   const G = new TreeGeo();
   const slim = 0.8 + r() * 0.25, baseR = 2.7 * slim;
   G.tube([V(0, -0.2, 0), V(0, 5, 0), V(0, 9.7, 0)], [0.24, 0.14, 0.03], 5);
-  const tiers = 13;
+  const tiers = 16;
   for (let t = 0; t < tiers; t++) {
     const f = t / (tiers - 1), y = 0.9 + Math.pow(f, 0.92) * 8.1;
-    const rr = baseR * (1 - f) + 0.38, n = Math.round(9 - f * 4);
+    const rr = baseR * (1 - f) + 0.38, n = Math.round(12 - f * 6);
     const a0 = t * 1.1 + r();
     for (let i = 0; i < n; i++) {
       const a = a0 + ((i + (r() - 0.5) * 0.5) / n) * Math.PI * 2;
-      const L = rr * (0.85 + r() * 0.3);
+      const L = rr * (0.72 + r() * 0.45);
       const dir = V(Math.cos(a), -0.42 + f * 0.95 + (r() - 0.5) * 0.15, Math.sin(a)).normalize();
-      bough(G, V(0, y, 0), dir, L, Math.max(0.8, rr * 0.85), 0.75, "spruce", ramp(0.42 + f * 0.25 + (r() - 0.5) * 0.3));
+      bough(G, V(0, y, 0), dir, L, Math.max(0.6, rr * 0.55), 0.8, "spruce", ramp(0.42 + f * 0.25 + (r() - 0.5) * 0.3));
     }
   }
   bough(G, V(0, 8.8, 0), V(0.02, 1, 0.02).normalize(), 1.3, 0.6, 0, "spruce", ramp(0.7));
@@ -474,6 +474,8 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
+  // a round twig seen against the sun shows its dark side
+  reflectedLight.directDiffuse *= mix(0.12 + 0.88 * smoothstep(-0.9, 0.6, dot(normalize(vViewPosition), directionalLights[0].direction)), 1.0, leafK);
   reflectedLight.directDiffuse += leafK * 0.3 * diffuseColor.rgb * RECIPROCAL_PI * directionalLights[0].color * saturate(0.35 - 0.65 * dot(normal, directionalLights[0].direction));
 #endif`,
       )

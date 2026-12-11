@@ -78,7 +78,7 @@ export interface BuildingPart {
   roof: RoofKind;
   roofHeight?: number;
 }
-export type BuildingStyle = "gothic" | "stone" | "limestone" | "georgian" | "midcentury" | "buff" | "modbrick" | "glass" | "modern" | "concrete" | "precast" | "ribbed" | "punched" | "warehouse";
+export type BuildingStyle = "gothic" | "stone" | "limestone" | "georgian" | "midcentury" | "buff" | "modbrick" | "glass" | "modern" | "concrete" | "precast" | "ribbed" | "punched" | "warehouse" | "greystone";
 export type BuildingFeature = "tower" | "bigtower" | "crenel" | "cupola" | "porch" | "chimneys" | "dormers" | "turret" | "fins" | "cornice" | "quoins" | "base" | "gables" | "midtower" | "masts" | "pavilion" | "letters" | "granite" | "glassstair" | "bays" | "obsdome" | "storefront";
 
 export type PathKind = "footway" | "road" | "major" | "service" | "steps" | "cycleway" | "rail";
