@@ -45,7 +45,7 @@ export function softBeam<T extends THREE.MeshBasicMaterial>(mat: T): T {
       .replace("#include <project_vertex>", "#include <project_vertex>\n  vBeamN = normalMatrix * vec3(position.x, 0.0, position.z);\n  vBeamV = -mvPosition.xyz;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uNight;\nvarying vec3 vBeamN;\nvarying vec3 vBeamV;")
-      .replace("#include <color_fragment>", "#include <color_fragment>\n  float bf = abs(dot(normalize(vBeamN), normalize(vBeamV)));\n  diffuseColor.a *= bf * bf * mix(0.8, 0.3, uNight);");
+      .replace("#include <color_fragment>", "#include <color_fragment>\n  float bf = abs(dot(normalize(vBeamN), normalize(vBeamV)));\n  diffuseColor.a *= bf * bf * mix(0.65, 0.2, uNight);");
   };
   mat.customProgramCacheKey = () => "soft-beam";
   return mat;
