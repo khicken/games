@@ -22,6 +22,11 @@ Code: `cwru/src/game/life-wheels.ts` (how a ride stands), `life-racks.ts` + `lif
 - Lifting docked rides onto a plate's plane: up to 6 cm in the air. Each slot now takes its own ground; pads are draped.
 - Letting the whole skateboard lean: its wheels went 2 cm in. Only the deck leans.
 - Docks with charging posts, lime plates and lit cubes on poles: no such thing in Cleveland.
+- After the LiDAR refit the map check failed (0.22 %): street paint laid by the new drape (`RibbonBuilder.quad` on the
+  ground) never reached `laid`, so `heightAt` missed it (5 cm). Anything a builder draws must also go to `laid`. The
+  test prints its worst 20 m cells; read them before blaming the terrain (9 m "in the ground" = a wheel under a bridge).
+- Stair cheek walls (stairs-body, no collider, not in `heightAt`) are most of what is left: (-240,-120), (-620,-400).
+- The HUD pill said "Bike rack" with scooters beside it: it now counts both ("Bike rack · 16 m · 6 bikes · 2 scooters").
 
 ## Sources (read 2026-12-11)
 - https://www.clevelandohio.gov/transportation-mobility/shared-mobility : two operators only, **Bird** (silver, blue or

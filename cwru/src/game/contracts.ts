@@ -599,7 +599,7 @@ export interface ActivityHud {
     speed: number; // m/s
     kind?: Vehicle; // what is ridden
     /** Nearest stocked rack / dock within ~45 m while on foot (bearing: radians, 0 = straight ahead on screen). */
-    near?: { kind: "bike" | "scooter"; name: string; dist: number; free: number; bearing: number } | null;
+    near?: { kind: "bike" | "scooter"; name: string; dist: number; free: number; other: number; bearing: number } | null; // other: the other kind parked beside it
   };
   chatMode: "campus" | "near";
   // Spartan Dash. null = not running and not near the start pad.

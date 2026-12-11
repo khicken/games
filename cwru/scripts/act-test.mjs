@@ -313,7 +313,7 @@ console.log("scooter dock", sr);
   await tp(A, ox, oz, Math.atan2(-(sr.cx - ox), -(sr.cz - oz)));
   await sleep(900);
   const pill = (await A.page.locator("[data-ride-near]").textContent().catch(() => "")) ?? "";
-  check("HUD shows the nearby scooter dock with distance", /scooter dock/i.test(pill) && /\d+ m/.test(pill), pill);
+  check("HUD shows the nearby scooters with distance and count", /\d+ scooters?\b/i.test(pill) && /\d+ m/.test(pill), pill);
   await rshot(A, "rack-0-scooters-from-18m");
   const nRacks = await W(A, () => window.__cwru.bikes.racks.list.length);
   check("there are plenty of docks and racks around campus", nRacks >= 24, `${nRacks}`);

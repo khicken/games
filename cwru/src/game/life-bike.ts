@@ -211,7 +211,7 @@ export interface BikeHud {
   speed: number;
   kind: Vehicle;
   /** On foot: the nearest rack / dock with something to ride, within NEAR_HINT m (for the "Scooter dock 14 m" hint). */
-  near: { kind: "bike" | "scooter"; name: string; x: number; z: number; dist: number; free: number } | null;
+  near: { kind: "bike" | "scooter"; name: string; x: number; z: number; dist: number; free: number; other: number } | null; // other: scooters beside a bike rack, or bikes beside scooters
 }
 
 export interface Bikes {
@@ -690,7 +690,13 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
       let near: BikeHud["near"] = null;
       if (mode !== "ridden") {
         const n = racks.nearestStocked(P.x, P.z, NEAR_HINT);
-        if (n) near = { kind: n.rack.kind, name: n.rack.name, x: n.rack.x, z: n.rack.z, dist: n.d, free: n.free };
+        if (n) {
+          // scooters park beside the bike racks: count what stands there of the other kind too
+          let other = 0;
+          for (const r of racks.list)
+            if (r.kind !== n.rack.kind && Math.abs(r.x - n.rack.x) < 15 && Math.abs(r.z - n.rack.z) < 15) for (const f of r.full) if (f) other++;
+          near = { kind: n.rack.kind, name: n.rack.name, x: n.rack.x, z: n.rack.z, dist: n.d, free: n.free, other };
+        }
       }
       return {
         riding: mode === "ridden",
