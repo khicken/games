@@ -365,7 +365,7 @@ export function drawArt(g: G, s: number, r: R) {
     g.fillRect(0, 0, w, w * 0.2);
     g.fillStyle = "#ffffff";
     g.font = `bold ${w * 0.09}px ${face("ui")}`;
-    g.fillText("CHEM 105", w * 0.05, w * 0.13);
+    g.fillText("Week 14 review", w * 0.05, w * 0.13);
     g.fillStyle = "#3c4650";
     for (let k = 0; k < 4; k++) g.fillRect(w * 0.08, w * (0.33 + k * 0.13), w * (0.3 + r() * 0.2), w * 0.035);
     g.strokeStyle = "#c4552b";

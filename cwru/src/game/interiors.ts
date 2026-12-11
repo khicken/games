@@ -286,8 +286,15 @@ export function createInteriors(o: {
   let npcs: { av: AvatarX; sit: boolean; name: string; bubble: string | null; bubbleT: number; pos: THREE.Vector3; card: Person }[] = [];
   const cards: Person[] = [];
   const tags: InteriorTag[] = [];
+  // one a frame: an avatar takes ~10 ms to build, and a dozen at once froze the fade
+  let coming: Built | null = null;
   const spawnNpcs = (B: Built) => {
-    for (const sp of B.it.npcs.slice(0, MAX_NPCS)) {
+    coming = B;
+  };
+  const spawnNext = (B: Built) => {
+    const sp = B.it.npcs[npcs.length];
+    if (!sp || npcs.length >= MAX_NPCS) coming = null;
+    else {
       const av = o.mkAvatar(npcLook(sp.seed, false));
       av.root.position.set(sp.x, sp.y, sp.z);
       av.root.rotation.y = sp.yaw;
@@ -306,6 +313,7 @@ export function createInteriors(o: {
       n.av.dispose();
     }
     npcs = [];
+    coming = null;
   };
 
   // ---- enter / exit ----
@@ -316,12 +324,16 @@ export function createInteriors(o: {
   let autoT = 0;
   const evq: GameEvent[] = [];
 
+  /** Pictures of the campus for the room's windows (interiors-view.ts). */
+  const lookOut = (B: Built) => {
+    const p = B.door;
+    o.outside?.shoot({ poly: p.b.poly, door: p.doors[0].d, yaw: p.yaw, room: B.it.group.localToWorld(new THREE.Vector3((B.it.x0 + B.it.x1) / 2, 0, B.it.d / 2)), depth: B.it.d, hide: [player.avatar.root, glow, B.it.group] });
+  };
   const doEnter = (D: Door) => {
     const B = getBuilt(D.place);
     cur = B;
     lastDoor = D;
-    const md = D.place.doors[0].d;
-    o.outside?.shoot({ poly: D.b.poly, door: md, yaw: D.place.yaw, room: B.it.group.localToWorld(new THREE.Vector3((B.it.x0 + B.it.x1) / 2, 0, B.it.d / 2)), depth: B.it.d, hide: [player.avatar.root, glow] });
+    lookOut(B);
     scene.add(B.it.group);
     world.setCollisionExt(ext);
     hideOutdoors(B.it.group);
@@ -403,6 +415,11 @@ export function createInteriors(o: {
     },
     update(dt, I) {
       const out = evq.splice(0);
+      if (cur && o.outside?.stale()) {
+        showOutdoors();
+        lookOut(cur);
+        hideOutdoors(cur.it.group);
+      }
       // fade
       if (fadeT > 0) {
         fadeT -= dt;
@@ -531,6 +548,7 @@ export function createInteriors(o: {
         }
       }
       // NPCs: idle animation + bubbles
+      if (coming) spawnNext(coming);
       for (const n of npcs) {
         n.av.update(dt, n.sit ? "sit" : "idle", 0);
         if (n.bubbleT > 0 && (n.bubbleT -= dt) <= 0) n.bubble = null;
