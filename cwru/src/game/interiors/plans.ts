@@ -19,7 +19,7 @@ const BY_LANDMARK: Record<string, Plan> = { ksl: KSL, tink: TINK, thwing: THWING
 const BY_ID: Record<string, Plan> = { w463523483: WYANT, w108445966: SEARS_LIB, w108535176: HOVORKA, w1563671790: ISEB, w108358034: MATHER_HOUSE, r18151393: MATHER_MEM, w108358036: WOLSTEIN };
 const BY_NAME: [RegExp, Plan][] = [
   [/^rockefeller/i, ROCKEFELLER],
-  [/^harkness chapel/i, HARKNESS],
+  [/harkness memorial chapel/i, HARKNESS],
   [/church of the covenant/i, COVENANT],
   [/schmitt/i, SCHMITT],
   [/^bingham/i, BINGHAM],
