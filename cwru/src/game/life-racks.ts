@@ -300,7 +300,8 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
 
   // parked vehicles: one InstancedMesh per kind
   const vMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 });
-  const inst: Record<RackKind, { mesh: THREE.InstancedMesh; index: number[][] }> = {} as never;
+  // (src = every slot; render-cull.ts keeps only the ones in view in the mesh itself)
+  const inst: Record<RackKind, { mesh: THREE.InstancedMesh; index: number[][]; src: Float32Array }> = {} as never;
   for (const kind of ["bike", "scooter"] as RackKind[]) {
     const racks = list.filter((r) => r.kind === kind);
     const count = racks.reduce((a, r) => a + r.slots.length, 0);
@@ -314,7 +315,9 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
       index[r.i] = r.slots.map(() => n++);
     }
     mesh.count = n;
-    inst[kind] = { mesh, index };
+    const src = new Float32Array(Math.max(1, count) * 16);
+    mesh.userData.cullSource = { src, count: n, version: 0 };
+    inst[kind] = { mesh, index, src };
     group.add(mesh);
   }
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -323,12 +326,13 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
     const id = I.index[r.i][s];
     if (r.full[s]) {
       const sl = r.slots[s];
-      I.mesh.setMatrixAt(id, rackM(sl.x, r.y, sl.z, sl.yaw));
-    } else I.mesh.setMatrixAt(id, zero);
-    I.mesh.instanceMatrix.needsUpdate = true;
+      rackM(sl.x, r.y, sl.z, sl.yaw).toArray(I.src, id * 16);
+    } else zero.toArray(I.src, id * 16);
+    I.mesh.userData.cullSource.version++;
   };
   for (const r of list) for (let s = 0; s < r.slots.length; s++) setSlot(r, s);
   for (const k of ["bike", "scooter"] as RackKind[]) {
+    inst[k].mesh.instanceMatrix.array.set(inst[k].src);
     inst[k].mesh.computeBoundingSphere();
     inst[k].mesh.computeBoundingBox();
   }

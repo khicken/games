@@ -120,8 +120,11 @@ function skyOverrides(): { hours: number | null; weather: Weather | null } {
   return { hours, weather };
 }
 
+const lookKeys = new WeakMap<AvatarLook, string>();
 function lookKey(l: AvatarLook) {
-  return JSON.stringify(l);
+  let k = lookKeys.get(l);
+  if (!k) lookKeys.set(l, (k = JSON.stringify(l)));
+  return k;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -754,6 +757,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     if (disposed) return;
     raf = requestAnimationFrame(loop);
     const now = performance.now();
+    render.pace(now - last);
     const dt = Math.min(1 / 30, Math.max(0, (now - last) / 1000));
     last = now;
 

@@ -16,6 +16,8 @@ export interface PostOpts {
   bloom: boolean;
   /** Ambient occlusion taps (0 = off). Runs at half resolution. */
   ao: number;
+  /** Cheaper buffers for laptops: a packed 11-11-10 HDR target (half the memory traffic) and quarter-size bloom. */
+  lean?: boolean;
 }
 
 const VERT = /* glsl */ `
@@ -168,7 +170,7 @@ void main() {
 
 export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: PostOpts) {
   const depth = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: o.msaa, depthTexture: depth });
+  const rt = new THREE.WebGLRenderTarget(4, 4, { type: o.lean ? THREE.UnsignedInt101111Type : THREE.HalfFloatType, format: o.lean ? THREE.RGBFormat : THREE.RGBAFormat, samples: o.msaa, depthTexture: depth });
   rt.texture.name = "post.scene";
   const aoOn = o.ao > 0;
   const aoRT = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
@@ -231,7 +233,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       aoRT2.setSize(aw, ah);
       aoMat.uniforms.uTexel.value.set(1 / W, 1 / H);
       blurMat.uniforms.uAoTexel.value.set(1 / aw, 1 / ah);
-      bloom?.setSize(W, H);
+      if (o.lean) bloom?.setSize(aw, ah);
+      else bloom?.setSize(W, H);
       bloomIn?.setSize(aw, ah);
     },
     render(dt: number) {
