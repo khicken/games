@@ -13,25 +13,13 @@ export const ENV = {
   fogColor: { value: new THREE.Color(0xb0c4d8) },
   camPos: { value: new THREE.Vector3() }, // camera position (grass fade, snow glints)
   reflect: { value: 0 }, // 1 = planar water reflections (high/ultra quality), 0 = sky-only env reflections
+  low: false, // quality low: plain window glass
+  hours: 12, // 0..24, the sky's clock (which windows are lit)
   haze: { value: 0 }, // 0 clear .. 1 thick weather haze (eases with weather): distant skyline visibility
 };
 
-export type Season = "spring" | "summer" | "fall" | "winter";
-
-/** Season for trees and lawns: the real Cleveland calendar, or ?season=summer|fall|winter|spring to preview. */
-export function currentSeason(): Season {
-  try {
-    const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("season") : null;
-    if (q === "spring" || q === "summer" || q === "fall" || q === "winter") return q;
-  } catch {
-    // ignore
-  }
-  const d = new Date(), m = d.getMonth(), day = d.getDate();
-  if (m === 11 || m <= 2) return "winter"; // Dec..Mar: bare trees
-  if (m === 3 || (m === 4 && day < 10)) return "spring";
-  if (m <= 8 || (m === 9 && day < 8)) return "summer";
-  return "fall"; // Oct..Nov: color
-}
+// The date and the seasons live in season.ts.
+export { currentSeason, type Season } from "./season";
 
 /**
  * Marker light columns (quests, races): bright in the middle and soft at the sides, like a shaft of light rather than
