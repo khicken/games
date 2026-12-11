@@ -28,7 +28,16 @@ Positions are game metres: x east, z south, origin near Case Quad.
 - E is the only interact key.
 - Photos age. Prefer the 2025 and 2026 county aerials and 2026 Street View; Google Earth 3D here is from fall 2023.
 - A view must stay under 400 draw calls. Severance and the lagoon are the worst spots.
-- Run at most 3 agents or test runs at once on this machine. More makes tests fail at random.
+- Agents: check free memory before a dev server or Chrome; under 4 GB, wait. Too many test runs at once make tests fail at random.
+- Where players arrive (`world.data.spawn`) must stay open ground. A moved bike rack once landed on it and broke 20 checks.
+
+## How to write these notes
+
+- Update the note for your area in the same push as the code. A new note gets a row in the table above.
+- Start with **What works** and **What failed** (about 10 lines in all): the method, check or number, and why. Then sources
+  (link and date), then facts with positions, then what is still a guess.
+- Correct or delete an old line instead of adding a newer one below it. Keep a note under 150 lines.
+- Skip what the code or git log already says. A lesson for every area goes in the rules above; one for every game goes in `AGENTS.md`.
 
 ## Tests (from `cwru/`, with a dev server running)
 
