@@ -12,7 +12,7 @@ import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
 import { buildSouth2 } from "./landmarks-south2";
-import { NORTH2 } from "./landmarks-north2";
+import { NORTH2, OPEN } from "./landmarks-north2";
 import { QUAD_HALLS } from "./landmarks-quad-list";
 import { finishQuadGlass } from "./landmarks-quad-kit";
 import { buildingDoors, drawnDoors, landmarkDoors, settleDoors } from "./doors";
@@ -353,7 +353,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     try {
       if (hand) hand(kit, b);
       else if (!buildSouth2(kit, b)) buildGeneric(kit, b);
-      if (hand) landmarkDoors(kit, b, i0);
+      if (hand && !OPEN.has(b.id)) landmarkDoors(kit, b, i0);
     } catch (e) {
       console.warn("building failed", b.id, e);
     }

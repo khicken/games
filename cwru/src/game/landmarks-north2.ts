@@ -13,6 +13,7 @@ import { denison, leutner, sprung, tubbsJones, wadeCommons, wyant } from "./nort
 import { ciaMain, ciaNew, ciaTheatre, mandelSchool } from "./north2-mandel";
 import { botanical } from "./north2-garden";
 import { glidden, HOUSES, linsalata, mandelCenter, wolstein } from "./north2-houses";
+import { frontPorch, history, instituteOfMusic } from "./north2-museum";
 import { greyHouse, tanHouse } from "./north2-dorms";
 import { clark, guilford, harkness, haydn, matherHouse, memorial } from "./north2-mather";
 
@@ -51,6 +52,9 @@ export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined>
   w108358036: wolstein,
   w108349158: mandelCenter,
   ...HOUSES,
+  r6346803: history,
+  w109339732: instituteOfMusic,
+  w992585398: frontPorch,
   r1548581: natural,
   w108349150: tanHouse,
   w108349156: tanHouse,
@@ -66,3 +70,5 @@ export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined>
   w108334919: greyHouse,
 };
 export type { XZ };
+/** Open porches mapped as buildings of their own: no entrance is made up for them. */
+export const OPEN = new Set(["w992585398"]);

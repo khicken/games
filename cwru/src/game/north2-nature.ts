@@ -5,6 +5,7 @@ import type { Building, XZ } from "./contracts";
 import { groundRange, type Kit } from "./buildings-kit";
 import { Frame, type V3 } from "./buildings-geo";
 import { buildGeneric } from "./buildings";
+import { doorsOf } from "./doors";
 import { landmarkDoor } from "./interiors-doors";
 import { glassDoors, massCol, nameAt } from "./north2-kit";
 
@@ -16,6 +17,9 @@ const FRONTS: XZ[][] = [
 export function natural(k: Kit, b: Building) {
   buildGeneric(k, { ...b, style: "buff", tint: "#e6d3bd", trim: "#e9e6df", features: [] });
   const lo = groundRange(k.world, b.poly).lo, top = lo + Math.min(b.height, 17.4), WH = "#f4f4f0";
+  // The rooms behind the glass are laid out in 4.2 m storeys up from the main door, which is lower than the Oval:
+  // a white sill wall hides the strip of the storey below.
+  const md = doorsOf(k.world, b)[0], sill = md ? k.world.heightAt(md.x + md.nx, md.z + md.nz) + 0.2 : lo;
   for (const pts of FRONTS) {
     // sample the front every metre or so, outward side on the right of travel
     const S: { x: number; z: number; nx: number; nz: number; s: number }[] = [];
@@ -46,6 +50,11 @@ export function natural(k: Kit, b: Building) {
     for (let i = 0; i + 1 < S.length; i++) {
       const j = i + 1, ox = N[i][0] * sg, oz = N[i][1] * sg;
       k.g.dark.setCol("#31424e").quadOut(V(i, 0.3, g[i] - 2), V(j, 0.3, g[j] - 2), V(j, 0.3, foot(j) + 0.2), V(i, 0.3, foot(i) + 0.2), ox, 0, oz);
+      const yp = sill + 4.2 * Math.ceil((g[i] - sill) / 4.2), nearIn = pts === FRONTS[0] && Math.abs(S[i].s - S[Math.round(S.length * 0.42)].s) < 3;
+      if (yp - g[i] < 1.5 && !nearIn) {
+        k.g.plain.setCol("#e6e5df").quadOut(V(i, 0.5, g[i] - 2), V(j, 0.5, g[j] - 2), V(j, 0.5, yp), V(i, 0.5, yp), ox, 0, oz);
+        k.g.plain.quadOut(V(i, 0.5, yp), V(j, 0.5, yp), V(j, 0.2, yp), V(i, 0.2, yp), 0, 1, 0);
+      }
       if (i % 2 === 0) k.g.plain.setCol("#c9cdce").box(V(i, 0.42, 0)[0], g[i] - 0.4, V(i, 0.42, 0)[2], 0.1, foot(i) - g[i] + 0.5, 0.2, Math.atan2(ox, oz));
       const w = k.g.plain;
       for (let r = 0; r < R; r++) {

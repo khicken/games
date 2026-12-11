@@ -7,6 +7,7 @@ import type { Building, XZ } from "./contracts";
 import { Frame, type Geo } from "./buildings-geo";
 import { band, cap, rev, walls, type Kit } from "./buildings-kit";
 import { offset, pointIn, polyColliders, positive, type OBB } from "./buildings-shape";
+import { thinkboxSkin } from "./thinkbox-skin";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 import { nearestOnPath, signAt } from "./landmarks-kit";
 
@@ -612,6 +613,7 @@ function thinkbox(c: Ctx, F: Frame): number {
       pg.box(x, top + 1.5, z, 0.5, 0.9, 0.5, yaw);
     }
   }
+  thinkboxSkin(k, c.outer, lo, top);
   return lo + 29.4;
 }
 
