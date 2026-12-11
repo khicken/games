@@ -84,7 +84,7 @@ function leutner(b: Builder) {
   // ---- white tables
   for (const [x, z] of [[-13, 6.5], [-8, 5.5], [-14.5, 11], [-9.5, 10.5], [-14.5, 15.5], [-9.5, 15.2], [-14, 20], [-9.5, 20], [-13, 24.5], [-7, 24.2], [8, 6], [9.5, 10.5], [10, 15.2], [9.5, 20], [7, 24.2]]) {
     b.cafe(x, z, b.r() < 0.5 ? "#b23428" : "#4a3a30", "#f7f5ef", 4);
-    if (b.r() < 0.4) b.npc(x - 0.55, z, 2, student(b), true, 0, ["Leutner over Fribley. Fight me.", "The waffle maker is back!", "I came for lunch at noon. It's three.", "Swipe or meal dollars?"]);
+    if (b.r() < 0.4) b.npc(x - 0.55, z, 2, student(b), true, 0, ["Leutner over Fribley. Fight me.", "The waffle maker is back!", "I came for lunch at noon. It's three.", "Swipe or CaseCash?"]);
   }
   b.potted(-2.6, 1.1, 1.1);
   b.about("Leutner Commons is the dining hall for the North Residential Village, between the first-year houses and the fields.", -4);

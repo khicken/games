@@ -225,7 +225,7 @@ export const NORD = classHall({
   lobby: (b) => {
     b.box("marble", "#f4f2ee", -8, 0, 3.4, 3.4, 1.05, 0.8);
     b.box("light", "#ffe9c4", -8, 1.05, 3.4, 1.4, 0.3, 0.5, false);
-    b.sign("Café", "", "#ffffff", "#7a2531", -8, 2.5, 5.27, 2, 1);
+    b.sign("Einstein Bros. Bagels", "", "#ffffff", "#7a2531", -8, 2.5, 5.27, 2.6, 1);
     b.npc(-8, 4.4, 1, "Barista");
     b.stations.push({ kind: "coffee", x: -8, z: 2.4, y: 0, r: 1.8, label: "Get a coffee" });
     for (const x of [-11, -5]) b.rtable(x, 1.6, 0.5, 0.74);

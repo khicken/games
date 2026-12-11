@@ -131,8 +131,8 @@ function library(b: Builder, name: string, ksl: boolean) {
   b.box("metal", "#30343a", cx + 0.9, 1.11, 3.45, 0.35, 0.4, 0.35, false);
   b.box("light", "#ffd9a0", cx + 1.6, 1.11, 3.5, 0.5, 0.35, 0.4, false); // pastry case
   b.panel(12, cx, 1.6, 0, 2.2, 2.2, 0, "#1d1d1f");
-  b.sign(ksl ? "Kelvin's Coffee" : "Library Café", "", "#f2c14e", "#1d1d1f", cx, 3.9, 0.03, 3.2, 0);
-  b.npc(cx, 2.6, 0, "Barista · Kelvin's Coffee", false, 0);
+  b.sign(ksl ? "Cramelot Cafe" : "Library Café", "", "#f2c14e", "#1d1d1f", cx, 3.9, 0.03, 3.2, 0);
+  b.npc(cx, 2.6, 0, "Barista", false, 0);
   b.stations.push({ kind: "coffee", x: cx, z: 4.6, y: 0, r: 1.9, label: "Order coffee" });
   b.light(cx, 3.6, 4, 0.35, false);
   // circulation desk (right of the door)
@@ -142,7 +142,7 @@ function library(b: Builder, name: string, ksl: boolean) {
   b.box("metal", "#202326", dx - 0.8, 1.11, 3.5, 0.5, 0.35, 0.05, false); // monitor
   b.box("metal", "#202326", dx + 0.9, 1.11, 3.5, 0.5, 0.35, 0.05, false);
   b.sign("Circulation · Ask Us", "", "#ffffff", "#0a304e", dx, 2.6, 0.03, 3.2, 0);
-  b.npc(dx, 2.6, 0, "Librarian", false, 0, ["Shh... just kidding. Finals week is loud.", "The 2nd floor quiet zone is actually quiet.", "Need a study room? Book it online!", "Return your books before break!"]);
+  b.npc(dx, 2.6, 0, "Librarian", false, 0, ["Shh... just kidding. Finals week is loud.", "The quiet rooms are actually quiet.", "Need a study room? Book it online!", "Return your books before break!"]);
   // study tables with green lamps
   const tz0 = 7, tz1 = Math.max(tz0 + 4, Math.min(d * 0.45, 16));
   for (let z = tz0 + 1.4; z < tz1 - 0.8; z += 3.2)
@@ -185,7 +185,7 @@ function studentCenter(b: Builder, name: string) {
   const stalls = [
     { n: "Grill", c: "#b84a2a" },
     { n: "Bowls", c: "#2f8a4a" },
-    { n: "Melt", c: "#e6b422" },
+    { n: "Toasts", c: "#e6b422" },
     { n: "Global", c: "#1f4fa8" },
   ];
   const sw = Math.min(8, (b.W - 2) / stalls.length);
@@ -198,7 +198,7 @@ function studentCenter(b: Builder, name: string) {
     b.sign(s.n, "", "#ffffff", s.c, x, 4.4, d - 0.03, sw - 1.6, 1);
     b.npc(x, d - 1.6, 1, `Cook · ${s.n}`, false, 0);
     b.light(x, d - 3, 3.5, 0.3, false);
-    b.stations.push({ kind: "toast", x, z: d - 3.6, y: 0, r: 1.6, label: "Order food", text: s.n === "Melt" ? "Grilled cheese acquired. Worth it." : s.n === "Bowls" ? "A rice bowl, extra sauce." : s.n === "Grill" ? "Burger and fries. Classic." : "Pad thai, the good stuff.", icon: "🍽️" });
+    b.stations.push({ kind: "toast", x, z: d - 3.6, y: 0, r: 1.6, label: "Order food", text: s.n === "Toasts" ? "Grilled cheese acquired. Worth it." : s.n === "Bowls" ? "A rice bowl, extra sauce." : s.n === "Grill" ? "Burger and fries. Classic." : "Pad thai, the good stuff.", icon: "🍽️" });
   });
   // seating: tables with chairs in the middle
   for (let z = 7; z < d - 5; z += 3.2)
@@ -207,7 +207,7 @@ function studentCenter(b: Builder, name: string) {
       b.table(x, z, 1.2, 1.2, 0.75, "#e8e2d6", "plaster");
       b.seat(x - 0.9, z, 2, 0, "#2b4a8b", "plaster");
       b.seat(x + 0.9, z, 3, 0, "#2b4a8b", "plaster");
-      if (b.r() < 0.22) b.npc(x - 0.9 + 0.36, z, 2, student(b), true, 0, ["Tink at noon is chaos.", "The Melt line is worth it.", "I'm meeting my lab group here.", "Have you been to the rooftop?"]);
+      if (b.r() < 0.22) b.npc(x - 0.9 + 0.36, z, 2, student(b), true, 0, ["Tink at noon is chaos.", "The grill line is worth it.", "I'm meeting my lab group here.", "Have you been to the rooftop?"]);
     }
   // lounge on the left: rug, sofas, TV
   const lx = x0 + 3.5;
@@ -481,7 +481,7 @@ function dining(b: Builder, name: string, leutner: boolean) {
         b.seat(x + o, z - 0.85, 0, 0, "#3d5a80", "plaster");
         b.seat(x + o, z + 0.85, 1, 0, "#3d5a80", "plaster");
       }
-      if (b.r() < 0.4) b.npc(x - 0.5, z - 0.85 + 0.36, 0, student(b), true, 0, ["Leutner > Fribley. Fight me.", "Swipe or meal dollars?", "The waffle maker is back!"]);
+      if (b.r() < 0.4) b.npc(x - 0.5, z - 0.85 + 0.36, 0, student(b), true, 0, ["Leutner > Fribley. Fight me.", "Swipe or CaseCash?", "The waffle maker is back!"]);
     }
 }
 
