@@ -36,6 +36,7 @@ import type { KitDoor } from "./buildings-kit";
 import { createLabels } from "./labels";
 import { createLife, type LifeOffer } from "./life";
 import { createBikes, type RideOffer } from "./life-bike";
+import { wheelStance } from "./life-wheels"; // (for scripts/wheels-test.mjs)
 import { anchorNear, findOpen } from "./life-places";
 import { TOUR } from "./life-tour";
 import { createDash, fmtTime } from "./life-dash";
@@ -1178,7 +1179,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   setLoad(1, "Ready", true);
 
   if (process.env.NODE_ENV !== "production") {
-    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, interiors, ix, card, rideMenu, chatMode: () => chatMode, chatLines: () => chat };
+    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, interiors, ix, card, rideMenu, chatMode: () => chatMode, chatLines: () => chat, THREE, wheelStance };
   }
 
   return game;

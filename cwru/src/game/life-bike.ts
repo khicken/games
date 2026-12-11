@@ -9,7 +9,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { GameEvent, InputState, RemotePlayer, Vehicle, World } from "./contracts";
 import { RIDE_SPECS, type PlayerX } from "./player";
 import { createVehicleMesh, type VehicleMesh } from "./life-vehicles";
-import { wheelStance } from "./life-wheels";
+import { settle, standLean, wheelStance } from "./life-wheels";
 import { createRacks, type RackNear, type Racks } from "./life-racks";
 import { Kit } from "./world-kit";
 
@@ -28,8 +28,7 @@ export const BIKE_BARS = { y: 1.1, fwd: 0.45 };
 const MOUNT_R = 2.6; // m: E gets on a parked ride this close
 const SUMMON_FROM = 9; // m behind you
 const ROLL_T = 1.0; // s rolling in
-const PARK_LEAN = 0.17; // on the kickstand
-const FALLEN_LEAN = 1.35;
+const FALLEN_LEAN = 1.2;
 const DESPAWN_D = 160; // a parked bike this far away vanishes after a while
 const DESPAWN_T = 30;
 
@@ -95,9 +94,9 @@ function build(): { m: Mats; g: Geos } {
     tube(v(0.2, BIKE_BARS.y - 0.02, -BIKE_BARS.fwd), v(0.3, BIKE_BARS.y - 0.02, -BIKE_BARS.fwd), 0.02),
     box(0.1, 0.12, 0.05, 0, 0.78, -0.72), // headlight housing
   ])!;
-  const tire = new THREE.TorusGeometry(WHEEL_R - 0.02, 0.032, 6, 22).rotateY(Math.PI / 2);
+  const tire = new THREE.TorusGeometry(WHEEL_R - 0.028, 0.028, 6, 28).rotateY(Math.PI / 2);
   // rim + 6 spokes + hub, spun around x as one mesh per wheel
-  const spokes: THREE.BufferGeometry[] = [new THREE.TorusGeometry(WHEEL_R - 0.05, 0.012, 4, 22).rotateY(Math.PI / 2), new THREE.CylinderGeometry(0.03, 0.03, 0.09, 8).rotateZ(Math.PI / 2)];
+  const spokes: THREE.BufferGeometry[] = [new THREE.TorusGeometry(WHEEL_R - 0.062, 0.012, 4, 28).rotateY(Math.PI / 2), new THREE.CylinderGeometry(0.03, 0.03, 0.09, 8).rotateZ(Math.PI / 2)];
   for (let i = 0; i < 3; i++) spokes.push(new THREE.BoxGeometry(0.008, (WHEEL_R - 0.05) * 2, 0.008).rotateX((i / 3) * Math.PI));
   const rim = mergeGeometries(spokes)!;
   // crank: chainring + two arms + pedals, spun around x at the bottom bracket
@@ -185,10 +184,11 @@ export function createBikeMesh(): BikeMesh {
     root,
     set(x, y, z, yaw, lean, st, slope = 0) {
       // lying on its side: rest it on the pedal and bar end, not through the ground
-      root.position.set(x, y + (Math.abs(lean) > 1 ? 0.1 : 0), z);
+      root.position.set(x, y + (Math.abs(lean) > 1 ? 0.05 : 0), z);
       root.rotation.set(slope, yaw, 0, "YXZ");
       leanG.rotation.z = lean;
       stand.visible = st;
+      if (Math.abs(lean) > 1) crank.rotation.x = Math.PI / 2; // (or a pedal goes into the ground)
     },
     spin(dist) {
       ang -= dist / WHEEL_R;
@@ -362,7 +362,7 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
     bz = P.z;
     byaw = P.yaw;
     bpitch = 0;
-    blean = kind === "skate" ? 0 : fallen ? FALLEN_LEAN : kind === "scooter" ? 0.12 : PARK_LEAN;
+    blean = kind === "skate" || !kind ? 0 : fallen ? FALLEN_LEAN : standLean(world, kind, bx, P.y, bz, byaw);
     if (player.riding) player.ride(false);
     by = world.heightAt(bx, bz) > by - 0.3 ? Math.max(world.heightAt(bx, bz), Math.min(by, world.floorAt(bx, bz, by + 0.2, 0.3))) : by;
     mode = "parked";
@@ -596,7 +596,7 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
           byaw = P.yaw;
           if (Math.hypot(bx - P.x, bz - P.z) < MOUNT_R && P.stunned <= 0 && P.grounded && !blocked) mount();
           else {
-            blean = PARK_LEAN;
+            blean = standLean(world, "bike", bx, by, bz, byaw);
             mode = "parked";
           }
         }
@@ -676,6 +676,11 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
         const e = 1 - Math.exp(-dt * 12);
         r.dy += ((down ? w.dy : 0) - r.dy) * e;
         r.pitch += ((down ? w.pitch : 0) - r.pitch) * e;
+        if (down) {
+          const s = settle(k, r.dy, r.pitch, w);
+          r.dy = s.dy;
+          r.pitch = s.pitch;
+        }
         r.mesh.set(p.x, p.y + r.dy, p.z, p.yaw, r.lean, false, up > 0.1 ? Math.min(0.3, up * 0.8) : 0, r.pitch);
         setRoll(p.id, r.lean, r.pitch, r.dy);
       }

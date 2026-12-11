@@ -1,10 +1,11 @@
 // Paths: OSM ways as ribbons draped on the terrain, merged per material. Roads get lane markings,
 // crossings get zebra stripes. Bridge ways follow their baked deck heights instead of the ground; railway track is
-// built by world-rail.ts. Draw order between overlapping ribbons comes from a small lift plus polygonOffset per
+// built by world-rail.ts. Draw order between overlapping ribbons comes from a small lift plus a depth offset per
 // layer, so sidewalks sit on roads and markings on both. Street paint (lanes, arrows, stop bars, parking stalls) is laid
 // out by world-markings.ts from the OSM lane tags baked by build-campus.mjs.
 
 import * as THREE from "three";
+import { groundLayer } from "./ground-layers";
 import type { CampusData, Path, XZ } from "./contracts";
 import { addSnow, ENV } from "./render-env";
 import { asphaltTexture, brickPathTexture, pathTexture, plazaTexture } from "./textures";
@@ -165,6 +166,8 @@ class RibbonBuilder {
     }
     this.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
     this.clearCrests(base, idxStart, lift);
+    // (over a crest paint is up to 5 cm above the asphalt)
+    for (let k = idxStart; k < this.idx.length; k++) this.laid.push(this.idx[k]);
   }
   build(): THREE.BufferGeometry | null {
     if (!this.idx.length) return null;
@@ -386,12 +389,11 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   yield* parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
 
   yield;
-  const paving = createPaving([asphaltRB, curbRB, concreteRB, brickRB, stepsRB, cycleRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
-  yield;
-
   // laid patterns: cobbles round the Case Quad lawns, the bands of Toby's Plaza
   const paversRB = new RibbonBuilder(terrain, 0.9);
   for (const l of [...cobbleEdges(data), ...plazaBands(data)]) paversRB.add(l.pts, l.half, 0.035, l.offset);
+  yield;
+  const paving = createPaving([paversRB, asphaltRB, curbRB, concreteRB, brickRB, stepsRB, cycleRB, whiteRB, yellowRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
   yield;
 
   const mats: THREE.Material[] = [];
@@ -399,9 +401,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   const add = (rb: RibbonBuilder, mat: THREE.MeshStandardMaterial, layer: number, shadow = true) => {
     const g = rb.build();
     if (!g) return;
-    mat.polygonOffset = true;
-    mat.polygonOffsetFactor = -layer;
-    mat.polygonOffsetUnits = -layer * 2;
+    groundLayer(mat, layer);
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = shadow;
     m.renderOrder = layer;
@@ -441,9 +441,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   if (dg) {
     const dm = addSnow(decalMaterial(), 0.35, "decal");
     symbolTex = dm.map;
-    dm.polygonOffset = true;
-    dm.polygonOffsetFactor = -5;
-    dm.polygonOffsetUnits = -10;
+    groundLayer(dm, 5);
     const m = new THREE.Mesh(dg, dm);
     m.name = "street-symbols";
     m.receiveShadow = true;

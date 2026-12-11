@@ -3,6 +3,7 @@
 // (small areas on top) with no z-fighting and one material. Snow and wetness come from ENV uniforms.
 
 import * as THREE from "three";
+import { groundLayer } from "./ground-layers";
 import type { Area, CampusData } from "./contracts";
 import { ENV } from "./render-env";
 import { foliage, overYear, seasonAt } from "./season";
@@ -381,9 +382,11 @@ ${SUBURB_GLSL}
   const mixW = mix.winter + mix.spring + mix.summer + mix.fall || 1;
   const farPal = [0, 1, 2, 3].map((i) => (Object.keys(mix) as (keyof typeof mix)[]).reduce((o, k) => o.addScaledVector(FP[k][i], mix[k] / mixW), V(0, 0, 0)));
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
+  groundLayer(mat, 0);
   mat.onBeforeCompile = patch;
   mat.customProgramCacheKey = () => "cwru-ground";
   const farMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  groundLayer(farMat, 0);
   farMat.defines = { FAR_FIELD: "" };
   farMat.onBeforeCompile = patch;
   farMat.customProgramCacheKey = () => "cwru-ground-far";
