@@ -9,6 +9,7 @@ import { moca, uptown } from "./north2-uptown";
 import { dively, gund } from "./north2-bell";
 import { allen, cmaHall } from "./north2-civic";
 import { natural } from "./north2-nature";
+import { denison, leutner, sprung, tubbsJones, wadeCommons, wyant } from "./north2-nrv";
 import { greyHouse, tanHouse } from "./north2-dorms";
 import { clark, guilford, harkness, haydn, matherHouse, memorial } from "./north2-mather";
 
@@ -31,6 +32,12 @@ export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined>
   w108358035: dively,
   w109114109: cmaHall,
   w108445641: allen,
+  w108335021: leutner,
+  w108334914: wadeCommons,
+  w108334918: denison,
+  w981454311: sprung,
+  w463523483: wyant,
+  w463523417: tubbsJones,
   r1548581: natural,
   w108349150: tanHouse,
   w108349156: tanHouse,
