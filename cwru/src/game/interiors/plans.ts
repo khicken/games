@@ -38,7 +38,7 @@ const BY_NAME: [RegExp, Plan][] = [
   [/^guilford/i, GUILFORD],
   [/^haydn/i, HAYDN],
   [/gund hall/i, GUND],
-  [/^mandel (center|school)|mandel community/i, MANDEL],
+  [/^mandel school/i, MANDEL],
   [/dively/i, DIVELY],
   [/^eldred/i, ELDRED],
 ];
