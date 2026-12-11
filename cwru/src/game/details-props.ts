@@ -416,9 +416,11 @@ export function buildBusStops(s: Site, P: Protos) {
     if (l < 0.3) (dx = -r.tz), (dz = r.tx), (l = 1);
     dx /= l;
     dz /= l;
-    for (let off = r.w / 2 + 2.6; off < r.w / 2 + 9; off += 0.6) {
+    // clear of the walk if there is room anywhere, else on it
+    for (let i = 0, off = 0; i < 24; i++) {
+      off = r.w / 2 + 2.6 + (i % 12) * 0.6;
       const x = r.x + dx * off, z = r.z + dz * off;
-      if (!s.map.free(x, z, 1.3, B_BUILD | B_ROAD | B_WATER | (off < r.w / 2 + 6 ? B_PATH : 0)) || s.data.trees.some((q) => Math.hypot(q.x - x, q.z - z) < 2.3)) continue;
+      if (!s.map.free(x, z, 1.3, B_BUILD | B_ROAD | B_WATER | (i < 12 ? B_PATH : 0)) || s.data.trees.some((q) => Math.hypot(q.x - x, q.z - z) < 2.3)) continue;
       const yaw = yawTo(-dx, -dz);
       thing(s, P, "busshelter", x, z, yaw);
       const [ox, oz] = rot(2.7, -1.1, yaw);
@@ -447,77 +449,73 @@ export function buildBusStops(s: Site, P: Protos) {
   }
 }
 
-/** HealthLine kerb stations: from Stokes Blvd east, the line runs at the kerb, so stops come in pairs across Euclid. */
-export function buildHealthLine(s: Site, P: Protos) {
-  const euclid = (p: Site["data"]["paths"][number]) => p.name === "Euclid Avenue" && (p.kind === "major" || p.kind === "road");
-  for (const [cross, label] of [["Adelbert Road", "Adelbert"], ["Cornell Road", "Cornell"]] as const) {
-    // the crossing
-    let X: ReturnType<typeof nearPath> = null;
-    for (const p of s.data.paths) {
-      if (p.name !== cross) continue;
-      for (const q of p.pts) {
-        const n = nearPath(s.data, q[0], q[1], euclid);
-        if (n && n.d < (X?.d ?? 30)) X = n;
-      }
-    }
-    if (!X) continue;
-    for (const dir of [1, -1]) {
-      search: for (let along = 30; along < 100; along += 2) {
-        const e = X.tx >= 0 ? 1 : -1, n = nearPath(s.data, X.x + X.tx * e * dir * along, X.z + X.tz * e * dir * along, euclid);
-        if (!n) continue;
-        const f = n.tx >= 0 ? dir : -dir, tx = n.tx * f, tz = n.tz * f, rx = -tz, rz = tx; // travel direction and its right-hand side
-        const strip = (o: number, mask: number, half: number) => {
-          for (let a = -half; a <= half; a += 1.5) if (s.map.at(n.x + rx * o + tx * a, n.z + rz * o + tz * a) & mask) return false;
-          return true;
-        };
-        for (let o = n.w / 2 + 0.5; o < 14; o += 0.5) {
-          if (![0, 0.7, 1.4, 2.1, 2.8].every((k) => strip(o + k, B_ROAD | B_BUILD, 7))) continue;
-          if (![4, 6, 8, 10].every((k) => strip(o + k, B_ROAD, 3))) break;
-          const c = o + 1.6, x = n.x + rx * c, z = n.z + rz * c, yaw = yawTo(-rx, -rz);
-          if (s.data.trees.some((q) => Math.abs((q.x - x) * tx + (q.z - z) * tz) < 7.5 && Math.abs((q.x - x) * rx + (q.z - z) * rz) < 3.2) || s.data.props.some((q) => Math.abs((q.x - x) * tx + (q.z - z) * tz) < 7.2 && Math.abs((q.x - x) * rx + (q.z - z) * rz) < 2)) continue search;
-          const ys = [-6.5, 0, 6.5].map((a) => s.terrain.at(x + tx * a, z + tz * a)), y = ys[1];
-          if (Math.max(...ys) - Math.min(...ys) > 0.3) continue search;
-          thing(s, P, "hlstation", x, z, yaw, { y: Math.max(...ys) + 0.02 });
-          const at = (lx: number, lz: number): XZ => {
-            const [a, b] = rot(lx, lz, yaw);
-            return [x + a, z + b];
-          };
-          block(s, x, z, yaw, 7, 1.45, Math.max(...ys) - y + 0.07);
-          block(s, ...at(0, 0.95), yaw, 4.7, 0.1, 2.4);
-          block(s, ...at(5.6, 0.75), yaw, 0.4, 0.3, 1.7);
-          block(s, ...at(-6.3, 0.6), yaw, 0.35, 0.15, 3);
-          for (let a = -6; a <= 6; a += 2) s.map.disc(x + tx * a, z + tz * a, 1.4, B_THING);
-          const bd = s.boards.board("hl" + label, 0.56, 2.2, (g, w, h) => {
-            g.fillStyle = "#e9ecee";
-            g.fillRect(0, 0, w, h);
-            g.fillStyle = "#2b5f8f";
-            g.fillRect(0, 0, w, 46);
-            g.fillStyle = "#ffffff";
-            g.textAlign = "center";
-            g.font = `800 26px ${face("ui")}`;
-            g.fillText("RTA", w / 2, 32);
-            g.fillStyle = "#1c3d5c";
-            g.save();
-            g.translate(w / 2 + 9, h - 10);
-            g.rotate(-Math.PI / 2);
-            g.textAlign = "left";
-            g.font = `700 27px ${face("ui")}`;
-            g.fillText("HealthLine", 0, 0);
-            g.restore();
-          });
-          const bn = s.boards.board("hls" + label, 2.2, 0.3, (g, w, h) => {
-            g.fillStyle = "#2b5f8f";
-            g.fillRect(0, 0, w, h);
-            g.fillStyle = "#ffffff";
-            g.textAlign = "center";
-            g.font = `700 20px ${face("ui")}`;
-            g.fillText(label.toUpperCase(), w / 2, 22);
-          });
-          for (const side of [-1, 1] as const) s.boards.face(bd, x, y, z, yaw, -6.3, 2.45, 0.6 + side * 0.11, side);
-          s.boards.face(bn, x, y, z, yaw, 0, 2.5, 0.88, -1);
-          break search;
+/** One HealthLine kerb station near (px, pz), facing Euclid: from Stokes Blvd east the buses run at the kerb. */
+export function buildStation(s: Site, P: Protos, px: number, pz: number, label: string) {
+  const n = nearPath(s.data, px, pz, (p) => p.name === "Euclid Avenue" && (p.kind === "major" || p.kind === "road"));
+  if (!n || n.d > 25) return;
+  const side = (px - n.x) * -n.tz + (pz - n.z) * n.tx >= 0 ? 1 : -1, rx = -n.tz * side, rz = n.tx * side, tx = rz, tz = -rx; // out from the street, and along it
+  // as near the surveyed spot as a clear strip allows: off the road, clear of trees, lamps and buildings
+  let best: { x: number; z: number } | null = null, score = Infinity;
+  for (let a = -24; a <= 24; a += 1.5)
+    for (let o = n.w / 2 + 1.4; o < n.w / 2 + 12; o += 0.5) {
+      const x = n.x + tx * a + rx * o, z = n.z + tz * a + rz * o;
+      let cost = Math.hypot(x - px, z - pz);
+      if (cost >= score) continue;
+      let ok = true;
+      for (let u = -7; u <= 7 && ok; u += 1)
+        for (const w of [-1.4, -0.5, 0.5, 1.4]) {
+          const m = s.map.at(x + tx * u + rx * w, z + tz * u + rz * w);
+          if (m & (B_ROAD | B_BUILD)) {
+            ok = false;
+            break;
+          }
+          if (m & B_PATH) cost += 0.12;
         }
-      }
+      if (!ok || cost >= score) continue;
+      const hit = (q: { x: number; z: number }, U: number, W: number) => Math.abs((q.x - x) * tx + (q.z - z) * tz) < U && Math.abs((q.x - x) * rx + (q.z - z) * rz) < W;
+      if (s.data.trees.some((q) => hit(q, 7.5, 2.8)) || s.data.props.some((q) => q.kind !== "busstop" && hit(q, 7.2, 1.8))) continue;
+      const ys = [-6.5, 0, 6.5].map((u) => s.terrain.at(x + tx * u, z + tz * u));
+      if (Math.max(...ys) - Math.min(...ys) > 0.45) continue;
+      (score = cost), (best = { x, z });
     }
-  }
+  if (!best) return;
+  const { x, z } = best, yaw = yawTo(-rx, -rz), ys = [-6.5, 0, 6.5].map((u) => s.terrain.at(x + tx * u, z + tz * u)), y = ys[1];
+  thing(s, P, "hlstation", x, z, yaw, { y: Math.max(...ys) + 0.02 });
+  const at = (lx: number, lz: number): XZ => {
+    const [a, b] = rot(lx, lz, yaw);
+    return [x + a, z + b];
+  };
+  block(s, x, z, yaw, 7, 1.45, Math.max(...ys) - y + 0.07);
+  block(s, ...at(0, 0.95), yaw, 4.7, 0.1, 2.4);
+  block(s, ...at(5.6, 0.75), yaw, 0.4, 0.3, 1.7);
+  block(s, ...at(-6.3, 0.6), yaw, 0.35, 0.15, 3);
+  for (let a = -6; a <= 6; a += 2) s.map.disc(x + tx * a, z + tz * a, 1.4, B_THING);
+  const bd = s.boards.board("hl" + label, 0.56, 2.2, (g, w, h) => {
+    g.fillStyle = "#e9ecee";
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "#2b5f8f";
+    g.fillRect(0, 0, w, 46);
+    g.fillStyle = "#ffffff";
+    g.textAlign = "center";
+    g.font = `800 26px ${face("ui")}`;
+    g.fillText("RTA", w / 2, 32);
+    g.fillStyle = "#1c3d5c";
+    g.save();
+    g.translate(w / 2 + 9, h - 10);
+    g.rotate(-Math.PI / 2);
+    g.textAlign = "left";
+    g.font = `700 27px ${face("ui")}`;
+    g.fillText("HealthLine", 0, 0);
+    g.restore();
+  });
+  const bn = s.boards.board("hls" + label, 2.2, 0.3, (g, w, h) => {
+    g.fillStyle = "#2b5f8f";
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "#ffffff";
+    g.textAlign = "center";
+    g.font = `700 20px ${face("ui")}`;
+    g.fillText(label.toUpperCase(), w / 2, 22);
+  });
+  for (const side of [-1, 1] as const) s.boards.face(bd, x, y, z, yaw, -6.3, 2.45, 0.6 + side * 0.11, side);
+  if (label) s.boards.face(bn, x, y, z, yaw, 0, 2.5, 0.88, -1);
 }

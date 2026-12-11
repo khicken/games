@@ -7,6 +7,7 @@
 
 import { campusFace } from "./type";
 import * as THREE from "three";
+import { seasonAt } from "./season";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Collider } from "./contracts";
 import type { StreetData } from "./data/campus-street";
@@ -499,8 +500,8 @@ export function* createStreet(data: StreetData, terrain: Terrain, quality: strin
       ms.prism(x0, z0, x1, z1, 0.42, y0 + h, y1 + h, y0 - 0.3, y1 - 0.3, 0xa39a88);
       ms.prism(x0, z0, x1, z1, 0.52, y0 + h + 0.06, y1 + h + 0.06, y0 + h - 0.04, y1 + h - 0.04, 0xbdb5a5);
     } else if (k === "hedge") {
-      ms.prism(x0, z0, x1, z1, 0.95, y0 + h * 0.85, y1 + h * 0.85, y0, y1, 0x3a5527);
-      ms.prism(x0, z0, x1, z1, 0.7, y0 + h, y1 + h, y0 + h * 0.8, y1 + h * 0.8, 0x46652f);
+      ms.prism(x0, z0, x1, z1, 0.95, y0 + h * 0.85, y1 + h * 0.85, y0, y1, seasonAt().hedge.getHex());
+      ms.prism(x0, z0, x1, z1, 0.7, y0 + h, y1 + h, y0 + h * 0.8, y1 + h * 0.8, seasonAt().hedge.clone().multiplyScalar(1.3).getHex());
     } else if (k === "bollard") {
       for (let t = 0; t < L; t += 1.6) {
         const x = x0 + ((x1 - x0) * t) / L, z = z0 + ((z1 - z0) * t) / L, y = terrain.at(x, z);
