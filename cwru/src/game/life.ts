@@ -10,7 +10,8 @@ import * as D from "./life-dialogue";
 import { createNpcs, type Npc, type NpcTag } from "./life-npcs";
 import { anchorNear, blocked, buildCart, buildClubTable, buildStage, createBeacon, findOpen, findZone, type Built } from "./life-places";
 import { createProgressStore } from "./life-progress";
-import { createQuestRunner, type QuestDef } from "./life-quests";
+import { createQuestRunner, type QuestAction, type QuestDef } from "./life-quests";
+import { createTour, SPOTS } from "./life-tour";
 import { createSquirrels } from "./life-squirrels";
 import { createWildlife } from "./life-wildlife";
 import { aimBallistic, aimFrisbee, createThrowables, type Proj } from "./life-throwables";
@@ -24,6 +25,13 @@ export interface LifeExt extends Life {
   resetProgress(): void;
   // XP (and a stat count) from activities outside life (Spartan Dash, tag). Returns the level/toast events.
   award(xp: number, stat?: string): GameEvent[];
+  // Something a quest may be waiting for happened outside life (a Spartan Dash finished).
+  note(a: QuestAction): GameEvent[];
+  // Campus tour: where a stop is, and which one (if any) the beam points at instead of the quest.
+  tourPoint(id: string): { x: number; z: number; name: string } | null;
+  guideTo(id: string | null): void;
+  // Quest targets only game.ts knows: the closest rack with something to ride, and the Spartan Dash pad.
+  setSpots(fn: (id: "rack" | "dash", x: number, z: number) => { x: number; z: number } | null): void;
   /** What E could do here, for the one E picker (interact.ts): take() says which one won (null: none of these). */
   offers(held: string): readonly LifeOffer[];
   take(o: LifeOffer | null): void;
@@ -83,6 +91,12 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   const anchorOf = (id: string): { x: number; z: number } | null => {
     let a = anchors.get(id);
     if (a) return a;
+    const s = SPOTS[id];
+    if (s) {
+      a = findOpen(world, s[0], s[1], 0.5, 14);
+      anchors.set(id, a);
+      return a;
+    }
     const z = findZone(world, id);
     if (!z) return null;
     a = anchorNear(world, z.x, z.z, Math.max(60, z.r * 2));
@@ -283,6 +297,10 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   // ---------------- quests ----------------
   let deliverNpc: Npc | null = null;
   const sessionClubs = new Set<string>();
+  const tour = createTour(world, store);
+  let spotOf: Parameters<LifeExt["setSpots"]>[0] | null = null;
+  // A tour stop the player asked to be shown: it takes the beam and the HUD line until they get there.
+  let guide: { id: string; quest: Quest } | null = null;
   const resolve = (d: QuestDef, out: { x: number; z: number; y?: number }): boolean => {
     const P = player.state;
     switch (d.id) {
@@ -337,6 +355,21 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
         out.x = stage.seats[0].x;
         out.z = stage.seats[0].z;
         return true;
+      case "wheels":
+      case "d-dash": {
+        const r = spotOf?.(d.id === "wheels" ? "rack" : "dash", P.x, P.z);
+        if (!r) return false;
+        out.x = r.x;
+        out.z = r.z;
+        return true;
+      }
+      case "d-place": {
+        const p = tour.nearest(P.x, P.z);
+        if (!p) return false;
+        out.x = p.x;
+        out.z = p.z;
+        return true;
+      }
       case "d-clubs":
         out.x = clubCenter.x;
         out.z = clubCenter.z;
@@ -358,7 +391,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       deliverNpc = null;
     }
   };
-  const qr = createQuestRunner(store, resolve, onStart);
+  const qr = createQuestRunner(store, resolve, onStart, (d) => d.id === "d-place" && tour.left() === 0);
 
   // ---------------- state ----------------
   let myDisc: Proj | null = null;
@@ -431,7 +464,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
     offList.push(o);
     return o;
   };
-  const placeLabel = (p: string) => (p === "leutner" ? "Eat lunch" : p === "cma" ? "Take photo" : p === "sears" ? "Look around" : "Use");
+  const placeLabel = (p: string) => (p === "leutner" ? "Eat lunch" : p === "cma" || p === "thinker" ? "Take photo" : p === "sears" ? "Look around" : "Use");
   const gather = (held: string): readonly LifeOffer[] => {
     offList.length = 0;
     const P = player.state;
@@ -815,8 +848,9 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
               leutner: "Leutner stir fry. Elite. Fribley who?",
               sears: "think[box]: you 3D printed a tiny Spartie!",
               cma: "Photo taken! And the museum is free.",
+              thinker: "Photo taken. Mind the missing feet!",
             };
-            add({ t: "toast", text: msg[actPlace] ?? "Done!", icon: actPlace === "cma" ? "📸" : actPlace === "leutner" ? "🍜" : "🛠️" });
+            add({ t: "toast", text: msg[actPlace] ?? "Done!", icon: actPlace === "cma" || actPlace === "thinker" ? "📸" : actPlace === "leutner" ? "🍜" : "🛠️" });
             if (actPlace === "cma") store.stat("photos", 1);
             qr.notify("use", actPlace, ev);
             break;
@@ -1021,7 +1055,11 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
 
       // ---- quests + beacon ----
       qr.update(dt, px, pz, snowing, ev);
-      const q = qr.current();
+      if (qr.def()?.action === "ride" && (player as { riding?: boolean }).riding) qr.notify("ride", null, ev);
+      if (tour.update(dt, px, pz, ev)) qr.notify("discover", null, ev);
+      const gt = guide?.quest.target;
+      if (gt && Math.hypot(gt.x - px, gt.z - pz) < 9) guide = null;
+      const q = guide?.quest ?? qr.current();
       if (q?.target) {
         const ty = world.heightAt(q.target.x, q.target.z);
         beacon.set(q.target.x, ty, q.target.z, true);
@@ -1040,7 +1078,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
     offers: gather,
     take,
     prompt: () => (promptOn ? prompt : null),
-    quest: (): Quest | null => qr.current(),
+    quest: (): Quest | null => guide?.quest ?? qr.current(),
     progress: (): Progress => store.snapshot(),
     onNet(from, e) {
       const out: GameEvent[] = [];
@@ -1100,6 +1138,19 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       if (f) o.frisbee = { x: f.homeX, z: f.homeZ };
       for (const pr of fr.list) if (pr.kind === "frisbee" && pr.world && !pr.held && !pr.flying) { o.loose = { x: pr.x, z: pr.z }; break; }
       return o;
+    },
+    note(a) {
+      const o: GameEvent[] = [];
+      qr.notify(a, null, o);
+      return o;
+    },
+    tourPoint: (id) => tour.point(id),
+    guideTo(id) {
+      const p = id ? tour.point(id) : null;
+      guide = p ? { id: id!, quest: { id: "guide", title: p.name, detail: "", target: { x: p.x, z: p.z }, xp: 0 } } : null;
+    },
+    setSpots(fn) {
+      spotOf = fn;
     },
     resetProgress() {
       store.reset();
