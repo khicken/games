@@ -11,6 +11,7 @@ import type { Collider, World } from "./contracts";
 import { Kit } from "./world-kit";
 import { bikeKitGeo } from "./life-bike";
 import { scooterKitGeo } from "./life-vehicles";
+import { WHEELBASE } from "./life-wheels";
 
 export type RackKind = "bike" | "scooter";
 
@@ -18,6 +19,8 @@ export interface RackSlot {
   x: number;
   z: number;
   yaw: number; // the parked vehicle's yaw (its nose points into the rack)
+  y: number; // ground under it, and nose-up pitch: both wheels touch
+  pitch: number;
 }
 export interface Rack {
   readonly i: number;
@@ -106,6 +109,7 @@ const SPACING: Record<RackKind, number> = { bike: 0.78, scooter: 0.66 };
 // Parked vehicle origin, in rack space (rack local x along the row, -z = the hardware side, vehicles nose in).
 const PARK_Z: Record<RackKind, number> = { bike: 0.18, scooter: 0.02 };
 const NAVY = "#003071", BLUE = "#2359ef", STEEL = "#8e959d", WHITE = "#e9edf2", DARK = "#33373d", LIME = "#62d82e";
+const PLATE = 0.04; // top of the scooter dock's base plate
 const BEACON_Y = 2.75; // center of the lit sign box on top of the end post
 const BEACON_S = 0.5; // its size
 
@@ -128,29 +132,42 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     return [cx + lx * c + lz * s, cz - lx * s + lz * c];
   };
+  // Height range of the ground under a rack and what is parked in it, or -1 if it does not fit there.
   const fits = (cx: number, cz: number, yaw: number, kind: RackKind, n: number) => {
     const w = (n - 1) * SPACING[kind];
     const h0 = world.heightAt(cx, cz);
+    let lo = h0, hi = h0;
     for (let i = -1; i <= n; i++) {
       const lx = -w / 2 + i * SPACING[kind];
       for (const lz of [-0.9, 0.2, 1.1, 2.4]) {
         const [x, z] = at(cx, cz, yaw, lx, lz);
-        if (!clear(x, z, 0.4)) return false;
-        if (Math.abs(world.heightAt(x, z) - h0) > 0.25) return false;
+        const h = world.heightAt(x, z);
+        if (Math.abs(h - h0) > 0.25) return -1;
+        if (!clear(x, z, 0.4)) return -1;
+        if (lz > 1.5) continue;
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
       }
     }
-    return true;
+    return hi - lo;
   };
+  // The flattest spot near the real one: 8 cm less slope is worth walking about 5 m for.
   const place = (x0: number, z0: number, kind: RackKind, n: number): [number, number, number] | null => {
-    for (let r = 0; r <= 18; r += 1.5) {
+    let best: [number, number, number] | null = null, bs = Infinity;
+    for (let r = 0; r <= 36 && r * 0.015 < bs; r += 1.5) {
       const steps = r === 0 ? 1 : Math.ceil((TAU * r) / 1.5);
       for (let k = 0; k < steps; k++) {
         const a = (k / steps) * TAU;
         const x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
-        for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) if (fits(x, z, yaw, kind, n)) return [x, z, yaw];
+        for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+          const d = fits(x, z, yaw, kind, n);
+          if (d < 0 || d + r * 0.015 >= bs) continue;
+          bs = d + r * 0.015;
+          best = [x, z, yaw];
+        }
       }
     }
-    return null;
+    return best;
   };
 
   // hardware geometry (merged, vertex colors). Kit.add recolors what it is given, so each rack's built geometry is
@@ -161,32 +178,50 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
   const e = new THREE.Euler();
   const tmp = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
   const rackM = (cx: number, cy: number, cz: number, yaw: number) => {
-    e.set(0, yaw, 0);
+    e.set(0, yaw, 0, "YXZ");
     tmpQ.setFromEuler(e);
     return m4.compose(tmp.set(cx, cy, cz), tmpQ, one).clone();
   };
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  // The plane of the ground under a rack's hardware, in rack space: y = c + a x + b z. Raised so that no ground pokes
+  // through the hardware; the posts reach below it, so nothing hangs in the air either.
+  const groundPlane = (cx: number, cz: number, yaw: number, x0: number, x1: number) => {
+    const P: [number, number, number][] = [];
+    for (let i = 0; i <= 10; i++)
+      for (const lz of [-0.95, -0.7, -0.45, -0.2]) {
+        const lx = x0 + ((x1 - x0) * i) / 10;
+        P.push([lx, lz, world.heightAt(...at(cx, cz, yaw, lx, lz))]);
+      }
+    let mx = 0, mz = 0, my = 0;
+    for (const [x, z, y] of P) (mx += x / P.length), (mz += z / P.length), (my += y / P.length);
+    let sxx = 0, szz = 0, sxy = 0, szy = 0;
+    for (const [x, z, y] of P) (sxx += (x - mx) ** 2), (szz += (z - mz) ** 2), (sxy += (x - mx) * (y - my)), (szy += (z - mz) * (y - my));
+    const a = sxy / sxx, b = szy / szz;
+    let c = -Infinity;
+    for (const [x, z, y] of P) c = Math.max(c, y - a * x - b * z);
+    return { a, b, c: Math.min(c, my - a * mx - b * mz + 0.06) };
+  };
 
   const bikeRack = (n: number) => {
     const k = new Kit();
     const w = (n - 1) * SPACING.bike;
     const x0 = -w / 2 - 0.45, x1 = w / 2 + 0.45;
     // ground rails and a top rail the front wheels slot under
-    k.limb(v(x0, 0.03, -0.62), v(x1, 0.03, -0.62), 0.025, 0.025, 6, STEEL);
+    k.limb(v(x0, 0.03, -0.88), v(x1, 0.03, -0.88), 0.025, 0.025, 6, STEEL);
     k.limb(v(x0, 0.03, -0.28), v(x1, 0.03, -0.28), 0.025, 0.025, 6, STEEL);
-    k.limb(v(x0, 0.62, -0.5), v(x1, 0.62, -0.5), 0.022, 0.022, 6, STEEL);
+    k.limb(v(x0, 0.74, -0.7), v(x1, 0.74, -0.7), 0.022, 0.022, 6, STEEL);
     for (const x of [x0, x1]) {
-      k.limb(v(x, 0.0, -0.62), v(x, 0.62, -0.5), 0.022, 0.022, 6, STEEL);
-      k.limb(v(x, 0.0, -0.28), v(x, 0.62, -0.5), 0.022, 0.022, 6, STEEL);
+      k.limb(v(x, -0.2, -0.93), v(x, 0.74, -0.7), 0.022, 0.022, 6, STEEL);
+      k.limb(v(x, -0.2, -0.14), v(x, 0.74, -0.7), 0.022, 0.022, 6, STEEL);
     }
     // a wheel bay per slot: two short uprights hugging the front tire
     for (let i = 0; i < n; i++) {
       const sx = -w / 2 + i * SPACING.bike;
-      for (const dx of [-0.06, 0.06]) k.limb(v(sx + dx, 0.03, -0.62), v(sx + dx, 0.42, -0.5), 0.012, 0.012, 5, STEEL);
+      for (const dx of [-0.06, 0.06]) k.limb(v(sx + dx, 0.03, -0.88), v(sx + dx, 0.74, -0.7), 0.012, 0.012, 5, STEEL);
     }
     // sign on a post at one end: navy panel, white bike glyph; the post carries the beacon up top
     const px = x1 + 0.25;
-    k.limb(v(px, 0, -0.45), v(px, BEACON_Y - BEACON_S / 2, -0.45), 0.03, 0.03, 6, DARK);
+    k.limb(v(px, -0.3, -0.45), v(px, BEACON_Y - BEACON_S / 2, -0.45), 0.03, 0.03, 6, DARK);
     k.box(0.04, 0.46, 0.46, px, 1.5, -0.45, NAVY);
     for (const s of [-1, 1]) {
       k.add(new THREE.TorusGeometry(0.07, 0.012, 4, 12).rotateY(Math.PI / 2), WHITE, new THREE.Matrix4().makeTranslation(px + s * 0.025, 1.43, -0.45 - 0.1));
@@ -201,7 +236,7 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
     const k = new Kit();
     const w = (n - 1) * SPACING.scooter;
     const x0 = -w / 2 - 0.4, x1 = w / 2 + 0.4;
-    k.box(x1 - x0, 0.04, 0.5, 0, 0.02, -0.66, DARK); // base plate
+    k.box(x1 - x0, 0.24, 0.5, 0, PLATE - 0.12, -0.66, DARK); // base plate, with a footing below ground
     k.box(x1 - x0, 0.014, 0.05, 0, 0.045, -0.43, LIME); // lime edge strip
     for (let i = 0; i < n; i++) {
       const sx = -w / 2 + i * SPACING.scooter;
@@ -213,7 +248,7 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
     }
     // info totem at one end, a pole on top for the beacon
     const px = x1 + 0.3;
-    k.box(0.3, 1.9, 0.22, px, 0.95, -0.66, WHITE);
+    k.box(0.3, 2.2, 0.22, px, 0.8, -0.66, WHITE);
     k.box(0.31, 0.7, 0.23, px, 1.4, -0.66, LIME);
     k.box(0.2, 0.06, 0.235, px, 1.62, -0.66, WHITE);
     k.box(0.2, 0.06, 0.235, px, 1.45, -0.66, WHITE);
@@ -257,30 +292,39 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
     const p = place(s.x, s.z, s.kind, s.n);
     if (!p) continue;
     const [cx, cz, yaw] = p;
-    const cy = world.heightAt(cx, cz);
     const slots: RackSlot[] = [];
     const w = (s.n - 1) * SPACING[s.kind];
+    const geo = s.kind === "bike" ? bikeRack(s.n) : scooterDock(s.n);
+    const pl = groundPlane(cx, cz, yaw, -w / 2 - 0.45, geo.px + 0.15);
+    const cy = pl.c;
+    const W = WHEELBASE[s.kind];
     for (let i = 0; i < s.n; i++) {
-      const [x, z] = at(cx, cz, yaw, -w / 2 + i * SPACING[s.kind], PARK_Z[s.kind]);
-      slots.push({ x, z, yaw });
+      const lx = -w / 2 + i * SPACING[s.kind], lz = PARK_Z[s.kind];
+      const [x, z] = at(cx, cz, yaw, lx, lz);
+      // a scooter's front wheel stands on the dock's plate (or the ground, if that is higher), the rest on the ground
+      const zf = lz - W.front;
+      const gf = world.heightAt(...at(cx, cz, yaw, lx, zf));
+      const hf = s.kind === "scooter" ? Math.max(gf, pl.c + pl.a * lx + pl.b * zf + PLATE) : gf;
+      const hr = world.heightAt(...at(cx, cz, yaw, lx, lz + W.rear));
+      slots.push({ x, z, yaw, y: hr + ((hf - hr) * W.rear) / (W.front + W.rear), pitch: Math.atan2(hf - hr, W.front + W.rear) });
     }
     // start mostly full: one or two gaps, different per rack
     const g1 = (list.length * 2 + 1) % s.n, g2 = (list.length * 3 + 4) % s.n;
     const full = slots.map((_, i) => i !== g1 && !(s.n > 5 && i === g2));
     const r: Rack = { i: list.length, kind: s.kind, name: s.name, x: cx, y: cy, z: cz, yaw, slots, full };
     list.push(r);
-    const geo = s.kind === "bike" ? bikeRack(s.n) : scooterDock(s.n);
-    const rm = rackM(cx, cy, cz, yaw);
+    // (sheared, not tilted: the hardware follows the ground and its posts stay upright)
+    const rm = rackM(cx, cy, cz, yaw).multiply(new THREE.Matrix4().set(1, 0, 0, 0, pl.a, 1, pl.b, 0, 0, 0, 1, 0, 0, 0, 0, 1));
     hwParts.push(geo.g.applyMatrix4(rm));
     beaconParts.push(beacon(s.kind, geo.px, geo.pz).applyMatrix4(rm));
     // colliders: the hardware row (thin, so you can ride right up to it) and the sign / totem
     const hw0 = geo.w;
     for (let lx = -hw0 / 2 + 0.3; lx <= hw0 / 2 - 0.3 + 1e-3; lx += 0.5) {
       const [x, z] = at(cx, cz, yaw, lx, -0.62);
-      colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22, minY: cy, maxY: cy + 0.65 });
+      colliders.push({ minX: x - 0.22, maxX: x + 0.22, minZ: z - 0.22, maxZ: z + 0.22, minY: cy - 0.2, maxY: cy + 0.65 });
     }
     const [tx, tz] = at(cx, cz, yaw, hw0 / 2 - 0.05, -0.5);
-    colliders.push({ minX: tx - 0.2, maxX: tx + 0.2, minZ: tz - 0.2, maxZ: tz + 0.2, minY: cy, maxY: cy + BEACON_Y + BEACON_S / 2 });
+    colliders.push({ minX: tx - 0.2, maxX: tx + 0.2, minZ: tz - 0.2, maxZ: tz + 0.2, minY: cy - 0.2, maxY: cy + BEACON_Y + BEACON_S / 2 });
   }
   world.addColliders(colliders);
 
@@ -326,7 +370,8 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
     const id = I.index[r.i][s];
     if (r.full[s]) {
       const sl = r.slots[s];
-      rackM(sl.x, r.y, sl.z, sl.yaw).toArray(I.src, id * 16);
+      e.set(sl.pitch, sl.yaw, 0, "YXZ");
+      m4.compose(tmp.set(sl.x, sl.y, sl.z), tmpQ.setFromEuler(e), one).toArray(I.src, id * 16);
     } else zero.toArray(I.src, id * 16);
     I.mesh.userData.cullSource.version++;
   };

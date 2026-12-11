@@ -399,6 +399,8 @@ const LOTS: { x: number; z: number; lot: string; text: string; sub: string }[] =
   { x: -30, z: -350, lot: "Lot S-29", text: "VISITORS", sub: "Central Campus|Severance Music Center" },
   { x: 430, z: -1040, lot: "Lot S-46", text: "VISITORS", sub: "North Campus" },
   { x: 262, z: 175, lot: "Veale Garage", text: "VISITORS", sub: "South Campus" },
+  { x: -135, z: -131, lot: "Lot S-63", text: "VISITORS", sub: "Crawford Hall" },
+  { x: 165, z: 10, lot: "Garages", text: "PARKING", sub: "Veale Garage|Health Sciences" },
 ];
 function lots(s: Site) {
   const taken: XZ[] = [];
