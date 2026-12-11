@@ -53,13 +53,15 @@ export interface Look {
   upper?: { from: number; wall: MatKey; col?: string }; // another wall from this storey up (1 = the first floor above ground)
   belts?: { at: number[]; col: string; h?: number; out?: number }; // string courses at these storeys' floor lines
   quoin?: string; // corner stones
+  /** Upright coloured panels, spaced like windows of the same `every`. from/to: storeys. chance: one storey tall, scattered. */
+  strips?: { on?: On; every: number; w: number; col: string; mat?: MatKey; shift?: number; from?: number; to?: number; chance?: number }[];
   floors?: number; fh?: number; gh?: number; h?: number; // storeys, storey height, ground storey height, wall height
   win?: WinSay; ground?: WinSay; top?: WinSay; // every storey; the ground storey; the top one
   cornice?: { col: string; h?: number; out?: number };
   cope?: string; // coping colour of a flat roof
   trim?: string; // door surround
   roof?: Roof;
-  dormers?: { n: number; on?: "front" | "both"; w?: number; h?: number; col?: string; hip?: boolean };
+  dormers?: { n?: number; every?: number; on?: "front" | "both"; w?: number; h?: number; rise?: number; col?: string; roof?: string; hip?: boolean; z?: number; win?: WinOpt & { w?: number; h?: number } }; // n on each long side, or one every so many metres
   chimneys?: number;
   units?: number; // machines on a flat roof
   penthouse?: { h: number; inset: number; col?: string; mat?: MatKey };
@@ -75,7 +77,7 @@ export interface Spec extends Look {
   shop?: Shop & { on?: On };
   porch?: Porch | Porch[];
   balconies?: { on?: On; every?: number; w?: number; d?: number; col?: string; from?: number; rail?: string };
-  bays?: { on?: On; n?: number; w?: number; d?: number; from?: number; to?: number; col?: string; mat?: MatKey; win?: WinSay };
+  bays?: { on?: On; n?: number; every?: number; min?: number; w?: number; d?: number; from?: number; to?: number; col?: string; mat?: MatKey; win?: WinSay };
   sign?: Sign | Sign[];
   canopy?: boolean; // the plain slab over a glass main door
   parts?: (Look & { poly: XZ[]; h: number; from?: number; sides?: Side[] })[]; // wings and towers; h above the main floor
@@ -157,6 +159,11 @@ export interface Ctx {
 /** Dev audit (scripts/building-audit.mjs): what was placed on each wall, per building. */
 export const specLog: { id: string; L: number; top: number; taken: Rect[] }[] = [];
 
+/** The slate texture is dark and blue: the vertex colour that makes it come out as the colour a row asks for. */
+const slateCol = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16), up = (v: number, k: number) => Math.min(255, Math.round(v * k));
+  return "#" + [up(n >> 16, 2), up((n >> 8) & 255, 1.8), up(n & 255, 1.55)].map((v) => v.toString(16).padStart(2, "0")).join("");
+};
 const flatXZ = (p: V3): XZ => [p[0], p[2]];
 const SOLID = () => 1e4;
 const toWalls = (ring: XZ[]): SWall[] => sides(ring).filter((w) => w.L > 0.05).map((w) => ({ ...w, taken: [], nx: -w.F.s, nz: -w.F.c }));
@@ -248,7 +255,7 @@ function windowRow(c: Ctx, w: SWall, say: WinSay | undefined, floorY: number, st
     const x = edge + gap * (i + 0.5);
     if (groundAt(k, w.F, x - q.w / 2, x + q.w / 2).hi + 0.35 > y0 || !open(c, w, x, y0)) continue;
     if (!claim(w, { x0: x - q.w / 2 - tw, x1: x + q.w / 2 + tw, y0, y1: y1 + ah }, top)) continue;
-    win(k, w.F, x, y0, q.w, h, k.quality === "low" ? { arch: a, rise: q.o?.rise } : q.o);
+    win(k, w.F, x, y0, q.w, h, k.quality === "low" ? { arch: a, rise: q.o?.rise } : y0 - c.g0 > 13 && !a ? { ...q.o, sill: undefined, lintel: undefined, rows: 1 } : q.o); // high up, only the frame shows
   }
 }
 
@@ -294,6 +301,21 @@ function body(c: Ctx, l: Look, ring: XZ[], holes: XZ[][], ws: SWall[], top: numb
         face(g, w.F, 0, w.L, y0, top, -0.015);
         g.groundFn = null;
       }
+  l.strips?.forEach((t, ti) => {
+    const g = k.g[t.mat ?? "plain"].setCol(t.col);
+    for (const w of pickWalls(here, t.on)) {
+      const n = Math.max(1, Math.round(w.L / t.every)), gap = w.L / n;
+      for (let i = 0; i < n; i++) {
+        const x = gap * (i + 0.5) + (t.shift ?? 0), x0 = Math.max(0.05, x - t.w / 2), x1 = Math.min(w.L - 0.05, x + t.w / 2), z = -0.012 - 0.004 * ti;
+        if (x1 - x0 < 0.15) continue;
+        const a = t.from ? at(t.from) : y0, e = t.to !== undefined && t.to < fl.length ? at(t.to) : top;
+        g.groundFn = t.mat && isFac(t.mat) ? SOLID : null;
+        if (t.chance === undefined) face(g, w.F, x0, x1, Math.max(a, y0), e, z);
+        else for (const v of fl) if (v.y >= a - 0.1 && v.y < e - 1 && c.r() < t.chance) face(g, w.F, x0, x1, v.y, Math.min(e, v.y + v.h), z);
+        g.groundFn = null;
+      }
+    }
+  });
   // windows
   const said = sd.map((s) => ({ s, ws: pickWalls(here, s.on) }));
   const up = fl[Math.min(1, fl.length - 1)].h;
@@ -367,7 +389,7 @@ function roofThings(c: Ctx, l: Look, ring: XZ[], holes: XZ[][], top: number) {
 function pitched(c: Ctx, l: Look, R: Roof, ring: XZ[], holes: XZ[][], top: number, mat: MatKey, col: string): number {
   const { k, b } = c, ob = obb(ring), area = signedArea(ring), fill = area / Math.max(1, ob.L * ob.W);
   cap(k.g.plain.setCol("#3a3a3a"), ring, holes, top - 0.05);
-  const roofCol = R.col ?? "#8d8a86";
+  const roofCol = R.mat && R.mat !== "slate" ? R.col ?? "#8d8a86" : slateCol(R.col ?? "#8d8a86");
   const one = fill > 0.8 && ring.length <= 12 && !holes.length, sp = R.as === "mansard" || one ? null : wings(ring, holes);
   const split = R.as === "mansard" ? [] : one ? [{ ...ob, wallA: true, wallB: true }] : sp && sp.cover > 0.75 ? sp.wings : [];
   if (!split.length) {
@@ -397,16 +419,22 @@ function pitched(c: Ctx, l: Look, R: Roof, ring: XZ[], holes: XZ[][], top: numbe
     });
   }
   const w = split[0], rs = (rise * w.W) / wMax, F = new Frame(w.cx, 0, w.cz, w.yaw), D = l.dormers;
-  if (D) {
-    const dw = D.w ?? 1.7, dh = D.h ?? 1.5, dr = dw * 0.4, slope = rs / (w.W / 2), z0 = 0.5, depth = Math.min(w.W / 2 - z0, (dh + dr - 0.1) / slope);
-    for (const s of [1, -1]) {
-      // the long side whose outside is local +z (s = 1) or -z
-      const o = F.p((s * w.L) / 2, 0, (s * w.W) / 2), E = new Frame(o[0], 0, o[2], w.yaw + (s > 0 ? Math.PI : 0));
-      if (D.on !== "both" && c.doorWall && -E.s * c.doorWall.nx - E.c * c.doorWall.nz < 0.6) continue;
-      for (let i = 0; i < D.n; i++)
-        dormer(k, E, (w.L * (i + 0.5)) / D.n, z0, top + z0 * slope - 0.1, dw, dh, dr, depth, { wall: "plain", col: D.col ?? "#e8e2d4", roof: roofCol, trim: "#efeae0", hip: D.hip, win: { w: dw * 0.55, h: dh * 0.7, frame: "#f1eee6", rows: 2 } });
+  if (D)
+    for (const v of split) {
+      const V = new Frame(v.cx, 0, v.cz, v.yaw), n = D.n ?? Math.max(1, Math.floor((v.L - 2) / (D.every ?? 5)));
+      const dw = D.w ?? 1.7, dh = D.h ?? 1.5, dr = D.rise ?? dw * 0.4, slope = ((rise * v.W) / wMax) / (v.W / 2), z0 = D.z ?? 0.5, depth = Math.min(v.W / 2 - z0, (dh + dr - 0.1) / slope);
+      if (v.L < 5 || depth < 0.6) continue;
+      for (const q of [1, -1]) {
+        // the long side whose outside is local +z (q = 1) or -z
+        const o = V.p((q * v.L) / 2, 0, (q * v.W) / 2), E = new Frame(o[0], 0, o[2], v.yaw + (q > 0 ? Math.PI : 0));
+        if (D.on !== "both" && c.doorWall && -E.s * c.doorWall.nx - E.c * c.doorWall.nz < 0.6) continue;
+        for (let i = 0; i < n; i++) {
+          const x = (v.L * (i + 0.5)) / n, eave = E.p(x, 0, -0.8), back = E.p(x, 0, z0 + depth);
+          if (pointIn(ring, holes, eave[0], eave[2]) || !pointIn(ring, holes, back[0], back[2])) continue; // another wing's roof is there
+          dormer(k, E, x, z0, top + z0 * slope - 0.1, dw, dh, dr, depth, { wall: "plain", col: D.col ?? "#e8e2d4", roof: slateCol(D.roof ?? R.col ?? "#8d8a86"), trim: D.col ?? "#efeae0", hip: D.hip, win: { w: dw * 0.62, h: dh * 0.7, frame: "#f1eee6", rows: 2, ...D.win } });
+        }
+      }
     }
-  }
   const brick = isFac(mat) && mat !== "house", hip = R.as === "hip" ? Math.min(w.W / 2, w.L / 2) : 1.2;
   for (let i = 0; i < (l.chimneys ?? 0); i++) {
     const p = F.p((i % 2 ? -1 : 1) * Math.max(0, w.L / 2 - hip - Math.floor(i / 2) * 3), 0, w.W * 0.12);
@@ -459,7 +487,7 @@ function awning(k: Kit, w: Wall, x0: number, x1: number, y: number, d: number, c
 function porch(c: Ctx, w: SWall, x: number, sill: number, dw: number, p: Porch) {
   const { k } = c, F = w.F, H = p.h ?? 2.9, small = p.as === "hood" || p.as === "awning" || p.as === "canopy";
   const W = p.w ?? (small ? dw + 1.4 : p.as === "porch" ? Math.min(w.L, 5) : dw + 2.4), D = p.d ?? (small ? 1.3 : 2);
-  const col = p.col ?? "#f1eee6", roof = p.roof ?? "#6f6b66", g = k.g.plain, n = p.as === "porch" ? p.floors ?? 1 : 1, fh = 2.9;
+  const col = p.col ?? "#f1eee6", roof = slateCol(p.roof ?? "#6f6b66"), g = k.g.plain, n = p.as === "porch" ? p.floors ?? 1 : 1, fh = 2.9;
   const y = sill + H + (n - 1) * fh, yS = sill + H;
   w.taken.push({ x0: Math.max(0.12, x - W / 2), x1: Math.min(w.L - 0.12, x + W / 2), y0: yS - 0.4, y1: y + (p.as === "portico" ? W * 0.2 + 0.7 : small ? 0.6 : 1.2) });
   if (p.as === "awning") return awning(k, w, x - W / 2, x + W / 2, yS + 0.6, D, p.col ?? "#2f3a44");
@@ -515,11 +543,11 @@ function postAt(k: Kit, F: Frame, x: number, z: number, y1: number, s: number, c
   const p = F.p(x, 0, z);
   post(k, F, x, z, k.world.heightAt(p[0], p[2]) - 0.15, y1, s, col);
 }
-function rail(k: Kit, F: Frame, x: number, W: number, D: number, y: number, col: string) {
+function rail(k: Kit, F: Frame, x: number, W: number, D: number, y: number, col: string, step = 0.28) {
   const g = k.g.plain.setCol(col);
   F.box(g, x, y + 0.95, -D + 0.06, W, 0.07, 0.07);
   for (const q of [-1, 1]) F.box(g, x + q * (W / 2 - 0.04), y + 0.95, -D / 2, 0.07, 0.07, D);
-  for (let t = -W / 2; t <= W / 2; t += 0.28) F.box(g, x + t, y, -D + 0.06, 0.04, 0.95, 0.04);
+  for (let t = -W / 2; t <= W / 2; t += step) F.box(g, x + t, y, -D + 0.06, 0.04, 0.95, 0.04);
 }
 
 function balconies(c: Ctx, s: NonNullable<Spec["balconies"]>) {
@@ -532,7 +560,7 @@ function balconies(c: Ctx, s: NonNullable<Spec["balconies"]>) {
         if (!open(c, w, x, y) || !claim(w, { x0: x - W / 2, x1: x + W / 2, y0: y, y1: y + h }, top)) continue;
         windowQ(k, w.F, x - W / 2 + 0.3, x + W / 2 - 0.3, y + 0.05, y + h - 0.1, -0.03);
         w.F.box(k.g.plain.setCol(col), x, y - 0.18, -D / 2, W, 0.2, D);
-        if (s.rail) rail(k, w.F, x, W, D, y, s.rail);
+        if (s.rail) rail(k, w.F, x, W, D, y, s.rail, y - g0 > 10 ? 1.2 : 0.28);
         else w.F.box(k.g.plain.setCol(col), x, y, -D + 0.04, W, 1, 0.08);
       }
   }
@@ -542,8 +570,8 @@ function balconies(c: Ctx, s: NonNullable<Spec["balconies"]>) {
 function bays(c: Ctx, s: NonNullable<Spec["bays"]>) {
   const { k, b, g0, top } = c, W = s.w ?? 2.8, D = s.d ?? 0.7, from = s.from ?? 1, fl = storeys(c.s, b, g0, top), m = s.mat ?? c.s.wall ?? "brick", q = pick(s.win ?? "pair")!;
   for (const w of pickWalls(c, s.on ?? "front")) {
-    if (w.L < W + 1) continue;
-    const n = s.n ?? Math.floor(w.L / 6);
+    if (w.L < Math.max(W + 1, s.min ?? 0)) continue;
+    const n = s.n ?? Math.max(1, Math.floor(w.L / (s.every ?? 6)));
     for (let i = 0; i < n; i++) {
       const x = (w.L * (i + 0.5)) / n, y1 = s.to !== undefined && s.to < fl.length ? fl[s.to].y : top - 0.3;
       const yb = from === 0 ? c.lo - 1 : fl[Math.min(from, fl.length - 1)].y - 0.2;
@@ -581,6 +609,19 @@ function sign(c: Ctx, g: Sign) {
 }
 
 const list = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+
+/** A roof (or any body) whose corners stand at different heights, with walls down to y0: folded and shed roofs. */
+export function wedge(k: Kit, pts: V3[], y0: number, roof: { mat: MatKey; col: string }, wall: { mat: MatKey; col: string }) {
+  const n = pts.length, cx = pts.reduce((a, p) => a + p[0], 0) / n, cz = pts.reduce((a, p) => a + p[2], 0) / n;
+  const r = k.g[roof.mat].setCol(roof.col), g = k.g[wall.mat].setCol(wall.col);
+  for (let i = 1; i + 1 < n; i++) r.triOut(pts[0], pts[i], pts[i + 1], 0, 1, 0);
+  g.groundFn = isFac(wall.mat) ? SOLID : null;
+  pts.forEach((a, i) => {
+    const b = pts[(i + 1) % n], mx = (a[0] + b[0]) / 2 - cx, mz = (a[2] + b[2]) / 2 - cz, L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    g.quadOut([a[0], y0, a[2]], [b[0], y0, b[2]], b, a, mx, 0, mz, [0, 0, L, 0, L, b[1] - y0, 0, a[1] - y0]);
+  });
+  g.groundFn = null;
+}
 
 /** Build a footprint from its row. generic: buildGeneric, for rows with printed windows. */
 export function buildFromSpec(k: Kit, b: Building, row: Spec, generic?: (k: Kit, b: Building, fk: FacadeKind) => void) {

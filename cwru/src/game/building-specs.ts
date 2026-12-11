@@ -1,6 +1,7 @@
-// What each building really is: one row per footprint (OSM id). building-from-spec.ts draws it. Add a row, not a file.
-// Anything a row leaves out comes from its `kind`'s preset. Sources and what is still a guess: memory/cwru-buildings-system.md.
+// What each real building is: one row per footprint id. The rows are grouped by neighbourhood; a row here wins over the
+// generic box, and a hand-built landmark wins over a row. How to add one: memory/cwru-buildings-system.md.
 import type { Spec } from "./building-from-spec";
+import { CAMPUS_SPECS } from "./building-specs-campus";
+import { UPTOWN_SPECS } from "./building-specs-uptown";
 
-export const SPECS: Record<string, Spec> = {
-};
+export const SPECS: Record<string, Spec> = { ...CAMPUS_SPECS, ...UPTOWN_SPECS };
