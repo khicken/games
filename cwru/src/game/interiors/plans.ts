@@ -5,6 +5,7 @@ import { AMASA, COVENANT, HARKNESS, ROCKEFELLER, SCHMITT, SEVERANCE, STROSACKER 
 import { ADELBERT, BINGHAM, CLAPP, CLARK, CMA, CRAWFORD, DEGRACE, DIVELY, ELDRED, GLENNAN, GUILFORD, GUND, HAYDN, HOVORKA, ISEB, KENT_SMITH, MANDEL, MATHER_HOUSE, MATHER_MEM, MILLIS, MORLEY, NORD, OLIN, SEARS_LIB, SMITH_AW, TOMLINSON, WHITE, WICKENDEN, WOLSTEIN } from "./class";
 import { KSL } from "./ksl";
 import { FRIBLEY, LEUTNER, THINKBOX, VEALE, WYANT } from "./life";
+import { CBG, CMNH, MOCA } from "./museums";
 import { PBL, THWING, TINK } from "./union";
 
 export interface Plan {
@@ -15,7 +16,7 @@ export interface Plan {
   build(b: Builder, name: string, bd: Building): void;
 }
 
-const BY_LANDMARK: Record<string, Plan> = { ksl: KSL, tink: TINK, thwing: THWING, pbl: PBL, severance: SEVERANCE, strosacker: STROSACKER, amasa: AMASA, leutner: LEUTNER, fribley: FRIBLEY, veale: VEALE, sears: THINKBOX, nord: NORD, adelbert: ADELBERT, clark: CLARK, cma: CMA, iseb: ISEB };
+const BY_LANDMARK: Record<string, Plan> = { ksl: KSL, tink: TINK, thwing: THWING, pbl: PBL, severance: SEVERANCE, strosacker: STROSACKER, amasa: AMASA, leutner: LEUTNER, fribley: FRIBLEY, veale: VEALE, sears: THINKBOX, nord: NORD, adelbert: ADELBERT, clark: CLARK, cma: CMA, iseb: ISEB, cmnh: CMNH, cbg: CBG, moca: MOCA };
 const BY_ID: Record<string, Plan> = { w463523483: WYANT, w108445966: SEARS_LIB, w108535176: HOVORKA, w1563671790: ISEB, w108358034: MATHER_HOUSE, r18151393: MATHER_MEM, w108358036: WOLSTEIN };
 const BY_NAME: [RegExp, Plan][] = [
   [/^rockefeller/i, ROCKEFELLER],

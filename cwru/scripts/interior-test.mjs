@@ -244,7 +244,7 @@ await W(A, () => window.__cwru.player.ride(false));
 
 // ---- every building with its own rooms: build it, stand on its floor by the door, and leave ----
 const own = [
-  ["ksl"], ["tink"], ["thwing"], ["pbl"], ["severance"], ["strosacker"], ["amasa"], ["cma"], ["leutner"], ["fribley"], ["veale"], ["sears"], ["nord"], ["adelbert"], ["clark"],
+  ["ksl"], ["tink"], ["thwing"], ["pbl"], ["severance"], ["strosacker"], ["amasa"], ["cma"], ["leutner"], ["fribley"], ["veale"], ["sears"], ["nord"], ["adelbert"], ["clark"], ["cmnh"], ["cbg"], ["moca"],
   [/^schmitt/i], [/^rockefeller b/i], [/^harkness/i], [/church of the covenant/i], [/^wyant/i], [/^hovorka/i], [/^sears library/i], [/^bingham/i], [/^guilford/i], [/susi/i], [/^smith house/i], [/gund/i],
 ];
 for (const [key] of own) {
