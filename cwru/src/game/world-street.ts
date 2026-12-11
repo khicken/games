@@ -266,22 +266,68 @@ function signalPole(k: Kit, lens: Kit, arm: number, heads: number, green: boolea
   k.box(0.1, 0.16, 0.08, 0, 1.1, -0.16, 0xd5b52f);
 }
 function carGeo(suv: boolean) {
-  // white body (tinted per instance), dark glass and tyres; front = local -z
-  const k = new Kit(), W = 0xffffff, G = 0x1b2026, T = 0x0f1011, L = suv ? 4.7 : 4.6, H = suv ? 0.95 : 0.7, w = suv ? 1.9 : 1.8;
-  k.box(w, H, L, 0, 0.32 + H / 2, 0, W);
-  k.box(w - 0.12, suv ? 0.72 : 0.5, suv ? 2.9 : 2.3, 0, 0.32 + H + (suv ? 0.36 : 0.25), suv ? 0.35 : 0.2, W);
-  // glass band around the cabin
-  k.box(w - 0.08, suv ? 0.5 : 0.36, suv ? 2.7 : 2.0, 0, 0.32 + H + (suv ? 0.33 : 0.21), suv ? 0.35 : 0.2, G);
-  k.box(w - 0.2, suv ? 0.55 : 0.42, 0.06, 0, 0.32 + H + 0.26, suv ? -1.08 : -0.95, G, 0, suv ? -0.2 : -0.55);
-  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const t = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 10);
-    t.rotateZ(Math.PI / 2);
-    t.translate(x * (w / 2 - 0.1), 0.33, z * (L / 2 - 0.85));
-    k.add(t, T);
+  // side profile swept across the width, glass house tapering in to a painted roof; tinted per instance (white =
+  // paint), dark parts stay dark; front = local -z
+  const k = new Kit(), W = 0xffffff, G = 0x10151b, T = 0x0c0d0e, w = suv ? 1.9 : 1.8, h = w / 2;
+  const tri = (P: number[][], faces: number[][], c: number) => {
+    const pos: number[] = [];
+    for (const q of faces) for (let i = 1; i + 1 < q.length; i++) pos.push(...P[q[0]], ...P[q[i]], ...P[q[i + 1]]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    k.add(g, c);
+  };
+  // lower body: [z, y] round the side, nose first; shoulders pinch in a little at the top edge
+  const R = suv
+    ? [[-2.32, 0.34], [-2.36, 0.62], [-2.28, 0.86], [-2.0, 0.98], [-1.0, 1.06], [2.2, 1.1], [2.34, 0.95], [2.36, 0.5], [2.28, 0.34]]
+    : [[-2.3, 0.28], [-2.36, 0.5], [-2.26, 0.68], [-1.9, 0.79], [-0.95, 0.9], [1.45, 0.96], [2.2, 0.93], [2.34, 0.8], [2.35, 0.45], [2.26, 0.28]];
+  const n = R.length, hw = R.map(([, y]) => (y > 0.75 ? h - 0.05 : h));
+  const P: number[][] = [...R.map(([z, y], i) => [-hw[i], y, z]), ...R.map(([z, y], i) => [hw[i], y, z])];
+  const L: number[] = [], Rr: number[] = [], skin: number[][] = [];
+  for (let i = 0; i < n; i++) {
+    L.push(i);
+    Rr.unshift(n + i);
+    const j = (i + 1) % n;
+    skin.push([j, i, n + i, n + j]);
   }
-  k.box(w - 0.3, 0.12, 0.03, 0, 0.32 + H * 0.6, -L / 2 - 0.01, 0xf4f1df); // headlights strip
-  k.box(w - 0.3, 0.1, 0.03, 0, 0.32 + H * 0.7, L / 2 + 0.01, 0x8a1010); // tail lights
-  k.box(w + 0.02, 0.14, L + 0.04, 0, 0.36, 0, 0x2a2c2e); // bumpers / sills
+  tri(P, [L.slice().reverse(), Rr.slice().reverse(), ...skin.map((q) => q.slice().reverse())], W);
+  // glass house
+  const [z0, z1, z2, z3, yb, yt] = suv ? [-1.05, -0.42, 1.95, 2.24, 1.05, 1.68] : [-1.0, -0.3, 0.95, 1.72, 0.9, 1.4], wb = h - 0.07, wt = h - (suv ? 0.2 : 0.26);
+  const H = [[-wb, yb, z0], [wb, yb, z0], [wb, yb, z3], [-wb, yb, z3], [-wt, yt, z1], [wt, yt, z1], [wt, yt, z2], [-wt, yt, z2]];
+  tri(H, [[4, 5, 1, 0], [5, 6, 2, 1], [6, 7, 3, 2], [7, 4, 0, 3]], G);
+  // roof skin and pillars
+  const e = 0.015, Q = [[-wt - e, yt, z1 - 0.05], [wt + e, yt, z1 - 0.05], [wt + e, yt, z2 + 0.06], [-wt - e, yt, z2 + 0.06], [-wt + 0.08, yt + 0.06, z1 + 0.12], [wt - 0.08, yt + 0.06, z1 + 0.12], [wt - 0.08, yt + 0.06, z2 - 0.1], [-wt + 0.08, yt + 0.06, z2 - 0.1]];
+  tri(Q, [[7, 6, 5, 4], [4, 5, 1, 0], [5, 6, 2, 1], [6, 7, 3, 2], [7, 4, 0, 3]], W);
+  const mid = (z1 + z2) / 2 + 0.1;
+  for (const s of [-1, 1]) {
+    k.limb(v3(s * wb, yb, z0), v3(s * wt, yt, z1), 0.035, 0.03, 4, W);
+    k.limb(v3(s * wb, yb, z3), v3(s * wt, yt, z2), 0.06, 0.05, 4, W);
+    k.limb(v3(s * (wb + 0.005), yb, mid), v3(s * (wt + 0.005), yt, mid), 0.035, 0.03, 4, T);
+    k.box(0.16, 0.1, 0.12, s * (h + 0.04), yb + 0.06, z0 + 0.42, W); // mirror
+    k.box(0.012, 0.03, 0.14, s * h, 0.78, 0.35, 0x3a3d40); // door pull
+    k.box(0.02, 0.09, 3.0, s * (h + 0.004), R[0][1] + 0.05, 0, T); // sill
+    k.box(0.42, 0.12, 0.05, s * (h - 0.3), suv ? 0.8 : 0.63, suv ? -2.33 : -2.31, 0xe9ecee, s * -0.25); // headlight
+    k.box(0.34, 0.14, 0.04, s * (h - 0.24), suv ? 0.88 : 0.77, 2.345, 0x8c0f12); // tail light
+  }
+  k.box(w - 1.0, 0.16, 0.03, 0, suv ? 0.72 : 0.52, -2.365, 0x0d0e10); // grille
+  k.box(0.32, 0.15, 0.02, 0, suv ? 0.7 : 0.6, 2.365, 0xd9dbdc); // plate
+  k.box(w - 0.1, 0.12, 0.03, 0, R[0][1] + 0.06, 2.34, 0x1a1b1c);
+  k.box(w - 0.1, 0.12, 0.03, 0, R[0][1] + 0.06, -2.33, 0x1a1b1c);
+  for (const x of [-1, 1])
+    for (const z of [-1.42, 1.42]) {
+      const a = new THREE.CylinderGeometry(0.4, 0.4, 0.02, 12);
+      a.rotateZ(Math.PI / 2);
+      a.translate(x * (h - 0.002), 0.4, z);
+      k.add(a, 0x060607); // arch shadow
+      const t = new THREE.CylinderGeometry(0.335, 0.335, 0.22, 12);
+      t.rotateZ(Math.PI / 2);
+      t.translate(x * (h - 0.085), 0.335, z);
+      k.add(t, T);
+      const r = new THREE.CylinderGeometry(0.2, 0.22, 0.02, 8);
+      r.rotateZ(Math.PI / 2);
+      r.translate(x * (h + 0.03), 0.335, z);
+      k.add(r, 0x8f9499);
+    }
   return k.build();
 }
 const PAINT = [0xe9e9e6, 0xe9e9e6, 0x1a1b1d, 0x1a1b1d, 0x6b6e72, 0x6b6e72, 0xb4b8bc, 0xb4b8bc, 0x1f3c72, 0x8e1b1b, 0x2d4a3a, 0xa89a80, 0x5a3b2a, 0x9aa7b8];
