@@ -22,6 +22,7 @@ function leutner(b: Builder) {
   for (const a of [x0, x0 / 3, x1 / 3]) {
     b.vault("plaster", "#fbf8f1", a, a + b.W / 3, 2.5, d, H - 1.5, 1.45, false, 10);
     b.lunette("plaster", "#f4efe4", a, a + b.W / 3, 2.5, 1, H - 1.5, 1.45);
+    b.lunette("plaster", "#f4efe4", a, a + b.W / 3, 2.5, 0, H - 1.5, 1.45);
   }
   b.rectV("plaster", "#f4efe4", 0, H - 1.5, 2.49, b.W, 1.5, 1);
   for (const x of [x0 / 3, x1 / 3]) {
@@ -48,7 +49,7 @@ function leutner(b: Builder) {
   b.disc("plaster", "#f4efe4", cx, cz, 3.4, 2.8, 0, false);
   b.arc("light", "#fff0cf", cx, cz, 2.8, 0, Math.PI * 2, 2.74, 2.78, 0.1, false, 24);
   b.light(cx, cz, 6, 0.5, false, 2.7);
-  b.sign("Local · Organic · Seasonal", "", "#f4efe4", "#2a2d2b", cx, 1.75, cz - 3.0, 2.6, 1);
+  b.hang("Local · Organic · Seasonal", "", cx, 1.9, cz - 3.0, 2.6, "x", "#f4efe4", "#2a2d2b", 2.8);
   b.sign("Stir Fry", "", "#ffffff", "#d2691e", cx, 2.88, cz - 3.56, 3, 1);
   b.npc(cx - 1.2, cz - 1.9, 1, "Stir fry chef", false, 0, ["Chicken or tofu? Spicy?", "Fresh batch in two minutes."]);
   b.npc(cx + 1.6, cz - 1.6, 1, "Dining staff");
@@ -224,6 +225,7 @@ function veale(b: Builder) {
   b.sign("GO SPARTANS", "", "#ffffff", "#1d3a6b", (za + zb) / 2, 2.36, x0 + 0.06, 6, 2);
   for (let i = 0; i < 4; i++) {
     b.box("wood", "#b98b5a", cx, 0, d - 0.6 - i * 0.8, 22, (4 - i) * 0.4, 0.8);
+    if (i < 2) for (const s of [-11, 11]) b.rail(cx + s, d - 1 - i * 0.8, cx + s, d - 0.2 - i * 0.8, (4 - i) * 0.4, "bars", "#2d3136", 0.9);
     for (let x = cx - 10; x < cx + 10; x += 2) b.stations.push({ kind: "sit", x, z: d - 0.9 - i * 0.8, y: (4 - i) * 0.4, r: 0.8, label: "Sit", yaw: 0 });
   }
   // ---- lobby strip at the doors: turnstile desk, trophy case, the pool sign
@@ -477,7 +479,7 @@ export function house(b: Builder, name: string, brick: boolean) {
       if (open) {
         gaps.push([c, 1.0]);
         double(b, a, w, zDoor, s, RL, win);
-      } else b.woodDoor(c, zDoor - s * 0.1, s > 0 ? 1 : 0, 0.95, 2.1);
+      } else b.woodDoor(c, zDoor - s * 0.1, s > 0 ? 1 : 0, 0.95, 2.1, 0, "Somebody lives here. It's locked.");
       if (b.signs.length < 10) b.sign(String(num), "", "#ffffff", "#0a304e", c + 0.85, 1.6, zDoor - s * 0.12, 0.34, s > 0 ? 1 : 0);
       num++;
     }
@@ -490,6 +492,9 @@ export function house(b: Builder, name: string, brick: boolean) {
     row(zc0, -1, false);
     b.partX(L, x0, x1, [[x0 + (mid + 0.5) * w, w - 0.6]], "#f1ead9");
   } else b.partX(zc0, x0, x1, [[Math.max(x0 + 2, Math.min(x1 - 2, 0)), 2.6]], "#f1ead9");
+  b.corridorEnd(zc0 + CW / 2, x0, 2, CW);
+  b.corridorEnd(zc0 + CW / 2, x1, 3, CW);
+  if (L <= 6) x1 > -x0 ? b.corridorEnd(L / 2, x1, 3, 2.6) : b.corridorEnd(L / 2, x0, 2, 2.6);
   // ---- lounge
   const side = x1 > -x0 ? 1 : -1;
   const lx = side > 0 ? Math.min(x1 - 3, 4.6) : Math.max(x0 + 3, -4.6), lz = Math.min(L - 1.6, 3.4);

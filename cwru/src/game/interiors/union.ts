@@ -51,8 +51,9 @@ function tink(b: Builder) {
   // ---- mezzanine: along the back and the left
   b.slab("stripe", "#c8c2ba", x0, d - 8, x1, d, M, 0.6, "#fafaf8", "#f6f5f2");
   b.slab("stripe", "#c8c2ba", 12, 8, x1, d - 8, M, 0.6, "#fafaf8", "#f6f5f2");
-  b.rail(x0 + 3, d - 8, 9.9, d - 8, M, "glass", "#e8eaec");
-  b.rail(12, 8, 12, 12.4, M, "glass", "#e8eaec");
+  b.rail(x0 + 3, d - 8, 12, d - 8, M, "glass", "#e8eaec");
+  b.rail(12, 8, 12, 13, M, "glass", "#e8eaec");
+  b.rail(12, 18.4, 12, d - 8, M, "glass", "#e8eaec");
   b.rail(12, 8, x1, 8, M, "glass", "#e8eaec");
   b.sign("Kent H. & Thelma G. Smith Commons", "", "#51606b", "#fafaf8", -4, M - 0.68, d - 8, 6.4, 1);
   b.m("light", "#dfeaff").box(-5, M - 0.66, d - 8.1, 30, 0.05, 0.1);
@@ -63,6 +64,7 @@ function tink(b: Builder) {
     const x = sx0 + i * tw;
     b.box("wood", "#e6c79a", x + tw / 2, 0, 13.0 + 2.7, tw, h, 5.4);
     b.m("furn", "#c09868").box(x + 0.03, h - 0.05, 15.7, 0.06, 0.05, 5.4);
+    if (i > 0) for (const z of [13.07, 18.33]) b.rail(x, z, x + tw, z, h, "wall", "#fafaf8", 0.85);
     if (i > 0 && i < 9) for (const z of [14, 15.4, 16.8, 18]) b.stations.push({ kind: "sit", x: x + 0.3, z, y: h, r: 0.8, label: "Sit", yaw: Math.PI / 2 });
   }
   b.npc(sx0 + 2.4 * tw, 14.2, 3, student(b), true, (2 * M) / n + 0.02, ["The steps are the best seat on campus.", "Waiting for my Choolaah order.", "You can see the whole field from here."]);
@@ -300,11 +302,15 @@ function pbl(b: Builder) {
   b.npc(6.2, 11.2, 1, "Reception", false, 0, ["Yes, Frank Gehry. Yes, the walls really do that.", "The classrooms are the ovals upstairs.", "Nobody finds their room on the first day."]);
   b.sign("Weatherhead School of Management", "", "#ffffff", "#2b3036", 6.5, 3.0, 15.7, 4.4, 1);
   b.box("plaster", W, 6.5, 0, 16, 6, 4.4, 0.6);
-  // ---- the curved opening to the lower level, with the row of flags
+  // ---- the round parapet with the row of flags (over the lower level in the real one; a sitting circle here)
   const cx = -9, cz = 19.5, r = 4.2;
-  b.disc("concrete", "#8f8c86", cx, cz, r - 0.2, 0.006, 0, true, 30);
-  b.arc("plaster", W, cx, cz, r, 0, Math.PI * 2, 0, 1.05, 0.28, true, 22);
-  b.arc("metal", "#c9ced2", cx, cz, r, 0, Math.PI * 2, 1.12, 1.17, 0.06, false, 30);
+  b.disc("carpet", "#24335c", cx, cz, r - 0.2, 0.006, 0, true, 30);
+  const ga = -Math.PI * 0.43, gb = Math.PI * 1.36; // open toward the doors
+  b.arc("plaster", W, cx, cz, r, ga, gb, 0, 1.05, 0.28, true, 22);
+  b.arc("fabric", "#b58a5a", cx, cz, r - 0.55, Math.PI * 0.05, Math.PI * 0.95, 0, 0.44, 0.6, true, 14);
+  for (const a of [0.25, 0.5, 0.75]) b.stations.push({ kind: "sit", x: cx + Math.cos(Math.PI * a) * 2.9, z: cz + Math.sin(Math.PI * a) * 2.9, y: 0, r: 0.9, label: "Sit", yaw: Math.PI });
+  b.rtable(cx, cz + 0.6, 0.6, 0.42, "#f4f2ee");
+  b.arc("metal", "#c9ced2", cx, cz, r, ga, gb, 1.12, 1.17, 0.06, false, 30);
   const flags: [string, string, string][] = [["#b22234", "#ffffff", "#3c3b6e"], ["#ff9933", "#ffffff", "#138808"], ["#de2910", "#de2910", "#ffde00"], ["#006847", "#ffffff", "#ce1126"], ["#002395", "#ffffff", "#ed2939"], ["#000000", "#dd0000", "#ffce00"], ["#009b3a", "#fedf00", "#002776"], ["#ffffff", "#bc002d", "#ffffff"], ["#008751", "#ffffff", "#008751"], ["#c60b1e", "#ffc400", "#c60b1e"]];
   flags.forEach((f, i) => {
     const a = -Math.PI * 0.42 + (i / (flags.length - 1)) * Math.PI * 0.84;
