@@ -602,6 +602,7 @@ function iseb(k: Kit, b: Building) {
   F.box(pg.setCol("#f2f3f3"), 0, g0 + GH, -hz - GD / 2 - 1, GW + 5, 0.6, GD + 5); // canopy slab
   colBox(k, F, 0, -hz - GD / 2 + 0.75, GW, GD + 1.5, g0 - 0.5, g0 + GH + 0.6);
   F.box(k.g.dark.setCol("#1c242b"), 0, g0, -hz - GD - 0.15, 5, 3.2, 0.3); // doors
+  landmarkDoor(k, F, b, 0, -hz - GD - 0.3, g0);
   k.lights.push({ ...xyz(F.p(0, g0 + 3.4, -hz - GD - 1.2)), r: 3.2, color: "#fff0d8" });
   signAt(k, F, 0, g0 + GH + 0.3, -hz - GD - 3.52, (GW + 5) * 0.85, 0.5, [{ text: "SUSI INTERDISCIPLINARY RESEARCH BUILDING", size: 0.62, y: 0.55, weight: "600", family: "Helvetica, Arial, sans-serif" }], "#003071", "#f2f3f3");
   // Kelvin & Eleanor Smith Foundation Terrace: a pale stone deck in front of the gateway (only where the ground is

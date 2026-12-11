@@ -10,7 +10,7 @@ import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
-import { buildingDoors, landmarkDoors } from "./doors";
+import { buildingDoors, drawnDoors, landmarkDoors, settleDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { addLampLight, bakeLampMap } from "./render-lamps";
 
@@ -365,6 +365,8 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     console.warn("street details failed", e);
   }
 
+  settleDoors(kit);
+  if (process.env.NODE_ENV !== "production") (world as unknown as { drawnDoors?: unknown }).drawnDoors = drawnDoors(kit);
   setWallGround(null);
   yield;
   yield* bakeNightLight(kit, world);

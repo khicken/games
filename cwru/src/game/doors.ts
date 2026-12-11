@@ -6,7 +6,7 @@
 //   doorsOf(world, b)                        the building's real entrances on its wall line, main first
 //   buildingDoors(k, b, { look: false })     registers them all, with steps, but draws no door leaves (you draw them)
 //   buildingDoors(k, b)                      same, drawn
-import type { Building, World, XZ } from "./contracts";
+import type { Building, Collider, World, XZ } from "./contracts";
 import { DOOR_KINDS, DOORS, type DoorKind } from "./data/doors";
 import { Frame } from "./buildings-geo";
 import type { Kit, KitDoor } from "./buildings-kit";
@@ -81,7 +81,9 @@ export function doorsOf(world: World, b: Building): DoorSpec[] {
   const edges = edgesOf(b);
   const at = buildingAt(world);
   const out: DoorSpec[] = [];
+  const B = world.data.bounds;
   for (const [x, z, deg, w, kind, fl, rise] of rows) {
+    if (x < B.minX + 16 || x > B.maxX - 16 || z < B.minZ + 16 || z > B.maxZ - 16) continue; // past the edge of the map
     let nx = Math.sin((deg * Math.PI) / 180), nz = -Math.cos((deg * Math.PI) / 180);
     let px = x, pz = z, wide = w;
     const free = (fl & 4) !== 0;
@@ -117,12 +119,22 @@ export function hasInside(b: Building): boolean {
   return Math.abs(signedArea(b.poly)) > (b.name ? 20 : 28);
 }
 
+const probe = { x: 0, y: 0, z: 0 };
+/** A tree trunk, parked car, fence... on this spot? (asked before the buildings are up) */
+function inTheWay(world: World, x: number, z: number) {
+  probe.x = x;
+  probe.z = z;
+  probe.y = world.heightAt(x, z) + 0.02;
+  return world.collide(probe as Parameters<World["collide"]>[0], 0.45, 1.6);
+}
+
 /** No entrance known: the wall spot that best faces a nearby path, street or plaza with open, level ground in front. */
 function guess(world: World, b: Building): DoorSpec | null {
   const edges = edgesOf(b);
   if (!edges.length) return null;
   const at = buildingAt(world);
   const maxL = Math.max(...edges.map((e) => e.l));
+  const B = world.data.bounds;
   let best: { x: number; z: number; e: Edge } | null = null, bs = -Infinity;
   for (const e of edges) {
     if (e.l < Math.min(2, maxL)) continue;
@@ -136,6 +148,9 @@ function guess(world: World, b: Building): DoorSpec | null {
         clear = o;
       }
       if (clear < 1.4) continue;
+      // past the edge of the map, or behind a tree, parked car or fence
+      if (x + nx * 3 < B.minX + 30 || x + nx * 3 > B.maxX - 30 || z + nz * 3 < B.minZ + 30 || z + nz * 3 > B.maxZ - 30) continue;
+      const blocked = inTheWay(world, x + nx * 1.1, z + nz * 1.1) || inTheWay(world, x + nx * 2.2, z + nz * 2.2);
       let top = -Infinity, low = Infinity;
       for (const s of [-0.9, 0, 0.9])
         for (const o of [0.3, 1.1]) {
@@ -154,7 +169,7 @@ function guess(world: World, b: Building): DoorSpec | null {
           break;
         }
       }
-      const sc = -path * 0.22 - (top - low) * 2 - Math.max(0, out - top) * 1.5 - Math.max(0, top - out - 0.3) * 0.6 - (4.5 - clear) * 0.9 + (Math.min(e.l, 14) / Math.min(14, maxL)) * 1.4 - Math.abs(t / e.l - 0.5) * 0.8;
+      const sc = -path * 0.22 - (top - low) * 2 - Math.max(0, out - top) * 1.5 - Math.max(0, top - out - 0.3) * 0.6 - (4.5 - clear) * 0.9 + (Math.min(e.l, 14) / Math.min(14, maxL)) * 1.4 - Math.abs(t / e.l - 0.5) * 0.8 - (blocked ? 6 : 0);
       if (sc > bs) (bs = sc), (best = { x, z, e });
     }
   }
@@ -257,7 +272,7 @@ export function buildDoor(k: Kit, b: Building, d: DoorSpec, o: { look?: boolean;
     let seed = 0;
     for (let i = 0; i < b.id.length; i++) seed = (seed * 31 + b.id.charCodeAt(i)) >>> 0;
     drawDoor(k, F, d, { trim: b.trim, seed });
-    if (o.canopy ?? (d.main && d.kind.startsWith("glass"))) F.box(k.g.plain.setCol("#3a3f45"), 0, 3.2, -0.85, d.w + 1.1, 0.2, 1.7);
+    if (o.canopy ?? (d.main && d.kind.startsWith("glass") && !b.features?.includes("granite"))) F.box(k.g.plain.setCol("#3a3f45"), 0, 3.2, -0.85, d.w + 1.1, 0.2, 1.7);
     if (d.main || d.known) k.lights.push({ x: mx + nx * 0.9, y: y + 2.9, z: mz + nz * 0.9, r: d.main ? 2.4 : 1.5, color: "#ffd59a" });
   }
   k.doors.push({ x: mx + nx * 0.5, z: mz + nz * 0.5, y, ground: W.heightAt(mx + nx * 0.5, mz + nz * 0.5), nx, nz, name: b.name, steps, bid: b.id, main: d.main, w: d.w, kind: d.kind });
@@ -290,17 +305,104 @@ export function landmarkDoors(k: Kit, b: Building, i0: number) {
     if (!own.length) buildingDoors(k, b);
     return;
   }
+  // a model that fills in with buildGeneric has the real doors already: the portico or tower it then builds in front
+  // of one (landmarkDoor: no kind) takes over that door
+  const gone = new Set<KitDoor>();
+  for (const m of own) {
+    if (m.kind) continue;
+    for (const d of own) {
+      if (!d.kind || m.nx * d.nx + m.nz * d.nz < 0.8) continue;
+      const rx = m.x - d.x, rz = m.z - d.z;
+      const out = rx * d.nx + rz * d.nz, side = Math.abs(rx * d.nz - rz * d.nx);
+      if (out < -2 || out > 12 || side > 5) continue;
+      gone.add(d);
+      m.kind = "model";
+      m.w = Math.max(m.w ?? 0, d.w ?? 0);
+    }
+    // a monument sign or the like, well below the ground
+    if (m.y < m.ground - 1.1) gone.add(m);
+  }
   let main: KitDoor | null = null;
   for (const s of specs) {
-    let hit = own.find((d) => Math.hypot(d.x - s.x, d.z - s.z) < Math.max(3.5, s.w) && d.nx * s.nx + d.nz * s.nz > 0.3);
+    const near = (d: KitDoor) => !gone.has(d) && d.nx * s.nx + d.nz * s.nz > 0.3;
+    let hit = own.find((d) => near(d) && Math.hypot(d.x - s.x, d.z - s.z) < Math.max(3.5, s.w));
+    // the model's own front door stands in for a mapped one behind it
+    hit ??= own.find((d) => near(d) && d.kind === "model" && Math.hypot(d.x - s.x, d.z - s.z) < 14);
     if (hit) hit.w = Math.max(hit.w ?? 0, s.w);
-    // the model's own front door stands in for a mapped main one farther out (a portico in front of the wall)
-    else if (s.main && (hit = own.find((d) => d.main && Math.hypot(d.x - s.x, d.z - s.z) < 14 && d.nx * s.nx + d.nz * s.nz > 0.7))) hit.w = Math.max(hit.w ?? 0, s.w);
     else {
-      buildDoor(k, b, { ...s, main: s.main });
+      buildDoor(k, b, s);
       hit = k.doors[k.doors.length - 1];
     }
     if (s.main) main = hit;
   }
+  if (gone.size) k.doors.splice(i0, k.doors.length - i0, ...k.doors.slice(i0).filter((d) => !gone.has(d)));
   if (main) for (const d of k.doors.slice(i0)) if (d.bid === b.id) d.main = d === main;
+}
+
+/** Once every building stands: a door whose spot ended up inside something solid (a portico's piers, a thicker model
+ *  wall) is used from the first free spot in front of it; one with no free spot at all is given up. */
+export function settleDoors(k: Kit) {
+  const C = 8, grid = new Map<number, Collider[]>(), key = (i: number, j: number) => (i + 2000) * 5000 + j + 2000;
+  const want = new Set<number>();
+  for (const d of k.doors) for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) want.add(key(Math.floor(d.x / C) + a, Math.floor(d.z / C) + c));
+  for (const c of k.colliders)
+    for (let i = Math.floor(c.minX / C); i <= Math.floor(c.maxX / C); i++)
+      for (let j = Math.floor(c.minZ / C); j <= Math.floor(c.maxZ / C); j++) {
+        const q = key(i, j);
+        if (!want.has(q)) continue;
+        const l = grid.get(q);
+        if (l) l.push(c);
+        else grid.set(q, [c]);
+      }
+  const R = 0.32;
+  const at = (x: number, z: number, y: number) => {
+    let floor = k.world.heightAt(x, z), hit = false;
+    const l = grid.get(key(Math.floor(x / C), Math.floor(z / C))) ?? [];
+    const on = (c: Collider) => x > c.minX - R && x < c.maxX + R && z > c.minZ - R && z < c.maxZ + R;
+    for (const c of l) if (c.maxY <= y + 0.45 && c.maxY > floor && on(c)) floor = c.maxY;
+    const base = Math.max(y, floor);
+    for (const c of l) if (c.maxY > base + 0.45 && c.minY < base + 1.6 && on(c)) hit = true;
+    return hit ? NaN : floor;
+  };
+  const bad = new Set<KitDoor>();
+  for (const d of k.doors) {
+    if (!d.bid) continue;
+    d.y = Math.max(d.y, d.ground);
+    let first = -1, y = d.y;
+    for (let o = 0.2; o < 6; o += 0.2) {
+      const f = at(d.x + d.nx * o, d.z + d.nz * o, y);
+      if (Number.isNaN(f) || Math.abs(f - d.y) > 1.3) continue;
+      first = o;
+      y = f;
+      break;
+    }
+    if (first < 0) bad.add(d);
+    else if (first > 1) {
+      const out = first - 0.32; // from the old door to the face of what stands in front
+      d.x += d.nx * out;
+      d.z += d.nz * out;
+      d.y = Math.max(y, k.world.heightAt(d.x, d.z));
+      if (d.kind && d.kind !== "model") drawDoor(k, new Frame(d.x - d.nx * 0.5, d.y, d.z - d.nz * 0.5, Math.atan2(-d.nx, -d.nz)), { kind: d.kind as DoorKind, w: d.w ?? 1.1, main: d.main });
+    }
+  }
+  if (!bad.size) return;
+  if (process.env.NODE_ENV !== "production") for (const d of bad) console.info("door blocked:", d.name ?? d.bid, d.x.toFixed(1), d.z.toFixed(1));
+  const keep = k.doors.filter((d) => !bad.has(d));
+  k.doors.length = 0;
+  k.doors.push(...keep);
+}
+
+/** Dev check (doors-test): door-sized dark panels standing on the ground that no entrance belongs to. */
+export function drawnDoors(k: Kit): { x: number; z: number }[] {
+  const p = k.g.dark.p, n = k.g.dark.n, out: { x: number; z: number }[] = [];
+  for (let i = 0; i + 18 <= p.length; i += 18) {
+    if (Math.abs(n[i + 1]) > 0.1 || n[i] !== n[i + 9]) continue;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let q = i; q < i + 18; q += 3) (x0 = Math.min(x0, p[q])), (x1 = Math.max(x1, p[q])), (y0 = Math.min(y0, p[q + 1])), (y1 = Math.max(y1, p[q + 1])), (z0 = Math.min(z0, p[q + 2])), (z1 = Math.max(z1, p[q + 2]));
+    const w = Math.hypot(x1 - x0, z1 - z0), h = y1 - y0, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+    if (w < 0.8 || w > 5.5 || h < 2 || h > 6.5 || h < w * 0.6 || Math.abs(y0 - k.world.heightAt(x + n[i] * 0.6, z + n[i + 2] * 0.6)) > 1.4) continue;
+    if (k.doors.some((d) => d.bid && Math.hypot(d.x - x, d.z - z) < 2 + (d.w ?? 2) / 2)) continue;
+    if (!out.some((d) => Math.hypot(d.x - x, d.z - z) < 1.5)) out.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+  }
+  return out;
 }
