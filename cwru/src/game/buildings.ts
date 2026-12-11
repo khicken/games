@@ -5,7 +5,7 @@ import type { Building, BuildingStyle, Buildings, Collider, LandmarkId, Quality,
 import { buildFeatures, nameSign } from "./buildings-features";
 import { Frame, Geo } from "./buildings-geo";
 import { glassTick, RoomBook } from "./buildings-glass";
-import { band, cap, FACADES, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
+import { band, cap, FACADES, groundRange, makeMats, MAT_KEYS, newKit, patchSnow, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea, wings, type OBB, type Wing } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
@@ -29,7 +29,7 @@ const TINTS: Record<FacadeKind, string[]> = {
   modern: ["#ffffff", "#f0f2f4", "#e9e4da", "#dfe4ea"],
   glass: ["#ffffff", "#eaf2f6", "#e2ebee"],
   concrete: ["#ffffff", "#f2efe8", "#e4e2dc"],
-  house: ["#ffffff", "#f4ecd8", "#dfe8ee", "#e9e2cf", "#d6e2d2", "#f2dccb", "#c9d6e3"],
+  house: ["#f4f2ea", "#dcc89c", "#9aa9b4", "#d8ceb4", "#a2a38e", "#b79a7c", "#c9c6bd", "#8f7a66", "#f4f2ea"],
   garage: ["#ffffff", "#ecebe6"],
   gothic: ["#ffffff", "#f4e6de", "#fff2ea"],
   georgian: ["#ffffff", "#f6e6dc", "#ffeee2"],
@@ -71,7 +71,10 @@ function facadeFor(b: Building, r: () => number): FacadeKind {
   const v = r();
   switch (b.kind) {
     // University Circle is a mix of 1900s Georgian, postwar brick slabs and recent brick: vary the anonymous ones
-    case "brick": return v < 0.4 ? "brick" : v < 0.65 ? "midcentury" : v < 0.85 && b.height < 16 ? "georgian" : "modbrick";
+    // ...but the small nameless ones are the frame houses of Little Italy, Hessler and the Heights: mostly clapboard
+    case "brick":
+      if (!b.name && b.height < 11 && Math.abs(signedArea(b.poly)) < 260 && v < 0.75) return "house";
+      return v < 0.4 ? "brick" : v < 0.65 ? "midcentury" : v < 0.85 && b.height < 16 ? "georgian" : "modbrick";
     case "stone": case "church": return "stone";
     case "modern": return v < 0.4 ? "modern" : v < 0.7 ? "concrete" : "buff";
     case "glass": return "glass";
@@ -87,6 +90,9 @@ function facadeFor(b: Building, r: () => number): FacadeKind {
 function slateTint(fk: FacadeKind) {
   return fk === "georgian" ? "#d9d3cc" : "#e8e4d6";
 }
+
+// Asphalt shingles on houses (times the slate texture): grey, brown, faded green, charcoal.
+const HOUSE_ROOFS = ["#a5a19b", "#a08672", "#8f9488", "#77736f", "#8c7a6c"];
 
 function hash(s: string) {
   let h = 2166136261;
@@ -149,15 +155,15 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const ws = split && split.cover > 0.78 ? split.wings : [];
   if (onObb) {
     // Pitched roof on the oriented rectangle.
-    const rh = b.roofHeight ?? Math.min(ob.W * 0.42, 9);
+    const rh = b.roofHeight ?? Math.min(ob.W * 0.42, 9), shingle = HOUSE_ROOFS[(r() * HOUSE_ROOFS.length) | 0];
     roofTop = top + rh;
-    pitchedRoof(k, ob, top, rh, b.roof === "hip", fk === "house" ? r() < 0.5 ? "#4b4f57" : "#5d4a3e" : b.style ? slateTint(fk) : "#3f434a", g.setCol(wallCol), fac, vBase, uOff, vs);
+    pitchedRoof(k, ob, top, rh, b.roof === "hip", b.style ? slateTint(fk) : shingle, g.setCol(wallCol), fac, vBase, uOff, vs);
     cap(k.g.plain.setCol("#3a3a3a"), outer, holes, top - 0.05);
   } else if (ws.length) {
     const wMax = Math.max(...ws.map((w) => w.W));
     const rh = b.roofHeight ?? Math.min(wMax * 0.42, 9);
     roofTop = top + rh;
-    const col = fk === "house" ? (r() < 0.5 ? "#4b4f57" : "#5d4a3e") : b.style ? slateTint(fk) : "#3f434a";
+    const col = b.style ? slateTint(fk) : HOUSE_ROOFS[(r() * HOUSE_ROOFS.length) | 0];
     for (const w of ws) pitchedRoof(k, w, top, (rh * w.W) / wMax, b.roof === "hip", col, g.setCol(wallCol), fac, vBase, uOff, vs, w, w.W > 6.5 && b.features?.includes("coping") ? trim : undefined);
     cap(k.g.roofFlat.setCol("#8d8a86"), outer, holes, top - 0.05);
   } else if (pitched || b.roof === "hip") {
@@ -377,6 +383,8 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   yield;
   try {
     buildStreetDetails(kit);
+    // carved names sit on stone that weathers: the sign panel takes the same treatment
+    for (const o of kit.extra) if (o.name === "bld-signs") patchSnow((o as THREE.Mesh).material as THREE.MeshStandardMaterial);
   } catch (e) {
     console.warn("street details failed", e);
   }

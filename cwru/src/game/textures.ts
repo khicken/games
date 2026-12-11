@@ -114,12 +114,16 @@ export function grassTexture(): THREE.CanvasTexture {
 
 /** Concrete sidewalk with expansion joints every 1.5 m. One tile = 3 m. */
 export function pathTexture(): THREE.CanvasTexture {
-  return make("path", 256, 3, (g, n, r) => {
+  return make("path2", 256, 3, (g, n, r) => {
     g.fillStyle = "#b9b4aa";
     g.fillRect(0, 0, n, n);
     blotch(g, n, r, 10, 50, "rgba(150,145,135,1)", 0.35);
+    for (const [x, y, k] of [[0, 0, 0.07], [n / 2, n / 2, 0.04], [0, n / 2, 0.01]]) {
+      g.fillStyle = `rgba(80,76,70,${k})`; // no two slabs were poured the same day
+      g.fillRect(x, y, n / 2, n / 2);
+    }
     speckle(g, n, r, 3000, 1.3, ["#a29d93", "#cfcac0", "#8f8a80"], 0.5);
-    g.strokeStyle = "rgba(70,65,60,0.55)";
+    g.strokeStyle = "rgba(74,70,64,0.36)";
     g.lineWidth = 2;
     for (const p of [0, n / 2]) {
       g.beginPath();
@@ -134,8 +138,8 @@ export function pathTexture(): THREE.CanvasTexture {
 
 /** Red-brick paver path (herringbone-ish running bond), like the Case Quad walks. One tile = 2 m. */
 export function brickPathTexture(): THREE.CanvasTexture {
-  return make("brickpath", 256, 2, (g, n, r) => {
-    g.fillStyle = "#6e4a3c";
+  return make("brickpath2", 256, 2, (g, n, r) => {
+    g.fillStyle = "#5c4a40";
     g.fillRect(0, 0, n, n);
     const bw = n / 10,
       bh = n / 20;
@@ -144,7 +148,7 @@ export function brickPathTexture(): THREE.CanvasTexture {
         const x = col * bw + (row % 2 ? bw / 2 : 0),
           y = row * bh;
         const v = r();
-        const c = v < 0.3 ? [150, 72, 52] : v < 0.6 ? [128, 62, 46] : v < 0.85 ? [165, 88, 64] : [112, 58, 48];
+        const c = v < 0.3 ? [132, 80, 64] : v < 0.55 ? [112, 70, 58] : v < 0.8 ? [142, 94, 76] : v < 0.92 ? [94, 64, 56] : [134, 112, 96];
         const k = 0.9 + r() * 0.2;
         g.fillStyle = `rgb(${(c[0] * k) | 0},${(c[1] * k) | 0},${(c[2] * k) | 0})`;
         g.fillRect(x + 1, y + 1, bw - 2, bh - 2);

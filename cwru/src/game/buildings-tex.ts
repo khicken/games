@@ -740,16 +740,16 @@ function simple(key: string, size: number, meters: number, draw: (g: Ctx, n: num
 
 /** Light dressed-stone blocks, near white; tint with vertex color (marble, limestone, sandstone). 4 m tile. */
 export function ashlarTex() {
-  return simple("ashlar", 512, 4, (g, n, r) => {
-    g.fillStyle = "#d3cfc6";
+  return simple("ashlar2", 512, 4, (g, n, r) => {
+    g.fillStyle = "#b4aea2";
     g.fillRect(0, 0, n, n);
     const ch = n / 8;
     for (let row = 0; row < 8; row++) {
       let x = row % 2 ? -n / 10 : 0;
       while (x < n) {
         const bw = n / 5 + (r() - 0.5) * n / 12;
-        const k = 0.93 + r() * 0.09;
-        g.fillStyle = rgb(246, 243, 237, k);
+        const k = 0.84 + r() * 0.2, h = (r() - 0.5) * 12; // each block its own shade, some warmer
+        g.fillStyle = rgb(246 + h, 243, 237 - h, k);
         g.fillRect(x + 1, row * ch + 1, Math.min(bw, n - x) - 2, ch - 2);
         x += bw;
       }

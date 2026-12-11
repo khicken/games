@@ -213,7 +213,7 @@ const BARE_WEATHER = /* glsl */ `
           diffuseColor.rgb *= 1.0 + ( bn - 0.55 ) * 0.34;
           diffuseColor.rgb *= mix( vec3( 1.02, 1.0, 0.95 ), vec3( 1.0 ), bn );`;
 
-function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
+export function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
   const ms = fac ? MASONRY[fac.kind] : undefined, det = fac ? wallDetail(ms?.det ?? "brick") : null;
   const fu = fac && det
     ? {
@@ -245,7 +245,7 @@ function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
           ${fu ? "" : BARE_WEATHER}
           // Real pale stone and paint reflect about half the light, never the near-white of a colour chip
           float al = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          diffuseColor.rgb *= (min(al, 0.32) + max(al - 0.32, 0.0) * 0.5) / max(al, 1e-3);
+          diffuseColor.rgb *= (min(al, 0.28) + max(al - 0.28, 0.0) * 0.45) / max(al, 1e-3);
           float n = fract(sin(dot(floor(vWp.xz * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
           float s = uSnow * smoothstep(0.45, 0.8, vUpY + n * 0.12);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), s);
