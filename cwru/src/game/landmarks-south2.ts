@@ -7,8 +7,9 @@ import { Frame, type V3 } from "./buildings-geo";
 import { band, cap, groundRange, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
 import { clean, offset, polyColliders, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
+import { textSign } from "./landmarks-quad-kit";
 import { colBox, colStrip, signAt, windowQ } from "./landmarks-kit";
-import { RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
+import { littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 
 const DARK = "#26292c", TIMBER = "#a8794e", TAN = "#cfae98", SLATE_STONE = "#4b4e52";
@@ -687,8 +688,9 @@ function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: bo
 }
 
 // Greek houses of 1964 on Carlton and Murray Hill: three-storey red brick boxes under a thin flat eave that oversails
-// the wall, a ribbon of glass tucked under it, letters on a blank end (only where a photo shows them), one-storey wings with a pale fascia.
-function greek(text = "", eave = "#d9d4c6") {
+// the wall, a ribbon of glass tucked under it, one-storey wings with a pale fascia.
+// Letters only where Street View shows them: `at` is the start corner of the blank end wall that carries them.
+function greek(sign?: { text: string; at: XZ; col: string; solid?: boolean }, eave = "#d9d4c6") {
   return (k: Kit, b: Building) => {
     const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, main = lo + b.height;
     plainBody(k, { ...b, style: undefined, levels: undefined, tint: "#cfb0a2", trim: "#6b4234" }, "modbrick", "bare");
@@ -700,17 +702,16 @@ function greek(text = "", eave = "#d9d4c6") {
         band(k.g.plain, r, out, top - 0.35, false);
         cap(k.g.roofFlat.setCol("#cfccc5"), out, undefined, top + 0.1);
       }
-      const E = edgesOf(r), blank = Math.min(...E.filter((e) => e.L > 5).map((e) => e.L));
-      let named = false;
+      const E = edgesOf(r);
       for (const e of E) {
         const M = along(e, e.L / 2, 0.6), hid = within(ring, M), gy = k.world.heightAt(M[0], M[1]), from = hid ? main + 1.2 : gy;
         if (e.L < 2.5 || (hid && !tall) || (!tall && (b.parts ?? []).some((p) => within(p.poly, along(e, e.L / 2, -0.6))))) continue;
         if (!tall) e.F.box(k.g.plain.setCol(eave), e.L / 2, top - 0.35, -0.2, e.L + 0.4, 0.45, 0.5);
-        panel(k, e, 0.2, e.L - 0.2, top - 1.25, top - 0.36, "#3d4a55", 0.04, "glass");
-        for (let x = 1.4; x < e.L - 0.5; x += 1.5) e.F.box(k.g.plain.setCol("#e8e4d8"), x, top - 1.25, -0.07, 0.09, 0.9, 0.06);
-        if (text && tall && !named && !hid && Math.abs(e.L - blank) < 0.6) {
-          named = true;
-          letters(k, e, e.L / 2, top - 2.2, Math.min(e.L - 1.5, 5), 1.3, text, "#d9b04a", "#7a4636", 0.1);
+        const ribbon = !sign?.solid;
+        if (ribbon) panel(k, e, 0.2, e.L - 0.2, top - 1.25, top - 0.36, "#3d4a55", 0.04, "glass");
+        for (let x = 1.4; ribbon && x < e.L - 0.5; x += 1.5) e.F.box(k.g.plain.setCol("#e8e4d8"), x, top - 1.25, -0.07, 0.09, 0.9, 0.06);
+        if (sign && Math.hypot(e.a[0] - sign.at[0], e.a[1] - sign.at[1]) < 1.5) {
+          textSign(k, e.F, [sign.text], e.L / 2, top - 3.9, -0.05, 3.4, 1.4, sign.col, "center", "500 {s}px Georgia, Times New Roman, serif");
           continue;
         }
         if (e.L < 5) continue;
@@ -740,9 +741,9 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   r13185170: hall("carlton"), // Glaser
   w110258966: greek(),
   w110258967: greek(),
-  w110258968: greek(),
-  w110258969: greek("ΚΑΘ"),
-  w110258965: greek(),
+  w110258968: greek({ text: "ΦΔΘ", at: [560.1, 116.4], col: "#f2f0ea", solid: true }),
+  w110258969: greek({ text: "ΚΑΘ", at: [676.7, 257.1], col: "#d9b04a" }),
+  w110258965: greek({ text: "ΣΧ", at: [646.1, 303.9], col: "#e2ddd2" }),
   w109766616: greek(),
   w109766618: greek(),
   w110310888: greek(),
@@ -787,7 +788,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
 
 /** Builds `b` if this file models it. */
 export function buildSouth2(k: Kit, b: Building): boolean {
-  const f = SKINS[b.id] ?? SOUTH3[b.id];
+  const f = SKINS[b.id] ?? SOUTH3[b.id] ?? littleItaly(b);
   if (!f) return false;
   f(k, b);
   return true;
