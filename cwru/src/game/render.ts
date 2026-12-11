@@ -151,23 +151,23 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   // is the limit: it is undone and not retried for a while. A step up that has to be taken back doubles the wait.
   const fixed = typeof location !== "undefined" && new URLSearchParams(location.search).get("dpr") === "fixed";
   const ring = new Float32Array(90), sorted = new Float32Array(90);
-  let ringN = 0, ringMs = 0, skip = 180, good = 0, downFrom = 0, hold = 0, upWait = 4, justUp = 0;
+  let ringN = 0, ringMs = 0, skip = 3000, good = 0, downFrom = 0, hold = 0, upWait = 4, justUp = 0;
   const setLevel = (l: number) => {
     level = l;
     const pr = pixelRatio();
     renderer.setPixelRatio(pr);
     post?.setSize(vw, vh, pr);
-    skip = 20; // ignore the frames around the change
+    skip = 400; // ms: ignore the frames around the change
   };
   const pace = (ms: number) => {
-    if (fixed || ms > 250 || document.hidden) return;
+    if (fixed || ms > 1000 || document.hidden) return;
     if (skip > 0) {
-      skip--;
+      skip -= ms;
       return;
     }
     ring[ringN++] = ms;
     ringMs += ms;
-    if (ringN < 90 && (ringMs < 2000 || ringN < 20)) return;
+    if (ringN < 90 && (ringMs < 2000 || ringN < 10)) return;
     const n = ringN;
     sorted.set(ring);
     const med = sorted.subarray(0, n).sort()[n >> 1];
