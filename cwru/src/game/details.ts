@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import type { Building, CampusData, Collider, XZ } from "./contracts";
 import { buildAuto, decalCanvas } from "./details-auto";
-import { B_PATH, Boards, Decals, doorsAt, SiteMap, Stamps, type Site } from "./details-kit";
+import { B_PATH, Boards, clearPavement, Decals, doorsAt, SiteMap, Stamps, type Site } from "./details-kit";
 import { buildMapped } from "./details-mapped";
 import { buildBusStops, buildPlaces, makeProtos } from "./details-props";
 import { buildGarden } from "./details-garden";
@@ -23,7 +23,7 @@ export interface Details {
 }
 
 export function* createDetails(data: CampusData, terrain: Terrain): Generator<void, Details, void> {
-  const s: Site = { data, terrain, map: new SiteMap(data), solid: new Stamps(), near: new Stamps(), boards: new Boards(), decals: new Decals(terrain), colliders: [], doors: doorsAt(data), counts: {} };
+  const s: Site = { data, terrain, map: new SiteMap(data), solid: new Stamps(), near: new Stamps(), boards: new Boards(), decals: new Decals(terrain), colliders: [], doors: doorsAt(data), keep: [], counts: {} };
   // the way in to every door stays clear
   for (const d of s.doors) s.map.line([[d.x, d.z], [d.x + d.nx * 5, d.z + d.nz * 5]], d.w / 2 + 0.6, B_PATH);
   yield;
@@ -39,6 +39,8 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
   yield;
   yield* buildAuto(s, protos);
   yield* buildGarden(s);
+  yield;
+  clearPavement(s);
   for (const p of Object.values(protos)) p.g.dispose();
   yield;
 

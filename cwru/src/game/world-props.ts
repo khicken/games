@@ -150,7 +150,7 @@ function glowTexture() {
 export function* createProps(props: Prop[], terrain: Terrain, quality: string): Generator<void, Props, void> {
   const group = new THREE.Group();
   group.name = "props";
-  const R = quality === "low" ? 160 : quality === "medium" ? 240 : quality === "high" ? 340 : 450;
+  const R = (globalThis as { __cwruKeepGeo?: boolean }).__cwruKeepGeo ? 1e9 : quality === "low" ? 160 : quality === "medium" ? 240 : quality === "high" ? 340 : 450;
   const geos: Partial<Record<Prop["kind"], THREE.BufferGeometry>> = {
     bench: benchGeo(),
     bikerack: bikerackGeo(),

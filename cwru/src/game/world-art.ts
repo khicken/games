@@ -9,6 +9,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Collider } from "./contracts";
 import { CAMPUS } from "./data/campus";
 import type { StreetData } from "./data/campus-street";
+import { pavementOf, standing } from "./pavement";
 import { addSnow } from "./render-env";
 import { Kit } from "./world-kit";
 import type { Terrain } from "./world-geom";
@@ -341,14 +342,31 @@ function offRoad<T extends { x: number; z: number }>(a: T): T {
 }
 
 export function createArt(data: StreetData, terrain: Terrain): Art {
+  const pave = pavementOf(CAMPUS);
+  // off every walk and drive too: the whole piece moves, with its collider, up to 6 m
+  const offPaving = (g: THREE.BufferGeometry[], y: number, boxes: Collider[]) => {
+    const pts = g.flatMap((q) => { const f = q.index ? q.toNonIndexed() : q; return standing(f.attributes.position.array, 0, f.attributes.position.count * 3, y); });
+    const to = pave.shift(pts, 6, () => true);
+    if (!to || (!to[0] && !to[1])) return;
+    const dy = pts.length ? terrain.at(pts[0] + to[0], pts[1] + to[1]) - terrain.at(pts[0], pts[1]) : 0;
+    for (const q of g) q.translate(to[0], dy, to[1]);
+    for (const c of boxes) (c.minX += to[0]), (c.maxX += to[0]), (c.minZ += to[1]), (c.maxZ += to[1]), (c.minY += dy), (c.maxY += dy);
+  };
   const group = new THREE.Group();
   group.name = "art";
   const parts: THREE.BufferGeometry[] = [];
   const colliders: Collider[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  let from = 0, box0 = 0, y0 = 0;
+  const settle = () => {
+    offPaving(parts.slice(from), y0, colliders.slice(box0));
+    from = parts.length;
+    box0 = colliders.length;
+  };
   for (const a0 of data.art) {
+    settle();
     const a = offRoad(a0);
-    const y = terrain.at(a.x, a.z);
+    const y = (y0 = terrain.at(a.x, a.z));
     q.setFromAxisAngle(up, a.y);
     m.compose(p.set(a.x, y, a.z), q, one);
     let spec: Spec | null = null;
@@ -408,6 +426,7 @@ export function createArt(data: StreetData, terrain: Terrain): Art {
     parts.push(g);
     if (spec) colliders.push(...rotBoxes(a.x, a.z, a.y, spec.foot[0], spec.foot[1], y, spec.foot[2]));
   }
+  settle();
   const geo = mergeGeometries(parts, false)!;
   for (const g of parts) g.dispose();
   geo.computeBoundingSphere();

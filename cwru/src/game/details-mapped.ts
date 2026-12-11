@@ -105,6 +105,7 @@ export function buildMapped(s: Site, P: Protos) {
     // local +x must point back over the road
     const px = Math.cos(yaw), pz = -Math.sin(yaw), turn = px * (r.x - X) + pz * (r.z - Z) > 0 ? yaw : yaw + Math.PI;
     thing(s, P, "gatearm", X, Z, turn, { y: s.terrain.at(X, Z) });
+    s.keep.push([X, Z]); // the arm lies across the lane
     thing(s, P, "gatepost", X - r.tx * 2.6, Z - r.tz * 2.6, turn);
   }
   const deg = (d: number) => {

@@ -456,8 +456,8 @@ export function buildStation(s: Site, P: Protos, px: number, pz: number, label: 
   const side = (px - n.x) * -n.tz + (pz - n.z) * n.tx >= 0 ? 1 : -1, rx = -n.tz * side, rz = n.tx * side, tx = rz, tz = -rx; // out from the street, and along it
   // as near the surveyed spot as a clear strip allows: off the road, clear of trees, lamps and buildings
   let best: { x: number; z: number } | null = null, score = Infinity;
-  for (let a = -24; a <= 24; a += 1.5)
-    for (let o = n.w / 2 + 1.4; o < n.w / 2 + 12; o += 0.5) {
+  for (let a = -36; a <= 36; a += 1.5)
+    for (let o = n.w / 2 + 1.4; o < n.w / 2 + 8; o += 0.25) {
       const x = n.x + tx * a + rx * o, z = n.z + tz * a + rz * o;
       let cost = Math.hypot(x - px, z - pz);
       if (cost >= score) continue;
@@ -470,6 +470,8 @@ export function buildStation(s: Site, P: Protos, px: number, pz: number, label: 
             break;
           }
           if (m & B_PATH) cost += 0.12;
+          if (w > 0 && s.map.paving.depth(x + tx * u + rx * 1.05, z + tz * u + rz * 1.05) > 0.1) cost += 40; // the windscreen, machine and pylon never stand on the walk
+          if (s.map.paving.depth(x + tx * u + rx * w * 1.1, z + tz * u + rz * w * 1.1) > 0.1) cost += 3; // keep the walk walkable
         }
       if (!ok || cost >= score) continue;
       const hit = (q: { x: number; z: number }, U: number, W: number) => Math.abs((q.x - x) * tx + (q.z - z) * tz) < U && Math.abs((q.x - x) * rx + (q.z - z) * rz) < W;
@@ -480,6 +482,7 @@ export function buildStation(s: Site, P: Protos, px: number, pz: number, label: 
     }
   if (!best) return;
   const { x, z } = best, yaw = yawTo(-rx, -rz), ys = [-6.5, 0, 6.5].map((u) => s.terrain.at(x + tx * u, z + tz * u)), y = ys[1];
+  s.keep.push([x, z]); // placed above with room to walk past
   thing(s, P, "hlstation", x, z, yaw, { y: Math.max(...ys) + 0.02 });
   const at = (lx: number, lz: number): XZ => {
     const [a, b] = rot(lx, lz, yaw);

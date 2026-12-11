@@ -132,6 +132,7 @@ const SURF: Record<string, Surface> = { grass: "grass", path: "path", road: "roa
 
 export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook): PlayerX {
   const avatar = createAvatar(look);
+  avatar.root.name = "player";
   scene.add(avatar.root);
 
   const pos = new THREE.Vector3();

@@ -280,6 +280,7 @@ export function createInteriors(o: {
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.4), glowMat);
   glow.visible = false;
   glow.renderOrder = 5;
+  glow.name = "glow";
   scene.add(glow);
 
   // ---- NPCs inside (made on entry, freed on exit) ----

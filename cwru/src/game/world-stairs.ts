@@ -28,8 +28,6 @@ export interface Stairs {
   pad(x: number, z: number): number;
   /** On a flight of steps (where wheels cannot go). */
   on(x: number, z: number): boolean;
-  /** Path indices built as 3D stairs (the flat ribbon skips them). */
-  built: Set<number>;
   /** Debug / tests: the built flights, bottom to top. */
   flights: { path: number; name?: string; n: number; rise: number; pts: XZ[]; y0: number; y1: number }[];
   dispose(): void;
@@ -148,17 +146,26 @@ type Poly = ReturnType<typeof polyline>;
 interface Flight { segs: Seg[]; hw: number; sR: Float64Array; N: number; y0: number; r: number; fromS: number; toS: number; L: number }
 
 /** Paving between a flight's end and the walk: a strip hw wide to each side, running PAD_L out along (ux, uz); heights 3 across. */
-interface Pad { x: number; z: number; ux: number; uz: number; hw: number; h: number[] }
-const PAD_L = 1.3, PAD_N = 5, PAD_LIFT = 0.072; // a hair above the walk's ribbon (world-paths.ts); the last row dips into the ground
+interface Pad { x: number; z: number; ux: number; uz: number; hw: number; L: number; h: number[] }
+const PAD_L = 1.3, PAD_MAX = 4, PAD_N = 5, PAD_LIFT = 0.072; // a hair above the walk's ribbon (world-paths.ts); the last row dips into the ground
 
-export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo[]): Stairs {
+const lengthOf = (pts: XZ[]) => pts.reduce((l, p, i) => (i ? l + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+/** The steps ways built as 3D stairs (the flat ribbon skips them). */
+export function stairPaths(data: CampusData, info: StairInfo[]): Set<number> {
+  return new Set(info.filter((s) => data.paths[s.path]?.kind === "steps" && lengthOf(data.paths[s.path].pts) >= 0.6).map((s) => s.path));
+}
+
+/** paving: the top of the walks as drawn, so a flight starts and ends level with them (NaN off them). */
+export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo[], pavingAt: (x: number, z: number) => number): Stairs {
+  const paving = (x: number, z: number) => { const p = pavingAt(x, z); return Number.isNaN(p) ? -Infinity : p; };
   const group = new THREE.Group();
   group.name = "stairs";
   const body = new Geo(), metal = new Geo();
   const runtime: Flight[] = [];
   const grid = new Map<number, number[]>(); // flight * 4096 + segment
   const key = (i: number, j: number) => (i + 32768) * 65536 + (j + 32768);
-  const built = new Set<number>();
+  const build = stairPaths(data, info);
+  const walkAt = (x: number, z: number, lift: number) => { const t = terrain.at(x, z) + lift, p = paving(x, z); return p > t ? p : t; };
   const flights: Stairs["flights"] = [];
   const signs: { x: number; z: number; y: number; yaw: number; text: string; sub: string }[] = [];
   const pads: Pad[] = [], padGrid = new Map<number, Pad[]>();
@@ -166,11 +173,10 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
 
   for (const st of info) {
     const path = data.paths[st.path];
-    if (!path || path.kind !== "steps" || path.pts.length < 2) continue;
+    if (!path || !build.has(st.path)) continue;
     const hw = path.width / 2;
     let pts = path.pts.slice();
     let pl = polyline(pts, hw);
-    if (pl.L < 0.6 || !pl.segs.length) continue;
     // ground profile: highest ground across the tread width
     const profile = (p: Poly) => {
       const n = Math.max(2, Math.ceil(p.L / DS) + 1), f = new Float64Array(n);
@@ -194,13 +200,15 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
     // the foot starts at the walk's own level (its middle), not at the high side of a cross slope
     for (let i = 0; i < n && i * ds < 0.6; i++) {
       const c = pl.at(i * ds), k = (i * ds) / 0.6;
-      f[i] = Math.min(f[i], (terrain.at(c.x, c.z) + 0.035) * (1 - k) + f[i] * k);
+      f[i] = Math.min(Math.max(f[i], paving(c.x, c.z)), (walkAt(c.x, c.z, 0.055) - 0.02) * (1 - k) + f[i] * k);
     }
+    { const c = pl.at(pl.L), top = walkAt(c.x, c.z, 0.055) - 0.02; if (top - f[n - 1] < 0.5) f[n - 1] = Math.max(f[n - 1], top); } // and the top reaches the walk up there
     for (let i = 1; i < n; i++) f[i] = Math.max(f[i], f[i - 1]); // monotone uphill
     const y0 = f[0], R = f[n - 1] - y0;
-    if (R < 0.1) continue; // the terrain lost these few steps: the flat ribbon stays
+    const flat = R < 0.1; // the terrain lost these few steps: one slab at the walk's level
     let N: number;
-    if (st.steps > 0 && R / st.steps >= 0.09 && R / st.steps <= 0.24) N = st.steps;
+    if (flat) N = 1;
+    else if (st.steps > 0 && R / st.steps >= 0.09 && R / st.steps <= 0.24) N = st.steps;
     else N = Math.max(1, Math.round(R / (st.steps > 0 && R / st.steps < 0.09 ? 0.1 : 0.165)));
     const r = R / N;
     // riser k (1..N) at the first sample whose ground needs tread k (treads never below the ground)
@@ -224,7 +232,6 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       const d = (pl.L - 0.1) / N;
       for (let k = 1; k <= N; k++) sR[k] = 0.05 + d * (k - 0.5);
     }
-    built.add(st.path);
     const wood = !!(st.bits & 8), stone = !!(st.bits & 16), covered = !!(st.bits & 4);
     const cT = wood ? C_WOOD : stone ? C_STONE : C_CONCRETE, cR = wood ? C_WOOD_RISER : stone ? C_STONE_RISER : C_CONCRETE_RISER;
     const cW = wood ? C_TIMBER : C_WALL;
@@ -235,8 +242,8 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       return lo;
     };
     const tread = (s: number) => yT(treadK(s));
-    const wallH = wood ? 0.12 : 0.28; // cheek wall above the tread
-    const rails = st.bits & 3 ? st.bits & 3 : N >= 5 && !wood ? 3 : 0;
+    const wallH = flat ? 0 : wood ? 0.12 : 0.28; // cheek wall above the tread
+    const rails = flat ? 0 : st.bits & 3 ? st.bits & 3 : N >= 5 && !wood ? 3 : 0;
     const groundUnder = (x: number, z: number) => terrain.at(x, z) - 0.25;
     // inner side of a sharp corner: the other arm is there (skip walls / rails / posts)
     // (covered stairs: both sides inside the octagonal landing deck, which has its own posts and rail)
@@ -433,21 +440,24 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
     // landing pads: from each end the paving eases from the tread down (or up) to the walk it meets
     for (const top of [false, true]) {
       const e = pl.at(top ? pl.L : 0), d = top ? 1 : -1, y = yT(top ? N : 0), ux = e.tx * d, uz = e.tz * d;
-      const p: Pad = { x: e.x, z: e.z, ux, uz, hw, h: [] };
+      let drop = 0; // a long way down to the walk takes a longer ramp (about 1 in 2)
+      for (const b of [-1, 0, 1]) drop = Math.max(drop, y - terrain.at(e.x + ux * PAD_L - uz * hw * b, e.z + uz * PAD_L + ux * hw * b));
+      const padL = Math.min(PAD_MAX, Math.max(PAD_L, drop * 3));
+      const p: Pad = { x: e.x, z: e.z, ux, uz, hw, L: padL, h: [] };
       for (let a = 0; a <= PAD_N; a++) for (let b = -1; b <= 1; b++) {
-        const s = (a / PAD_N) * PAD_L, gx = e.x + ux * s - uz * hw * b, gz = e.z + uz * s + ux * hw * b, g = terrain.at(gx, gz) + (a === PAD_N ? -0.02 : PAD_LIFT), k = a / PAD_N;
+        const s = (a / PAD_N) * padL, gx = e.x + ux * s - uz * hw * b, gz = e.z + uz * s + ux * hw * b, g = a === PAD_N ? terrain.at(gx, gz) - 0.02 : Math.max(terrain.at(gx, gz) + PAD_LIFT, paving(gx, gz) + 0.03), k = a / PAD_N;
         p.h.push(a === 0 ? Math.max(y, g) : Math.max(g, y + (g - y) * k * k * (3 - 2 * k)));
       }
       // first row: level with the tread unless the ground pokes out of it
       pads.push(p);
-      const P = (a: number, b: number) => { const s = (a / PAD_N) * PAD_L; return [e.x + ux * s - uz * hw * b, p.h[a * 3 + b + 1], e.z + uz * s + ux * hw * b]; };
+      const P = (a: number, b: number) => { const s = (a / PAD_N) * padL; return [e.x + ux * s - uz * hw * b, p.h[a * 3 + b + 1], e.z + uz * s + ux * hw * b]; };
       for (let a = 0; a < PAD_N; a++) {
         for (let b = -1; b < 1; b++) body.quad(P(a, b), P(a + 1, b), P(a + 1, b + 1), P(a, b + 1), cT, true);
         for (const b of [-1, 1]) { const u = P(a, b), v = P(a + 1, b); body.quad([u[0], u[1] - 0.45, u[2]], [v[0], v[1] - 0.45, v[2]], v, u, cR); }
       }
       const u = P(PAD_N, -1), v = P(PAD_N, 1);
       body.quad([u[0], u[1] - 0.4, u[2]], [v[0], v[1] - 0.4, v[2]], v, u, cR);
-      const R = hw + PAD_L;
+      const R = hw + padL;
       for (let i = Math.floor((e.x - R) / CELL); i <= Math.floor((e.x + R) / CELL); i++) for (let j = Math.floor((e.z - R) / CELL); j <= Math.floor((e.z + R) / CELL); j++) {
         const kk = key(i, j), l = padGrid.get(kk);
         if (l) l.push(p);
@@ -573,6 +583,9 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       const first = g.s0 === 0, last = g.s0 + g.len >= fl.L - 1e-6;
       if ((first && t < -0.02) || (last && t > g.len + 0.02)) continue; // no round caps at the two ends
       t = Math.max(0, Math.min(g.len, t));
+      // nor may a piece near an end reach past it, round a bend
+      if (!first && g.s0 + t < 2 * fl.hw) { const e = fl.segs[0]; if ((x - e.ax) * e.ux + (z - e.az) * e.uz < -0.02) continue; }
+      if (!last && fl.L - g.s0 - t < 2 * fl.hw) { const e = fl.segs[fl.segs.length - 1]; if ((x - e.bx) * e.ux + (z - e.bz) * e.uz > 0.02) continue; }
       const d = Math.hypot(x - g.ax - g.ux * t, z - g.az - g.uz * t);
       if (seen[fi] !== stamp) { seen[fi] = stamp; bestD[fi] = Infinity; touched.push(fi); }
       if (d < bestD[fi]) { bestD[fi] = d; bestS[fi] = g.s0 + t; }
@@ -586,7 +599,6 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
 
   return {
     group,
-    built,
     flights,
     at(x, z) {
       nearest(x, z);
@@ -606,8 +618,8 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       const l = padGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
       if (l) for (const p of l) {
         const dx = x - p.x, dz = z - p.z, s = dx * p.ux + dz * p.uz, o = (-dx * p.uz + dz * p.ux) / p.hw;
-        if (s < -0.03 || s > PAD_L || o < -1 || o > 1) continue;
-        const u = Math.max(0, (s / PAD_L) * PAD_N), a = Math.min(PAD_N - 1, Math.floor(u)), fa = u - a, b = o < 0 ? 0 : 1, fb = o + 1 - b, i = a * 3 + b;
+        if (s < -0.03 || s > p.L || o < -1 || o > 1) continue;
+        const u = Math.max(0, (s / p.L) * PAD_N), a = Math.min(PAD_N - 1, Math.floor(u)), fa = u - a, b = o < 0 ? 0 : 1, fb = o + 1 - b, i = a * 3 + b;
         const h = (p.h[i] * (1 - fb) + p.h[i + 1] * fb) * (1 - fa) + (p.h[i + 3] * (1 - fb) + p.h[i + 4] * fb) * fa;
         if (!(h <= y)) y = h;
       }

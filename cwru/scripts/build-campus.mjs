@@ -11,7 +11,7 @@ import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildin
 import { groundStructures } from "./campus-ground.mjs";
 import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } from "./spatial-ref.mjs";
 import { lidarMassing } from "./campus-lidar.mjs";
-import { clearProps, fitPavement, fitWidths } from "./campus-pavement.mjs";
+import { clearProps, fitPavement, fitWidths, trimSides } from "./campus-pavement.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -727,6 +727,7 @@ const nearStream = (x, z, m) => { for (const p of streamGrid.near(x, z, m + 8)) 
 console.log("ground structures...");
 const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB });
 for (const l of ground.log) console.log("  " + l);
+for (const p of paths) if (p._plain) trimSides(p); // bridges that lie on the ground are walks like any other
 
 let hmin = Infinity, hmax = -Infinity;
 for (const v of H) { hmin = Math.min(hmin, v); hmax = Math.max(hmax, v); }

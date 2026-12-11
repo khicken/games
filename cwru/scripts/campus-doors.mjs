@@ -62,6 +62,7 @@ export const HAND = {
   w110310888: { drop: [[577.8, 156.3]] }, // Sigma Nu: behind a planter
   w109766616: { drop: [[548.3, 187.2]] }, // Delta Gamma: in a light well
   w108626616: { drop: [[491.2, 345.8]] }, // Howe: in a notch facing its own wall
+  w108626617: { drop: [[457.4, 438.1]], doors: [{ x: 457.4, z: 437.2, dir: [-1, 0], kind: "glass1" }] }, // Staley: 0.9 m up its wall, clear of the corner that stood 1.2 m in front of it
   // Olin: the mapped door (27.1,189.8) is in the slot between Olin and Nord's terrace rail; used from round the corner
   r20976248: { doors: [{ x: 31.9, z: 189.6, dir: [0.78, -0.63], main: true, kind: "glass2", acc: true }], drop: [[27.1, 189.8]] },
   // Amasa Stone: two side doors that the model's buttresses cover
