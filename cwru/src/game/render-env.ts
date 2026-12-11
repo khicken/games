@@ -13,24 +13,30 @@ export const ENV = {
   fogColor: { value: new THREE.Color(0xb0c4d8) },
   camPos: { value: new THREE.Vector3() }, // camera position (grass fade, snow glints)
   reflect: { value: 0 }, // 1 = planar water reflections (high/ultra quality), 0 = sky-only env reflections
+  low: false, // quality low: plain window glass
+  hours: 12, // 0..24, the sky's clock (which windows are lit)
   haze: { value: 0 }, // 0 clear .. 1 thick weather haze (eases with weather): distant skyline visibility
 };
 
-export type Season = "spring" | "summer" | "fall" | "winter";
+// The date and the seasons live in season.ts.
+export { currentSeason, type Season } from "./season";
 
-/** Season for trees and lawns: the real Cleveland calendar, or ?season=summer|fall|winter|spring to preview. */
-export function currentSeason(): Season {
-  try {
-    const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("season") : null;
-    if (q === "spring" || q === "summer" || q === "fall" || q === "winter") return q;
-  } catch {
-    // ignore
-  }
-  const d = new Date(), m = d.getMonth(), day = d.getDate();
-  if (m === 11 || m <= 2) return "winter"; // Dec..Mar: bare trees
-  if (m === 3 || (m === 4 && day < 10)) return "spring";
-  if (m <= 8 || (m === 9 && day < 8)) return "summer";
-  return "fall"; // Oct..Nov: color
+/**
+ * Marker light columns (quests, races): bright in the middle and soft at the sides, like a shaft of light rather than
+ * a painted tube, and dimmer at night, when nothing else is that bright. For an additive MeshBasicMaterial.
+ */
+export function softBeam<T extends THREE.MeshBasicMaterial>(mat: T): T {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = ENV.night;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vBeamN;\nvarying vec3 vBeamV;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\n  vBeamN = normalMatrix * vec3(position.x, 0.0, position.z);\n  vBeamV = -mvPosition.xyz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uNight;\nvarying vec3 vBeamN;\nvarying vec3 vBeamV;")
+      .replace("#include <color_fragment>", "#include <color_fragment>\n  float bf = abs(dot(normalize(vBeamN), normalize(vBeamV)));\n  diffuseColor.a *= bf * bf * mix(0.65, 0.2, uNight);");
+  };
+  mat.customProgramCacheKey = () => "soft-beam";
+  return mat;
 }
 
 /** GLSL snippet: snow factor for a world-space normal (call in fragment). Needs `uniform float uSnow;` */

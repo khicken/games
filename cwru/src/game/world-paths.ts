@@ -9,6 +9,7 @@ import type { CampusData, Path, XZ } from "./contracts";
 import { addSnow, ENV } from "./render-env";
 import { asphaltTexture, brickPathTexture, pathTexture } from "./textures";
 import type { Terrain } from "./world-geom";
+import { createPaving, type Paving } from "./world-paving";
 import { heightAlong } from "./world-struct";
 import { DecalBuilder, decalMaterial, type LinePaint, paintSection, parkingStalls, parseSection, stopBars } from "./world-markings";
 
@@ -17,6 +18,8 @@ type Ground = Pick<Terrain, "at">;
 
 export interface Paths {
   group: THREE.Group;
+  /** The top of the paving as drawn (roads, walks, curbs; not bridge decks, which are colliders). */
+  paving: Paving;
   dispose(): void;
 }
 
@@ -67,9 +70,14 @@ class RibbonBuilder {
   uv: number[] = [];
   along: number[] = [];
   idx: number[] = [];
+  /** The triangles (a subset of idx) that lie on the ground: what paving.at() reads. */
+  laid: number[] = [];
   constructor(public terrain: Ground, private meters: number) {}
-  add(pts0: XZ[], halfW: number, lift: number, offset = 0) {
+  /** sides: half-widths left, right at each point of pts0 (Path.sides), instead of halfW. */
+  add(pts0: XZ[], halfW: number, lift: number, offset = 0, onGround = true, sides?: Float32Array) {
     if (pts0.length < 2) return;
+    if (sides) for (let i = 0; i < sides.length; i++) halfW = Math.max(halfW, sides[i]);
+    let seg = 1, segS = 0; // the piece of pts0 the current point is on, and the distance to its start
     const pts = resampleDraped(pts0, this.terrain, halfW, offset);
     const n = pts.length, base = this.pos.length / 3, idxStart = this.idx.length;
     // columns across: every vertex is draped on its own ground, so wide roads need a few across to follow a
@@ -91,9 +99,22 @@ class RibbonBuilder {
         scale = 1 / Math.max(0.5, dot);
       }
       if (i > 0) s += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+      let left = halfW, right = halfW;
+      if (sides) {
+        let L = Math.hypot(pts0[seg][0] - pts0[seg - 1][0], pts0[seg][1] - pts0[seg - 1][1]);
+        while (seg < pts0.length - 1 && s > segS + L + 1e-4) {
+          segS += L;
+          seg++;
+          L = Math.hypot(pts0[seg][0] - pts0[seg - 1][0], pts0[seg][1] - pts0[seg - 1][1]);
+        }
+        const k = L ? Math.min(1, Math.max(0, (s - segS) / L)) : 0;
+        left = sides[seg * 2 - 2] * (1 - k) + sides[seg * 2] * k;
+        right = sides[seg * 2 - 1] * (1 - k) + sides[seg * 2 + 1] * k;
+        scale = 1; // trimmed to a wall: no mitre past it
+      }
       for (let c = 0; c < cols; c++) {
         const f = c / (cols - 1); // 0 = left edge, 1 = right edge
-        const o = offset + (f * 2 - 1) * halfW * scale;
+        const o = offset + (f * (left + right) - left) * scale;
         const x = p[0] + nx * o, z = p[1] + nz * o;
         const y = this.terrain.at(x, z) + lift;
         this.pos.push(x, y, z);
@@ -107,6 +128,7 @@ class RibbonBuilder {
       }
     }
     this.clearCrests(base, idxStart, lift);
+    if (onGround) for (let k = idxStart; k < this.idx.length; k++) this.laid.push(this.idx[k]);
   }
   /**
    * Vertices sit on the ground, but a triangle spanning a terrain crease (a crest between its vertices) would let
@@ -157,6 +179,60 @@ class RibbonBuilder {
     g.computeBoundingSphere();
     return g;
   }
+}
+
+/**
+ * Where a curb runs: not across the mouth of another street, a drive or a crossing (flush there). Returns a cutter
+ * that splits an edge line of path `own` into the pieces that have a curb.
+ */
+function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ[]) => XZ[][] {
+  const CS = 16, grid = new Map<number, number[]>();
+  data.paths.forEach((p, i) => {
+    const f = flags[i] || 0;
+    if (f & 68 || !(p.kind === "major" || p.kind === "road" || p.kind === "service" || (p.kind === "footway" && f & 2))) return;
+    const hw = p.width / 2;
+    for (let j = 1; j < p.pts.length; j++) {
+      const a = p.pts[j - 1], b = p.pts[j];
+      for (let x = Math.floor((Math.min(a[0], b[0]) - hw) / CS); x <= Math.floor((Math.max(a[0], b[0]) + hw) / CS); x++)
+        for (let z = Math.floor((Math.min(a[1], b[1]) - hw) / CS); z <= Math.floor((Math.max(a[1], b[1]) + hw) / CS); z++) {
+          const k = x * 8192 + z, l = grid.get(k);
+          if (l) l.push(i * 4096 + j);
+          else grid.set(k, [i * 4096 + j]);
+        }
+    }
+  });
+  const covered = (own: number, x: number, z: number) => {
+    for (const v of grid.get(Math.floor(x / CS) * 8192 + Math.floor(z / CS)) || []) {
+      const i = Math.floor(v / 4096);
+      if (i === own) continue;
+      const p = data.paths[i], a = p.pts[(v % 4096) - 1], b = p.pts[v % 4096];
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = L ? ((x - a[0]) * dx + (z - a[1]) * dz) / L : 0;
+      if (t < 0 || t > 1) continue;
+      if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < p.width / 2 - 0.02) return true;
+    }
+    return false;
+  };
+  return (own, line) => {
+    const out: XZ[][] = [];
+    let run: XZ[] = [];
+    for (let i = 0; i < line.length; i++) {
+      const a = line[Math.max(0, i - 1)], b = line[i], n = i ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.75)) : 1;
+      for (let k = 1; k <= n; k++) {
+        const q: XZ = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+        if (!covered(own, q[0], q[1])) {
+          // keep only the corners of a straight run
+          if (run.length > 1 && k > 1) run[run.length - 1] = q;
+          else run.push(q);
+          if (k === n) run.push(q);
+        } else if (run.length) {
+          out.push(run);
+          run = [];
+        }
+      }
+    }
+    if (run.length) out.push(run);
+    return out.map((r) => r.filter((q, i) => !i || Math.hypot(q[0] - r[i - 1][0], q[1] - r[i - 1][1]) > 0.05)).filter((r) => r.length > 1);
+  };
 }
 
 function offsetLine(pts: XZ[], off: number): XZ[] {
@@ -219,6 +295,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   const all = [asphaltRB, concreteRB, brickRB, stepsRB, cycleRB, whiteRB, yellowRB, curbRB];
   const decals = new DecalBuilder(terrain);
   const paint: LinePaint = { white: (a, b, c, d, l) => whiteRB.quad(a, b, c, d, l), yellow: (a, b, c, d, l) => yellowRB.quad(a, b, c, d, l) };
+  const cutCurb = curbCutter(data, flags);
   const sections = data.paths.map((p, i) => (lanes?.[i] && (p.kind === "major" || p.kind === "road") ? parseSection(lanes[i]!, p.width / 2) : null));
 
   for (let i = 0; i < data.paths.length; i++) {
@@ -236,11 +313,15 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       case "road":
       case "service": {
         const lift = p.kind === "service" ? 0.03 : 0.04;
-        asphaltRB.add(p.pts, hw, lift);
+        asphaltRB.add(p.pts, hw, lift, 0, ground === terrain, p.sides);
         // concrete curb strip on the edges of real streets
         if (p.kind !== "service" && !(f & 8)) {
-          curbRB.add(offsetLine(p.pts, hw + 0.15), 0.18, lift + 0.01);
-          curbRB.add(offsetLine(p.pts, -hw - 0.15), 0.18, lift + 0.01);
+          for (const sg of [1, -1]) {
+            const edge = p.sides ? p.pts.map((_, k) => p.sides![k * 2 + (sg > 0 ? 1 : 0)]) : null;
+            // along a trimmed or blended edge
+            const line = edge ? offsetLine(p.pts, 1).map((q, k): XZ => [p.pts[k][0] + (q[0] - p.pts[k][0]) * sg * (edge[k] + 0.15), p.pts[k][1] + (q[1] - p.pts[k][1]) * sg * (edge[k] + 0.15)]) : offsetLine(p.pts, sg * (hw + 0.15));
+            for (const run of cutCurb(i, line)) curbRB.add(run, 0.18, lift + 0.01, 0, ground === terrain);
+          }
         }
         if (lanes?.[i]) {
           // real cross-section from OSM (unmarked streets: "|", no paint)
@@ -271,7 +352,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       case "footway": {
         if (f & 2) {
           // crossing: asphalt underlay + zebra bars across the walking direction
-          asphaltRB.add(p.pts, hw, 0.045);
+          asphaltRB.add(p.pts, hw, 0.045, 0, ground === terrain);
           const pts = resample(p.pts);
           let acc = 0.3;
           for (let k = 1; k < pts.length; k++) {
@@ -285,15 +366,15 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
             }
             if (acc < 0) acc = 0;
           }
-        } else if (f & 1) brickRB.add(p.pts, hw, 0.06); // brick / pavers only where OSM says so: the Case Quad walks are concrete
-        else concreteRB.add(p.pts, hw, 0.065);
+        } else if (f & 1) brickRB.add(p.pts, hw, 0.06, 0, ground === terrain, p.sides); // brick / pavers only where OSM says so: the Case Quad walks are concrete
+        else concreteRB.add(p.pts, hw, 0.065, 0, ground === terrain, p.sides);
         break;
       }
       case "steps":
-        if (!solid?.has(i)) stepsRB.add(p.pts, hw, 0.07);
+        if (!solid?.has(i)) stepsRB.add(p.pts, hw, 0.07, 0, ground === terrain);
         break;
       case "cycleway":
-        cycleRB.add(p.pts, hw, 0.055);
+        cycleRB.add(p.pts, hw, 0.055, 0, ground === terrain, p.sides);
         break;
     }
   }
@@ -302,6 +383,10 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   stopBars(data.paths, flags, sections, paint, (i) => !!((flags[i] || 0) & 4));
   yield;
   yield* parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
+
+  yield;
+  const paving = createPaving([asphaltRB, curbRB, concreteRB, brickRB, stepsRB, cycleRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
+  yield;
 
   const mats: THREE.Material[] = [];
   const geos: THREE.BufferGeometry[] = [];
@@ -365,6 +450,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
 
   return {
     group,
+    paving,
     dispose() {
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();

@@ -159,11 +159,14 @@ void main() {
   // saturation and a soft S-curve around mid grey
   l = dot(c, vec3(0.299, 0.587, 0.114));
   c = mix(vec3(l), c, uSat);
-  c = (c - 0.5) * uContrast + 0.5;
+  // an S-curve that keeps black and white where they are (a straight gain crushed the dark end to nothing at night)
+  c += (uContrast - 1.0) * 4.0 * c * (1.0 - c) * (c - 0.5);
   c += uLift * (1.0 - c);
   // vignette
   vec2 d = vUv - 0.5;
   c *= 1.0 - uVignette * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+  // half a step of noise: the long dark gradients of a night sky band without it
+  c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`,
 };

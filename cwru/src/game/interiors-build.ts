@@ -4,49 +4,17 @@
 // with baked light (ceiling light pools, wall AO), so a whole interior is ~10-14 draw calls of MeshBasicMaterial.
 import * as THREE from "three";
 import type { Building, XZ } from "./contracts";
-import { Geo } from "./buildings-geo";
 import { pointIn } from "./buildings-shape";
-import { interiorMats, panelUV, signAtlas, type IMat, IMATS, type SignSpec } from "./interiors-tex";
+import { panelUV } from "./interiors-tex";
+import { anyHall } from "./interiors/class";
+import { house } from "./interiors/life";
+import { planFor } from "./interiors/plans";
 
 export const POCKET_Y = 420; // under the net wire's y cap (500) so remote players inside sync too
 
-export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic";
-
-/** Local axis-aligned box (y relative to the floor). */
-export interface LBox { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
-
-export type StationKind = "coffee" | "use" | "sit" | "toast" | "say";
-export interface Station {
-  kind: StationKind;
-  x: number; // local point the player must be near
-  z: number;
-  y: number; // floor height at that point
-  r: number;
-  label: string;
-  place?: string; // life quest place for "use"
-  text?: string; // toast
-  icon?: string;
-  yaw?: number; // sit: local facing yaw
-  npc?: number; // say: index into npcs
-  lines?: string[];
-}
-
-export interface NpcSpec { x: number; z: number; y: number; yaw: number; sit: boolean; seed: number; name: string }
-
-export interface Interior {
-  group: THREE.Group; // local geometry (interiors.ts positions and rotates it)
-  boxes: LBox[];
-  stations: Station[];
-  npcs: NpcSpec[];
-  x0: number;
-  x1: number;
-  d: number;
-  H: number;
-  theme: Theme;
-  title: string;
-  sub: string;
-  dispose(): void;
-}
+import { Builder, FACE_YAW, type Interior, type OutDoor, rnd, hashStr, student, type Theme } from "./interiors/kit";
+export { boxTop, hashStr } from "./interiors/kit";
+export type { Interior, LBox, NpcSpec, OutDoor, RoomExit, Station, StationKind, Theme } from "./interiors/kit";
 
 interface Spec { H: number; maxW: number; maxD: number; minW: number; minD: number }
 const SPEC: Record<Theme, Spec> = {
@@ -96,7 +64,7 @@ export function themeFor(b: Building): Theme {
   if (/commons|dining|cafe|café/.test(n)) return "dining";
   if (/think|maker|machine shop/.test(n)) return "maker";
   if (/gym|athletic|recreation|fieldhouse|natatorium/.test(n)) return "gym";
-  if (/museum|gallery|art/.test(n)) return "gallery";
+  if (/museum|gallery|institute of art/.test(n)) return "gallery";
   if (/student center|university center/.test(n)) return "student";
   if (b.kind === "dorm" || b.kind === "house" || /house|residence|village|dorm/.test(n)) return "dorm";
   return "academic";
@@ -139,372 +107,13 @@ export function fitRect(b: Building, ox: number, oz: number, yaw: number, theme:
   return { x0: Math.round(x0 * 2) / 2, x1: Math.round(x1 * 2) / 2, d: Math.round(d * 2) / 2 };
 }
 
-// ------------------------------------------------------------------------------------------------
-// Builder
-
-type Dir = 0 | 1 | 2 | 3; // a vertical panel faces +z, -z, +x, -x
-const FACE_YAW: Record<Dir, number> = { 0: Math.PI, 1: 0, 2: -Math.PI / 2, 3: Math.PI / 2 }; // sitter facing that way
-interface Light { x: number; z: number; y: number; r: number; k: number }
-const RAW = new Set<IMat>(["light", "window"]);
-
-function rnd(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), s | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-export function hashStr(s: string) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
-class Builder {
-  g = {} as Record<IMat, Geo>;
-  sg = new Geo();
-  boxes: LBox[] = [];
-  stations: Station[] = [];
-  npcs: NpcSpec[] = [];
-  signs: SignSpec[] = [];
-  signQ: { i: number; cx: number; y: number; cz: number; w: number; dir: Dir }[] = [];
-  lights: Light[] = [];
-  /** Optional two-tone wall: a darker band from the floor up to `h`, topped by a chair rail. */
-  wain: { k: IMat; col: string; h: number } | null = null;
-  r: () => number;
-  constructor(public x0: number, public x1: number, public d: number, public H: number, seed: number) {
-    for (const k of IMATS) this.g[k] = new Geo();
-    this.r = rnd(seed);
-  }
-  get W() {
-    return this.x1 - this.x0;
-  }
-  get cx() {
-    return (this.x0 + this.x1) / 2;
-  }
-  m(k: IMat, col: string, mul = 1) {
-    return this.g[k].setCol(col, mul);
-  }
-  collide(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
-    this.boxes.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1) });
-  }
-  /** Axis-aligned box centered at (x, z), bottom y; `solid` adds a collider. */
-  box(k: IMat, col: string, x: number, y: number, z: number, w: number, h: number, d: number, solid = true) {
-    this.m(k, col).box(x, y, z, w, h, d);
-    if (solid) this.collide(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2);
-  }
-  /** Vertical rectangle on the plane z = c (dir 0/1) or x = c (dir 2/3), centered at `a` along it. */
-  rectV(k: IMat, col: string, a: number, y: number, c: number, w: number, h: number, dir: Dir, uv?: [number, number, number, number]) {
-    const g = this.m(k, col);
-    const A = a - w / 2, B = a + w / 2;
-    const t = uv ?? (dir === 0 ? [A, y, B, y + h] : dir === 1 ? [-B, y, -A, y + h] : dir === 2 ? [-B, y, -A, y + h] : [A, y, B, y + h]);
-    const q = [t[0], t[1], t[2], t[1], t[2], t[3], t[0], t[3]];
-    if (dir === 0) g.quad([A, y, c], [B, y, c], [B, y + h, c], [A, y + h, c], q);
-    else if (dir === 1) g.quad([B, y, c], [A, y, c], [A, y + h, c], [B, y + h, c], q);
-    else if (dir === 2) g.quad([c, y, B], [c, y, A], [c, y + h, A], [c, y + h, B], q);
-    else g.quad([c, y, A], [c, y, B], [c, y + h, B], [c, y + h, A], q);
-  }
-  /** Same, subdivided into ~1.5 m cells so the baked light has vertices to land on. */
-  wallV(k: IMat, col: string, a0: number, a1: number, y0: number, y1: number, c: number, dir: Dir) {
-    const nx = Math.max(1, Math.ceil((a1 - a0) / 1.5)), ny = Math.max(1, Math.ceil((y1 - y0) / 1.5));
-    const ys = [y0];
-    if (y1 - y0 > 1) ys.push(y0 + 0.35);
-    for (let j = 1; j < ny; j++) if (y0 + ((y1 - y0) * j) / ny > y0 + 0.6) ys.push(y0 + ((y1 - y0) * j) / ny);
-    ys.push(y1);
-    for (let i = 0; i < nx; i++) {
-      const a = a0 + ((a1 - a0) * i) / nx, b = a0 + ((a1 - a0) * (i + 1)) / nx;
-      for (let j = 0; j + 1 < ys.length; j++) this.rectV(k, col, (a + b) / 2, ys[j], c, b - a, ys[j + 1] - ys[j], dir);
-    }
-  }
-  /** Wainscot band in front of a wall face (same plane convention as wallV). */
-  band(a0: number, a1: number, c: number, dir: Dir) {
-    const w = this.wain;
-    if (!w || a1 - a0 < 0.1) return;
-    const s = dir === 0 || dir === 2 ? 1 : -1;
-    this.wallV(w.k, w.col, a0, a1, 0, w.h, c + s * 0.008, dir);
-    const m = (a0 + a1) / 2, L = a1 - a0;
-    if (dir < 2) this.m("furn", "#5a4636").box(m, w.h, c + s * 0.02, L, 0.06, 0.04);
-    else this.m("furn", "#5a4636").box(c + s * 0.02, w.h, m, 0.04, 0.06, L);
-  }
-  /** Dark frame (jambs + head) around a doorway in a partition at plane c. */
-  frame(a: number, w: number, c: number, alongX: boolean, h = 2.4) {
-    const g = this.m("furn", "#4a3a2c");
-    for (const e of [a - w / 2, a + w / 2]) {
-      if (alongX) g.box(e, 0, c, 0.1, h, 0.26);
-      else g.box(c, 0, e, 0.26, h, 0.1);
-    }
-    if (alongX) g.box(a, h - 0.08, c, w + 0.1, 0.1, 0.26);
-    else g.box(c, h - 0.08, a, 0.26, 0.1, w + 0.1);
-  }
-  /** Horizontal rectangle at height y, facing up (or down), subdivided. */
-  rectH(k: IMat, col: string, x0: number, z0: number, x1: number, z1: number, y: number, up = true, cell = 1.5) {
-    const g = this.m(k, col);
-    const nx = Math.max(1, Math.ceil((x1 - x0) / cell)), nz = Math.max(1, Math.ceil((z1 - z0) / cell));
-    for (let i = 0; i < nx; i++)
-      for (let j = 0; j < nz; j++) {
-        const a = x0 + ((x1 - x0) * i) / nx, b = x0 + ((x1 - x0) * (i + 1)) / nx;
-        const e = z0 + ((z1 - z0) * j) / nz, f = z0 + ((z1 - z0) * (j + 1)) / nz;
-        if (up) g.quad([a, y, e], [a, y, f], [b, y, f], [b, y, e], [a, e, a, f, b, f, b, e]);
-        else g.quad([a, y, e], [b, y, e], [b, y, f], [a, y, f], [a, e, b, e, b, f, a, f]);
-      }
-  }
-  /** A ceiling light: a glowing panel plus a pool of baked light. */
-  light(x: number, z: number, r = 5, k = 0.45, fixture = true, y = this.H) {
-    this.lights.push({ x, z, y, r, k });
-    if (fixture) {
-      this.m("light", "#fff8e6").quad([x - 0.6, y - 0.03, z - 0.3], [x + 0.6, y - 0.03, z - 0.3], [x + 0.6, y - 0.03, z + 0.3], [x - 0.6, y - 0.03, z + 0.3]);
-      this.box("metal", "#9aa0a6", x, y - 0.06, z, 1.3, 0.04, 0.7, false);
-    }
-  }
-  lightGrid(sp: number, r: number, k: number, z0 = 0, z1 = this.d, x0 = this.x0, x1 = this.x1, y = this.H) {
-    const nx = Math.max(1, Math.round((x1 - x0) / sp)), nz = Math.max(1, Math.round((z1 - z0) / sp));
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) this.light(x0 + ((i + 0.5) * (x1 - x0)) / nx, z0 + ((j + 0.5) * (z1 - z0)) / nz, r, k, true, y);
-  }
-  /** Floor, ceiling, four walls (inward faces) and their colliders. */
-  shell(floor: IMat, fcol: string, wall: IMat, wcol: string, ceil: IMat = "ceiling", ccol = "#ffffff") {
-    const { x0, x1, d, H } = this;
-    this.rectH(floor, fcol, x0, 0, x1, d, 0);
-    this.rectH(ceil, ccol, x0, 0, x1, d, H, false);
-    this.wallV(wall, wcol, x0, x1, 0, H, 0, 0);
-    this.wallV(wall, wcol, x0, x1, 0, H, d, 1);
-    this.wallV(wall, wcol, 0, d, 0, H, x0, 2);
-    this.wallV(wall, wcol, 0, d, 0, H, x1, 3);
-    if (this.wain) {
-      this.band(x0, -1.5, 0, 0); // leave the entrance doors clear
-      this.band(1.5, x1, 0, 0);
-      this.band(x0, x1, d, 1);
-      this.band(0, d, x0, 2);
-      this.band(0, d, x1, 3);
-    }
-    // baseboards
-    const bb = "#6b5a48";
-    this.m("furn", bb).box(this.cx, 0, 0.03, x1 - x0, 0.14, 0.06);
-    this.m("furn", bb).box(this.cx, 0, d - 0.03, x1 - x0, 0.14, 0.06);
-    this.m("furn", bb).box(x0 + 0.03, 0, d / 2, 0.06, 0.14, d);
-    this.m("furn", bb).box(x1 - 0.03, 0, d / 2, 0.06, 0.14, d);
-    // colliders: thick slabs all round so nothing leaks out of the pocket
-    const T = 1.5;
-    this.collide(x0 - T, x1 + T, -T, 0, -T, d + T);
-    this.collide(x0 - T, x1 + T, H, H + T, -T, d + T);
-    this.collide(x0 - T, x0, -T, H + T, -T, d + T);
-    this.collide(x1, x1 + T, -T, H + T, -T, d + T);
-    this.collide(x0 - T, x1 + T, -T, H + T, -T, 0);
-    this.collide(x0 - T, x1 + T, -T, H + T, d, d + T);
-  }
-  /** Entrance on the front wall: glass doors, an EXIT sign, a mat. */
-  entrance(title: string, sub: string, fg = "#ffffff", bg = "#0a304e", signZ = Math.min(7, this.d * 0.35)) {
-    this.rectV("panel", "#ffffff", 0, 0, 0.02, 2.6, 2.8, 0, panelUV(15));
-    this.box("metal", "#6d7680", 0, 2.8, 0.06, 2.9, 0.18, 0.12, false);
-    this.sign("EXIT", "", "#ffffff", "#2e7d32", 0, 3.15, 0.03, 1.4, 0);
-    this.m("carpet", "#4a4f57").box(0, 0, 1.0, 2.6, 0.015, 1.6);
-    // welcome sign facing the door, hung from the ceiling
-    const z = signZ;
-    const w = Math.min(7, this.W * 0.5);
-    const y = Math.min(this.H - 0.9, 3.4);
-    this.sign(title, sub, fg, bg, 0, y, z, w, 1);
-    this.sign(title, sub, fg, bg, 0, y, z + 0.06, w, 0);
-    this.box("metal", "#2a2a2a", -w * 0.4, y + w / 8, z + 0.03, 0.03, this.H - y - w / 8, 0.03, false);
-    this.box("metal", "#2a2a2a", w * 0.4, y + w / 8, z + 0.03, 0.03, this.H - y - w / 8, 0.03, false);
-  }
-  sign(text: string, sub: string, fg: string, bg: string, a: number, y: number, c: number, w: number, dir: Dir) {
-    const i = this.signs.length;
-    this.signs.push({ text, sub: sub || undefined, fg, bg });
-    this.signQ.push({ i, cx: a, y, cz: c, w, dir });
-  }
-  /** Picture / board from the panel atlas on a wall plane. */
-  panel(cell: number, a: number, y: number, c: number, w: number, h: number, dir: Dir, frame = "#2a2a2a") {
-    const off = dir === 0 || dir === 2 ? 0.03 : -0.03;
-    if (frame) {
-      const fw = w + 0.12, fh = h + 0.12;
-      if (dir < 2) this.m("furn", frame).box(a, y - 0.06, c + off / 2, fw, fh, 0.04);
-      else this.m("furn", frame).box(c + off / 2, y - 0.06, a, 0.04, fh, fw);
-    }
-    this.rectV("panel", "#ffffff", a, y, c + off * 1.3, w, h, dir, panelUV(cell));
-  }
-  /** Windows along a wall, from a0 to a1 (sky + campus), spaced sp. */
-  windows(a0: number, a1: number, c: number, dir: Dir, y: number, h: number, w: number, sp: number, cell = 0) {
-    const n = Math.max(1, Math.floor((a1 - a0) / sp));
-    const off = dir === 0 || dir === 2 ? 0.02 : -0.02;
-    for (let i = 0; i < n; i++) {
-      const a = a0 + ((i + 0.5) * (a1 - a0)) / n;
-      this.rectV("window", "#ffffff", a, y, c + off, w, h, dir, cell ? [0.502, 0, 1, 1] : [0, 0, 0.498, 1]);
-      // sill
-      if (dir < 2) this.m("plaster", "#e4e0d8").box(a, y - 0.08, c + off * 4, w + 0.2, 0.08, 0.16);
-      else this.m("plaster", "#e4e0d8").box(c + off * 4, y - 0.08, a, 0.16, 0.08, w + 0.2);
-    }
-  }
-  /** A seat (cushion + back) for someone facing `face`, bottom at y. Adds a sit station. */
-  seat(x: number, z: number, face: Dir, y = 0, col = "#9b2335", k: IMat = "fabric", station = true, solid = true) {
-    const fx = face === 2 ? 1 : face === 3 ? -1 : 0, fz = face === 0 ? 1 : face === 1 ? -1 : 0;
-    this.box(k, col, x, y, z, 0.5, 0.45, 0.48, solid);
-    const bx = x - fx * 0.24, bz = z - fz * 0.24;
-    this.m(k, col, 0.85).box(bx, y + 0.45, bz, fz ? 0.5 : 0.08, 0.5, fz ? 0.08 : 0.5);
-    if (station) this.stations.push({ kind: "sit", x: x + fx * 0.36, z: z + fz * 0.36, y, r: 0.75, label: "Sit", yaw: FACE_YAW[face] });
-  }
-  /** Table with four legs; top at h. */
-  table(x: number, z: number, w: number, d: number, h = 0.75, col = "#b08a5a", k: IMat = "furn") {
-    this.m(k, col).box(x, h - 0.05, z, w, 0.05, d);
-    const lx = w / 2 - 0.06, lz = d / 2 - 0.06;
-    for (const [a, b] of [[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]]) this.m("metal", "#5a5f66").box(x + a, 0, z + b, 0.05, h - 0.05, 0.05);
-    this.collide(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2);
-  }
-  /** Bookshelf run along x (books on both faces), centered at (x, z). */
-  shelfX(x: number, z: number, len: number, h = 2.2, two = true) {
-    this.box("furn", "#6b4a32", x, 0, z, len, h, 0.6);
-    this.rectV("books", "#ffffff", x, 0.05, z + 0.305, len - 0.1, h - 0.15, 0, [0, 0, len, 1]);
-    if (two) this.rectV("books", "#ffffff", x, 0.05, z - 0.305, len - 0.1, h - 0.15, 1, [0, 0, len, 1]);
-  }
-  shelfZ(x: number, z: number, len: number, h: number, dir: 2 | 3) {
-    this.box("furn", "#6b4a32", x, 0, z, 0.6, h, len);
-    this.rectV("books", "#ffffff", z, 0.05, x + (dir === 2 ? 0.305 : -0.305), len - 0.1, h - 0.15, dir, [0, 0, len, 1]);
-  }
-  sofa(x: number, z: number, len: number, face: Dir, col = "#3d5a80") {
-    const along = face < 2;
-    const fx = face === 2 ? 1 : face === 3 ? -1 : 0, fz = face === 0 ? 1 : face === 1 ? -1 : 0;
-    this.box("fabric", col, x, 0, z, along ? len : 0.85, 0.42, along ? 0.85 : len);
-    this.m("fabric", col, 0.85).box(x - fx * 0.35, 0.42, z - fz * 0.35, along ? len : 0.16, 0.45, along ? 0.16 : len);
-    this.collide(x - fx * 0.35 - (along ? len / 2 : 0.08), x - fx * 0.35 + (along ? len / 2 : 0.08), 0, 0.87, z - fz * 0.35 - (along ? 0.08 : len / 2), z - fz * 0.35 + (along ? 0.08 : len / 2));
-    const n = Math.max(1, Math.floor(len / 0.8));
-    for (let i = 0; i < n; i++) {
-      const o = -len / 2 + ((i + 0.5) * len) / n;
-      const sx = x + (along ? o : 0) + fx * 0.25, sz = z + (along ? 0 : o) + fz * 0.25;
-      this.stations.push({ kind: "sit", x: sx + fx * 0.36, z: sz + fz * 0.36, y: 0, r: 0.7, label: "Sit", yaw: FACE_YAW[face] });
-    }
-  }
-  plant(x: number, z: number, s = 1) {
-    this.box("plaster", "#8a6a4a", x, 0, z, 0.5 * s, 0.5 * s, 0.5 * s);
-    this.m("fabric", "#3f7a3a").box(x, 0.5 * s, z, 0.7 * s, 0.6 * s, 0.7 * s);
-    this.m("fabric", "#4f8f45").box(x, 1.1 * s, z, 0.45 * s, 0.4 * s, 0.45 * s);
-  }
-  /** Partition along x at z, from xa to xb, both faces, with doorway gaps [center, width]. */
-  partX(z: number, xa: number, xb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = "plaster", h = this.H) {
-    const cuts = [xa];
-    for (const [c, w] of gaps.slice().sort((p, q) => p[0] - q[0])) cuts.push(c - w / 2, c + w / 2);
-    cuts.push(xb);
-    for (let i = 0; i < cuts.length; i += 2) {
-      const a = cuts[i], b = cuts[i + 1];
-      if (b - a < 0.05) continue;
-      this.wallV(k, col, a, b, 0, h, z + 0.1, 0);
-      this.wallV(k, col, a, b, 0, h, z - 0.1, 1);
-      if (h > 2.5) {
-        this.band(a, b, z + 0.1, 0);
-        this.band(a, b, z - 0.1, 1);
-      }
-      this.collide(a, b, 0, h, z - 0.1, z + 0.1);
-      this.m(k, col).box(a, 0, z, 0.02, h, 0.2);
-      this.m(k, col).box(b, 0, z, 0.02, h, 0.2);
-    }
-    for (const [c, w] of gaps) if (h > 2.5) this.m(k, col).box(c, 2.4, z, w, h - 2.4, 0.2); // header over the doorway
-    for (const [c, w] of gaps) if (h > 2.5) this.collide(c - w / 2, c + w / 2, 2.4, h, z - 0.1, z + 0.1);
-    if (this.wain) for (const [c, w] of gaps) if (h > 2.5 && w < 3.2) this.frame(c, w, z, true);
-  }
-  partZ(x: number, za: number, zb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = "plaster", h = this.H) {
-    const cuts = [za];
-    for (const [c, w] of gaps.slice().sort((p, q) => p[0] - q[0])) cuts.push(c - w / 2, c + w / 2);
-    cuts.push(zb);
-    for (let i = 0; i < cuts.length; i += 2) {
-      const a = cuts[i], b = cuts[i + 1];
-      if (b - a < 0.05) continue;
-      this.wallV(k, col, a, b, 0, h, x + 0.1, 2);
-      this.wallV(k, col, a, b, 0, h, x - 0.1, 3);
-      if (h > 2.5) {
-        this.band(a, b, x + 0.1, 2);
-        this.band(a, b, x - 0.1, 3);
-      }
-      this.collide(x - 0.1, x + 0.1, 0, h, a, b);
-      this.m(k, col).box(x, 0, a, 0.2, h, 0.02);
-      this.m(k, col).box(x, 0, b, 0.2, h, 0.02);
-    }
-    for (const [c, w] of gaps) if (h > 2.5) this.m(k, col).box(x, 2.4, c, 0.2, h - 2.4, w);
-    for (const [c, w] of gaps) if (h > 2.5) this.collide(x - 0.1, x + 0.1, 2.4, h, c - w / 2, c + w / 2);
-    if (this.wain) for (const [c, w] of gaps) if (h > 2.5 && w < 3.2) this.frame(c, w, x, false);
-  }
-  npc(x: number, z: number, face: Dir, name: string, sit = false, y = 0, lines?: string[]) {
-    const i = this.npcs.length;
-    this.npcs.push({ x, z, y, yaw: FACE_YAW[face], sit, seed: Math.floor(this.r() * 1e6), name });
-    if (lines) this.stations.push({ kind: "say", x, z, y, r: 2.2, label: "Talk", npc: i, lines });
-    return i;
-  }
-
-  // ---- finish: bake light into vertex colors, merge per material ----
-  finish(): THREE.Group {
-    const mats = interiorMats();
-    const group = new THREE.Group();
-    const { x0, x1, d, H, lights } = this;
-    const shade = (x: number, y: number, z: number, ny: number) => {
-      // unlit materials go through the same ACES/exposure as outdoors: keep the ambient base and the cap low enough
-      // that pale floors and walls stay below white (0.6 base / 1.3 cap washed rooms out to a flat cream)
-      let k = 0.5 + 0.08 * Math.min(1, y / H);
-      if (ny < -0.5) k = 0.6; // ceilings: evenly lit
-      for (const L of lights) {
-        const dx = x - L.x, dz = z - L.z, dy = Math.max(0, L.y - y);
-        if (dx > L.r || dx < -L.r || dz > L.r || dz < -L.r) continue;
-        const r2 = L.r * L.r;
-        const q = (dx * dx + dz * dz + dy * dy * 0.25) / r2;
-        if (q >= 1) continue;
-        const f = (1 - q) * (1 - q);
-        k += L.k * f * (ny > 0.5 ? 1 : ny < -0.5 ? 0.15 : 0.7);
-      }
-      // ambient occlusion: darker toward the outer walls near the floor, and in corners
-      const e = Math.min(x - x0, x1 - x, z, d - z);
-      const low = 1 - Math.min(1, y / 2.2);
-      k *= 1 - 0.28 * Math.exp(-e / 0.8) * (0.4 + 0.6 * low);
-      if (ny > 0.5 && y < 0.05) k *= 0.97;
-      return Math.max(0.26, Math.min(1.1, k));
-    };
-    for (const key of IMATS) {
-      const g = this.g[key];
-      if (!g.count) continue;
-      if (!RAW.has(key)) {
-        for (let i = 0; i < g.count; i++) {
-          const k = shade(g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2], g.n[i * 3 + 1]);
-          g.c[i * 3] *= k;
-          g.c[i * 3 + 1] *= k;
-          g.c[i * 3 + 2] *= k;
-        }
-      }
-      const mesh = new THREE.Mesh(g.build(), mats[key]);
-      mesh.name = "int-" + key;
-      mesh.matrixAutoUpdate = false;
-      group.add(mesh);
-    }
-    if (this.signs.length) {
-      const at = signAtlas(this.signs);
-      const g = this.sg;
-      g.groundFn = null;
-      for (const q of this.signQ) {
-        const h = q.w / at.aspect;
-        const off = q.dir === 0 || q.dir === 2 ? 0.035 : -0.035;
-        const t = at.uv(q.i);
-        g.setCol("#ffffff");
-        const A = q.cx - q.w / 2, B = q.cx + q.w / 2, y = q.y, c = q.cz + off;
-        const uv = [t[0], t[1], t[2], t[1], t[2], t[3], t[0], t[3]];
-        if (q.dir === 0) g.quad([A, y, c], [B, y, c], [B, y + h, c], [A, y + h, c], uv);
-        else if (q.dir === 1) g.quad([B, y, c], [A, y, c], [A, y + h, c], [B, y + h, c], uv);
-        else if (q.dir === 2) g.quad([c, y, B], [c, y, A], [c, y + h, A], [c, y + h, B], uv);
-        else g.quad([c, y, A], [c, y, B], [c, y + h, B], [c, y + h, A], uv);
-      }
-      const mesh = new THREE.Mesh(g.build(), at.mat);
-      mesh.name = "int-signs";
-      mesh.matrixAutoUpdate = false;
-      mesh.userData.ownMat = true;
-      group.add(mesh);
-    }
-    return group;
-  }
+/** The room rectangle for a building: its own plan when it has one, else fitted to the footprint. */
+export function rectFor(b: Building, ox: number, oz: number, yaw: number, theme: Theme) {
+  return planFor(b)?.rect ?? fitRect(b, ox, oz, yaw, theme);
 }
 
 // ------------------------------------------------------------------------------------------------
 // Themes. Entrance at (0, 0) facing +z (the room); the player arrives at (0, 1.6).
-
-const STUDENTS = ["Priya", "Marcus", "Aisha", "Tom", "Lena", "Diego", "Mei", "Sam", "Noor", "Jake", "Ana", "Kofi", "Hana", "Ravi", "Zoe"];
-const MAJORS = ["BME", "CS", "Nursing", "MechE", "Econ", "Biology", "Music", "Chemistry", "Physics", "Art History"];
-
-function student(b: Builder) {
-  return `${STUDENTS[Math.floor(b.r() * STUDENTS.length)]} · ${MAJORS[Math.floor(b.r() * MAJORS.length)]}`;
-}
 
 function library(b: Builder, name: string, ksl: boolean) {
   const { x0, x1, d } = b;
@@ -522,8 +131,8 @@ function library(b: Builder, name: string, ksl: boolean) {
   b.box("metal", "#30343a", cx + 0.9, 1.11, 3.45, 0.35, 0.4, 0.35, false);
   b.box("light", "#ffd9a0", cx + 1.6, 1.11, 3.5, 0.5, 0.35, 0.4, false); // pastry case
   b.panel(12, cx, 1.6, 0, 2.2, 2.2, 0, "#1d1d1f");
-  b.sign(ksl ? "Kelvin's Coffee" : "Library Café", "", "#f2c14e", "#1d1d1f", cx, 3.9, 0.03, 3.2, 0);
-  b.npc(cx, 2.6, 0, "Barista · Kelvin's Coffee", false, 0);
+  b.sign(ksl ? "Cramelot Cafe" : "Library Café", "", "#f2c14e", "#1d1d1f", cx, 3.9, 0.03, 3.2, 0);
+  b.npc(cx, 2.6, 0, "Barista", false, 0);
   b.stations.push({ kind: "coffee", x: cx, z: 4.6, y: 0, r: 1.9, label: "Order coffee" });
   b.light(cx, 3.6, 4, 0.35, false);
   // circulation desk (right of the door)
@@ -533,7 +142,7 @@ function library(b: Builder, name: string, ksl: boolean) {
   b.box("metal", "#202326", dx - 0.8, 1.11, 3.5, 0.5, 0.35, 0.05, false); // monitor
   b.box("metal", "#202326", dx + 0.9, 1.11, 3.5, 0.5, 0.35, 0.05, false);
   b.sign("Circulation · Ask Us", "", "#ffffff", "#0a304e", dx, 2.6, 0.03, 3.2, 0);
-  b.npc(dx, 2.6, 0, "Librarian", false, 0, ["Shh... just kidding. Finals week is loud.", "The 2nd floor quiet zone is actually quiet.", "Need a study room? Book it online!", "Return your books before break!"]);
+  b.npc(dx, 2.6, 0, "Librarian", false, 0, ["Shh... just kidding. Finals week is loud.", "The quiet rooms are actually quiet.", "Need a study room? Book it online!", "Return your books before break!"]);
   // study tables with green lamps
   const tz0 = 7, tz1 = Math.max(tz0 + 4, Math.min(d * 0.45, 16));
   for (let z = tz0 + 1.4; z < tz1 - 0.8; z += 3.2)
@@ -576,7 +185,7 @@ function studentCenter(b: Builder, name: string) {
   const stalls = [
     { n: "Grill", c: "#b84a2a" },
     { n: "Bowls", c: "#2f8a4a" },
-    { n: "Melt", c: "#e6b422" },
+    { n: "Toasts", c: "#e6b422" },
     { n: "Global", c: "#1f4fa8" },
   ];
   const sw = Math.min(8, (b.W - 2) / stalls.length);
@@ -589,7 +198,7 @@ function studentCenter(b: Builder, name: string) {
     b.sign(s.n, "", "#ffffff", s.c, x, 4.4, d - 0.03, sw - 1.6, 1);
     b.npc(x, d - 1.6, 1, `Cook · ${s.n}`, false, 0);
     b.light(x, d - 3, 3.5, 0.3, false);
-    b.stations.push({ kind: "toast", x, z: d - 3.6, y: 0, r: 1.6, label: "Order food", text: s.n === "Melt" ? "Grilled cheese acquired. Worth it." : s.n === "Bowls" ? "A rice bowl, extra sauce." : s.n === "Grill" ? "Burger and fries. Classic." : "Pad thai, the good stuff.", icon: "🍽️" });
+    b.stations.push({ kind: "toast", x, z: d - 3.6, y: 0, r: 1.6, label: "Order food", text: s.n === "Toasts" ? "Grilled cheese acquired. Worth it." : s.n === "Bowls" ? "A rice bowl, extra sauce." : s.n === "Grill" ? "Burger and fries. Classic." : "Pad thai, the good stuff.", icon: "🍽️" });
   });
   // seating: tables with chairs in the middle
   for (let z = 7; z < d - 5; z += 3.2)
@@ -598,7 +207,7 @@ function studentCenter(b: Builder, name: string) {
       b.table(x, z, 1.2, 1.2, 0.75, "#e8e2d6", "plaster");
       b.seat(x - 0.9, z, 2, 0, "#2b4a8b", "plaster");
       b.seat(x + 0.9, z, 3, 0, "#2b4a8b", "plaster");
-      if (b.r() < 0.22) b.npc(x - 0.9 + 0.36, z, 2, student(b), true, 0, ["Tink at noon is chaos.", "The Melt line is worth it.", "I'm meeting my lab group here.", "Have you been to the rooftop?"]);
+      if (b.r() < 0.22) b.npc(x - 0.9 + 0.36, z, 2, student(b), true, 0, ["Tink at noon is chaos.", "The grill line is worth it.", "I'm meeting my lab group here.", "Have you been to the rooftop?"]);
     }
   // lounge on the left: rug, sofas, TV
   const lx = x0 + 3.5;
@@ -872,7 +481,7 @@ function dining(b: Builder, name: string, leutner: boolean) {
         b.seat(x + o, z - 0.85, 0, 0, "#3d5a80", "plaster");
         b.seat(x + o, z + 0.85, 1, 0, "#3d5a80", "plaster");
       }
-      if (b.r() < 0.4) b.npc(x - 0.5, z - 0.85 + 0.36, 0, student(b), true, 0, ["Leutner > Fribley. Fight me.", "Swipe or meal dollars?", "The waffle maker is back!"]);
+      if (b.r() < 0.4) b.npc(x - 0.5, z - 0.85 + 0.36, 0, student(b), true, 0, ["Leutner > Fribley. Fight me.", "Swipe or CaseCash?", "The waffle maker is back!"]);
     }
 }
 
@@ -936,30 +545,6 @@ function gym(b: Builder, name: string) {
   b.sign("SPARTANS", "", "#f2c14e", "#0a304e", b.cx, H - 3, d - 0.03, 8, 1);
   b.stations.push({ kind: "toast", x: b.cx, z: cz, y: 0, r: 2, label: "Shoot hoops", text: "Swish! Nothing but net.", icon: "🏀" });
   b.npc(x0 + 3, cz, 2, "Coach", false, 0, ["Hustle! Two more laps!", "Intramurals sign-up is open.", "Hydrate, people!"]);
-}
-
-function dorm(b: Builder, name: string) {
-  const { x0, x1, d } = b;
-  b.wain = { k: "plaster", col: "#b9a88e", h: 0.95 };
-  b.shell("carpet", "#8a7a6a", "plaster", "#efe6d6");
-  b.lightGrid(4, 4.5, 0.45);
-  b.entrance(name, "Residence hall", "#ffffff", "#5b3a7a");
-  // mailboxes, notice board, lounge
-  for (let i = 0; i < 4; i++) b.box("metal", "#b8913a", x1 - 0.3, 0.8 + i * 0.4, 3 + i * 0.01, 0.4, 0.38, 3, false);
-  b.collide(x1 - 0.5, x1, 0, 2.4, 1.5, 4.5);
-  b.panel(14, 4, 1.1, x0, 2, 1.5, 2, "#555");
-  const lz = Math.min(d - 3, 7);
-  b.m("carpet", "#3d6f8f").box(b.cx - 2, 0, lz, 5, 0.015, 4);
-  b.sofa(b.cx - 2, lz + 1.6, 4, 1, "#a0522d");
-  b.sofa(b.cx - 4.2, lz, 2.4, 2, "#40403a");
-  b.table(b.cx - 2, lz, 1.6, 0.8, 0.4, "#5a3d28", "wood");
-  b.panel(3, b.cx - 2, 1.2, d, 2, 1.2, 1, "#111");
-  b.table(b.cx + 3.5, lz, 1.2, 1.2, 0.75);
-  b.seat(b.cx + 2.6, lz, 2, 0, "#30343a", "plaster");
-  b.seat(b.cx + 4.4, lz, 3, 0, "#30343a", "plaster");
-  b.npc(b.cx + 2.6 + 0.36, lz, 2, "RA", true, 0, ["Quiet hours start at 11!", "Floor meeting tonight, free pizza.", "Don't microwave fish. Please."]);
-  b.stations.push({ kind: "toast", x: b.cx - 2, z: lz - 1, y: 0, r: 1.5, label: "Play Smash", text: "You lost to the RA again.", icon: "🎮" });
-  b.plant(x0 + 1, d - 1, 1);
 }
 
 /** Generic academic building: lobby, then a corridor with classrooms, labs, offices and a lounge. */
@@ -1059,11 +644,16 @@ function academic(b: Builder, name: string) {
 }
 
 /** Build the interior of building b (rect from fitRect) in its local frame. */
-export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }): Interior {
-  const H = SPEC[theme].H;
+export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }, outDoors: OutDoor[] = []): Interior {
+  const plan = planFor(b);
+  const H = plan?.H ?? SPEC[theme].H;
   const B = new Builder(rect.x0, rect.x1, rect.d, H, hashStr(b.id));
   const name = b.name ?? (theme === "dorm" ? "Residence Hall" : theme === "library" ? "Library" : "Campus Building");
-  switch (theme) {
+  if (plan) {
+    B.trueColor = true;
+    plan.build(B, name, b);
+  }
+  else switch (theme) {
     case "library": library(B, name, b.landmark === "ksl"); break;
     case "student": studentCenter(B, name); break;
     case "concert": concert(B, name); break;
@@ -1073,9 +663,15 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     case "dining": dining(B, name, b.landmark === "leutner" || /leutner/i.test(name)); break;
     case "maker": maker(B, name, b.landmark === "sears" || /think|sears/i.test(name)); break;
     case "gym": gym(B, name); break;
-    case "dorm": dorm(B, name); break;
-    default: academic(B, name);
+    case "dorm": house(B, name, b.kind === "brick" || b.kind === "dorm"); break;
+    default:
+      // room enough for a corridor with real classrooms either side: usually that, dressed by the building
+      if (rect.x0 <= -9 && rect.x1 >= 9 && rect.d >= 19 && hashStr(b.id) % 4) {
+        B.trueColor = true;
+        anyHall(hashStr(b.id), "").build(B, name, b);
+      } else academic(B, name);
   }
+  B.otherExits(outDoors);
   const group = B.finish();
   const SUB: Record<Theme, string> = {
     library: "Library", student: "Student center", concert: "Concert hall", gallery: "Gallery", lecture: "Lecture hall", chapel: "Chapel",
@@ -1086,13 +682,14 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     boxes: B.boxes,
     stations: B.stations,
     npcs: B.npcs,
+    exits: B.exits,
     x0: rect.x0,
     x1: rect.x1,
     d: rect.d,
     H,
     theme,
-    title: name,
-    sub: SUB[theme],
+    title: plan?.title ?? name,
+    sub: plan?.sub ?? SUB[theme],
     dispose() {
       group.traverse((o) => {
         const m = o as THREE.Mesh;

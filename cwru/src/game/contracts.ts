@@ -87,6 +87,8 @@ export interface Path {
   width: number; // meters
   kind: PathKind;
   name?: string;
+  /** Half-widths left, right at each point (2 per point), where the paving is trimmed beside a wall; else width / 2. */
+  sides?: Float32Array;
 }
 
 export type AreaKind = "grass" | "water" | "parking" | "plaza" | "wood" | "sports" | "garden";
@@ -98,7 +100,7 @@ export interface Area {
 }
 
 // Species family (sets shape, bark and seasonal color). Conifers are "spruce" (pyramidal) and "pine" (open, tall trunk).
-export type TreeSpecies = "maple" | "oak" | "honeylocust" | "plane" | "elm" | "linden" | "ginkgo" | "ornamental" | "spruce" | "pine";
+export type TreeSpecies = "maple" | "oak" | "honeylocust" | "plane" | "elm" | "linden" | "ginkgo" | "ornamental" | "spruce" | "pine" | "norway" | "tulip" | "cherry" | "crabapple" | "magnolia" | "redbud" | "pear";
 
 export interface Tree {
   x: number;
@@ -241,8 +243,9 @@ export interface InputState {
   menu: boolean; // Esc pressed this frame
   device: "keyboard" | "gamepad" | "touch";
   // Activities (bike, Spartan Dash, tag, nearby chat). Optional so older constructors still type-check.
-  bike?: boolean; // B / R3 pressed this frame: summon, mount or get off the bike
-  board?: boolean; // K / LB pressed this frame: skateboard on (drop it and hop on) or off (pick it up)
+  interactHeld?: boolean; // E is down (hold it with nothing in front of you to call a bike or skateboard)
+  bike?: boolean; // call the bike this frame (from the ride menu, not a key)
+  board?: boolean; // call the skateboard this frame (from the ride menu, not a key)
   bell?: boolean; // Q / L3 pressed this frame: ring the bike bell
   tag?: boolean; // T / D-pad left pressed this frame: challenge, accept or join a tag game
   no?: boolean; // N / D-pad down pressed this frame: "Not now" on a tag invite
@@ -250,7 +253,7 @@ export interface InputState {
   nearChat?: boolean; // "/" pressed this frame: UI opens the chat box in nearby mode
 }
 
-export type TouchButton = "jump" | "primary" | "guard" | "interact" | "grab" | "run" | "crawl" | "bike" | "board" | "bell" | "tag" | "no" | "giveUp";
+export type TouchButton = "jump" | "primary" | "guard" | "interact" | "grab" | "run" | "crawl" | "bell" | "tag" | "no" | "giveUp";
 
 export interface Input {
   readonly state: InputState;
@@ -389,7 +392,6 @@ export interface RemotePlayer extends NetPlayerSnap {
   look: AvatarLook;
   talking: boolean; // voice activity
   ping: number; // ms, -1 unknown
-  verified?: boolean; // says it signed in with a Case account. Cosmetic only: a P2P peer can lie about it
 }
 
 export type NetEvent =
@@ -398,7 +400,7 @@ export type NetEvent =
   | { t: "throw"; kind: "frisbee" | "snowball"; x: number; y: number; z: number; vx: number; vy: number; vz: number; seq: number }
   | { t: "jab"; target: string; x: number; z: number } // attacker claims a hit; victim applies knock
   | { t: "catch"; seq: number; owner: string } // someone caught a frisbee
-  | { t: "look"; look: AvatarLook; name: string; cv?: boolean } // cv: Case-verified badge (self-reported)
+  | { t: "look"; look: AvatarLook; name: string }
   // Activities. Every one is validated in net-wire.ts cleanEvent.
   | { t: "near"; text: string } // nearby chat: sent only to peers within NEAR_CHAT_M; receivers check the distance again
   | { t: "bell"; x: number; z: number } // bike bell, heard nearby
@@ -433,7 +435,7 @@ export interface Net {
   send(ev: NetEvent): void;
   onEvent: ((from: string, name: string, ev: NetEvent) => void) | null;
   onJoin: ((id: string, name: string, joined: boolean) => void) | null;
-  setProfile(name: string, look: AvatarLook, verified?: boolean): void;
+  setProfile(name: string, look: AvatarLook): void;
   // Proximity voice: mic stream to every peer; receivers pan + attenuate by distance (0 at 30 m).
   voice: {
     enable(): Promise<boolean>; // asks for mic permission; false if denied
@@ -516,6 +518,7 @@ export type GameEvent =
   | { t: "level"; level: number; title: string }
   | { t: "toast"; text: string; icon?: string }
   | { t: "zone"; id: string; name: string } // entered a new zone
+  | { t: "place"; name: string; fact: string; n: number; of: number } // found a campus tour stop, the n-th of `of`
   | { t: "say"; who: string; text: string; x: number; y: number; z: number } // NPC speech bubble
   | { t: "shake"; amount: number }
   // Activities
@@ -571,7 +574,7 @@ export interface HudState {
   stamina: number;
   held: Held;
   device: InputState["device"];
-  people?: { name: string; verified: boolean; me?: boolean }[]; // who is in my shard, for the people list
+  people?: { name: string; me?: boolean }[]; // who is in my shard, for the people list
   act?: ActivityHud; // bike / Spartan Dash / tag / nearby chat; drawn by src/ui/activities.tsx
 }
 
@@ -622,8 +625,9 @@ export interface ActivityHud {
     result: string | null; // "Alex was it at the end"
     won: boolean | null;
   } | null;
-  // Key chips for what can be done right now ("B Bike", "T Tag Alex").
-  chips: { key: string; label: string }[];
+  // Key chips for what can be done right now ("Hold E  Ride", "T Tag Alex"). act: what a tap on it does (touch).
+  chips: { key: string; label: string; act?: "ride" | "off" | "bell" | "tag" | "hold" }[];
+  ride?: { open: boolean; pick: "bike" | "skate" }; // the hold-E "call a ride" pick
   hold?: number; // 0..1 hold-to-give-up / hold-to-leave-tag progress
 }
 
@@ -631,6 +635,7 @@ export interface ActivityHud {
 export type ActivityCmd =
   | { t: "bike" }
   | { t: "board" }
+  | { t: "rideMenu" } // touch: open / close the bike-or-skateboard pick
   | { t: "tagAccept" }
   | { t: "tagDecline" }
   | { t: "dashStart" }
@@ -640,7 +645,7 @@ export type ActivityCmd =
 // Name tags and speech bubbles above heads. Updated every frame by game.ts, written straight to DOM.
 export interface Labels {
   // key: player id or npc id. Pass null bubble for none. Call for every visible label each frame, then commit().
-  set(key: string, world: THREE.Vector3, name: string, opts?: { bubble?: string | null; talking?: boolean; npc?: boolean; level?: number; verified?: boolean }): void;
+  set(key: string, world: THREE.Vector3, name: string, opts?: { bubble?: string | null; talking?: boolean; npc?: boolean; level?: number }): void;
   commit(camera: THREE.Camera, w: number, h: number): void; // hides labels not set this frame
   dispose(): void;
 }
@@ -656,8 +661,6 @@ export interface GameOptions {
   quality: Quality;
   testWorld?: string; // dev test scripts only: keeps a test away from real players
   offline?: boolean;
-  verified?: boolean; // signed in with a Case account: shows the Case badge (only the name and this flag go on the wire)
-  caseCard?: boolean; // false: a guest while sign-in is set up, only public buildings open. Absent or true: every door
 }
 
 export interface Game {
@@ -674,9 +677,10 @@ export interface Game {
   setVolume(v: number): void;
   emote(e: EmoteId): void;
   travel(zoneId: string): void; // fast travel from the big map
+  goTo?(id: "quest" | string): void; // travel to the current target, a tour stop (life-tour.ts) or a player
+  guide?(stop: string | null): void; // point the beam and HUD at a tour stop until I get there; null: back to the quest
+  show?(): void; // turn the camera toward the current target
   touch: Pick<Input, "setTouchStick" | "setTouchButton">;
-  setCase?(c: { verified: boolean; caseCard: boolean }): void; // signed in or out mid-game
-  onLocked?: ((building: string) => void) | null; // a guest tried a CaseCard door
   act?(cmd: ActivityCmd): void; // activities UI buttons: tag Accept / Not now, start or quit the dash, bike
   dispose(): void;
 }

@@ -5,6 +5,7 @@
 // the fastest thing you rode at any point: bike > scooter > skateboard > foot), saved in localStorage.
 // A finish is broadcast as a system chat line.
 
+import { softBeam } from "./render-env";
 import { face } from "./type";
 import * as THREE from "three";
 import type { DashCheck, DashMode, GameEvent, InputState, Vehicle, World } from "./contracts";
@@ -69,7 +70,7 @@ function createMarker(color: string, height: number, radius: number) {
     col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = a;
   }
   beamGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const beamMat = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const beamMat = softBeam(new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   const beam = new THREE.Mesh(beamGeo, beamMat);
   beam.frustumCulled = false;
   beam.renderOrder = 5;
@@ -139,9 +140,12 @@ function createSign() {
   tex.anisotropy = 4;
   const group = new THREE.Group();
   const boardGeo = new THREE.PlaneGeometry(2.6, 0.81);
-  const boardMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, side: THREE.DoubleSide, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.35 });
+  const boardMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.35 });
   const board = new THREE.Mesh(boardGeo, boardMat);
-  board.position.y = 2.5;
+  board.position.set(0, 2.5, 0.021);
+  const back = new THREE.Mesh(boardGeo, boardMat); // same board from behind, not mirrored
+  back.position.set(0, 2.5, -0.021);
+  back.rotation.y = Math.PI;
   const postGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.9, 8);
   postGeo.translate(0, 1.45, 0);
   const postMat = new THREE.MeshStandardMaterial({ color: "#c3c9d0", metalness: 0.7, roughness: 0.35 });
@@ -150,7 +154,7 @@ function createSign() {
   p1.position.x = -1.3;
   p2.position.x = 1.3;
   p1.castShadow = p2.castShadow = board.castShadow = true;
-  group.add(board, p1, p2);
+  group.add(board, back, p1, p2);
   return {
     group,
     dispose() {

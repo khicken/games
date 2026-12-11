@@ -10,6 +10,7 @@ import { prepareCells } from "./render-cull";
 const WINDOW = 10;
 
 function freeArray(this: { array: unknown }) {
+  if ((window as unknown as { __cwruKeepGeo?: boolean }).__cwruKeepGeo) return; // scripts/placement-test.mjs reads the meshes
   this.array = null;
 }
 

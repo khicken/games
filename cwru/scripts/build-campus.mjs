@@ -11,6 +11,7 @@ import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildin
 import { groundStructures } from "./campus-ground.mjs";
 import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } from "./spatial-ref.mjs";
 import { lidarMassing } from "./campus-lidar.mjs";
+import { clearProps, fitPavement, fitWidths } from "./campus-pavement.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -290,7 +291,7 @@ function buildingOf(tags, ring, holes, id) {
 
 // ---------------------------------------------------------------------------------------------
 // Collect features
-const buildings = [], areas = [], paths = [], trees = [], props = [];
+let buildings = [], areas = [], paths = [], trees = [], props = [];
 const tagged = []; // [tags, outerRings(xz), innerRings(xz), id]
 // OSM fixes checked against the Cuyahoga County 2025 spring orthophoto and 2023 building footprints (spatial-check.mjs).
 // undefined deletes a tag. See docs/map-audit2-spatial.md.
@@ -299,7 +300,31 @@ const OSM_FIX = {
   w988373176: { building: "demolished" },
   // Park Lane Villa "Underground and Surface Parking": the deck is a surface lot at street level, not a 12 m garage box.
   w986920675: { building: undefined, parking: "surface" },
+  // --- December 2026 check (memory/cwru-newest.md; Cuyahoga County 2026 spring and fall aerials) ---
+  // Cleveland Clinic "Building X", Carnegie at E 105th: demolished (neo-trans.blog 2026-12-08).
+  w979819778: { building: "demolished" },
+  // Built after the 2019 LiDAR, so their height is storeys or a published height, not a measurement.
+  r18786186: { height: "81.4", "building:levels": "24" }, // The Artisan: 267 ft
+  w1345173966: { height: "38", "building:levels": "11" }, // Library Lofts + MLK library: 2 library floors, 9 of flats
+  w1359186935: { height: "22.5", "building:levels": "7", name: "Skyline on Stokes" },
+  w1359186941: { height: "10.5", "building:levels": "3" }, // its townhouses on Cedar
+  w1359186934: { height: "10.5", "building:levels": "3" },
+  w1240504165: { height: "20", "building:levels": "6" }, // Medley / Fairfax Market
+  w1197734091: { height: "32", "building:levels": "10", name: "The Ascent" }, // Top of the Hill, corner tower
+  w1197734092: { height: "17.5", "building:levels": "5", name: "The Ascent" },
+  w1232818621: { height: "10.7", "building:levels": "3" }, // Flats on Ford, Hessler side: about 35 ft
+  // The Monroe: OSM outlines the whole lot; the building comes from the county footprint below.
+  w1088263271: { building: undefined },
+  // Walkways in the air that OSM tags as plain buildings: the VA's bridges over Magnolia Dr / E 105th; the Cedar station shelter roof.
+  w1419440680: { building: "bridge" },
+  w1419440458: { building: "bridge" },
+  w1069390958: { building: "roof" },
+  // Severance: the walk and steps up to its porch are the model's own flight (landmarks-south.ts).
+  w981463056: { highway: undefined },
+  w981463057: { highway: undefined },
 };
+// Roads OSM marks as under construction that are still there, just closed (Stokes Blvd, Chester to Reserve Ct, 2026-28).
+const closedRoad = (t) => (t.highway === "construction" && /^Stokes Boulevard$/.test(t.name || "") ? { ...t, highway: "secondary", lanes: "4", lane_markings: "no", "turn:lanes": undefined, _closed: true } : t);
 const osmFix = (t, id) => {
   const f = OSM_FIX[id];
   if (!f) return t;
@@ -310,7 +335,7 @@ const osmFix = (t, id) => {
 for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([osmFix(completed(w.tags), "w" + w.id), [toXZ(wayLL(w))], [], "w" + w.id]);
 for (const r of rels) if (r.tags && r.tags.type === "multipolygon") {
   const { outer, inner } = relRings(r);
-  tagged.push([r.tags, outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
+  tagged.push([osmFix(r.tags, "r" + r.id), outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
 }
 
 function areaKind(t) {
@@ -350,6 +375,10 @@ for (const [t, outers, inners, id] of tagged) {
     }
   }
 }
+// Nord's terrace is a model (landmarks-quad-nord.ts); the mapped polygon lay draped down the lawn behind it.
+areas = areas.filter((a) => !(a.kind === "plaza" && Math.abs(areaOf(a.poly)) < 250 && pip(17, 187, a.poly)));
+// Severance's fore-court, traced from the 2026 county aerial.
+areas.push({ poly: orient([[-132, -219.5], [-128, -225.3], [-109.4, -220.7], [-107.1, -216.6], [-115.2, -209.7], [-118.7, -205.6], [-124.5, -205], [-130.3, -209.1], [-133.4, -214.9]], true), kind: "plaza", _t: {} });
 console.log(`  ${buildings.length} buildings, ${areas.length} areas`);
 // Real heights, roof shapes, taller parts and courtyards from USGS 3DEP LiDAR (campus-lidar.mjs)
 for (const l of lidarMassing(buildings, { orient })) console.log("  " + l);
@@ -411,8 +440,8 @@ function laneSection(t, kind) {
 // Paths
 const BRICK =/^(brick|bricks|paving_stones|sett|cobblestone)$/;
 for (const w of ways.values()) {
-  const t = w.tags;
-  if (!t) continue;
+  if (!w.tags) continue;
+  const t = closedRoad(osmFix(w.tags, "w" + w.id));
   const hw = t.highway, rw = t.railway;
   if (!hw && !/^(rail|subway|light_rail|tram)$/.test(rw || "")) continue;
   if (t.area === "yes" || t.tunnel === "yes" || t.tunnel === "building_passage" && false || t.indoor === "yes" || (+t.layer || 0) < 0 && t.tunnel) continue;
@@ -444,6 +473,7 @@ for (const w of ways.values()) {
   if (kind === "service" && t.service === "parking_aisle") flags |= 128; // parking aisle: stalls painted both sides
   const pts = toXZ(wayLL(w));
   if (t.oneway === "-1") pts.reverse();
+  let part_ = 0;
   for (const part of clipLine(pts)) {
     // a closed loop (the Wade Oval ring walk, fountain circles, loop drives) would collapse to its end point in an
     // open simplify (both ends are the same point): simplify it as a ring and close it again
@@ -451,7 +481,8 @@ for (const w of ways.values()) {
     let s = simplify(loop ? part.slice(0, -1) : part, kind === "footway" ? 0.2 : 0.3, loop);
     if (loop) s = [...s, s[0]];
     if (s.length < 2 || polyLen(s) < 0.8) continue;
-    paths.push({ pts: s, width: Math.round(width * 10) / 10, kind, name: t.name, _f: flags, _t: t, _ln: section?.spec });
+    paths.push({ pts: s, width: Math.round(width * 10) / 10, kind, name: t.name, _f: flags, _t: t, _ln: section?.spec, _k: w.id + (part_ ? ":" + part_ : "") });
+    part_++;
   }
 }
 console.log(`  ${paths.length} paths`);
@@ -475,13 +506,22 @@ console.log(`  ${paths.length} paths`);
   // footprints checked by eye against the 2025 ortho (spatial-check.mjs CROP): gone since 2023
   // (cleared lots: north of Hessler Rd, the wooded block along the south edge, East Blvd / Wade Park Ave yards; slivers
   // that are platform canopies, fences or car rows)
-  const GONE = new Set([574311, 551418, 584117, 548100, 548311, 548391, 548531, 548596, 548604, 548619, 548623, 548629, 548633, 548696, 549415, 554803, 556353, 557074, 560623, 561965, 562883, 570313, 574965, 580516, 581595, 581709, 582590, 582712, 582891, 583132]);
+  const GONE = new Set([574311, 551418, 584117, 548100, 548311, 548391, 548531, 548596, 548604, 548619, 548623, 548629, 548633, 548696, 549415, 554803, 556353, 557074, 560623, 561965, 562883, 570313, 574965, 580516, 581595, 581709, 582590, 582712, 582891, 583132,
+    562296]); // 562296: old MLK Jr. branch library, 1962 Stokes, demolished 2026
+  // County outlines that also cover a neighbour or yards: keep only the part inside this box [x0, z0, x1, z1].
+  const CLIP = {
+    557218: [-70, 402.5, 0, 470], // 11000 block Cedar, the clinic office block OSM lacks (joined to its neighbour in the data)
+  };
+  // under construction when the county measured it, finished since
+  const NEW_H = { 576884: 14.5 }; // The Monroe, 1862 E 123rd (4 storeys)
   let added = 0, skipped = 0;
   for (const f of feats) {
-    const h = +f.properties.height * 0.3048; // US feet (Village House 1: 52.8 ft for 5 storeys)
+    const h = NEW_H[f.properties.objectid] ?? +f.properties.height * 0.3048; // US feet (Village House 1: 52.8 ft for 5 storeys)
     const polys = f.geometry?.type === "Polygon" ? [f.geometry.coordinates] : f.geometry?.type === "MultiPolygon" ? f.geometry.coordinates : [];
     for (const p of polys) {
       let ring = openRing(p[0].map(([lo, la]) => xz(la, lo)));
+      const cl = CLIP[f.properties.objectid];
+      if (cl) ring = clipRect(ring, ...cl);
       // >= 100 m2: backyard garages and sheds are too uncertain against the photo (many are gone) and add little
       if (ring.length < 3 || Math.abs(areaOf(ring)) < 100 || !(h >= 2.5 && h < 120)) continue;
       const [x0, z0, x1, z1] = bbox(ring);
@@ -507,6 +547,11 @@ console.log(`  ${paths.length} paths`);
   }
   console.log(`  county footprints: ${added} buildings OSM is missing added, ${skipped} skipped (now parking / road / pitch / water)`);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Pavement: real widths, then trimmed so no street, walk or drive runs through a wall (campus-pavement.mjs)
+for (const l of await fitWidths(paths, { ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) console.log("  " + l);
+for (const l of fitPavement(paths, buildings, { pip, bbox, areas })) console.log("  " + l);
 
 // ---------------------------------------------------------------------------------------------
 // Spatial indexes for placement checks
@@ -1140,6 +1185,7 @@ for (const b of props.filter((q) => q.kind === "bench")) {
   const x = b.x + Math.cos(b.yaw) * 1.4, z = b.z - Math.sin(b.yaw) * 1.4;
   if (!inBuilding(x, z, 0.3) && pathClear(x, z, 0.1)) props.push({ kind: "bin", x, z });
 }
+console.log("  " + clearProps(props, paths, (x, z, r) => !inBuilding(x, z, r)));
 const pc = {};
 for (const p of props) pc[p.kind] = (pc[p.kind] || 0) + 1;
 console.log("  props", pc, `(${osmLamps} OSM lamps + ${lampsAdded} placed)`);
@@ -1285,7 +1331,7 @@ const RAW = {
   e0: Math.round(base * 100) / 100,
   st: streams.map((s) => ({ w: q(s.w), p: s.pts.flatMap(([x, z, y]) => [q(x), q(z), q(y)]) })),
   b: buildings.map((b) => strip({ i: b.id, n: b.name, k: KINDS.indexOf(b.kind), r: ROOFS.indexOf(b.roof), h: q(b.height), m: b.minHeight ? q(b.minHeight) : undefined, l: b.levels, rh: b.roofHeight ? q(b.roofHeight) : undefined, lm: b.landmark ? LM_IDS.indexOf(b.landmark) : undefined, c: b.color, p: flat(b.poly), o: b.holes?.map(flat), pt: b.parts?.map((p) => strip({ p: flat(p.poly), h: q(p.height), r: ROOFS.indexOf(p.roof), rh: p.roofHeight ? q(p.roofHeight) : undefined })), ...packStyle(b) })),
-  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, m: p._ln, p: flat(p.pts), y: p._y?.map(q) })),
+  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, m: p._ln, p: flat(p.pts), y: p._y?.map(q), s: p.w?.map(q) })),
   sx: stairs,
   gs: {
     pf: ground.platforms.map((p) => ({ n: p.name, y: q(p.y), c: p.covered, p: flat(p.poly) })),
@@ -1371,7 +1417,7 @@ function unpack2d(s: string, nc: number, nr: number): Float32Array {
 }
 
 type RawB = { i: string; n?: string; k: number; r: number; h: number; m?: number; l?: number; rh?: number; lm?: number; c?: string; p: number[]; o?: number[][]; st?: number; tn?: string; tr?: string; ft?: number[]; ta?: number[]; pt?: { p: number[]; h: number; r: number; rh?: number }[] };
-type RawP = { k: number; w: number; n?: string; f?: number; m?: string; p: number[]; y?: number[] };
+type RawP = { k: number; w: number; n?: string; f?: number; m?: string; p: number[]; y?: number[]; s?: number[] };
 type RawGs = { pf: { n?: string; y: number; c: number; p: number[] }[]; cn: { y: number; p: number[] }[]; sk: { n?: string; y0: number; y1: number; p: number[] }[]; rw: { s: number; p: number[]; t: number[]; b: number[] }[] };
 const dm = (a: number[]) => Float32Array.from(a, (v) => v / 10);
 type RawA = { k: number; n?: string; y?: number; p: number[]; o?: number[][] };
@@ -1419,6 +1465,7 @@ function decode(): { data: CampusData; extra: CampusExtra } {
   const paths: Path[] = rp.map((p) => {
     const o: Path = { pts: ring(p.p), width: p.w / 10, kind: PKS[p.k] };
     if (p.n) o.name = p.n;
+    if (p.s) o.sides = dm(p.s);
     return o;
   });
   const pathFlags = new Uint8Array(rp.length);
@@ -1474,5 +1521,7 @@ console.log(`wrote ${OUT} (${(src.length / 1024).toFixed(0)} KB)`);
 // a separate OSM point query and output file, src/game/data/campus-street.ts. See campus-street.mjs.
 {
   const { buildStreet } = await import("./campus-street.mjs");
-  await buildStreet({ BOX, xz, inB, paths, inBuilding, pathClear, nearestPath, treeNear, props, buildings, segDist, pip, hash01, OUT: join(HERE, "..", "src", "game", "data", "campus-street.ts") });
+  // building sites fenced off in December 2026: East Stokes (pit and crane) and the Fine Arts Garden
+  const sites = [1563650218, 1563652639].map((id) => ways.get(id)).filter(Boolean).map((w) => openRing(toXZ(wayLL(w))));
+  await buildStreet({ sites, BOX, xz, inB, paths, inBuilding, pathClear, nearestPath, treeNear, props, buildings, segDist, pip, hash01, OUT: join(HERE, "..", "src", "game", "data", "campus-street.ts") });
 }

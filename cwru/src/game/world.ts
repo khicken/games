@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { CampusData, Collider, Quality, World, Zone } from "./contracts";
 import { CAMPUS, CAMPUS_EXTRA, type CampusExtra } from "./data/campus";
+import { TREES } from "./data/trees";
 import { ENV } from "./render-env";
 import { QUALITY } from "./render";
 import { createGround, SURF } from "./world-ground";
@@ -12,6 +13,7 @@ import { createHorizon } from "./world-horizon";
 import { createBridges } from "./world-bridges";
 import { createPaths } from "./world-paths";
 import { createRail } from "./world-rail";
+import { createDetails } from "./details";
 import { createProps } from "./world-props";
 import { createStairs } from "./world-stairs";
 import { createTerrain, pointInPoly } from "./world-geom";
@@ -46,6 +48,7 @@ export interface CollisionExt {
 export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Quality): Generator<THREE.Object3D | void, World & WorldExtra, void> {
   const group = new THREE.Group();
   group.name = "world";
+  if (data === CAMPUS) data.trees = TREES; // the surveyed trees (scripts/build-trees.mjs), not campus.ts's
   // The data grid is 5 m: mesh it 1:1 (10 m on low), the same triangle counts as the old 10 m grid at 2x / 1x.
   const terrain = createTerrain(data, data.terrain.step <= 5 ? (quality === "low" ? 0.5 : 1) : quality === "low" ? 1 : 2);
   const extra: WorldDataExtra = data === CAMPUS ? CAMPUS_EXTRA : synthExtra(data);
@@ -66,6 +69,8 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   yield trees.group;
   const props = yield* createProps(data.props, terrain, quality);
   yield props.group;
+  const details = data === CAMPUS ? yield* createDetails(data, terrain) : null; // signs and small things
+  yield details?.group;
   const qq = QUALITY[quality];
   const grass = createGrass(data, terrain, ground, qq.grass, qq.grassSpacing);
   yield grass.mesh ?? undefined;
@@ -73,6 +78,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   yield horizon.group;
   group.add(ground.group, paths.group, stairs.group, rail.group, bridges.group, water.group, trees.group, props.group, horizon.group);
   if (grass.mesh) group.add(grass.mesh);
+  if (details) group.add(details.group);
   scene.add(group);
 
   // ---------------------------------------------------------------------------------------------
@@ -121,6 +127,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   };
 
   addColliders(props.colliders);
+  if (details) addColliders(details.colliders);
   addColliders(rail.colliders);
   addColliders(bridges.colliders);
   // tree trunks
@@ -146,8 +153,16 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
 
   // ---------------------------------------------------------------------------------------------
   const heightAt = (x: number, z: number) => {
-    const s = stairs.at(x, z);
-    const g = Number.isNaN(s) ? terrain.at(x, z) : Math.max(s, terrain.at(x, z)); // stair treads are walkable ground
+    // the ground as it looks: the terrain, the paving laid over it, or a stair tread (walkable ground too)
+    const s = stairs.at(x, z), t = terrain.at(x, z);
+    let g = t;
+    if (!Number.isNaN(s)) g = Math.max(s, t);
+    else {
+      const p = paths.paving.at(x, z);
+      if (p > g) g = p;
+      const pad = stairs.pad(x, z);
+      if (pad > g) g = pad;
+    }
     const w = water.levelAt(x, z);
     // wading: the lagoon is shallow at the edges and frozen when the snow is deep
     return Number.isNaN(w) ? g : Math.max(g, w - (ENV.snow.value > 0.6 ? 0 : 0.3));
@@ -333,6 +348,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
     update(_dt, focus) {
       trees.update(focus);
       props.update(focus);
+      details?.update();
       grass.update(focus);
     },
     dispose() {
@@ -345,6 +361,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
       water.dispose();
       trees.dispose();
       props.dispose();
+      details?.dispose();
       grass.dispose();
       horizon.dispose();
     },

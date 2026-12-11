@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { GameEvent } from "@/game/contracts";
-import { ICheck, ICoin, IStar } from "./icons";
+import { ICheck, ICoin, IPin, IStar } from "./icons";
 import { cx } from "./kit";
 
 export function hudEvent(ev: GameEvent) {
@@ -15,8 +15,9 @@ export function hudEvent(ev: GameEvent) {
 
 interface Toast {
   id: number;
-  kind: "toast" | "quest";
+  kind: "toast" | "quest" | "place";
   text: string;
+  eyebrow?: string;
   sub?: string;
   icon?: string;
   ms: number;
@@ -55,6 +56,7 @@ export function Toasts({ level, title }: { level: number; title: string }) {
   useGameEvents((ev) => {
     if (ev.t === "toast") push({ kind: "toast", text: ev.text, icon: ev.icon, ms: 3200 });
     else if (ev.t === "quest" && ev.done) push({ kind: "quest", text: ev.title, sub: `+${ev.xp} XP`, ms: 3800 });
+    else if (ev.t === "place") push({ kind: "place", text: ev.name, eyebrow: `Place ${ev.n} of ${ev.of}`, sub: ev.fact, ms: 5200 });
     else if (ev.t === "level") celebrate(ev.level, ev.title);
   });
 
@@ -65,9 +67,20 @@ export function Toasts({ level, title }: { level: number; title: string }) {
 
   return (
     <>
-      <div className="pointer-events-none absolute top-[max(5.4rem,calc(env(safe-area-inset-top)+4.6rem))] left-1/2 z-30 flex w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 flex-col items-center gap-[.5rem]">
+      <div className="pointer-events-none absolute top-[max(5.4rem,calc(env(safe-area-inset-top)+4.6rem))] left-1/2 z-30 flex w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 flex-col items-center gap-[.5rem] transition-[margin] duration-300" style={{ marginTop: lvl ? "12rem" : 0 }}>
         {list.map((t) =>
-          t.kind === "quest" ? (
+          t.kind === "place" ? (
+            <div key={t.id} className="glass max-w-full overflow-hidden rounded-tr-[1.9rem]" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
+              <div className="dawn h-[.35rem]" />
+              <div className="py-[.8rem] pr-[2.2rem] pl-[1.2rem]">
+                <div className="flex items-center gap-[.4rem] text-[max(.95rem,12px)] font-semibold text-sky">
+                  <IPin /> {t.eyebrow}
+                </div>
+                <div className="truncate font-display text-[1.6rem] leading-[1.2] text-white">{t.text}</div>
+                <div className="text-[max(1rem,12px)] text-white/75">{t.sub}</div>
+              </div>
+            </div>
+          ) : t.kind === "quest" ? (
             <div key={t.id} className="glass overflow-hidden rounded-tr-[1.9rem]" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
               <div className="dawn h-[.35rem]" />
               <div className="flex max-w-full items-center gap-[1.4rem] py-[.8rem] pr-[1.8rem] pl-[1.2rem]">

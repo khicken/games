@@ -191,11 +191,11 @@ check("walked out of KSL", !i3.inside && dOut < 4 && Math.abs(i3.y - ksl.y) < 1.
 await sleep(600);
 check("no instant re-entry", !(await info(A)).inside);
 
-// ---- a generic building: press E at its door ----
+// ---- a generic building: press E at its main door (doors-test checks that every side door lets you back out at itself) ----
 const gen = await W(A, (sp) => {
   const it = window.__cwru.interiors;
   const B = new Map(window.__cwru.world.data.buildings.map((b) => [b.id, b]));
-  const list = it.doors().filter((d) => !d.landmark && B.get(d.bid)?.kind !== "dorm" && B.get(d.bid)?.kind !== "house");
+  const list = it.doors().filter((d) => d.main && !d.landmark && B.get(d.bid)?.kind !== "dorm" && B.get(d.bid)?.kind !== "house");
   list.sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z));
   return list[0];
 }, sp);
@@ -226,7 +226,10 @@ check("exit prompt by the door", /exit/i.test(ep ?? ""), ep);
 await hold(A, "e", 80);
 await sleep(1000);
 g1 = await info(A);
-check("E at the exit: back outside", !g1.inside && Math.hypot(g1.x - gen.x, g1.z - gen.z) < 4, `${Math.hypot(g1.x - gen.x, g1.z - gen.z).toFixed(1)} m from the door`);
+// you leave by the door you stand at, which may not be the one you came in by
+const genOut = await W(A, (bid) => window.__cwru.interiors.doors().filter((d) => d.bid === bid), gen.bid);
+const genD = Math.min(...genOut.map((d) => Math.hypot(g1.x - d.x, g1.z - d.z)));
+check("E at the exit: back outside", !g1.inside && genD < 4, `${genD.toFixed(1)} m from a door`);
 
 // ---- no riding in ----
 await atDoor(A, gen, 6);
@@ -238,6 +241,47 @@ await A.page.keyboard.up("w");
 const rb = await W(A, () => ({ inside: window.__cwru.interiors.inside, riding: window.__cwru.player.riding }));
 check("riding a bike never enters", !rb.inside, JSON.stringify(rb));
 await W(A, () => window.__cwru.player.ride(false));
+
+// ---- every building with its own rooms: build it, stand on its floor by the door, and leave ----
+const own = [
+  ["ksl"], ["tink"], ["thwing"], ["pbl"], ["severance"], ["strosacker"], ["amasa"], ["cma"], ["leutner"], ["fribley"], ["veale"], ["sears"], ["nord"], ["adelbert"], ["clark"], ["cmnh"], ["cbg"], ["moca"],
+  [/^schmitt/i], [/^rockefeller b/i], [/^harkness/i], [/church of the covenant/i], [/^wyant/i], [/^hovorka/i], [/^sears library/i], [/^bingham/i], [/^guilford/i], [/susi/i], [/^smith house/i], [/gund/i],
+];
+for (const [key] of own) {
+  const d = doors.find((q) => (typeof key === "string" ? q.landmark === key : key.test(q.name ?? "")));
+  if (!d) {
+    check(`${key}: has a door`, false);
+    continue;
+  }
+  const ms = await W(A, (bid) => {
+    const t0 = performance.now();
+    window.__cwru.interiors.enter(bid);
+    return Math.round(performance.now() - t0);
+  }, d.bid);
+  await sleep(700);
+  const t = await info(A);
+  const f = await steadyFloor(A, 450);
+  await W(A, () => window.__cwru.interiors.exit());
+  await sleep(500);
+  const out = await info(A);
+  check(`${t.title ?? key}: in and out`, t.inside && inRect(t) && f.lo > -0.05 && f.hi < 0.6 && /exit/i.test(t.prompt ?? "") && !out.inside && out.y < 300, `${ms} ms, ${t.prompt}`);
+}
+// stairs: walk into the room from the bottom step and end up upstairs
+for (const [lm, name, lx, lz, secs, top] of [["adelbert", "", 0, 5.5, 5, 3.8], ["tink", "", -18.3, 8.4, 8, 4], ["pbl", "", -8.8, 24.8, 5, 4.2], ["", "hovorka", 7.6, 4, 5, 4]]) {
+  const d = doors.find((q) => (lm ? q.landmark === lm : new RegExp(name, "i").test(q.name ?? "")));
+  await W(A, (bid) => window.__cwru.interiors.enter(bid), d.bid);
+  await sleep(500);
+  await atLocal(A, lx, lz, Math.PI);
+  await sleep(300);
+  let hi = -9;
+  await A.page.keyboard.down("w");
+  for (let i = 0; i < secs * 5; i++) {
+    await sleep(200);
+    hi = Math.max(hi, (await info(A)).local[1]);
+  }
+  await A.page.keyboard.up("w");
+  check(`${lm || name}: stairs go up`, hi > top - 0.3, `${hi.toFixed(2)} m`);
+}
 
 // ---- screenshots of the landmark interiors ----
 const tours = [

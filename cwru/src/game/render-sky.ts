@@ -45,13 +45,14 @@ type Key = [alt: number, zenith: number, horizon: number, sun: number, sunI: num
 // Sun altitude (deg) keyframes, tuned so every hour reads well: saturated blue day sky, a long warm golden
 // hour, a violet dusk and a deep blue (never black) night. Low winter sun gives golden light most of the day.
 const KEYS: Key[] = [
-  [-18, 0x070c1c, 0x16203a, 0x9fb4e6, 0.6, 0.3],
-  [-9, 0x0e1838, 0x2c3560, 0xa8bbec, 0.55, 0.32],
-  [-3, 0x24306a, 0xa86a72, 0xff9a6a, 0.4, 0.36],
-  [2, 0x3a5ca0, 0xffb07a, 0xffa860, 1.7, 0.56],
-  [8, 0x3a74c4, 0xf6cfa0, 0xffc890, 2.8, 0.64],
-  [16, 0x2f78d0, 0xcfe2f2, 0xffe8cc, 3.3, 0.64],
-  [30, 0x2a74d2, 0xbfdcf4, 0xfff2e2, 3.6, 0.6],
+  // night: a city sky, never black (Cleveland's glow on the haze), and a moon bright enough to model walls and trees
+  [-18, 0x131b33, 0x3a3d50, 0xb4c4ea, 1.05, 1.5],
+  [-9, 0x1b2849, 0x4e4a58, 0xb4c4ea, 1.0, 1.45],
+  [-3, 0x3a4f80, 0xb8957f, 0xd0c8d0, 0.85, 1.45],
+  [2, 0x4468a4, 0xefbb92, 0xffb070, 1.8, 1.2],
+  [8, 0x3a74c4, 0xf4d2aa, 0xffcc98, 2.9, 1.08],
+  [16, 0x2f78d0, 0xcfe2f2, 0xffe8cc, 3.3, 0.92],
+  [30, 0x2a74d2, 0xbfdcf4, 0xfff2e2, 3.6, 0.8],
 ];
 
 const _a = new THREE.Color(), _b = new THREE.Color();
@@ -85,18 +86,20 @@ export function skyPalette(sunDir: THREE.Vector3, weather: Weather, out?: SkyPal
   // (weighted toward the paler horizon: the whole visible sky lights a shaded lawn, and the deep zenith blue alone
   // turned shade a saturated teal-black next to photos)
   p.hemiSky.copy(p.zenith).lerp(p.horizon, 0.55);
+  // at dusk the light from overhead is a soft grey-blue: the sky's own blue-and-peach mix turned roads and paths purple
+  p.hemiSky.lerp(_b.setRGB(0.5, 0.51, 0.56), 0.75 - 0.45 * THREE.MathUtils.smoothstep(alt, 4, 18));
   p.hemiI *= 1 + 0.15 * THREE.MathUtils.clamp(alt / 20, 0, 1); // a little more skylight in full day only
   p.hemiGround.setRGB(0.42, 0.44, 0.3);
   // overcast: soft blue-grey, keep a weak sun so forms still read; snow brightens everything from below
   const over = weather === "clear" ? 0 : weather === "cloudy" ? 0.7 : 0.82;
   if (over > 0) {
-    const day = 1 - p.night;
-    p.zenith.lerp(_a.setRGB(0.5, 0.58, 0.68).multiplyScalar(0.22 + 0.78 * day), over * 0.85);
-    p.horizon.lerp(_b.setRGB(0.8, 0.83, 0.87).multiplyScalar(0.18 + 0.82 * day), over * 0.85);
+    const day = (1 - p.night) ** 2; // dark comes faster under cloud; at night the cloud base shows the city's glow
+    p.zenith.lerp(_a.setRGB(0.5, 0.58, 0.68).multiplyScalar(0.12 + 0.88 * day), over * 0.85);
+    p.horizon.lerp(_b.setRGB(0.8, 0.83, 0.87).multiplyScalar(0.11 + 0.89 * day), over * 0.85);
     p.sun.lerp(_a.setRGB(1, 0.97, 0.94), over * 0.6);
-    p.sunI *= 1 - over * 0.72;
+    p.sunI *= 1 - over * (0.72 + 0.14 * day);
     // overcast is dimmer than sun, never brighter (rain read brighter than a clear noon at +65% fill)
-    p.hemiI *= 1 + over * (weather === "rain" ? 0.2 : 0.35);
+    p.hemiI *= 1 + over * (weather === "rain" ? 0.4 : 0.55);
     p.stars *= 1 - over;
     p.gold *= 1 - over;
     p.hemiSky.copy(p.zenith).lerp(p.horizon, 0.5);
@@ -108,12 +111,20 @@ export function skyPalette(sunDir: THREE.Vector3, weather: Weather, out?: SkyPal
   }
   if (weather === "snow") p.hemiGround.setRGB(0.66, 0.7, 0.76);
   // moonlit floor so night stays readable (the sky colours themselves go deep blue)
-  p.hemiSky.lerp(_b.setRGB(0.26, 0.34, 0.6), p.night * 0.75);
-  p.hemiI += p.night * 0.6;
-  p.hemiGround.multiplyScalar(0.3 + 0.7 * (1 - p.night));
+  // moonlight plus city skyglow: cool but not saturated, or every lawn turns teal and every brick black
+  p.hemiSky.lerp(_b.setRGB(0.4, 0.46, 0.62), p.night * 0.85);
+  p.hemiGround.lerp(_b.setRGB(0.2, 0.19, 0.18), p.night);
+  // snow throws the skyglow back up: the brightest nights of the year
+  if (weather === "snow") {
+    p.hemiGround.lerp(_b.setRGB(0.3, 0.31, 0.36), p.night);
+    p.hemiI *= 1 - 0.64 * p.night;
+    p.sunI *= 1 - 0.3 * p.night; // ...but still a night: white ground under the bare-lawn fill reads as noon
+  }
   // aerial haze: horizon colour pulled a little toward the zenith blue so distance reads blue, not grey
-  p.fog.copy(p.horizon).lerp(p.zenith, 0.16 * (1 - over * 0.6));
-  p.env = 0.3 + 0.7 * (1 - p.night);
+  p.fog.copy(p.horizon).lerp(p.zenith, 0.16 * (1 - over * 0.6) * (1 - p.night));
+  // the same warm city glow the dome has at the horizon
+  p.fog.add(_b.setRGB(0.016, 0.011, 0.005).multiplyScalar(p.night * (1 + over)));
+  p.env = 0.6 + 0.4 * (1 - p.night);
   return p;
 }
 
@@ -171,6 +182,9 @@ void main() {
   col = mix(col, uHorizon * 1.06 + vec3(0.02, 0.015, 0.0), smoothstep(0.12, 0.0, abs(h)) * 0.5);
   // below the horizon: fade to the horizon/fog colour
   col = mix(col, uHorizon * 0.94, smoothstep(0.0, -0.08, h));
+  // city glow on the haze: warm, low, strongest to the west over downtown
+  float west = 0.5 + 0.5 * dot(normalize(d.xz + vec2(1e-4)), vec2(-0.87, -0.49));
+  col += vec3(0.032, 0.021, 0.009) * uNight * (0.5 + 1.6 * west * west) * exp(-max(h, 0.0) * 5.0) * (1.0 + uOvercast);
   // sun glow + disc
   float sd = max(dot(d, uSunDir), 0.0);
   float day = 1.0 - uNight * 0.9;
@@ -187,8 +201,8 @@ void main() {
   }
   // moon
   float md = dot(d, uMoonDir);
-  col += vec3(0.95, 0.96, 1.0) * smoothstep(0.99955, 0.9997, md) * uNight * 2.2;
-  col += vec3(0.3, 0.38, 0.6) * pow(max(md, 0.0), 24.0) * uNight * 0.45;
+  col += vec3(0.95, 0.96, 1.0) * smoothstep(0.99955, 0.9997, md) * uNight * 2.2 * (1.0 - uOvercast * 0.95);
+  col += vec3(0.3, 0.38, 0.6) * pow(max(md, 0.0), 24.0) * uNight * 0.45 * (1.0 - uOvercast * 0.6);
   // clouds on a flat layer: crisp painted cumulus, lit from the sun side, blue-grey undersides
   if (h > -0.02) {
     float hh = max(h, 0.0);

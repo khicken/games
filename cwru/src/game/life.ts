@@ -10,7 +10,8 @@ import * as D from "./life-dialogue";
 import { createNpcs, type Npc, type NpcTag } from "./life-npcs";
 import { anchorNear, blocked, buildCart, buildClubTable, buildStage, createBeacon, findOpen, findZone, type Built } from "./life-places";
 import { createProgressStore } from "./life-progress";
-import { createQuestRunner, type QuestDef } from "./life-quests";
+import { createQuestRunner, type QuestAction, type QuestDef } from "./life-quests";
+import { createTour, SPOTS, TOUR } from "./life-tour";
 import { createSquirrels } from "./life-squirrels";
 import { createWildlife } from "./life-wildlife";
 import { aimBallistic, aimFrisbee, createThrowables, type Proj } from "./life-throwables";
@@ -20,19 +21,46 @@ export type { NpcTag } from "./life-npcs";
 
 export interface LifeExt extends Life {
   npcTags(maxD?: number): readonly NpcTag[];
+  /** Everybody outside, for the look-at card. */
+  people(): readonly Npc[];
   setSelfId(id: string): void;
   resetProgress(): void;
   // XP (and a stat count) from activities outside life (Spartan Dash, tag). Returns the level/toast events.
   award(xp: number, stat?: string): GameEvent[];
+  // Something a quest may be waiting for happened outside life (a Spartan Dash finished).
+  note(a: QuestAction): GameEvent[];
+  // Campus tour: where a stop is, and which one (if any) the beam points at instead of the quest.
+  tourPoint(id: string): { x: number; z: number; name: string } | null;
+  guideTo(id: string | null): void;
+  // Quest targets only game.ts knows: the closest rack with something to ride, and the Spartan Dash pad.
+  setSpots(fn: (id: "rack" | "dash", x: number, z: number) => { x: number; z: number } | null): void;
+  /** What E could do here, for the one E picker (interact.ts): take() says which one won (null: none of these). */
+  offers(held: string): readonly LifeOffer[];
+  take(o: LifeOffer | null): void;
   // dev/test: where the life props are
   spots(): Record<string, { x: number; z: number }>;
   // Building interiors (interiors.ts): while inside, the hook picks the act (a counter -> coffee / use) or "none".
   setActHook(fn: (() => { act: "coffee" | "use"; place?: string } | "none" | null) | null): void;
 }
 
-type Act =
-  | "none" | "ol" | "spartie" | "feed" | "coffee" | "use" | "deliver" | "club" | "watch" | "perform" | "talk"
-  | "throw" | "grab" | "catch" | "snow" | "drop";
+type Act = "none" | "ol" | "spartie" | "feed" | "coffee" | "use" | "deliver" | "club" | "watch" | "perform" | "talk" | "grab" | "catch" | "sit" | "stand";
+/** With nothing for E: what R or F does. */
+type Hand = "none" | "throw" | "snow";
+
+export interface LifeOffer {
+  act: Act;
+  label: string;
+  x: number;
+  z: number;
+  bias: number;
+  npc: Npc | null;
+  squirrel: number;
+  proj: Proj | null;
+  place: string;
+  seat: number;
+}
+
+const BENCH_FWD = 0.38; // m in front of a bench's middle where the player's feet go to sit on it
 
 const KEYS = {
   keyboard: { E: "E", R: "R", F: "F" },
@@ -65,6 +93,12 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   const anchorOf = (id: string): { x: number; z: number } | null => {
     let a = anchors.get(id);
     if (a) return a;
+    const s = SPOTS[id];
+    if (s) {
+      a = findOpen(world, s[0], s[1], 0.5, 14);
+      anchors.set(id, a);
+      return a;
+    }
     const z = findZone(world, id);
     if (!z) return null;
     a = anchorNear(world, z.x, z.z, Math.max(60, z.r * 2));
@@ -84,7 +118,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   // Orientation leader right next to spawn.
   const npcs = yield* createNpcs(group, world, mkAvatar, winter);
   const olSpot = findOpen(world, spawn.x + fwdX * 5 + rightX * 1.5, spawn.z + fwdZ * 5 + rightZ * 1.5, 0.5, 12);
-  const ol = npcs.addStation("ol", olSpot.x, olSpot.z, Math.atan2(-(spawn.x - olSpot.x), -(spawn.z - olSpot.z)), { name: "Priya", major: "Orientation Leader", held: "book", seed: 77 });
+  const ol = npcs.addStation("ol", olSpot.x, olSpot.z, Math.atan2(-(spawn.x - olSpot.x), -(spawn.z - olSpot.z)), { name: "Priya", held: "book", seed: 77 });
 
   yield;
   // Spartie roams the Case Quad.
@@ -113,7 +147,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       addBuilt(t);
       // staffer stands behind the table (+z local)
       const bx = tx + Math.sin(faceYaw) * 0.9, bz = tz + Math.cos(faceYaw) * 0.9;
-      const n = npcs.addStation("club", bx, bz, faceYaw, { major: c.name, meta: c.name, held: i % 2 ? "none" : "phone", seed: 300 + i });
+      const n = npcs.addStation("club", bx, bz, faceYaw, { meta: c.name, held: i % 2 ? "none" : "phone", seed: 300 + i });
       clubs.push({ npc: n, x: tx, z: tz, name: c.name, pitch: c.pitch, pitched: false });
     }
   }
@@ -181,8 +215,8 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
 
   yield;
   // Bench sitters near a few zones.
+  const benches = world.data.props.filter((p) => p.kind === "bench");
   {
-    const benches = world.data.props.filter((p) => p.kind === "bench");
     const used = new Set<number>();
     for (const id of ["case-quad", "ksl", "wade-lagoon", "mather-quad"]) {
       const z = findZone(world, id);
@@ -215,7 +249,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       addBuilt(buildCart(world, p.x, p.z, yaw));
       const fx = p.x - Math.sin(yaw) * 1.2, fz = p.z - Math.cos(yaw) * 1.2;
       cart = { x: p.x, z: p.z, fx, fz };
-      npcs.addStation("barista", p.x + Math.sin(yaw) * 0.9, p.z + Math.cos(yaw) * 0.9, yaw, { name: "Jess", major: "KSL Barista", seed: 88 });
+      npcs.addStation("barista", p.x + Math.sin(yaw) * 0.9, p.z + Math.cos(yaw) * 0.9, yaw, { name: "Jess", seed: 88 });
     }
   }
 
@@ -233,7 +267,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
     const st = buildStage(world, p.x, p.z, yaw);
     addBuilt(st);
     stage = st;
-    performer = npcs.addStation("perform", st.mic.x, st.mic.z, yaw, { name: "Theo", major: "Open Mic", anim: "dance", seed: 99 });
+    performer = npcs.addStation("perform", st.mic.x, st.mic.z, yaw, { name: "Theo", anim: "dance", seed: 99 });
     performer.y = world.heightAt(p.x, p.z) + 0.45;
     for (const si of [1, 4]) {
       const s = st.seats[si];
@@ -249,6 +283,11 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
     return false;
   };
 
+  const benchTaken = (x: number, z: number) => {
+    for (const n of npcs.list) if (n.role === "sit" && near(n.x, n.z, x, z, 0.8)) return true;
+    return false;
+  };
+
   yield;
   const sq = createSquirrels(group, world);
   yield;
@@ -260,6 +299,10 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   // ---------------- quests ----------------
   let deliverNpc: Npc | null = null;
   const sessionClubs = new Set<string>();
+  const tour = createTour(world, store);
+  let spotOf: Parameters<LifeExt["setSpots"]>[0] | null = null;
+  // A tour stop the player asked to be shown: it takes the beam and the HUD line until they get there.
+  let guide: { id: string; quest: Quest } | null = null;
   const resolve = (d: QuestDef, out: { x: number; z: number; y?: number }): boolean => {
     const P = player.state;
     switch (d.id) {
@@ -314,13 +357,30 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
         out.x = stage.seats[0].x;
         out.z = stage.seats[0].z;
         return true;
+      case "wheels":
+      case "d-dash": {
+        const r = spotOf?.(d.id === "wheels" ? "rack" : "dash", P.x, P.z);
+        if (!r) return false;
+        out.x = r.x;
+        out.z = r.z;
+        return true;
+      }
+      case "d-place": {
+        const p = tour.nearest(P.x, P.z);
+        if (!p) return false;
+        out.x = p.x;
+        out.z = p.z;
+        return true;
+      }
       case "d-clubs":
         out.x = clubCenter.x;
         out.z = clubCenter.z;
         return true;
     }
     if (d.place) {
-      const a = anchorOf(d.place);
+      // "go see it" quests end where the tour says the view is best
+      const stop = d.reach && !d.timed ? TOUR.find((s) => s.zone === d.place) : undefined;
+      const a = (stop && tour.point(stop.id)) || anchorOf(d.place);
       if (!a) return false;
       out.x = a.x;
       out.z = a.z;
@@ -335,7 +395,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       deliverNpc = null;
     }
   };
-  const qr = createQuestRunner(store, resolve, onStart);
+  const qr = createQuestRunner(store, resolve, onStart, (d) => d.id === "d-place" && tour.left() === 0);
 
   // ---------------- state ----------------
   let myDisc: Proj | null = null;
@@ -354,6 +414,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   const prompt = { key: "E", label: "" };
   let promptOn = false;
   let act: Act = "none";
+  let hand: Hand = "none";
   let actNpc: Npc | null = null;
   let actSquirrel = -1;
   let actProj: Proj | null = null;
@@ -372,106 +433,113 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   // Contextual line for an NPC.
   const lineFor = (n: Npc, hours: number): string => {
     const r = Math.random();
-    if (snowing && r < 0.3) return D.pick(D.SNOW);
-    if ((hours >= 21 || hours < 5) && r < 0.3) return D.pick(D.NIGHT);
-    if (hours >= 6 && hours < 10 && r < 0.15) return D.pick(D.MORNING);
+    if (snowing && r < 0.3) return D.fresh(D.SNOW);
+    if ((hours >= 21 || hours < 5) && r < 0.3) return D.fresh(D.NIGHT);
+    if (hours >= 6 && hours < 10 && r < 0.15) return D.fresh(D.MORNING);
     const zone = world.zoneAt(n.x, n.z);
-    if (zone && D.ZONE_LINES[zone.id] && r < 0.5) return D.pick(D.ZONE_LINES[zone.id]);
+    if (zone && D.ZONE_LINES[zone.id] && r < 0.5) return D.fresh(D.ZONE_LINES[zone.id]);
     const ml = D.MAJORS[n.major];
     if (ml && r < 0.72) {
       n.lineSeed++;
       return ml[n.lineSeed % ml.length];
     }
-    n.lineSeed += 7;
-    return D.GENERAL[(n.lineSeed * 13 + n.idx * 5) % D.GENERAL.length];
+    return D.fresh(D.GENERAL);
   };
 
   const near = (x: number, z: number, px: number, pz: number, r: number) => (x - px) * (x - px) + (z - pz) * (z - pz) < r * r;
 
-  // Pick the single best action near the player (also used by the prompt).
-  const choose = (px: number, pz: number, held: string) => {
-    act = "none";
-    actNpc = null;
-    actSquirrel = -1;
-    actProj = null;
-    actPlace = "";
-    actSeat = -1;
+  // What E could do from here. Each is offered with a place; interact.ts weighs them against doors and rides by what
+  // the player faces. Objects are reused, nothing is allocated per frame.
+  const offPool: LifeOffer[] = [];
+  const offList: LifeOffer[] = [];
+  const offer = (a: Act, label: string, x: number, z: number, bias: number): LifeOffer => {
+    const o = (offPool[offList.length] ??= { act: "none", label: "", x: 0, z: 0, bias: 1, npc: null, squirrel: -1, proj: null, place: "", seat: -1 });
+    o.act = a;
+    o.label = label;
+    o.x = x;
+    o.z = z;
+    o.bias = bias;
+    o.npc = null;
+    o.squirrel = -1;
+    o.proj = null;
+    o.place = "";
+    o.seat = -1;
+    offList.push(o);
+    return o;
+  };
+  const placeLabel = (p: string) => (p === "leutner" ? "Eat lunch" : p === "cma" || p === "thinker" ? "Take photo" : p === "sears" ? "Look around" : "Use");
+  const gather = (held: string): readonly LifeOffer[] => {
+    offList.length = 0;
+    const P = player.state;
+    const px = P.x, pz = P.z;
+    if (P.anim === "sit") offer("stand", "Stand up", px, pz, 0.1);
     const hk = actHook?.();
     if (hk) {
-      if (hk !== "none") {
-        act = hk.act;
-        actPlace = hk.place ?? "";
-      }
-      return;
+      // indoors: only what this room's counter does
+      if (hk !== "none") offer(hk.act, hk.act === "coffee" ? "Order coffee" : placeLabel(hk.place ?? ""), px, pz, 1).place = hk.place ?? "";
+      return offList;
     }
+    if (P.anim === "sit") return offList;
     const q = qr.def();
-    // 1. quest-specific
-    if (q?.id === "welcome" && near(ol.x, ol.z, px, pz, 3)) return void ((act = "ol"), (actNpc = ol));
-    if (q?.action === "deliver" && deliverNpc && near(deliverNpc.x, deliverNpc.z, px, pz, 2.6)) return void ((act = "deliver"), (actNpc = deliverNpc));
-    if (cart && near(cart.fx, cart.fz, px, pz, 2.6)) return void (act = "coffee");
+    const throwing = held === "frisbee" || held === "snowball";
+    if (q?.id === "welcome" && near(ol.x, ol.z, px, pz, 3)) offer("ol", `Talk to ${ol.name}`, ol.x, ol.z, 0.5).npc = ol;
+    if (q?.action === "deliver" && deliverNpc && near(deliverNpc.x, deliverNpc.z, px, pz, 2.6)) offer("deliver", "Return ID", deliverNpc.x, deliverNpc.z, 0.5).npc = deliverNpc;
+    if (cart && near(cart.fx, cart.fz, px, pz, 2.6)) offer("coffee", "Order coffee", cart.fx, cart.fz, 0.7);
     if (q?.action === "use" && q.place) {
       const a = anchorOf(q.place);
-      if (a && near(a.x, a.z, px, pz, 5)) return void ((act = "use"), (actPlace = q.place));
+      if (a && near(a.x, a.z, px, pz, 5)) offer("use", placeLabel(q.place), px, pz, 1.2).place = q.place;
     }
-    // 2. squirrel right here (top priority only while a feeding quest is on)
-    const si = held !== "frisbee" && held !== "snowball" ? sq.nearestFeedable(px, pz, 2.3) : -1;
-    if (si >= 0 && q?.action === "feed") return void ((act = "feed"), (actSquirrel = si));
-    // 3. throw what you hold
-    if (held === "frisbee" || held === "snowball") return void (act = "throw");
-    // 4. catch a frisbee in the air / grab one
+    // squirrels run off in a second or two, so they win ties while a feeding goal is on
+    const si = throwing ? -1 : sq.nearestFeedable(px, pz, 2.3);
+    if (si >= 0) offer("feed", "Feed squirrel", sq.x[si], sq.z[si], q?.action === "feed" ? 0.4 : 1).squirrel = si;
+    if (throwing) return offList; // hands full: E stays out of a snowball fight
     for (const p of fr.list) {
       if (!p.active || p.held || p.kind !== "frisbee") continue;
-      if (p.flying && p.age > 0.3 && near(p.x, p.z, px, pz, 2.8) && p.y - player.state.y < 3) return void ((act = "catch"), (actProj = p));
-      if (!p.flying && near(p.x, p.z, px, pz, 2.2)) return void ((act = "grab"), (actProj = p));
+      if (p.flying && p.age > 0.3 && near(p.x, p.z, px, pz, 2.8) && p.y - P.y < 3) offer("catch", "Catch", p.x, p.z, 0.3).proj = p;
+      else if (!p.flying && near(p.x, p.z, px, pz, 2.2)) offer("grab", "Pick up frisbee", p.x, p.z, 0.9).proj = p;
     }
-    // 5. Spartie
-    if (near(sp.x, sp.z, px, pz, 2.8)) return void ((act = "spartie"), (actNpc = sp));
-    // 6. stage
+    if (near(sp.x, sp.z, px, pz, 2.8)) offer("spartie", "High five Spartie", sp.x, sp.z, 0.7).npc = sp;
     if (stage) {
-      if (near(stage.mic.x, stage.mic.z, px, pz, 1.4) && player.state.y > world.heightAt(px, pz) + 0.3) return void (act = "perform");
+      if (near(stage.mic.x, stage.mic.z, px, pz, 1.4) && P.y > world.heightAt(px, pz) + 0.3) offer("perform", "Perform", stage.mic.x, stage.mic.z, 0.5);
       for (let i = 0; i < stage.seats.length; i++) {
         const s = stage.seats[i];
-        if (!seatTaken(i) && near(s.x, s.z, px, pz, 1.3) && !watching) return void ((act = "watch"), (actSeat = i));
+        if (!watching && near(s.x, s.z, px, pz, 1.3) && !seatTaken(i)) offer("watch", "Watch open mic", s.x, s.z, 1.2).seat = i;
       }
     }
-    // 7. club tables
-    for (const c of clubs) if (near(c.x, c.z, px, pz, 2.4)) return void ((act = "club"), (actNpc = c.npc));
-    if (si >= 0) return void ((act = "feed"), (actSquirrel = si));
-    // 8. talk to the nearest NPC
-    let best: Npc | null = null, bd = 2.6 * 2.6;
+    for (const c of clubs) if (near(c.x, c.z, px, pz, 2.4)) offer("club", "Sign up", c.x, c.z, 0.9).npc = c.npc;
     for (const n of npcs.list) {
-      if (!n.visible || n.role === "spartie") continue;
-      const d = (n.x - px) ** 2 + (n.z - pz) ** 2;
-      if (d < bd) { bd = d; best = n; }
+      if (!n.visible || n.role === "spartie" || n.role === "club" || !near(n.x, n.z, px, pz, 2.6)) continue;
+      offer("talk", `Talk to ${n.name}`, n.x, n.z, 1).npc = n;
     }
-    if (best) return void ((act = "talk"), (actNpc = best));
-    // 9. snow
-    if (held !== "frisbee" && (snowing || world.surfaceAt(px, pz) === "snow")) return void (act = "snow");
+    for (let i = 0; i < benches.length; i++) {
+      const s = benches[i];
+      if (near(s.x, s.z, px, pz, 1.5) && !benchTaken(s.x, s.z)) offer("sit", "Sit down", s.x, s.z, 1.5).seat = i;
+    }
+    return offList;
+  };
+  const take = (o: LifeOffer | null) => {
+    act = o ? o.act : "none";
+    actNpc = o ? o.npc : null;
+    actSquirrel = o ? o.squirrel : -1;
+    actProj = o ? o.proj : null;
+    actPlace = o ? o.place : "";
+    actSeat = o ? o.seat : -1;
+    if (o) prompt.label = o.label;
   };
 
   const setPrompt = () => {
     const k = KEYS[device];
-    promptOn = true;
-    switch (act) {
-      case "ol": prompt.key = k.E; prompt.label = "Talk"; break;
-      case "deliver": prompt.key = k.E; prompt.label = "Return ID"; break;
-      case "coffee": prompt.key = k.E; prompt.label = "Order coffee"; break;
-      case "use":
-        prompt.key = k.E;
-        prompt.label = actPlace === "leutner" ? "Eat lunch" : actPlace === "cma" ? "Take photo" : actPlace === "sears" ? "Look around" : "Use";
-        break;
-      case "feed": prompt.key = k.E; prompt.label = "Feed squirrel"; break;
-      case "throw": prompt.key = k.F; prompt.label = player.state.held === "frisbee" ? "Throw frisbee" : "Throw snowball"; break;
-      case "catch": prompt.key = k.R; prompt.label = "Catch"; break;
-      case "grab": prompt.key = k.R; prompt.label = "Grab frisbee"; break;
-      case "spartie": prompt.key = k.E; prompt.label = "High five"; break;
-      case "perform": prompt.key = k.E; prompt.label = "Perform"; break;
-      case "watch": prompt.key = k.E; prompt.label = "Watch open mic"; break;
-      case "club": prompt.key = k.E; prompt.label = "Sign up"; break;
-      case "talk": prompt.key = k.E; prompt.label = "Talk"; break;
-      case "snow": prompt.key = k.R; prompt.label = "Make snowball"; break;
-      default: promptOn = false;
+    const held = player.state.held;
+    hand = "none";
+    if (!actHook?.()) {
+      if (held === "frisbee" || held === "snowball") hand = "throw";
+      else if (snowing || world.surfaceAt(player.state.x, player.state.z) === "snow") hand = "snow";
     }
+    promptOn = true;
+    if (act !== "none") prompt.key = k.E;
+    else if (hand === "throw") (prompt.key = k.F), (prompt.label = held === "frisbee" ? "Throw frisbee" : "Throw snowball");
+    else if (hand === "snow") (prompt.key = k.R), (prompt.label = "Make snowball");
+    else promptOn = false;
   };
 
   const clearOverrideLater = (s: number) => {
@@ -584,6 +652,14 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       if (thrower && thrower.throwTo !== -1 && thrower.role === "frisbee") sayNpc(thrower, D.pick(D.FRISBEE_LOST), 3);
     }
     if (owner !== "me" && owner !== "npc" && owner !== "") outA.push({ t: "catch", seq: p.seq, owner });
+  };
+
+  const grabDisc = (p: Proj) => {
+    fr.hold(p);
+    if (myDisc && myDisc !== p) fr.remove(myDisc);
+    myDisc = p;
+    player.setHeld("frisbee");
+    add({ t: "catch", x: player.state.x, z: player.state.z });
   };
 
   const snowHitNpc = (n: Npc, p: Proj) => {
@@ -736,7 +812,6 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       for (const n of npcs.list) if (n.disc && n.throwT <= 0 && n.visible) npcThrow(n, P);
 
       // ---- input ----
-      choose(px, pz, P.held);
       if (I.interact) {
         switch (act) {
           case "ol": {
@@ -776,8 +851,9 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
               leutner: "Leutner stir fry. Elite. Fribley who?",
               sears: "think[box]: you 3D printed a tiny Spartie!",
               cma: "Photo taken! And the museum is free.",
+              thinker: "Photo taken. Mind the missing feet!",
             };
-            add({ t: "toast", text: msg[actPlace] ?? "Done!", icon: actPlace === "cma" ? "📸" : actPlace === "leutner" ? "🍜" : "🛠️" });
+            add({ t: "toast", text: msg[actPlace] ?? "Done!", icon: actPlace === "cma" || actPlace === "thinker" ? "📸" : actPlace === "leutner" ? "🍜" : "🛠️" });
             if (actPlace === "cma") store.stat("photos", 1);
             qr.notify("use", actPlace, ev);
             break;
@@ -791,6 +867,24 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
               if (store.stat("squirrelsFed") === 1) add({ t: "toast", text: "The squirrel accepts your offering", icon: "🐿️" });
               qr.notify("feed", null, ev);
             }
+            break;
+          case "grab":
+            if (actProj) grabDisc(actProj);
+            break;
+          case "catch":
+            if (actProj) playerCatch(actProj);
+            break;
+          case "sit": {
+            const s = benches[actSeat];
+            if (!s) break;
+            // stand at the front edge of the seat, back to the bench: the sit pose finds the seat behind you
+            const yaw = s.yaw ?? 0;
+            player.teleport(s.x - Math.sin(yaw) * BENCH_FWD, s.z - Math.cos(yaw) * BENCH_FWD, yaw);
+            player.setAnimOverride("sit");
+            break;
+          }
+          case "stand":
+            player.setAnimOverride(null);
             break;
           case "spartie":
             sp.talkT = 1.6;
@@ -864,19 +958,15 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       }
       if (I.grab) {
         if (act === "catch" && actProj) playerCatch(actProj);
-        else if (act === "grab" && actProj) {
-          fr.hold(actProj);
-          myDisc = actProj;
-          player.setHeld("frisbee");
-          add({ t: "catch", x: px, z: pz });
-        } else if (P.held === "frisbee" && myDisc) {
+        else if (act === "grab" && actProj) grabDisc(actProj);
+        else if (P.held === "frisbee" && myDisc) {
           // drop it at my feet
           fr.launch("frisbee", myDisc, px - Math.sin(P.yaw) * 0.6, P.y + 0.5, pz - Math.cos(P.yaw) * 0.6, 0, 0, 0, "me", 0, -1);
           myDisc = null;
           player.setHeld("none");
         } else if (P.held === "snowball") {
           player.setHeld("none");
-        } else if (act === "snow" || ((snowing || world.surfaceAt(px, pz) === "snow") && P.held !== "frisbee")) {
+        } else if (hand === "snow" || ((snowing || world.surfaceAt(px, pz) === "snow") && P.held !== "frisbee")) {
           player.setHeld("snowball");
           player.setAnimOverride("crouch");
           clearOverrideLater(0.35);
@@ -968,14 +1058,17 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
 
       // ---- quests + beacon ----
       qr.update(dt, px, pz, snowing, ev);
-      const q = qr.current();
+      if (qr.def()?.action === "ride" && (player as { riding?: boolean }).riding) qr.notify("ride", null, ev);
+      if (tour.update(dt, px, pz, ev)) qr.notify("discover", null, ev);
+      const gt = guide?.quest.target;
+      if (gt && Math.hypot(gt.x - px, gt.z - pz) < 9) guide = null;
+      const q = guide?.quest ?? qr.current();
       if (q?.target) {
         const ty = world.heightAt(q.target.x, q.target.z);
         beacon.set(q.target.x, ty, q.target.z, true);
         beacon.update(dt, Math.hypot(q.target.x - px, q.target.z - pz));
       } else beacon.set(0, 0, 0, false);
 
-      choose(px, pz, player.state.held);
       setPrompt();
 
       saveT += dt;
@@ -985,8 +1078,10 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       }
       return ev;
     },
+    offers: gather,
+    take,
     prompt: () => (promptOn ? prompt : null),
-    quest: (): Quest | null => qr.current(),
+    quest: (): Quest | null => guide?.quest ?? qr.current(),
     progress: (): Progress => store.snapshot(),
     onNet(from, e) {
       const out: GameEvent[] = [];
@@ -1029,6 +1124,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       outB = o;
       return o;
     },
+    people: () => npcs.list,
     npcTags(maxD = 40) {
       return npcs.tags(player.state.x, player.state.z, maxD);
     },
@@ -1046,6 +1142,19 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       if (f) o.frisbee = { x: f.homeX, z: f.homeZ };
       for (const pr of fr.list) if (pr.kind === "frisbee" && pr.world && !pr.held && !pr.flying) { o.loose = { x: pr.x, z: pr.z }; break; }
       return o;
+    },
+    note(a) {
+      const o: GameEvent[] = [];
+      qr.notify(a, null, o);
+      return o;
+    },
+    tourPoint: (id) => tour.point(id),
+    guideTo(id) {
+      const p = id ? tour.point(id) : null;
+      guide = p ? { id: id!, quest: { id: "guide", title: p.name, detail: "", target: { x: p.x, z: p.z }, xp: 0 } } : null;
+    },
+    setSpots(fn) {
+      spotOf = fn;
     },
     resetProgress() {
       store.reset();

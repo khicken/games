@@ -1,0 +1,95 @@
+# Case Quad buildings: what they really look like outside
+
+For the CWRU Simulator. Positions are game metres (x east, z south). Confidence: **photo** = seen in a photo or Street
+View, **written** = read in a source, **guess**. Code: `cwru/src/game/landmarks-quad*.ts`.
+
+Where to look:
+- Google Street View has walk-through panoramas on the quad itself (November 2017) and on MLK Jr. Drive (May 2026).
+- The county's aerials are about 7 cm a pixel; the newest is fall 2026 (`scripts/place-overlay.mjs`).
+- Newest-building list: `cwru-newest.md` (place agent).
+
+## Strosacker Auditorium (w108526427)
+1958; lobby front rebuilt about 2017 to 2019. Sources: clerestoration.com project page (photos), Wikimedia Commons
+28593864547 (2016), Street View 41.50317,-81.60767 (2017). Confidence: photo.
+- Golden tan-brown brick box with almost no windows, about 15 m high at the quad.
+- Quad side (south-west): the middle 12.4 m stands about 0.45 m proud and carries about 11 narrow darker-red toothed brick
+  ribs. Under them is a band of speckled grey granite panels about 3.9 m high. White ribbed metal shows along the top.
+- Entrance, in the middle, level with the pavement (no steps): a glass and stainless vestibule about 6.2 m wide and
+  2.5 m high. Left to right: side pane, two doors, a wide fixed pane, two doors, side pane. Warm wood wall inside.
+- Stainless canopy with a rounded nose, about 8 m wide, sticking out about 1.8 m. Above it on the granite, raised metal
+  letters: STROSACKER AUDITORIUM.
+- Steel poster cases each side of the doors, a bronze plaque, a post with the door-opener button.
+- The wing toward Rockefeller is three storeys with long strip windows, and has its own small glass door right beside the
+  main block, about (43.8,76.5), facing the quad.
+- The lane side (north-east): tall blank brick, a loading dock near the north end under a deep beam, and a little
+  flat-roofed back entrance at the east corner, about (77,76), with a blue name sign.
+- The game had: a plain generic brick box with no doors. Rebuilt December 2026.
+
+## Nord Hall (w108445963)
+Sources: Street View 41.50249,-81.60749 (quad, 2017) and 41.50229,-81.60853 (MLK, May 2026); county aerials.
+Confidence: photo, except the court side toward Sears (guess).
+- The quad is about 2.5 m up, MLK Jr. Drive is at -5.8 m. Four storeys above the quad.
+- Ground storey: buff block with thin darker bands and red window frames, finished by a fat rounded stone band about
+  4 m up. The three storeys above: smooth red brick with little pale stone squares, square dark windows. Deep cream eave,
+  flat roof with a pale metal penthouse. The corner toward Olin has a ribbon window wrapping round it on the third floor with a
+  round red column.
+- Quad door, about 12.5 m from the Olin corner: a free-standing grey concrete gateway with a gabled opening, then a glass
+  gabled vestibule. White-framed doors. Lettering in the glass: NORD HALL, CASE SCHOOL OF ENGINEERING. Pale concrete
+  benches either side of the walk.
+- The balcony: a flat terrace level with the quad walk, on the south (Olin and MLK) side, entered at about (29.5,184).
+  White pipe railings, hedge in a planter on the MLK edge, a buff wall below it down to MLK. The tall curved atrium
+  window (Einstein Bros. inside) opens on to it.
+- MLK side: a buff stair tower with a narrow slit window, a glass lantern with a glass pyramid roof on top, and a door at
+  the bottom with a lettered glass gable (NORD HALL, number 2095).
+- The game had: a generic block with white fins, and the terrace paving laid straight down the hillside (that was the
+  broken balcony). Rebuilt December 2026.
+
+## Roger E. Susi Interdisciplinary Research Building, "ISEB" (w1563671790)
+Opened 22 October 2026. Address 2049 (on the door glass). Architect: lead designer Peter D. Cook (written).
+Sources: news5cleveland.com opening story (photo of the finished quad entrance), case.edu/susi-building (opening-night photo
+and the architect's elevations), county fall 2026 aerial, Street View MLK May 2026. Confidence: quad front photo; roof shapes photo (aerial);
+MLK and Tomlinson sides from the architect's drawings; Wickenden side guess.
+- Materials: pale warm-grey masonry in long thin courses, dark bronze metal frames and fins, blue-grey glass.
+- From the quad, left (Wickenden) to right (Tomlinson): a tall, nearly blank pale block about 23 m high with one wide
+  bronze window box; in front of it a low bronze glass box one storey high; a set-back glass link; a pale wall with black
+  letters "Roger E. Susi / Interdisciplinary / Research Building"; a three-storey bronze glass box with tapering fins and
+  a dark louvred penthouse behind its roof edge.
+- The ground floor is all glass, with a pale band about 1.4 m deep over it. The band steps forward over the entrance and
+  carries a terrace with a glass balustrade.
+- Entrance: two pairs of dark bronze doors under the band, at about (-60.8,39.5) facing the quad, up four steps from
+  the walk, dark railings. A paved terrace runs along the front toward Wickenden, ramping back down. The doors are NOT in
+  the middle of the front (the game's older guess).
+- MLK side: two more storeys below. The right-hand box hangs over a glass ground floor on columns.
+- The game had: a uniform five-storey glass block with silver bands. Rebuilt December 2026.
+
+## Adelbert Gym, becoming DiSanto Arena (r20976251)
+Under construction in December 2026 (place agent): new steel-framed entry tower at the front, scaffolding. Due 2027.
+
+## The other quad halls (December 2026 pass)
+Sources: Google Street View on the quad walks (November 2017, older: the buildings have not changed since except Susi) and on
+Adelbert Road and MLK (May 2026); roof heights from the county LiDAR already in campus.ts. Confidence: photo, unless marked.
+Code: landmarks-quad-list.ts (one entry per building), landmarks-quad-halls.ts (the wall and window builder).
+- A. W. Smith (w108526428): tan-orange brick, four storeys of wide ribbon windows over a pale stone base; flat canopy over the
+  quad door at (75,111), two thin vertical slot windows above it; observatory dome on the roof. Game had dark red brick.
+- Wickenden (w108445968): orange-brown brick, three storeys on the quad, ribbon windows; glass entrance about 10 m wide under a
+  flat pale canopy at (-8.8,109.7); pale blank stair tower 2.4 m taller than the roof just right of it. Game had no tower.
+- Sears Library Building (w108445966): pale tan concrete, four storeys, ten narrow bays between slim upright piers; glass lobby in a
+  square stone frame up five steps at (9.6,129.3). Game had a seven-storey white grid.
+- White (w108481337): dark red-brown brick piers with pale strips holding the windows, four storeys; door under a flat canopy at
+  (54.4,217.4), not at the corner. Game had bands of strip windows.
+- Glennan: tan. Olin: cool grey. Both towers with small windows (game colours were too white). Windows: unchanged, guess.
+- Kent Hale Smith (r20976252): dark grey granite with paler bands, blue-green glass corners, a pale concrete portal in front of the
+  corner door on the lane. Game had red brick. Window layout: guess.
+- Clapp (w108535177): tan brick, the old sandstone bay next to the glass Hovorka Atrium. DeGrace (w108535173): rough tan sandstone
+  with battlements. Schmitt: blank tan brick. Millis (r13260119): pale grey stone, groups of three windows. Game had all four red.
+- Morley (w108526424): dark brown brick, limestone surrounds (window layout: guess).
+- Rockefeller (w108526425): red-brown brick, channelled ground floor, stone corner blocks, hip roof behind a toothed stone gutter,
+  arched balcony window over the stone door.
+- Eldred (w108526422): tan sandstone gables and chimney; blank orange-brown brick stage house to the north-west; along the quad
+  walk a dark glass lobby under a steep dark-red metal roof, doors at its south-east end (23.4,15.4). Game had sandstone only.
+- Tomlinson (w108445645): stepped stone centre, tall window with a carved figure over it, bronze doors under a stone canopy.
+- Crawford (w108445643): white precast tower, windows in threes between broad upright piers, dark glass ground floor.
+- Adelbert Gym (r20976251): orange-red BRICK (the game had stone), a big arched window in each gable. Steel tower frame and
+  scaffold at the Adelbert Road end for the DiSanto Arena work: position and size are a guess.
+- Not redone this pass: Bingham (close already), think[box], Veale, Kelvin Smith Library, Adelbert Hall, Amasa Stone Chapel,
+  Severance, Michelson. Bingham's real brick is browner, with a stone basement and wide many-paned white windows.
