@@ -256,7 +256,7 @@ function broadleaf(seed: number, shape: Broad, lo: number, hi: number): Variant 
 
   const G = new TreeGeo();
   G.tube([V(0, -0.3, 0), V(lean.x * 0.15, 0.45, lean.z * 0.15)], [P.r0 * 1.55, P.r0], 7); // root flare
-  const minR = !twiggy ? 0.05 : leafy ? 0.036 : 0.026;
+  const minR = !twiggy ? 0.05 : lo < 0.6 ? 0.021 : 0.036; // in a thin crown a spray on an undrawn branch would hang in the air
   const chain = (start: number, from: number) => {
     const path = [from, start];
     let i = start;
@@ -290,6 +290,8 @@ function broadleaf(seed: number, shape: Broad, lo: number, hi: number): Variant 
   }
   const out = (p: THREE.Vector3) => V((p.x - c.x) / R, (p.y - c.y) / Ry + 0.12, (p.z - c.z) / R);
   const rd = () => V(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(2);
+  // the last few leaves sit close on their twigs, in small bunches
+  const thin = hi > 0.5 ? 1 : 0.5 + hi;
   for (let i = 3; i < nodes.length; i++) {
     const n = nodes[i];
     if (n.tips > 2) continue;
@@ -302,13 +304,13 @@ function broadleaf(seed: number, shape: Broad, lo: number, hi: number): Variant 
         const tag = Math.min(0.999, 0.004 + r() * 0.72 + up01 * 0.27);
         if (tag > Math.sqrt(hi)) continue; // half the thinning is whole clusters, half single leaves (see the shader)
         G.tag = tag;
-        const ctr = n.p.clone().addScaledVector(rd(), 0.35).addScaledVector(dir, 0.15);
+        const ctr = n.p.clone().addScaledVector(rd(), 0.35 * thin).addScaledVector(dir, 0.15);
         const o = out(ctr), d = Math.min(1, o.length());
         // face outward-ish, tipped at random
         const f = o.clone().normalize().add(rd().multiplyScalar(0.75)).normalize();
         const right = V(0, 1, 0).cross(f).normalize().applyAxisAngle(f, (r() - 0.5) * 1.6);
         const up = f.clone().cross(right);
-        const s = (P.leafSize / 2) * (0.8 + r() * 0.45) * (twiggy && shape !== "airy" ? 1.08 : 1);
+        const s = (P.leafSize / 2) * (0.8 + r() * 0.45) * thin * (twiggy && shape !== "airy" ? 1.08 : 1);
         const col = ramp(0.1 + d * 0.5 + o.y * 0.28 + (r() - 0.5) * 0.25);
         G.card(ctr, right.multiplyScalar(s), up.multiplyScalar(s), P.cells[(r() * P.cells.length) | 0], col, (p) => out(p).normalize().addScaledVector(p.clone().sub(ctr).normalize(), 0.45).normalize());
       }
@@ -316,7 +318,7 @@ function broadleaf(seed: number, shape: Broad, lo: number, hi: number): Variant 
     }
     if (twiggy) {
       // twig spray: rooted on the branch, growing along it
-      const k = n.kids.length ? (leafy ? 0 : 1) : leafy ? 1 : 2;
+      const full = hi > 0.5, k = n.kids.length ? (full ? 0 : 1) : full ? 1 : 2;
       for (let q = 0; q < k; q++) {
         const up = dir.clone().addScaledVector(rd(), n.kids.length ? 0.75 : 0.35).add(V(0, 0.12, 0)).normalize();
         const right = rd().cross(up).normalize();
@@ -544,7 +546,7 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
   const group = new THREE.Group();
   group.name = "trees";
   // real geometry inside this radius (nearer for small trees), impostors beyond it out to R
-  const NEAR = quality === "low" ? 60 : quality === "medium" ? 85 : quality === "high" ? 110 : 150;
+  const NEAR = quality === "low" ? 60 : quality === "medium" ? 85 : quality === "high" ? 92 : 130;
   const R = quality === "low" ? 320 : quality === "medium" ? 480 : quality === "high" ? 650 : 850;
 
   // what each tree is and how it looks today; lo / hi = barest and fullest tree of each variant

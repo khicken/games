@@ -1,5 +1,5 @@
 // Shared by build-trees.mjs and tree-audit.mjs: where a trunk may stand, from the game's own map.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -17,6 +17,9 @@ export const CAMPUS = {
 };
 const DOORS = existsSync(join(DATA, "doors.ts")) ? (await load("doors.ts")).DOORS : {};
 export const doorCount = Object.values(DOORS).reduce((n, d) => n + d.length, 0);
+
+/** Built walls beyond the footprints and spots under built roofs (scripts/trees-built.mjs), in decimetres. */
+export const BUILT = existsSync(join(HERE, "trees-built.json")) ? JSON.parse(readFileSync(join(HERE, "trees-built.json"), "utf8")) : { walls: [], roof: [] };
 
 const B = CAMPUS.bounds, C = 0.25;
 export const W = Math.ceil((B.maxX - B.minX) / C), H = Math.ceil((B.maxZ - B.minZ) / C);
@@ -71,6 +74,8 @@ export function buildMask({ wall, road, walk }) {
     polyFill(m, [b.poly, ...(b.holes ?? [])], BLD);
     if (wall) line(m, [...b.poly, b.poly[0]], wall, BLD);
   }
+  if (wall) for (const [ax, az, bx, bz] of BUILT.walls) capsule(m, { x: ax / 10, z: az / 10 }, { x: bx / 10, z: bz / 10 }, wall, BLD);
+  for (const [x, z] of BUILT.roof) capsule(m, { x: x / 10, z: z / 10 }, { x: x / 10, z: z / 10 }, 0.5, BLD);
   // 3.5 m straight out from every door, as wide as the door plus a shoulder each side
   for (const rows of Object.values(DOORS)) for (const [x, z, brg, w] of rows) {
     const a = (brg * Math.PI) / 180, dx = Math.sin(a), dz = -Math.cos(a), hw = w / 2 + 0.3 + walk;
@@ -82,9 +87,10 @@ export const at = (m, x, z) => { const c = cx(x), r = cz(z); return c < 0 || r <
 
 // ---- distance to the nearest wall
 const CELL = 16, grid = new Map();
-CAMPUS.buildings.forEach((b, bi) => {
-  for (let i = 0; i < b.poly.length; i++) {
-    const p = b.poly[i], q = b.poly[(i + 1) % b.poly.length];
+const WALLS = [...CAMPUS.buildings.map((b) => b.poly), ...BUILT.walls.map(([ax, az, bx, bz]) => [{ x: ax / 10, z: az / 10 }, { x: bx / 10, z: bz / 10 }])];
+WALLS.forEach((poly, bi) => {
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
     for (let gx = Math.floor((Math.min(p.x, q.x) - 12) / CELL); gx <= Math.floor((Math.max(p.x, q.x) + 12) / CELL); gx++)
       for (let gz = Math.floor((Math.min(p.z, q.z) - 12) / CELL); gz <= Math.floor((Math.max(p.z, q.z) + 12) / CELL); gz++) {
         const k = gx * 4096 + gz;
