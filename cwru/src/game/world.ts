@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { CampusData, Collider, Quality, World, Zone } from "./contracts";
 import { CAMPUS, CAMPUS_EXTRA, type CampusExtra } from "./data/campus";
+import { TREES } from "./data/trees";
 import { ENV } from "./render-env";
 import { QUALITY } from "./render";
 import { createGround, SURF } from "./world-ground";
@@ -62,6 +63,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   yield bridges.group;
   const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes), extra.streams);
   yield water.group;
+  if (data === CAMPUS) data.trees = TREES; // the surveyed trees (scripts/build-trees.mjs), not campus.ts's
   const trees = createTrees(data.trees, terrain, quality);
   yield trees.group;
   const props = yield* createProps(data.props, terrain, quality);

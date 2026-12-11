@@ -98,7 +98,7 @@ export interface Area {
 }
 
 // Species family (sets shape, bark and seasonal color). Conifers are "spruce" (pyramidal) and "pine" (open, tall trunk).
-export type TreeSpecies = "maple" | "oak" | "honeylocust" | "plane" | "elm" | "linden" | "ginkgo" | "ornamental" | "spruce" | "pine";
+export type TreeSpecies = "maple" | "oak" | "honeylocust" | "plane" | "elm" | "linden" | "ginkgo" | "ornamental" | "spruce" | "pine" | "norway" | "tulip" | "cherry" | "crabapple" | "magnolia" | "redbud" | "pear";
 
 export interface Tree {
   x: number;

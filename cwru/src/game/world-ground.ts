@@ -4,7 +4,8 @@
 
 import * as THREE from "three";
 import type { Area, CampusData } from "./contracts";
-import { currentSeason, ENV } from "./render-env";
+import { ENV } from "./render-env";
+import { foliage, overYear, seasonAt } from "./season";
 import { asphaltTexture, brickPathTexture, dirtTexture, grassTexture, noiseTexture, plazaTexture, snowTexture } from "./textures";
 import { ringArea, type Terrain } from "./world-geom";
 import { SUBURB_GLSL } from "./world-horizon";
@@ -52,13 +53,39 @@ export interface FarField {
   lake: number;
 }
 
+/** Today's fallen leaves and petals under the trees, into the alpha channels of the two splat textures. */
+function scatterLitter(data: CampusData, A: Uint8Array, B: Uint8Array, W: number, H: number) {
+  for (let k = 3; k < A.length; k += 4) A[k] = B[k] = 0;
+  const b = data.bounds, f = foliage("maple", 0.5), c = { h: 0, s: 0, l: 0 };
+  for (const t of data.trees) {
+    const s = Math.sin(t.x * 12.9898 + t.z * 78.233 + 6 * 37.719) * 43758.5453; // the tree's own hash, as in world-trees.ts
+    foliage(t.sp ?? (t.kind === "conifer" ? "spruce" : "maple"), s - Math.floor(s), undefined, f);
+    if (f.litter < 0.03) continue;
+    f.litterCol.getHSL(c, THREE.SRGBColorSpace);
+    // place on the colour ramp: gold 0 .. orange 0.35 .. red 0.5 .. brown 0.8, petals 1
+    const hue = c.l > 0.7 || c.h > 0.6 ? 1 : c.s < 0.45 || c.l < 0.3 ? 0.8 : Math.max(0, Math.min(0.5, (0.13 - c.h) * 5));
+    const R = (t.r ?? t.h * 0.33) * 1.25, x0 = t.x - b.minX, z0 = t.z - b.minZ;
+    for (let j = Math.max(0, Math.floor(z0 - R)); j <= Math.min(H - 1, z0 + R); j++)
+      for (let i = Math.max(0, Math.floor(x0 - R)); i <= Math.min(W - 1, x0 + R); i++) {
+        const d = Math.hypot(i + 0.5 - x0, j + 0.5 - z0) / R;
+        if (d >= 1) continue;
+        const v = Math.round(255 * f.litter * (1 - d * d * d)), k = (j * W + i) * 4 + 3;
+        if (v > A[k]) {
+          A[k] = v;
+          B[k] = Math.round(hue * 255);
+        }
+      }
+  }
+}
+
 export function* createGround(data: CampusData, terrain: Terrain, quality: string, far?: FarField | null): Generator<void, Ground, void> {
   const group = new THREE.Group();
   group.name = "ground";
   const b = data.bounds;
   const W = Math.ceil(b.maxX - b.minX), H = Math.ceil(b.maxZ - b.minZ);
 
-  // ---- Splat map: two RGB canvases (alpha is premultiplied, so it is not used for data).
+  // ---- Splat map: two RGB canvases. Alpha is premultiplied on a canvas, so it only carries data once they are copied
+  // to data textures: A's alpha = fallen leaves lying here today, B's alpha = their colour (gold .. red .. brown, petals).
   const cA = document.createElement("canvas"), cB = document.createElement("canvas");
   cA.width = cB.width = W;
   cA.height = cB.height = H;
@@ -127,9 +154,17 @@ export function* createGround(data: CampusData, terrain: Terrain, quality: strin
     for (let p = 0, k = 0; p < W * H; p++, k += 4) if (dw[k] > 127) idMap[p] = SURF.water;
   }
   yield;
-  const texA = new THREE.CanvasTexture(cA), texB = new THREE.CanvasTexture(cB);
+  const px = (g: CanvasRenderingContext2D) => new Uint8Array(g.getImageData(0, 0, W, H).data.buffer as ArrayBuffer);
+  const dataA = px(gA), dataB = px(gB);
+  yield;
+  scatterLitter(data, dataA, dataB, W, H);
+  yield;
+  cA.width = cA.height = cB.width = cB.height = 1; // free the canvases
+  const texA = new THREE.DataTexture(dataA, W, H, THREE.RGBAFormat), texB = new THREE.DataTexture(dataB, W, H, THREE.RGBAFormat);
   for (const t of [texA, texB]) {
-    t.flipY = false; // canvas row 0 is z = minZ, same as the CPU id map (flipped, the splat was mirrored in z)
+    // row 0 is z = minZ, same as the CPU id map
+    t.generateMipmaps = true;
+    t.needsUpdate = true;
     t.colorSpace = THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     t.magFilter = THREE.LinearFilter;
@@ -152,10 +187,9 @@ export function* createGround(data: CampusData, terrain: Terrain, quality: strin
   yield;
   const noise = noiseTexture();
   yield;
-  const season = currentSeason();
-  // lawn tint (rgb) and leaf litter under trees (a), per season
-  const seasonTint =
-    season === "summer" ? new THREE.Vector4(1.0, 1.0, 0.95, 0.12) : season === "spring" ? new THREE.Vector4(1.04, 1.08, 0.86, 0.1) : season === "fall" ? new THREE.Vector4(1.06, 1.0, 0.82, 0.45) : new THREE.Vector4(0.98, 0.98, 0.9, 0.3);
+  // lawn tint (rgb) and leaf litter in woods and beds (a), for today's date
+  const look = seasonAt();
+  const seasonTint = new THREE.Vector4(look.lawn.x, look.lawn.y, look.lawn.z, look.litter);
   // One shader for the map and the far field. FAR_FIELD skips the splat (there is no landuse data out there) and
   // paints a hazy city-of-trees canopy instead, with Lake Erie from a per-vertex flag.
   const patch = (sh: THREE.WebGLProgramParametersWithUniforms) => {
@@ -178,7 +212,7 @@ export function* createGround(data: CampusData, terrain: Terrain, quality: strin
       uCrB: { value: farPal[1] },
       uCrC: { value: farPal[2] },
       uFarLawn: { value: farPal[3] },
-      uFarBare: { value: season === "winter" ? 1 : 0 },
+      uFarBare: { value: look.bare },
     });
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vGW;\n#ifdef FAR_FIELD\nattribute float aLake;\nvarying float vLake;\n#endif")
@@ -207,9 +241,11 @@ ${SUBURB_GLSL}
   vec2 sUV = (vGW.xz - uBounds.xy) / uBounds.zw;
 #ifdef FAR_FIELD
   vec3 sa = vec3(0.0), sb = vec3(0.0);
+  vec2 leafy = vec2(0.0);
 #else
-  vec3 sa = texture2D(tSplatA, sUV).rgb;
-  vec3 sb = texture2D(tSplatB, sUV).rgb;
+  vec4 sA4 = texture2D(tSplatA, sUV), sB4 = texture2D(tSplatB, sUV);
+  vec3 sa = sA4.rgb, sb = sB4.rgb;
+  vec2 leafy = vec2(sA4.a, sB4.a);
 #endif
   // the splat is 1 m/px: sharpen the bilinear ramp so paving edges read crisp instead of smeared
   sa = smoothstep(0.25, 0.75, sa);
@@ -285,6 +321,13 @@ ${SUBURB_GLSL}
   vec3 bk = texture2D(tBrick, vGW.xz / 2.0).rgb;
   col = mix(col, mix(vec3(dot(bk, vec3(0.3, 0.59, 0.11))), bk, 0.72) * 1.05, sb.b);
   float paved = clamp(sa.r + sa.g + sb.b, 0.0, 1.0);
+  // fallen leaves (or petals) under the crowns: clumps of leaf-sized flecks, fewer on paving where they blow away
+  if (leafy.x > 0.01) {
+    float ln = texture2D(tNoise, vGW.xz / 1.7).r * 0.55 + texture2D(tNoise, vGW.xz / 0.31 + 0.2).r * 0.45;
+    float lk0 = smoothstep(0.0, 0.16, ln - (0.74 - 0.52 * leafy.x * (1.0 - 0.6 * paved)));
+    vec3 lc = leafy.y < 0.5 ? mix(vec3(0.62, 0.4, 0.03), vec3(0.46, 0.13, 0.02), leafy.y * 2.0) : leafy.y < 0.85 ? mix(vec3(0.46, 0.13, 0.02), vec3(0.17, 0.09, 0.04), (leafy.y - 0.5) / 0.35) : vec3(0.82, 0.6, 0.65);
+    col = mix(col, lc * (0.6 + 0.8 * texture2D(tNoise, vGW.xz / 0.23 + 0.6).r), lk0 * 0.85);
+  }
   // snow: thinner on paved areas (shovelled), broken up by macro noise
   float sn = uSnow * mix(1.0, 0.55, paved) * smoothstep(0.15, 0.45, uSnow * 0.9 + macro * 0.3);
   sn *= 1.0 - 0.35 * farCover; // snow sits on the ground under the trees, not on the twigs
@@ -323,14 +366,15 @@ ${SUBURB_GLSL}
   };
   // far-field canopy per season (linear): crown shadow, crown mid, accent (fall greens, winter evergreens), lawn tint
   const V = (r: number, g: number, b: number) => new THREE.Vector3(r, g, b);
-  const farPal =
-    season === "fall"
-      ? [V(0.2, 0.075, 0.025), V(0.3, 0.17, 0.03), V(0.08, 0.11, 0.035), V(0.85, 0.78, 0.6)]
-      : season === "winter"
-        ? [V(0.12, 0.095, 0.085), V(0.16, 0.125, 0.105), V(0.03, 0.06, 0.03), V(0.95, 0.66, 0.5)]
-        : season === "spring"
-          ? [V(0.045, 0.11, 0.028), V(0.09, 0.2, 0.045), V(0.16, 0.26, 0.06), V(0.9, 0.92, 0.76)]
-          : [V(0.03, 0.075, 0.02), V(0.055, 0.13, 0.03), V(0.095, 0.17, 0.04), V(0.6, 0.65, 0.5)];
+  const FP: Record<string, THREE.Vector3[]> = {
+    fall: [V(0.2, 0.075, 0.025), V(0.3, 0.17, 0.03), V(0.08, 0.11, 0.035), V(0.85, 0.78, 0.6)],
+    winter: [V(0.12, 0.095, 0.085), V(0.16, 0.125, 0.105), V(0.03, 0.06, 0.03), V(0.95, 0.66, 0.5)],
+    spring: [V(0.045, 0.11, 0.028), V(0.09, 0.2, 0.045), V(0.16, 0.26, 0.06), V(0.9, 0.92, 0.76)],
+    summer: [V(0.03, 0.075, 0.02), V(0.055, 0.13, 0.03), V(0.095, 0.17, 0.04), V(0.6, 0.65, 0.5)],
+  };
+  const mix = { winter: overYear([[1, 1], [108, 1], [128, 0], [300, 0], [322, 1]]), spring: overYear([[108, 0], [126, 1], [134, 1], [160, 0]]), summer: overYear([[134, 0], [160, 1], [268, 1], [290, 0]]), fall: overYear([[268, 0], [290, 1], [302, 1], [322, 0]]) };
+  const mixW = mix.winter + mix.spring + mix.summer + mix.fall || 1;
+  const farPal = [0, 1, 2, 3].map((i) => (Object.keys(mix) as (keyof typeof mix)[]).reduce((o, k) => o.addScaledVector(FP[k][i], mix[k] / mixW), V(0, 0, 0)));
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   mat.onBeforeCompile = patch;
   mat.customProgramCacheKey = () => "cwru-ground";

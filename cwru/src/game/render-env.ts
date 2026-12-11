@@ -16,22 +16,8 @@ export const ENV = {
   haze: { value: 0 }, // 0 clear .. 1 thick weather haze (eases with weather): distant skyline visibility
 };
 
-export type Season = "spring" | "summer" | "fall" | "winter";
-
-/** Season for trees and lawns: the real Cleveland calendar, or ?season=summer|fall|winter|spring to preview. */
-export function currentSeason(): Season {
-  try {
-    const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("season") : null;
-    if (q === "spring" || q === "summer" || q === "fall" || q === "winter") return q;
-  } catch {
-    // ignore
-  }
-  const d = new Date(), m = d.getMonth(), day = d.getDate();
-  if (m === 11 || m <= 2) return "winter"; // Dec..Mar: bare trees
-  if (m === 3 || (m === 4 && day < 10)) return "spring";
-  if (m <= 8 || (m === 9 && day < 8)) return "summer";
-  return "fall"; // Oct..Nov: color
-}
+// The date and the seasons live in season.ts.
+export { currentSeason, type Season } from "./season";
 
 /**
  * Marker light columns (quests, races): bright in the middle and soft at the sides, like a shaft of light rather than
