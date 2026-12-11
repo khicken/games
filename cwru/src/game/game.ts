@@ -32,6 +32,8 @@ import { createInteriors } from "./interiors";
 import type { KitDoor } from "./buildings-kit";
 import { createLabels } from "./labels";
 import { createLife } from "./life";
+import { anchorNear, findOpen } from "./life-places";
+import { TOUR } from "./life-tour";
 import { createBikes } from "./life-bike";
 import { createDash, fmtTime } from "./life-dash";
 import { createTag } from "./life-tag";
@@ -409,6 +411,15 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     },
   });
   life.setActHook(() => interiors.actHook());
+  life.setSpots((id, x, z) => {
+    if (id === "dash") return dash.pad;
+    let best: { x: number; z: number } | null = null, bd = Infinity;
+    for (const r of bikes.racks.list) {
+      const d = (r.x - x) ** 2 + (r.z - z) ** 2;
+      if (d < bd && r.full.some(Boolean)) (bd = d), (best = r);
+    }
+    return best;
+  });
   let chatMode: "campus" | "near" = "campus";
   let actBike = false; // Bike button in the UI: acts next frame
   let actBoard = false; // Board button in the UI
@@ -433,6 +444,15 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   // Spawn on the Case Quad, a little scattered so players don't stack.
   const sp = CAMPUS.spawn;
   const jitter = () => (Math.random() - 0.5) * 6;
+  // Travel: stand in the open within `spread` m of (x, z), facing (lx, lz).
+  const land = (x: number, z: number, lx: number, lz: number, spread: number) => {
+    if (interiors.inside) interiors.exit();
+    const a = Math.random() * Math.PI * 2;
+    const p = findOpen(world, x + Math.cos(a) * spread, z + Math.sin(a) * spread, 0.6, 20);
+    const yaw = Math.hypot(lx - p.x, lz - p.z) > 0.5 ? Math.atan2(-(lx - p.x), -(lz - p.z)) : player.state.yaw;
+    player.teleport(p.x, p.z, yaw);
+    cam.snap(yaw, 0.25);
+  };
   player.teleport(sp.x + jitter(), sp.z + jitter(), sp.yaw);
   cam.snap(sp.yaw, 0.25);
 
@@ -492,6 +512,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         case "level":
         case "toast":
         case "zone":
+        case "place":
         case "coffee":
         case "squirrel":
         case "catch":
@@ -670,9 +691,26 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     travel(id: string) {
       const z = world.zone(id);
       if (!z) return;
-      if (interiors.inside) interiors.exit();
-      player.teleport(z.x + jitter() * 0.5, z.z + jitter() * 0.5, player.state.yaw);
-      cam.snap(player.state.yaw, 0.25);
+      // a building's center is inside its walls: land on the nearest path instead
+      const p = z.kind === "quad" || z.kind === "park" ? z : anchorNear(world, z.x, z.z, Math.max(60, z.r * 2));
+      land(p.x, p.z, z.x, z.z, 3);
+    },
+    goTo(id: string) {
+      const q = id === "quest" ? life.quest()?.target : null;
+      if (q) return land(q.x, q.z, q.x, q.z, 4);
+      const s = life.tourPoint(id);
+      const z = TOUR.find((t) => t.id === id)?.zone;
+      const c = z ? world.zone(z) : null;
+      if (s) return land(s.x, s.z, c?.x ?? s.x, c?.z ?? s.z, 2);
+      const p = net?.players().get(id);
+      if (p) land(p.x, p.z, p.x, p.z, 3);
+    },
+    guide(id: string | null) {
+      life.guideTo(id);
+    },
+    show() {
+      const t = life.quest()?.target;
+      if (t) cam.swing(Math.atan2(-(t.x - player.state.x), -(t.z - player.state.z)));
     },
     act(cmd: ActivityCmd) {
       switch (cmd.t) {
@@ -793,6 +831,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       net?.send({ t: "dash", ms: fin.ms, bike: fin.bike, mode: fin.mode });
       pushChat("system", "System", dashLine(name, fin.ms, fin.mode));
       route(life.award(dash.takeXp(), "dashes"));
+      route(life.note("dash"));
     }
     if (dash.frozen) {
       st.moveX = 0;

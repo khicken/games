@@ -516,6 +516,7 @@ export type GameEvent =
   | { t: "level"; level: number; title: string }
   | { t: "toast"; text: string; icon?: string }
   | { t: "zone"; id: string; name: string } // entered a new zone
+  | { t: "place"; name: string; fact: string; n: number; of: number } // found a campus tour stop, the n-th of `of`
   | { t: "say"; who: string; text: string; x: number; y: number; z: number } // NPC speech bubble
   | { t: "shake"; amount: number }
   // Activities
@@ -674,6 +675,9 @@ export interface Game {
   setVolume(v: number): void;
   emote(e: EmoteId): void;
   travel(zoneId: string): void; // fast travel from the big map
+  goTo?(id: "quest" | string): void; // travel to the current target, a tour stop (life-tour.ts) or a player
+  guide?(stop: string | null): void; // point the beam and HUD at a tour stop until I get there; null: back to the quest
+  show?(): void; // turn the camera toward the current target
   touch: Pick<Input, "setTouchStick" | "setTouchButton">;
   setCase?(c: { verified: boolean; caseCard: boolean }): void; // signed in or out mid-game
   onLocked?: ((building: string) => void) | null; // a guest tried a CaseCard door
