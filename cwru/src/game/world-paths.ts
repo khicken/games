@@ -7,9 +7,10 @@
 import * as THREE from "three";
 import type { CampusData, Path, XZ } from "./contracts";
 import { addSnow, ENV } from "./render-env";
-import { asphaltTexture, brickPathTexture, pathTexture } from "./textures";
+import { asphaltTexture, brickPathTexture, pathTexture, plazaTexture } from "./textures";
 import type { Terrain } from "./world-geom";
 import { createPaving, type Paving } from "./world-paving";
+import { cobbleEdges, plazaBands } from "./world-pavers";
 import { heightAlong } from "./world-struct";
 import { DecalBuilder, decalMaterial, type LinePaint, paintSection, parkingStalls, parseSection, stopBars } from "./world-markings";
 
@@ -388,6 +389,11 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   const paving = createPaving([asphaltRB, curbRB, concreteRB, brickRB, stepsRB, cycleRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
   yield;
 
+  // laid patterns: cobbles round the Case Quad lawns, the bands of Toby's Plaza
+  const paversRB = new RibbonBuilder(terrain, 0.9);
+  for (const l of [...cobbleEdges(data), ...plazaBands(data)]) paversRB.add(l.pts, l.half, 0.035, l.offset);
+  yield;
+
   const mats: THREE.Material[] = [];
   const geos: THREE.BufferGeometry[] = [];
   const add = (rb: RibbonBuilder, mat: THREE.MeshStandardMaterial, layer: number, shadow = true) => {
@@ -417,6 +423,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   };
   const asphalt = asphaltTexture(), concrete = pathTexture(), brick = brickPathTexture();
   yield;
+  add(paversRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xa8a5a1, roughness: 0.9, map: plazaTexture() }), 0.5, "pavers")), 1);
   add(asphaltRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: asphalt }), 0.35, "asphalt")), 1);
   add(curbRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xc9c4ba, roughness: 0.9 }), 0.8, "curb"), 2);
   yield;

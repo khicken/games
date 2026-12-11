@@ -376,6 +376,8 @@ for (const [t, outers, inners, id] of tagged) {
   }
 }
 // Nord's terrace is a model (landmarks-quad-nord.ts); the mapped polygon lay draped down the lawn behind it.
+// Toby's Plaza is mapped as a park, but it is paved from wall to wall round MOCA (county aerial, spring 2026); its lawns are mapped
+for (const a of areas) if (a.name === "Toby's Plaza") a.kind = "plaza";
 areas = areas.filter((a) => !(a.kind === "plaza" && Math.abs(areaOf(a.poly)) < 250 && pip(17, 187, a.poly)));
 // Severance's fore-court, traced from the 2026 county aerial.
 areas.push({ poly: orient([[-132, -219.5], [-128, -225.3], [-109.4, -220.7], [-107.1, -216.6], [-115.2, -209.7], [-118.7, -205.6], [-124.5, -205], [-130.3, -209.1], [-133.4, -214.9]], true), kind: "plaza", _t: {} });

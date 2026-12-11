@@ -105,7 +105,6 @@ export function* createGround(data: CampusData, terrain: Terrain, quality: strin
     [SURF.brick]: ["#000", "#00f"],
   };
   const order = data.areas.map((a, i) => ({ a, i, s: ringArea(a.poly) })).sort((p, q) => q.s - p.s);
-  const quads = data.zones.filter((z) => z.kind === "quad");
   const trace = (g: CanvasRenderingContext2D, a: Area) => {
     g.beginPath();
     for (const ring of [a.poly, ...(a.holes || [])]) {
@@ -115,12 +114,7 @@ export function* createGround(data: CampusData, terrain: Terrain, quality: strin
   };
   const idMap = new Uint8Array(W * H); // CPU copy for surfaceAt, filled from the canvases afterwards
   for (const { a } of order) {
-    let s = areaSurface(a);
-    // Plazas on the campus quads are brick pavers.
-    if (s === SURF.plaza) {
-      const [x, z] = a.poly[0];
-      if (quads.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + 40) ** 2)) s = SURF.brick;
-    }
+    const s = areaSurface(a); // (the quads' paving is buff concrete, not brick: county aerial, spring 2026)
     const [ca, cb] = COL[s];
     gA.fillStyle = ca;
     gB.fillStyle = cb;
