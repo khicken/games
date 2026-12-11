@@ -6,6 +6,8 @@ import * as THREE from "three";
 import type { Building, XZ } from "./contracts";
 import { pointIn } from "./buildings-shape";
 import { panelUV } from "./interiors-tex";
+import { anyHall } from "./interiors/class";
+import { house } from "./interiors/life";
 import { planFor } from "./interiors/plans";
 
 export const POCKET_Y = 420; // under the net wire's y cap (500) so remote players inside sync too
@@ -62,7 +64,7 @@ export function themeFor(b: Building): Theme {
   if (/commons|dining|cafe|café/.test(n)) return "dining";
   if (/think|maker|machine shop/.test(n)) return "maker";
   if (/gym|athletic|recreation|fieldhouse|natatorium/.test(n)) return "gym";
-  if (/museum|gallery|art/.test(n)) return "gallery";
+  if (/museum|gallery|institute of art/.test(n)) return "gallery";
   if (/student center|university center/.test(n)) return "student";
   if (b.kind === "dorm" || b.kind === "house" || /house|residence|village|dorm/.test(n)) return "dorm";
   return "academic";
@@ -129,8 +131,8 @@ function library(b: Builder, name: string, ksl: boolean) {
   b.box("metal", "#30343a", cx + 0.9, 1.11, 3.45, 0.35, 0.4, 0.35, false);
   b.box("light", "#ffd9a0", cx + 1.6, 1.11, 3.5, 0.5, 0.35, 0.4, false); // pastry case
   b.panel(12, cx, 1.6, 0, 2.2, 2.2, 0, "#1d1d1f");
-  b.sign(ksl ? "Kelvin's Coffee" : "Library Café", "", "#f2c14e", "#1d1d1f", cx, 3.9, 0.03, 3.2, 0);
-  b.npc(cx, 2.6, 0, "Barista · Kelvin's Coffee", false, 0);
+  b.sign(ksl ? "Cramelot Cafe" : "Library Café", "", "#f2c14e", "#1d1d1f", cx, 3.9, 0.03, 3.2, 0);
+  b.npc(cx, 2.6, 0, "Barista", false, 0);
   b.stations.push({ kind: "coffee", x: cx, z: 4.6, y: 0, r: 1.9, label: "Order coffee" });
   b.light(cx, 3.6, 4, 0.35, false);
   // circulation desk (right of the door)
@@ -140,7 +142,7 @@ function library(b: Builder, name: string, ksl: boolean) {
   b.box("metal", "#202326", dx - 0.8, 1.11, 3.5, 0.5, 0.35, 0.05, false); // monitor
   b.box("metal", "#202326", dx + 0.9, 1.11, 3.5, 0.5, 0.35, 0.05, false);
   b.sign("Circulation · Ask Us", "", "#ffffff", "#0a304e", dx, 2.6, 0.03, 3.2, 0);
-  b.npc(dx, 2.6, 0, "Librarian", false, 0, ["Shh... just kidding. Finals week is loud.", "The 2nd floor quiet zone is actually quiet.", "Need a study room? Book it online!", "Return your books before break!"]);
+  b.npc(dx, 2.6, 0, "Librarian", false, 0, ["Shh... just kidding. Finals week is loud.", "The quiet rooms are actually quiet.", "Need a study room? Book it online!", "Return your books before break!"]);
   // study tables with green lamps
   const tz0 = 7, tz1 = Math.max(tz0 + 4, Math.min(d * 0.45, 16));
   for (let z = tz0 + 1.4; z < tz1 - 0.8; z += 3.2)
@@ -183,7 +185,7 @@ function studentCenter(b: Builder, name: string) {
   const stalls = [
     { n: "Grill", c: "#b84a2a" },
     { n: "Bowls", c: "#2f8a4a" },
-    { n: "Melt", c: "#e6b422" },
+    { n: "Toasts", c: "#e6b422" },
     { n: "Global", c: "#1f4fa8" },
   ];
   const sw = Math.min(8, (b.W - 2) / stalls.length);
@@ -196,7 +198,7 @@ function studentCenter(b: Builder, name: string) {
     b.sign(s.n, "", "#ffffff", s.c, x, 4.4, d - 0.03, sw - 1.6, 1);
     b.npc(x, d - 1.6, 1, `Cook · ${s.n}`, false, 0);
     b.light(x, d - 3, 3.5, 0.3, false);
-    b.stations.push({ kind: "toast", x, z: d - 3.6, y: 0, r: 1.6, label: "Order food", text: s.n === "Melt" ? "Grilled cheese acquired. Worth it." : s.n === "Bowls" ? "A rice bowl, extra sauce." : s.n === "Grill" ? "Burger and fries. Classic." : "Pad thai, the good stuff.", icon: "🍽️" });
+    b.stations.push({ kind: "toast", x, z: d - 3.6, y: 0, r: 1.6, label: "Order food", text: s.n === "Toasts" ? "Grilled cheese acquired. Worth it." : s.n === "Bowls" ? "A rice bowl, extra sauce." : s.n === "Grill" ? "Burger and fries. Classic." : "Pad thai, the good stuff.", icon: "🍽️" });
   });
   // seating: tables with chairs in the middle
   for (let z = 7; z < d - 5; z += 3.2)
@@ -205,7 +207,7 @@ function studentCenter(b: Builder, name: string) {
       b.table(x, z, 1.2, 1.2, 0.75, "#e8e2d6", "plaster");
       b.seat(x - 0.9, z, 2, 0, "#2b4a8b", "plaster");
       b.seat(x + 0.9, z, 3, 0, "#2b4a8b", "plaster");
-      if (b.r() < 0.22) b.npc(x - 0.9 + 0.36, z, 2, student(b), true, 0, ["Tink at noon is chaos.", "The Melt line is worth it.", "I'm meeting my lab group here.", "Have you been to the rooftop?"]);
+      if (b.r() < 0.22) b.npc(x - 0.9 + 0.36, z, 2, student(b), true, 0, ["Tink at noon is chaos.", "The grill line is worth it.", "I'm meeting my lab group here.", "Have you been to the rooftop?"]);
     }
   // lounge on the left: rug, sofas, TV
   const lx = x0 + 3.5;
@@ -479,7 +481,7 @@ function dining(b: Builder, name: string, leutner: boolean) {
         b.seat(x + o, z - 0.85, 0, 0, "#3d5a80", "plaster");
         b.seat(x + o, z + 0.85, 1, 0, "#3d5a80", "plaster");
       }
-      if (b.r() < 0.4) b.npc(x - 0.5, z - 0.85 + 0.36, 0, student(b), true, 0, ["Leutner > Fribley. Fight me.", "Swipe or meal dollars?", "The waffle maker is back!"]);
+      if (b.r() < 0.4) b.npc(x - 0.5, z - 0.85 + 0.36, 0, student(b), true, 0, ["Leutner > Fribley. Fight me.", "Swipe or CaseCash?", "The waffle maker is back!"]);
     }
 }
 
@@ -543,30 +545,6 @@ function gym(b: Builder, name: string) {
   b.sign("SPARTANS", "", "#f2c14e", "#0a304e", b.cx, H - 3, d - 0.03, 8, 1);
   b.stations.push({ kind: "toast", x: b.cx, z: cz, y: 0, r: 2, label: "Shoot hoops", text: "Swish! Nothing but net.", icon: "🏀" });
   b.npc(x0 + 3, cz, 2, "Coach", false, 0, ["Hustle! Two more laps!", "Intramurals sign-up is open.", "Hydrate, people!"]);
-}
-
-function dorm(b: Builder, name: string) {
-  const { x0, x1, d } = b;
-  b.wain = { k: "plaster", col: "#b9a88e", h: 0.95 };
-  b.shell("carpet", "#8a7a6a", "plaster", "#efe6d6");
-  b.lightGrid(4, 4.5, 0.45);
-  b.entrance(name, "Residence hall", "#ffffff", "#5b3a7a");
-  // mailboxes, notice board, lounge
-  for (let i = 0; i < 4; i++) b.box("metal", "#b8913a", x1 - 0.3, 0.8 + i * 0.4, 3 + i * 0.01, 0.4, 0.38, 3, false);
-  b.collide(x1 - 0.5, x1, 0, 2.4, 1.5, 4.5);
-  b.panel(14, 4, 1.1, x0, 2, 1.5, 2, "#555");
-  const lz = Math.min(d - 3, 7);
-  b.m("carpet", "#3d6f8f").box(b.cx - 2, 0, lz, 5, 0.015, 4);
-  b.sofa(b.cx - 2, lz + 1.6, 4, 1, "#a0522d");
-  b.sofa(b.cx - 4.2, lz, 2.4, 2, "#40403a");
-  b.table(b.cx - 2, lz, 1.6, 0.8, 0.4, "#5a3d28", "wood");
-  b.panel(3, b.cx - 2, 1.2, d, 2, 1.2, 1, "#111");
-  b.table(b.cx + 3.5, lz, 1.2, 1.2, 0.75);
-  b.seat(b.cx + 2.6, lz, 2, 0, "#30343a", "plaster");
-  b.seat(b.cx + 4.4, lz, 3, 0, "#30343a", "plaster");
-  b.npc(b.cx + 2.6 + 0.36, lz, 2, "RA", true, 0, ["Quiet hours start at 11!", "Floor meeting tonight, free pizza.", "Don't microwave fish. Please."]);
-  b.stations.push({ kind: "toast", x: b.cx - 2, z: lz - 1, y: 0, r: 1.5, label: "Play Smash", text: "You lost to the RA again.", icon: "🎮" });
-  b.plant(x0 + 1, d - 1, 1);
 }
 
 /** Generic academic building: lobby, then a corridor with classrooms, labs, offices and a lounge. */
@@ -685,8 +663,13 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     case "dining": dining(B, name, b.landmark === "leutner" || /leutner/i.test(name)); break;
     case "maker": maker(B, name, b.landmark === "sears" || /think|sears/i.test(name)); break;
     case "gym": gym(B, name); break;
-    case "dorm": dorm(B, name); break;
-    default: academic(B, name);
+    case "dorm": house(B, name, b.kind === "brick" || b.kind === "dorm"); break;
+    default:
+      // room enough for a corridor with real classrooms either side: usually that, dressed by the building
+      if (rect.x0 <= -9 && rect.x1 >= 9 && rect.d >= 19 && hashStr(b.id) % 4) {
+        B.trueColor = true;
+        anyHall(hashStr(b.id), "").build(B, name, b);
+      } else academic(B, name);
   }
   B.otherExits(outDoors);
   const group = B.finish();

@@ -1,13 +1,13 @@
-// Trees by season (real Cleveland calendar, or ?season= to preview).
-// Positions, crown sizes and heights come from the campus data (OSM trees + crowns fitted to the county LiDAR canopy
-// and NAIP imagery, see scripts/build-campus.mjs). Each tree has a species family that sets its silhouette:
+// Trees, dressed for today's date (season.ts: the real Cleveland calendar, or ?date=2026-10-20 / ?season=fall).
+// Positions, crown sizes and heights are surveyed: LiDAR crowns + OSM trunks (data/trees.ts, scripts/build-trees.mjs). Each tree has a species family that sets its silhouette:
 //   round (maple, linden), broad (oak, London plane), vase (elm), airy umbrella (honeylocust), column (ginkgo),
 //   low ornamentals (crabapple, pear, redbud, magnolia), pyramidal spruce, tall open pine.
 //
 // A broadleaf is grown once per variant by space colonization: branches reach for points scattered in the family's
 // crown envelope, which gives real forking limbs. Big limbs are tapered tubes; the fine end of every branch is an
 // alpha-tested card cut from one canvas atlas (world-trees-tex.ts): bare twig sprays in winter, leaf clusters in
-// leaf. Leaf normals point out from the crown so a tree shades as one soft mass. Evergreens are bough cards.
+// leaf, and between the two both: every leaf cluster has a number, and a tree shows those below its leaf density, so
+// it fills out in May and thins in November a little each day. Leaf normals point out from the crown so a tree shades as one soft mass. Evergreens are bough cards.
 //
 // LOD: inside NEAR a tree is one InstancedMesh per variant (wood + cards merged). Beyond it every tree on campus is
 // one draw call: a 4-triangle impostor (a billboard plus a level top card for views from above) whose picture is
@@ -15,9 +15,10 @@
 
 import * as THREE from "three";
 import type { Tree, TreeSpecies } from "./contracts";
-import { addSnow, currentSeason, ENV, type Season } from "./render-env";
+import { addSnow, ENV } from "./render-env";
+import { DAY, foliage } from "./season";
 import { rng, type Terrain } from "./world-geom";
-import { atlasTexture, cellUV, impostorTexture, IMP, type CardSpec, type Cell, type TubeSpec } from "./world-trees-tex";
+import { atlasTexture, cardHalfWidth, cellUV, impostorTexture, IMP, type CardSpec, type Cell, type TubeSpec } from "./world-trees-tex";
 
 export interface Trees {
   group: THREE.Group;
@@ -38,51 +39,18 @@ const SHAPE_OF: Record<TreeSpecies, Shape> = {
   honeylocust: "airy",
   ginkgo: "column",
   ornamental: "orn",
+  norway: "round",
+  tulip: "round",
+  cherry: "orn",
+  crabapple: "orn",
+  magnolia: "orn",
+  redbud: "orn",
+  pear: "orn",
   spruce: "spruce",
   pine: "pine",
 };
 const VARIANTS: Record<Shape, number> = { round: 3, broad: 2, vase: 2, airy: 1, column: 1, orn: 2, spruce: 2, pine: 1 };
 
-// needles (sRGB): Norway spruce green with the odd blue spruce, softer grey-green pine
-const EVER = { spruce: [0x4a6546, 0x43603f, 0x4d6748, 0x5d7876], pine: [0x5a7050, 0x526a4a] };
-
-// Per-species colors (sRGB hex). Crown cards carry a neutral light ramp (shadow .. sunlit) that these tint.
-const SUMMER: Record<TreeSpecies, number[]> = {
-  maple: [0x4c8a32, 0x4f8f36, 0x5a9638],
-  oak: [0x3f7432, 0x46793a, 0x3c6e30],
-  linden: [0x4a8a38, 0x52903a],
-  plane: [0x5a8c3a, 0x62923e],
-  elm: [0x4e8636, 0x568c3a],
-  honeylocust: [0x76a43e, 0x80aa44],
-  ginkgo: [0x6aa040, 0x72a646],
-  ornamental: [0x4a8436, 0x528a38],
-  spruce: EVER.spruce,
-  pine: EVER.pine,
-};
-const SPRING: Record<TreeSpecies, number[]> = {
-  maple: [0x8ab84e, 0x7fb446, 0x9a7a3a], // red maples flower rusty red before leaf-out
-  oak: [0x9ab858, 0xa8b45a, 0x8aa84e],
-  linden: [0x7db446, 0x86ba4a],
-  plane: [0x8ab84e, 0x94bc54],
-  elm: [0x86ba4a, 0x9ac05a],
-  honeylocust: [0xa8c860, 0xb0cc66],
-  ginkgo: [0x9ac85a, 0xa4cc60],
-  ornamental: [0xf2b6cc, 0xf6e6ee, 0xe28ab0, 0xfaf2f4, 0xc85a9a], // crabapple pink, pear white, redbud magenta, magnolia
-  spruce: EVER.spruce,
-  pine: EVER.pine,
-};
-const FALL: Record<TreeSpecies, number[]> = {
-  maple: [0xc0341c, 0xd4561e, 0xe08a24, 0xb02a1a, 0xdcae2c, 0xc8461e], // red, orange, sugar-maple orange, Norway yellow
-  oak: [0x8a4422, 0x7a5228, 0x8e3a20, 0x6e6a2e], // russet, brown, scarlet, some still olive
-  linden: [0xc8b03a, 0xb8a83a, 0x9a9a38],
-  plane: [0xa8843a, 0x9a7a36, 0x8a8a3a],
-  elm: [0xd0b038, 0xc8a83a, 0xa0983a],
-  honeylocust: [0xe0c030, 0xd8b82c],
-  ginkgo: [0xf0cc2a, 0xe8c428],
-  ornamental: [0xc04424, 0xd0602a, 0xa83424, 0xd88a30],
-  spruce: EVER.spruce,
-  pine: EVER.pine,
-};
 const BARK: Record<TreeSpecies, number> = {
   maple: 0x5a5048,
   oak: 0x463c34,
@@ -92,6 +60,13 @@ const BARK: Record<TreeSpecies, number> = {
   honeylocust: 0x3e342e,
   ginkgo: 0x5c544a,
   ornamental: 0x50443c,
+  norway: 0x4c443e,
+  tulip: 0x625a50,
+  cherry: 0x4a352e,
+  crabapple: 0x544840,
+  magnolia: 0x77706a,
+  redbud: 0x443831,
+  pear: 0x4e453e,
   spruce: 0x4a3a30,
   pine: 0x5e4334,
 };
@@ -146,6 +121,9 @@ class TreeGeo {
   n: number[] = [];
   u: number[] = [];
   c: number[] = [];
+  k: number[] = [];
+  /** Leaf cards: 0..1, shown while the tree's leaf density is above it. Wood, twigs and needles: -1, always there. */
+  tag = -1;
   cards: CardSpec[] = [];
   tubes: TubeSpec[] = [];
   private v(p: THREE.Vector3, n: THREE.Vector3, u: number, v: number, col: THREE.Color) {
@@ -153,6 +131,7 @@ class TreeGeo {
     this.n.push(n.x, n.y, n.z);
     this.u.push(u, v);
     this.c.push(col.r, col.g, col.b);
+    this.k.push(this.tag);
   }
   /** Tapered tube through pts (bark cell). */
   tube(pts: THREE.Vector3[], rad: number[], sides: number) {
@@ -184,7 +163,7 @@ class TreeGeo {
   }
   /** Card: centre c, half extents r (right) and u (up, toward the top of the cell). normalAt gives corner normals. */
   card(c: THREE.Vector3, r: THREE.Vector3, u: THREE.Vector3, cell: Cell, col: THREE.Color, normalAt: (p: THREE.Vector3) => THREE.Vector3) {
-    this.cards.push({ c, r, u, cell, shade: (col.r + col.g + col.b) / 3 });
+    this.cards.push({ c, r, u, cell, shade: (col.r + col.g + col.b) / 3, leaf: this.tag >= 0 });
     const [u0, v0, u1, v1] = cellUV(cell);
     const P = (a: number, b: number) => c.clone().addScaledVector(r, a).addScaledVector(u, b);
     const q = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)], uv = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]];
@@ -196,12 +175,16 @@ class TreeGeo {
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute("aCard", new THREE.Float32BufferAttribute(this.k, 1));
     g.computeBoundingSphere();
     return g;
   }
 }
 
-function broadleaf(seed: number, shape: Broad, leafy: boolean): Variant {
+// lo, hi: least and most leafy tree of this variant today. Leaf clusters nobody shows are not built, nor the twigs of
+// trees in full leaf; in between, a twig end carries one twig spray and fewer leaf clusters, so it costs no more.
+function broadleaf(seed: number, shape: Broad, lo: number, hi: number): Variant {
+  const leafy = hi > 0, twiggy = lo < 0.85;
   const P = BROAD[shape];
   const r = rng(seed * 7919 + 13);
   type Node = { p: THREE.Vector3; parent: number; kids: number[]; tips: number };
@@ -273,7 +256,7 @@ function broadleaf(seed: number, shape: Broad, leafy: boolean): Variant {
 
   const G = new TreeGeo();
   G.tube([V(0, -0.3, 0), V(lean.x * 0.15, 0.45, lean.z * 0.15)], [P.r0 * 1.55, P.r0], 7); // root flare
-  const minR = leafy ? 0.05 : 0.026;
+  const minR = !twiggy ? 0.05 : leafy ? 0.036 : 0.026;
   const chain = (start: number, from: number) => {
     const path = [from, start];
     let i = start;
@@ -312,21 +295,28 @@ function broadleaf(seed: number, shape: Broad, leafy: boolean): Variant {
     if (n.tips > 2) continue;
     const dir = n.p.clone().sub(nodes[n.parent].p).normalize();
     if (leafy) {
-      const k = Math.floor(P.leaves + r());
+      const k = Math.floor(P.leaves + r()) - (twiggy ? 1 : 0);
       for (let q = 0; q < k; q++) {
+        // which leaves go first: the top and the outside of the crown
+        const up01 = Math.min(1, Math.max(0, (n.p.y - 2) / 8));
+        const tag = Math.min(0.999, 0.004 + r() * 0.72 + up01 * 0.27);
+        if (tag > Math.sqrt(hi)) continue; // half the thinning is whole clusters, half single leaves (see the shader)
+        G.tag = tag;
         const ctr = n.p.clone().addScaledVector(rd(), 0.35).addScaledVector(dir, 0.15);
         const o = out(ctr), d = Math.min(1, o.length());
         // face outward-ish, tipped at random
         const f = o.clone().normalize().add(rd().multiplyScalar(0.75)).normalize();
         const right = V(0, 1, 0).cross(f).normalize().applyAxisAngle(f, (r() - 0.5) * 1.6);
         const up = f.clone().cross(right);
-        const s = (P.leafSize / 2) * (0.8 + r() * 0.45);
+        const s = (P.leafSize / 2) * (0.8 + r() * 0.45) * (twiggy && shape !== "airy" ? 1.08 : 1);
         const col = ramp(0.1 + d * 0.5 + o.y * 0.28 + (r() - 0.5) * 0.25);
         G.card(ctr, right.multiplyScalar(s), up.multiplyScalar(s), P.cells[(r() * P.cells.length) | 0], col, (p) => out(p).normalize().addScaledVector(p.clone().sub(ctr).normalize(), 0.45).normalize());
       }
-    } else {
+      G.tag = -1;
+    }
+    if (twiggy) {
       // twig spray: rooted on the branch, growing along it
-      const k = n.kids.length ? 1 : 2;
+      const k = n.kids.length ? (leafy ? 0 : 1) : leafy ? 1 : 2;
       for (let q = 0; q < k; q++) {
         const up = dir.clone().addScaledVector(rd(), n.kids.length ? 0.75 : 0.35).add(V(0, 0.12, 0)).normalize();
         const right = rd().cross(up).normalize();
@@ -418,13 +408,16 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
   const mat = addSnow(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.95, envMapIntensity: 0.6, side: THREE.DoubleSide, alphaTest: 0.3, alphaToCoverage: true }), 0.8, "treecard");
   const prev = mat.onBeforeCompile;
   const key = mat.customProgramCacheKey();
+  const sheet = map.userData as { sv: number; tv: number; top: number };
   const size = `vec2(${map.image.width}.0, ${map.image.height}.0)`;
   mat.onBeforeCompile = (sh, rr) => {
     prev.call(mat, sh, rr);
     sh.uniforms.uTime = ENV.time;
     let vs = sh.vertexShader
-      .replace("#include <common>", `#include <common>\nuniform float uTime;\nattribute vec3 aBark;\nvarying vec3 vBark;${far ? "\nattribute vec4 aCell;" : ""}`)
-      .replace("#include <color_vertex>", "#include <color_vertex>\n  vBark = color.rgb * aBark;");
+      .replace("#include <common>", `#include <common>\nuniform float uTime;\nattribute vec3 aBark;\nattribute vec4 aLeafB;\nvarying vec3 vBark;${far ? "\nattribute vec4 aCell;\nvarying vec3 vLeafB;\nvarying vec3 vBareUv;" : "\nattribute float aCard;\nvarying float vLeft;"}`)
+      .replace("#include <color_vertex>", `#include <color_vertex>
+  vBark = color.rgb * aBark;
+  ${far ? "vLeafB = color.rgb * aLeafB.rgb;" : "vColor.rgb = color.rgb * mix(instanceColor.rgb, aLeafB.rgb, aCard < 0.0 ? 0.5 : fract(aCard * 7.31));\n  vLeft = aCard < 0.0 ? 1.0 : sqrt(aLeafB.w);"}`);
     if (far)
       // billboard (yawed toward the camera) + a level card (normal.y = 1) with the top view
       vs = vs
@@ -432,7 +425,11 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
           "#include <uv_vertex>",
           `#include <uv_vertex>
   float isTop = step(0.5, normal.y);
-  vMapUv = mix(aCell.xy + uv * vec2(${IMP.su}, ${IMP.sv}), aCell.zw + uv * vec2(${IMP.tu}, ${IMP.tv}), isTop);`,
+  // aCell: picture in leaf, bare picture, share of the leaves left
+  vec4 cellK = vec4(${IMP.su}, ${sheet.sv}, ${IMP.tu}, ${sheet.tv});
+  #define CELL_UV(i) mix((vec2(mod(i, 8.0), floor(i / 8.0 + 0.001)) + uv) * cellK.xy, vec2(0.0, ${sheet.top}) + (vec2(mod(i, 16.0), floor(i / 16.0 + 0.001)) + uv) * cellK.zw, isTop)
+  vMapUv = CELL_UV(aCell.x);
+  vBareUv = vec3(CELL_UV(aCell.y), aCell.z);`,
         )
         .replace(
           "#include <beginnormal_vertex>",
@@ -447,6 +444,7 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
       vs = vs.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
+  if (aCard > sqrt(aLeafB.w)) transformed = vec3(0.0, -2.0, 0.0); // a leaf cluster that has fallen
   {
     vec2 ip = instanceMatrix[3].xz;
     float k = max(0.0, transformed.y - 3.0) / 7.0;
@@ -457,14 +455,45 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
       );
     sh.vertexShader = vs;
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vBark;")
+      .replace(
+        "#include <common>",
+        `#include <common>
+varying vec3 vBark;
+${
+  far
+    ? `varying vec3 vLeafB;
+varying vec3 vBareUv;
+float tHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float tNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(tHash(i), tHash(i + vec2(1.0, 0.0)), f.x), mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`
+    : "varying float vLeft;\nfloat tHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }"
+}`,
+      )
       .replace(
         "#include <map_fragment>",
         `vec4 tx = texture2D(map, vMapUv);
   vec2 tdx = dFdx(vMapUv) * ${size}, tdy = dFdy(vMapUv) * ${size};
   float lod = max(0.0, 0.5 * log2(max(dot(tdx, tdx), dot(tdy, tdy)) + 1e-9));
+${
+  far
+    ? `  vec4 tw = texture2D(map, vBareUv.xy); // the same tree bare
+  vec3 leafCol = mix(vColor.rgb, vLeafB, tNoise(vMapUv * ${size} / 17.0));
+  if (vBareUv.z < 0.99) {
+    // clusters of leaves gone: holes in the leafy picture, with the bare branches showing through
+    float gone = tNoise(vMapUv * ${size} / 9.0) * 0.86 + 0.07;
+    float keep = mix(smoothstep(gone - 0.1, gone + 0.1, vBareUv.z), vBareUv.z, clamp(lod * 0.4 - 0.2, 0.0, 1.0));
+    tx.a *= mix(1.0, keep, tx.g);
+    if (tx.a < 0.28) tx = tw;
+  }`
+    : `  vec3 leafCol = vColor.rgb;
+  // a thinning cluster loses leaf-sized bites
+  if (vLeft < 0.99) tx.a *= mix(step(tHash(floor(vMapUv * ${size} / 11.0)), vLeft), vLeft, clamp(lod * 0.5, 0.0, 1.0));`
+}
   float leafK = smoothstep(0.25, 0.75, tx.g);
-  diffuseColor.rgb *= tx.r * 1.275 * mix(vBark, vColor.rgb, leafK);
+  diffuseColor.rgb *= tx.r * 1.275 * mix(vBark, leafCol, leafK);
   diffuseColor.a = tx.a * (1.0 + lod * ${far ? "mix(0.16, 0.28, leafK)" : "0.28"});`,
       )
       .replace("#include <color_fragment>", "")
@@ -486,6 +515,18 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
   return mat;
 }
 
+/** Shadow pass for trees that are part bare: drops the same leaf clusters as the main pass. */
+function thinDepth(map: THREE.DataTexture): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.3, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 aLeafB;\nattribute float aCard;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n  if (aCard > sqrt(aLeafB.w)) transformed = vec3(0.0, -2.0, 0.0);");
+  };
+  m.customProgramCacheKey = () => "treethin";
+  return m;
+}
+
 const hash = (x: number, z: number, k: number) => {
   const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
   return s - Math.floor(s);
@@ -502,67 +543,77 @@ function speciesOf(t: Tree): TreeSpecies {
 export function createTrees(trees: Tree[], terrain: Terrain, quality: string): Trees {
   const group = new THREE.Group();
   group.name = "trees";
-  const season: Season = currentSeason();
-  // real geometry inside this radius, impostors beyond it out to R
+  // real geometry inside this radius (nearer for small trees), impostors beyond it out to R
   const NEAR = quality === "low" ? 60 : quality === "medium" ? 85 : quality === "high" ? 110 : 150;
   const R = quality === "low" ? 320 : quality === "medium" ? 480 : quality === "high" ? 650 : 850;
-  const leafy = season !== "winter";
-  const PAL = season === "fall" ? FALL : season === "spring" ? SPRING : SUMMER;
 
-  const variants: Variant[] = [];
-  const byShape = new Map<Shape, number[]>();
-  let seed = 1;
-  for (const shape of Object.keys(VARIANTS) as Shape[]) {
-    const ids: number[] = [];
-    for (let i = 0; i < VARIANTS[shape]; i++, seed++) {
-      ids.push(variants.length);
-      variants.push(shape === "spruce" ? spruce(seed) : shape === "pine" ? pine(seed) : broadleaf(seed, shape, leafy));
-    }
-    byShape.set(shape, ids);
-  }
+  // what each tree is and how it looks today; lo / hi = barest and fullest tree of each variant
+  const variantIds = new Map<Shape, number[]>();
+  const lo: number[] = [], hi: number[] = [], shapeOfV: Shape[] = [];
+  for (const shape of Object.keys(VARIANTS) as Shape[])
+    variantIds.set(shape, Array.from({ length: VARIANTS[shape] }, () => { shapeOfV.push(shape); lo.push(1); hi.push(0); return shapeOfV.length - 1; }));
+  const looks = trees.map((t) => {
+    const sp = speciesOf(t), ids = variantIds.get(SHAPE_OF[sp])!;
+    const vi = ids[Math.floor(hash(t.x, t.z, 2) * ids.length) % ids.length];
+    const f = foliage(sp, hash(t.x, t.z, 6));
+    // near enough bare or full counts as bare or full, so most of the year a variant needs only one kind of card
+    f.density = f.density < 0.035 ? 0 : f.density > 0.93 ? 1 : f.density;
+    lo[vi] = Math.min(lo[vi], f.density);
+    hi[vi] = Math.max(hi[vi], f.density);
+    return { sp, vi, f };
+  });
+
+  const variants: Variant[] = shapeOfV.map((shape, i) => (shape === "spruce" ? spruce(i + 1) : shape === "pine" ? pine(i + 1) : broadleaf(i + 1, shape, lo[i], hi[i])));
+  // impostor pictures: each variant in leaf and / or bare, whichever today's trees need
+  const pics: { cards: CardSpec[]; tubes: TubeSpec[]; hw?: number }[] = [];
+  const picLeaf: number[] = [], picBare: number[] = [];
+  variants.forEach((v, i) => {
+    const ever = !v.trunk;
+    if (ever || hi[i] > 0) picLeaf[i] = pics.push({ cards: v.cards, tubes: v.tubes }) - 1;
+    if (!ever && lo[i] < 1) picBare[i] = pics.push({ cards: v.cards.filter((c) => !c.leaf), tubes: v.tubes }) - 1;
+    // same width for both, so they line up
+    if (picLeaf[i] !== undefined && picBare[i] !== undefined) pics[picLeaf[i]].hw = pics[picBare[i]].hw = cardHalfWidth(v.cards);
+  });
   const atlas = atlasTexture();
-  const imp = impostorTexture(variants);
-  const hw = imp.userData.hw as number[];
+  const imp = impostorTexture(pics);
+  const hw = variants.map((_, i) => (imp.userData.hw as number[])[picLeaf[i] ?? picBare[i]]);
   const nearMat = treeMaterial(atlas, false), farMat = treeMaterial(imp, true);
 
   // Per-instance transform + tints, precomputed once; rebuild() only filters by distance and copies.
   // m: the real tree; f: the impostor (unyawed, widened by its variant's half width)
-  type Inst = { x: number; z: number; v: number; m: THREE.Matrix4; f: THREE.Matrix4; leaf: THREE.Color; bark: THREE.Color };
+  type Inst = { x: number; z: number; v: number; m: THREE.Matrix4; f: THREE.Matrix4; leaf: THREE.Color; leafB: THREE.Color; dens: number; bark: THREE.Color; n2: number };
   const lists: Inst[][] = variants.map(() => []);
   const all: Inst[] = [];
   const _q = new THREE.Quaternion(), _id = new THREE.Quaternion(), _p = V(0, 0, 0), _s = V(0, 0, 0), _y = V(0, 1, 0);
-  for (const t of trees) {
-    const sp = speciesOf(t), shape = SHAPE_OF[sp], ids = byShape.get(shape)!;
-    const u = hash(t.x, t.z, 2), vi = ids[Math.floor(u * ids.length) % ids.length], v = variants[vi];
+  for (let ti = 0; ti < trees.length; ti++) {
+    const t = trees[ti], { sp, vi, f } = looks[ti], v = variants[vi];
     const sy = t.h / REF_H;
     const cr = t.r ?? t.h * 0.33;
     // crown radius from the data, kept within a plausible aspect so trunks and limbs never look stretched
-    const sx = THREE.MathUtils.clamp(cr / v.crownR, sy * 0.6, sy * 1.9);
+    const sx = THREE.MathUtils.clamp(cr / v.crownR, sy * 0.42, sy * 1.9);
     _p.set(t.x, terrain.at(t.x, t.z) - 0.05, t.z);
     const yaw = hash(t.x, t.z, 3) * Math.PI * 2;
     _q.setFromAxisAngle(_y, yaw);
     _s.set(sx * (0.95 + hash(t.x, t.z, 4) * 0.1), sy, sx * (0.95 + hash(t.x, t.z, 5) * 0.1));
-    const pal = PAL[sp];
-    const leaf = new THREE.Color(pal[Math.floor(hash(t.x, t.z, 6) * pal.length) % pal.length]);
-    const ever = shape === "spruce" || shape === "pine";
-    // a little per-tree variation; in fall a few late trees are still green or just turning
-    if (!ever && season === "fall" && hash(t.x, t.z, 8) < (sp === "oak" ? 0.2 : 0.1)) leaf.lerp(new THREE.Color(SUMMER[sp][0]), 0.6 + hash(t.x, t.z, 9) * 0.4);
-    leaf.offsetHSL((hash(t.x, t.z, 10) - 0.5) * 0.02, (hash(t.x, t.z, 11) - 0.5) * 0.08, (hash(t.x, t.z, 12) - 0.5) * 0.05);
-    // in leaf the palette reads more vivid than campus photos under this sun: ease it back
-    if (!ever && season === "summer") leaf.offsetHSL(-0.004, -0.1, -0.015);
+    const leaf = f.a, leafB = f.b;
+    // a little variation from tree to tree; in summer greens ease back toward campus photos under this sun
+    const ever = !v.trunk, dh = (hash(t.x, t.z, 10) - 0.5) * 0.02, ds = (hash(t.x, t.z, 11) - 0.5) * 0.08, dl = (hash(t.x, t.z, 12) - 0.5) * 0.05;
+    const sum = !ever && DAY > 145 && DAY < 268 ? 1 : 0;
+    const aut = !ever && (DAY >= 268 || (DAY > 95 && DAY <= 145)) ? 1 : 0; // turned and brand-new leaves read too vivid as well
+    for (const k of [leaf, leafB]) k.offsetHSL(dh - 0.004 * sum, ds - 0.1 * sum - 0.12 * aut, dl - 0.015 * sum);
     const bark = new THREE.Color(BARK[sp]).offsetHSL(0, 0, (hash(t.x, t.z, 13) - 0.5) * 0.05);
     // where squirrels can climb: this instance's real trunk in world space (rotation about Y by `yaw`)
     if (v.trunk) {
       const c = Math.cos(yaw), s = Math.sin(yaw), lx = v.trunk.lx * _s.x, lz = v.trunk.lz * _s.z;
       t.trunk = { r: v.trunk.r * Math.max(_s.x, _s.z), top: v.trunk.top * sy, lx: lx * c + lz * s, lz: -lx * s + lz * c };
     } else t.trunk = undefined;
-    const inst: Inst = { x: t.x, z: t.z, v: vi, m: new THREE.Matrix4().compose(_p, _q, _s), f: new THREE.Matrix4(), leaf, bark };
+    const inst: Inst = { x: t.x, z: t.z, v: vi, m: new THREE.Matrix4().compose(_p, _q, _s), f: new THREE.Matrix4(), leaf, leafB, dens: ever ? 1 : f.density, bark, n2: (NEAR * Math.min(1, 0.5 + t.h * 0.035)) ** 2 };
     inst.f.compose(_p, _id, _s.set(sx * hw[vi], sy, sx * hw[vi]));
     lists[vi].push(inst);
     all.push(inst);
   }
 
-  const meshes: { mesh: THREE.InstancedMesh; list: Inst[]; bark: THREE.InstancedBufferAttribute; cell: THREE.InstancedBufferAttribute | null }[] = [];
+  const meshes: { mesh: THREE.InstancedMesh; list: Inst[]; bark: THREE.InstancedBufferAttribute; leafB: THREE.InstancedBufferAttribute; cell: THREE.InstancedBufferAttribute | null }[] = [];
   const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, list: Inst[], far: boolean) => {
     if (!list.length) return;
     const m = new THREE.InstancedMesh(geo, mat, list.length);
@@ -574,12 +625,20 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
     const bark = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
     geo.setAttribute("aBark", bark);
+    const leafB = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4);
+    geo.setAttribute("aLeafB", leafB);
     const cell = far ? new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4) : null;
     if (cell) geo.setAttribute("aCell", cell);
     group.add(m);
-    meshes.push({ mesh: m, list, bark, cell });
+    meshes.push({ mesh: m, list, bark, leafB, cell });
+    return m;
   };
-  variants.forEach((v, i) => mk(v.geo, nearMat, lists[i], false));
+  let depthMat: THREE.MeshDepthMaterial | null = null;
+  variants.forEach((v, i) => {
+    const m = mk(v.geo, nearMat, lists[i], false);
+    // half-bare crowns: fallen clusters must not cast shadows either
+    if (m && v.trunk && hi[i] > 0 && lo[i] < 1) m.customDepthMaterial = depthMat ??= thinDepth(atlas);
+  });
   // impostor: a billboard two half-widths across + a level card at crown height
   const farGeo = new THREE.BufferGeometry();
   {
@@ -594,23 +653,28 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
 
   let lastX = Infinity, lastZ = Infinity;
   const rebuild = (fx: number, fz: number) => {
-    const r2 = R * R, n2 = NEAR * NEAR;
-    for (const { mesh, list, bark, cell } of meshes) {
+    const r2 = R * R;
+    for (const { mesh, list, bark, leafB, cell } of meshes) {
       let n = 0;
       const col = mesh.instanceColor!;
       for (const t of list) {
         const dx = t.x - fx, dz = t.z - fz, d2 = dx * dx + dz * dz;
-        if (cell ? d2 <= n2 || d2 > r2 : d2 > n2) continue;
+        if (cell ? d2 <= t.n2 || d2 > r2 : d2 > t.n2) continue;
         mesh.setMatrixAt(n, cell ? t.f : t.m);
         col.setXYZ(n, t.leaf.r, t.leaf.g, t.leaf.b);
         bark.setXYZ(n, t.bark.r, t.bark.g, t.bark.b);
-        if (cell) cell.setXYZW(n, (t.v % IMP.cols) * IMP.su, Math.floor(t.v / IMP.cols) * IMP.sv, t.v * IMP.tu, IMP.top);
+        leafB.setXYZW(n, t.leafB.r, t.leafB.g, t.leafB.b, t.dens);
+        if (cell) {
+          const full = picLeaf[t.v] ?? -1, bareP = picBare[t.v] ?? full;
+          if (t.dens <= 0 || full < 0) cell.setXYZW(n, bareP, bareP, 1, 0);
+          else cell.setXYZW(n, full, bareP, t.dens >= 1 ? 1 : t.dens / hi[t.v], 0);
+        }
         n++;
       }
       mesh.count = n;
       mesh.visible = n > 0;
       // upload only the instances in use (the far list holds every tree on campus)
-      for (const a of [mesh.instanceMatrix, col, bark, cell]) {
+      for (const a of [mesh.instanceMatrix, col, bark, leafB, cell]) {
         if (!a || !n) continue;
         a.clearUpdateRanges();
         a.addUpdateRange(0, n * a.itemSize);
@@ -634,6 +698,7 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
       atlas.dispose();
       imp.dispose();
       nearMat.dispose();
+      depthMat?.dispose();
       farMat.dispose();
     },
   };
