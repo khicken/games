@@ -243,6 +243,16 @@ export async function buildStreet(ctx) {
       }
     }
   }
+  // Building sites fenced off in December 2026 (OSM landuse=construction): chain link, gates left where a walk crosses.
+  for (const ring of ctx.sites || []) for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2));
+    for (let j = 0; j < n; j++) {
+      const x0 = ax + ((bx - ax) * j) / n, z0 = az + ((bz - az) * j) / n, x1 = ax + ((bx - ax) * (j + 1)) / n, z1 = az + ((bz - az) * (j + 1)) / n;
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      if (!inB(mx, mz, -1) || inBuilding(mx, mz, 0.15) || !pathClear(mx, mz, 0.4)) continue;
+      seg.push(r2(x0), r2(z0), r2(x1), r2(z1), 1, 2.4);
+    }
+  }
   console.log(`  barriers: ${seg.length / 6} pieces`);
 
   // ---------------------------------------------------------------------------------------------
