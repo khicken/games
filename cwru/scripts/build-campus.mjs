@@ -1275,10 +1275,10 @@ function stairsInfo() {
     console.warn("  stairs fallback:", f.name || f.near.join(","));
     paths.push({ pts: f.ll.map(([la, lo]) => xz(la, lo)), width: f.w, kind: "steps", name: f.name, _f: 0, _t: { highway: "steps", step_count: String(f.n), _bits: f.bits } });
   }
-  // Hovorka Hall: the sandstone steps from Adelbert Road's sidewalk up to the walk before the doors, a landing between
+  // Hovorka Hall: the broad tan steps from Adelbert Road's sidewalk up to the walk before the doors, a landing between
   // the two flights (Fall 2026 county aerial; OSM has none).
   if (!paths.some((p) => p.kind === "steps" && p.pts.some(([x, z]) => Math.hypot(x - 114, z + 15) < 8)))
-    paths.push({ pts: [[116.2, -18], [111.26, -12.79]], width: 12.2, kind: "steps", _f: 0, _t: { highway: "steps", step_count: "6", surface: "stone", _flat: [2, 5.7] } });
+    paths.push({ pts: [[116.2, -18], [111.26, -12.79]], width: 12.2, kind: "steps", _f: 0, _t: { highway: "steps", step_count: "6", _flat: [2, 5.7] } });
   // small shelters a covered flight runs through (the Elephant Stairs' roofed landings are mapped as
   // amenity=shelter buildings): world-stairs.ts builds those landings, a solid box would block the stairs
   const covered = paths.filter((p) => p.kind === "steps" && p._t?.covered === "yes");
