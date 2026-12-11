@@ -188,7 +188,7 @@ const VIS = 115; // avatar visible within this distance
 const RECYCLE = 165;
 const MAX_WALKERS = 22;
 
-export function createNpcs(group: THREE.Group, world: World, mkAvatar: (look: AvatarLook) => Avatar, winter: boolean): NpcSystem {
+export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: AvatarLook) => Avatar, winter: boolean): Generator<void, NpcSystem, void> {
   // ---------------- footpath graph ----------------
   const nx: number[] = [], nz: number[] = [];
   const adj: number[][] = [];
@@ -302,6 +302,7 @@ export function createNpcs(group: THREE.Group, world: World, mkAvatar: (look: Av
   // Walkers.
   const walkers: Npc[] = [];
   for (let i = 0; i < MAX_WALKERS; i++) {
+    yield;
     const n = make("walk", npcLook(1000 + i * 31, winter));
     newIdentity(n);
     n.off = (Math.random() - 0.5) * 1.6;

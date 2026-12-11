@@ -159,7 +159,7 @@ function glowTexture() {
   return t;
 }
 
-export function createProps(props: Prop[], terrain: Terrain, quality: string): Props {
+export function* createProps(props: Prop[], terrain: Terrain, quality: string): Generator<void, Props, void> {
   const group = new THREE.Group();
   group.name = "props";
   const R = quality === "low" ? 160 : quality === "medium" ? 240 : quality === "high" ? 340 : 450;
@@ -185,11 +185,13 @@ export function createProps(props: Prop[], terrain: Terrain, quality: string): P
   // (world-street.ts). Test maps with their own data keep the plain props.
   const real = props === CAMPUS.props;
   const art = real ? createArt(STREET, terrain) : null;
-  const street = real ? createStreet(STREET, terrain, quality) : null;
+  yield;
+  const street = real ? yield* createStreet(STREET, terrain, quality) : null;
   for (const x of [art, street]) if (x) {
     group.add(x.group);
     colliders.push(...x.colliders);
   }
+  yield;
   for (const p of props) {
     if (art && p.kind === "statue") continue;
     const y = terrain.at(p.x, p.z);

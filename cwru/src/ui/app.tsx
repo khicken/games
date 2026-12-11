@@ -3,6 +3,7 @@
 // The whole CWRU Simulator UI: title screen -> loading -> game HUD and overlays.
 // page.tsx passes startGame (and an optional startBackdrop for the title fly-over) from @/game/game.
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AvatarLook, CampusData, EmoteId, Game, GameOptions, HudState, Quality } from "@/game/contracts";
 import type { Backdrop } from "@/game/game";
@@ -10,6 +11,7 @@ import { loadFaces } from "@/game/type";
 import { playUi, setMasterVolume } from "@/game/audio";
 import { Activities } from "./activities";
 import { AUTH_ON, CaseAccount, CaseSignIn, LockedCard, fetchMe, gameNameFor, signOutServer, type CaseUser } from "./auth";
+import { onLoadProgress } from "@/game/loading";
 import { BigMap } from "./bigmap";
 import { Chat } from "./chat";
 import { ControlsSheet, HintBar } from "./hints";
@@ -22,9 +24,11 @@ import { FALLBACK_LOOK, cleanRoom, detectQuality, loadPrefs, randomName, savePre
 import { Title } from "./title";
 import { Toasts } from "./toasts";
 import { TouchControls } from "./touch";
-import { Wardrobe } from "./wardrobe";
 
 export type StartGame = (host: HTMLElement, opts: GameOptions) => Promise<Game>;
+// brings three.js with it, so it loads on demand: the menu must not wait for it
+const Wardrobe = dynamic(() => import("./wardrobe").then((m) => m.Wardrobe), { ssr: false });
+
 export type StartBackdrop = (host: HTMLElement) => Promise<Backdrop>;
 
 // Optional extras a game may implement beyond the contract (settings the contract has no setter for).
@@ -549,13 +553,15 @@ function Hud({
 }
 
 function Loading({ tip }: { tip: string }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => onLoadProgress((l) => bar.current && (bar.current.style.transform = `scaleX(${Math.max(0.03, l.p)})`)), []);
   return (
     <div className="dawn-sky cwru-fade absolute inset-0 z-30 flex flex-col justify-end p-[clamp(1.6rem,6vw,5rem)]">
       <div className="font-display leading-[.95] text-white" style={{ fontSize: "min(6rem, 13vw)" }}>
         Walking to campus
       </div>
       <div className="mt-[2rem] h-[.35rem] w-full max-w-[34rem] overflow-hidden bg-white/25">
-        <div className="h-full w-[40%] bg-white" style={{ animation: "cwru-load 1.5s cubic-bezier(.6,0,.4,1) infinite" }} />
+        <div ref={bar} className="h-full w-full origin-left bg-white transition-transform duration-300 ease-out" style={{ transform: "scaleX(.03)" }} />
       </div>
       <div className="mt-[1.4rem] text-[1.2rem] font-medium text-white">{tip}</div>
     </div>

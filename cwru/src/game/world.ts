@@ -27,6 +27,8 @@ export interface WorldExtra {
   waterAt(x: number, z: number): number;
   /** Number of registered colliders (debug). */
   colliderCount(): number;
+  /** Drop colliders registered after the first n (a finished game session's props), keeping the campus itself. */
+  trimColliders(n: number): void;
   /** Extra collision geometry outside the static hash (building interiors, interiors.ts), or null. */
   setCollisionExt(ext: CollisionExt | null): void;
 }
@@ -40,24 +42,35 @@ export interface CollisionExt {
   raycast(o: THREE.Vector3, d: THREE.Vector3, maxDist: number): number;
 }
 
-export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quality): World & WorldExtra {
+/** Builds the world in steps (drive it with runSteps / drain from loading.ts); yields each finished group. */
+export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Quality): Generator<THREE.Object3D | void, World & WorldExtra, void> {
   const group = new THREE.Group();
   group.name = "world";
   // The data grid is 5 m: mesh it 1:1 (10 m on low), the same triangle counts as the old 10 m grid at 2x / 1x.
   const terrain = createTerrain(data, data.terrain.step <= 5 ? (quality === "low" ? 0.5 : 1) : quality === "low" ? 1 : 2);
   const extra: WorldDataExtra = data === CAMPUS ? CAMPUS_EXTRA : synthExtra(data);
 
-  const ground = createGround(data, terrain, quality, extra.far);
+  const ground = yield* createGround(data, terrain, quality, extra.far);
+  yield ground.group;
   const stairs = createStairs(data, terrain, extra.stairs);
-  const paths = createPaths(data, terrain, extra.pathFlags, stairs.built, extra.pathY, data === CAMPUS ? CAMPUS_EXTRA.lanes : undefined);
+  yield stairs.group;
+  const paths = yield* createPaths(data, terrain, extra.pathFlags, stairs.built, extra.pathY, data === CAMPUS ? CAMPUS_EXTRA.lanes : undefined);
+  yield paths.group;
   const rail = createRail(data, extra, terrain);
+  yield rail.group;
   const bridges = createBridges(data, extra, terrain);
+  yield bridges.group;
   const water = createWater(data, extra.waterY, (x, z, i) => pointInPoly(x, z, data.areas[i].poly, data.areas[i].holes), extra.streams);
+  yield water.group;
   const trees = createTrees(data.trees, terrain, quality);
-  const props = createProps(data.props, terrain, quality);
+  yield trees.group;
+  const props = yield* createProps(data.props, terrain, quality);
+  yield props.group;
   const qq = QUALITY[quality];
   const grass = createGrass(data, terrain, ground, qq.grass, qq.grassSpacing);
+  yield grass.mesh ?? undefined;
   const horizon = createHorizon(terrain, extra.far, ground.farAt, quality);
+  yield horizon.group;
   group.add(ground.group, paths.group, stairs.group, rail.group, bridges.group, water.group, trees.group, props.group, horizon.group);
   if (grass.mesh) group.add(grass.mesh);
   scene.add(group);
@@ -128,6 +141,8 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
       { minX: b.minX, minY: -100, minZ: b.maxZ - EDGE, maxX: b.maxX, maxY: Hh, maxZ: b.maxZ },
     ]);
   }
+
+  yield;
 
   // ---------------------------------------------------------------------------------------------
   const heightAt = (x: number, z: number) => {
@@ -336,6 +351,15 @@ export function createWorld(scene: THREE.Scene, data: CampusData, quality: Quali
     waterAt: (x, z) => water.levelAt(x, z),
     onStairs: (x, z) => stairs.on(x, z),
     colliderCount: () => boxes.length,
+    trimColliders(n) {
+      if (boxes.length <= n) return;
+      boxes.length = n;
+      for (const [k, l] of cells) {
+        const keep = l.filter((id) => id < n);
+        if (!keep.length) cells.delete(k);
+        else if (keep.length < l.length) cells.set(k, keep);
+      }
+    },
     setCollisionExt(e) {
       ext = e;
     },

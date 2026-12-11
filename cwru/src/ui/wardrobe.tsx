@@ -12,7 +12,8 @@ import { playUi } from "@/game/audio";
 import { ILock, IShuffle } from "./icons";
 import { Btn, Lbl, cx, usePortrait } from "./kit";
 import { BOTTOMS, CLOTH, HAIR, HAIR_COLORS, HATS, PRINTS, SHOES, SKINS, TOPS, cleanNameLocal, randomLookLocal, randomName } from "./prefs";
-import { itemId, lockLevel, makeAvatar } from "./looks";
+import { itemId, lockLevel } from "./looks";
+import { makeAvatar } from "./looks-avatar";
 
 // ---------------------------------------------------------------------------------------------
 // 3D preview (own renderer). `bare`: transparent, no podium, just a soft contact shadow, for standing over the world.

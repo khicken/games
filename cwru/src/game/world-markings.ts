@@ -441,11 +441,27 @@ export function stopBars(paths: Path[], flags: Uint8Array, sections: (Tok[] | nu
 
 /** 90-degree stalls (2.7 x 5.4 m) both sides of every parking aisle, where the whole stall lies in a mapped car park,
  * clear of buildings and other paths. */
-export function parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], buildings: Building[], paint: LinePaint) {
+export function* parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], buildings: Building[], paint: LinePaint): Generator<void, number, void> {
   const lots = areas.filter((a) => a.kind === "parking").map((a) => ({ a, bb: bbox(a.poly) }));
   // planted islands and lawns inside a car park: no stalls painted over them
   const islands = areas.filter((a) => a.kind === "garden" || a.kind === "grass" || a.kind === "plaza").map((a) => ({ a, bb: bbox(a.poly) })).filter(({ bb }) => (bb[2] - bb[0]) * (bb[3] - bb[1]) < 20000);
-  const inIsland = (x: number, z: number) => islands.some(({ a, bb }) => x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, a.poly));
+  // everything below asks "which polygons are near this point": bucket them so each query tests a handful, not all
+  const near = <T extends { bb: [number, number, number, number] }>(list: T[]) => {
+    const C = 32, cells = new Map<number, T[]>();
+    for (const it of list) {
+      const [x0, z0, x1, z1] = it.bb;
+      for (let i = Math.floor((x0 - 1) / C); i <= Math.floor((x1 + 1) / C); i++)
+        for (let j = Math.floor((z0 - 1) / C); j <= Math.floor((z1 + 1) / C); j++) {
+          const k = i * 73856 + j, l = cells.get(k);
+          if (l) l.push(it);
+          else cells.set(k, [it]);
+        }
+    }
+    const none: T[] = [];
+    return (x: number, z: number) => cells.get(Math.floor(x / C) * 73856 + Math.floor(z / C)) ?? none;
+  };
+  const islandsNear = near(islands);
+  const inIsland = (x: number, z: number) => islandsNear(x, z).some(({ a, bb }) => x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, a.poly));
   const blds = buildings.map((b) => ({ p: b.poly, bb: bbox(b.poly) }));
   const segs: { i: number; ax: number; az: number; bx: number; bz: number; hw: number }[] = [];
   paths.forEach((p, i) => {
@@ -466,19 +482,34 @@ export function parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], b
     }
     return false;
   };
-  const inLot = (x: number, z: number) => lots.some(({ a, bb }) => x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, a.poly) && !a.holes?.some((h) => pip(x, z, h)));
-  const inBld = (x: number, z: number) => blds.some(({ p, bb }) => x >= bb[0] - 0.5 && x <= bb[2] + 0.5 && z >= bb[1] - 0.5 && z <= bb[3] + 0.5 && pip(x, z, p));
+  const lotsNear = near(lots), bldsNear = near(blds);
+  const inLot = (x: number, z: number) => lotsNear(x, z).some(({ a, bb }) => x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, a.poly) && !a.holes?.some((h) => pip(x, z, h)));
+  const inBld = (x: number, z: number) => bldsNear(x, z).some(({ p, bb }) => x >= bb[0] - 0.5 && x <= bb[2] + 0.5 && z >= bb[1] - 0.5 && z <= bb[3] + 0.5 && pip(x, z, p));
   const SW = 2.7, SD = 5.4;
   let count = 0;
   // stalls already laid (centre, along-aisle and depth unit vectors): where an aisle turns a corner, the stalls of
   // one leg would run into the other's
-  const laid: { x: number; z: number; ux: number; uz: number; vx: number; vz: number }[] = [];
-  const inLaid = (x: number, z: number) => laid.some((q) => {
-    const dx = x - q.x, dz = z - q.z;
-    return Math.abs(dx * q.ux + dz * q.uz) < SW / 2 && Math.abs(dx * q.vx + dz * q.vz) < SD / 2;
-  });
-  paths.forEach((p, i) => {
-    if (!((flags[i] || 0) & 128)) return;
+  let laid: { x: number; z: number; ux: number; uz: number; vx: number; vz: number }[];
+  const laidAt = new Map<number, typeof laid>(), LC = 4; // stalls by 4 m cell (a stall reaches 3.1 m from its centre)
+  const lay = (q: (typeof laid)[number]) => {
+    const k = Math.floor(q.x / LC) * 73856 + Math.floor(q.z / LC), l = laidAt.get(k);
+    if (l) l.push(q);
+    else laidAt.set(k, [q]);
+  };
+  const inLaid = (x: number, z: number) => {
+    const i = Math.floor(x / LC), j = Math.floor(z / LC);
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++)
+        for (const q of laidAt.get((i + a) * 73856 + j + b) ?? []) {
+          const dx = x - q.x, dz = z - q.z;
+          if (Math.abs(dx * q.ux + dz * q.uz) < SW / 2 && Math.abs(dx * q.vx + dz * q.vz) < SD / 2) return true;
+        }
+    return false;
+  };
+  for (let i = 0; i < paths.length; i++) {
+    const p = paths[i];
+    if (!((flags[i] || 0) & 128)) continue;
+    yield;
     const L = new Line(p.pts), len = L.length, hw = p.width / 2;
     for (const side of [1, -1]) {
       let prev = false; // the stall before this line was valid: close it with this line
@@ -500,7 +531,7 @@ export function parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], b
           const cx = a.x + a.tx * SW * 0.5 + nx * (hw + SD / 2), cz = a.z + a.tz * SW * 0.5 + nz * (hw + SD / 2);
           const probe = [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]];
           if (probe.some(([u, v]) => inLaid(cx + a.tx * u * SW + nx * v * SD, cz + a.tz * u * SW + nz * v * SD))) here = false;
-          else laid.push({ x: cx, z: cz, ux: a.tx, uz: a.tz, vx: nx, vz: nz });
+          else lay({ x: cx, z: cz, ux: a.tx, uz: a.tz, vx: nx, vz: nz });
         }
         const line = (q: number) => {
           const x = a.x + a.tx * q, z = a.z + a.tz * q, h = 0.05;
@@ -512,7 +543,7 @@ export function parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], b
         prev = here;
       }
     }
-  });
+  }
   return count;
 }
 
