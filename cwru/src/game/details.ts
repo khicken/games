@@ -10,6 +10,7 @@ import { buildMapped } from "./details-mapped";
 import { buildBusStops, buildPlaces, makeProtos } from "./details-props";
 import { buildGarden } from "./details-garden";
 import { buildSigns } from "./details-signs";
+import { buildSports, paintSportCells } from "./details-sports";
 import { addSnow, ENV } from "./render-env";
 import { freeCanvas } from "./sign-pack";
 import type { Terrain } from "./world-geom";
@@ -27,6 +28,7 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
   // the way in to every door stays clear
   for (const d of s.doors) s.map.line([[d.x, d.z], [d.x + d.nx * 5, d.z + d.nz * 5]], d.w / 2 + 0.6, B_PATH);
   yield;
+  yield* buildSports(s); // first: its paint lies under every other ground decal
   const protos = makeProtos();
   buildSigns(s, (b: Building): XZ | null => {
     const d = s.doors.find((q) => q.b === b);
@@ -69,7 +71,7 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
     junk.push(b.tex, signMat);
   }
   yield;
-  const tex = new THREE.CanvasTexture(decalCanvas());
+  const tex = new THREE.CanvasTexture(paintSportCells(decalCanvas()));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   freeCanvas(tex);
