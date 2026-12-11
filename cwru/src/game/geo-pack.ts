@@ -5,6 +5,7 @@
 // Nothing visible changes. Meshes whose geometry is read later by the game must opt out with userData.keepGeometry.
 
 import * as THREE from "three";
+import { prepareCells } from "./render-cull";
 
 const WINDOW = 10;
 
@@ -99,6 +100,8 @@ function* pack(g: THREE.BufferGeometry): Generator<void, void, void> {
     });
     ib.onUpload(freeArray as never);
   }
+  yield;
+  prepareCells(g); // sorts the triangles for culling while they can still be read
   for (const k of names) {
     const a = g.attributes[k] as THREE.BufferAttribute;
     if (!(a as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) a.onUpload(freeArray as never);

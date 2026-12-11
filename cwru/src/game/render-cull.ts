@@ -107,8 +107,23 @@ function spread(v: number) {
   return (v | (v << 1)) & 0x55555555;
 }
 
-/** Sort a geometry's triangles into cells (in place). Returns bounds [minx,miny,minz,maxx,maxy,maxz] and [start,count] per cell. */
-function chunkGeometry(geo: THREE.BufferGeometry): { box: Float32Array; start: Int32Array; count: Int32Array; n: number } | null {
+/** Cells of a sorted geometry: bounds [minx,miny,minz,maxx,maxy,maxz] and [start,count] per cell; u32 = index width. */
+interface Cells {
+  box: Float32Array;
+  start: Int32Array;
+  count: Int32Array;
+  n: number;
+  u32: boolean;
+}
+
+/** For geo-pack.ts, which frees the arrays after upload: sort now, so the culler finds the cells ready later. */
+export function prepareCells(geo: THREE.BufferGeometry) {
+  const tris = (geo.index ? geo.index.count : geo.getAttribute("position").count) / 3;
+  geo.userData.cells = tris >= MIN_TRIS && !geo.groups.length ? chunkGeometry(geo) : null;
+}
+
+/** Sort a geometry's triangles into cells (in place). */
+function chunkGeometry(geo: THREE.BufferGeometry): Cells | null {
   const pos = geo.getAttribute("position") as AnyAttr;
   const index = geo.index;
   const verts = index ? index.count : pos.count, tris = (verts / 3) | 0;
@@ -172,7 +187,7 @@ function chunkGeometry(geo: THREE.BufferGeometry): { box: Float32Array; start: I
   };
   if (index) reorder(index, 3);
   else for (const a of Object.values(geo.attributes)) reorder(a as AnyAttr, (a as AnyAttr).itemSize * 3);
-  return { box, start, count, n };
+  return { box, start, count, n, u32: ia instanceof Uint32Array };
 }
 
 const _m = new THREE.Matrix4();
@@ -224,7 +239,7 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   let chunked = 0;
   const chunk = (mesh: THREE.Mesh) => {
     const geo = mesh.geometry;
-    const c = chunkGeometry(geo);
+    const c = geo.userData.cells !== undefined ? (geo.userData.cells as Cells | null) : chunkGeometry(geo);
     if (!c) return;
     chunked++;
     const limit = FAR_LIMIT[mesh.name] ?? Infinity;
@@ -257,7 +272,7 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       // program, vertex array and state are still bound from the first run
       if (runs > 1) {
         const n = runs - 1, idx = geo.index;
-        const type = idx ? (idx.array instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT) : 0, bytes = idx ? idx.array.BYTES_PER_ELEMENT : 1;
+        const type = idx ? (c.u32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT) : 0, bytes = idx ? (c.u32 ? 4 : 2) : 1;
         let total = 0;
         for (let i = 1; i <= n; i++) total += counts[i];
         if (idx) for (let i = 1; i <= n; i++) firsts[i] *= bytes;
@@ -448,7 +463,7 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
         } else if (!Array.isArray(mat) && !(o as THREE.SkinnedMesh).isSkinnedMesh && !Object.hasOwn(o, "onBeforeRender")) {
           const g = m.geometry, p = g.getAttribute("position") as AnyAttr | undefined;
           const tris = (g.index ? g.index.count : (p?.count ?? 0)) / 3;
-          const simple = p && !(p as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !(g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry && !g.groups.length && p.array.length > 0;
+          const simple = p && !(p as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !(g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry && !g.groups.length && (g.userData.cells !== undefined || p.array?.length > 0);
           if (simple && tris >= MIN_TRIS) chunk(m);
         }
       }
