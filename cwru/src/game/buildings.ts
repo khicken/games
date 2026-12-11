@@ -12,6 +12,8 @@ import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
 import { buildSouth2 } from "./landmarks-south2";
+import { buildFromSpec } from "./building-from-spec";
+import { SPECS } from "./building-specs";
 import { NORTH2, OPEN } from "./landmarks-north2";
 import { QUAD_HALLS } from "./landmarks-quad-list";
 import { finishQuadGlass } from "./landmarks-quad-kit";
@@ -71,9 +73,9 @@ function facadeFor(b: Building, r: () => number): FacadeKind {
   const v = r();
   switch (b.kind) {
     // University Circle is a mix of 1900s Georgian, postwar brick slabs and recent brick: vary the anonymous ones
-    // ...but the small nameless ones are the frame houses of Little Italy, Hessler and the Heights: mostly clapboard
+    // ... and most small ones under a pitched roof are the wooden houses of Little Italy, Hazel Drive and the Heights
     case "brick":
-      if (!b.name && b.height < 11 && Math.abs(signedArea(b.poly)) < 260 && v < 0.75) return "house";
+      if (!b.name && b.roof && b.roof !== "flat" && b.height < 11 && Math.abs(signedArea(b.poly)) < 230 && v < 0.7) return "house";
       return v < 0.4 ? "brick" : v < 0.65 ? "midcentury" : v < 0.85 && b.height < 16 ? "georgian" : "modbrick";
     case "stone": case "church": return "stone";
     case "modern": return v < 0.4 ? "modern" : v < 0.7 ? "concrete" : "buff";
@@ -358,6 +360,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     const i0 = kit.doors.length;
     try {
       if (hand) hand(kit, b);
+      else if (SPECS[b.id]) buildFromSpec(kit, b, SPECS[b.id], buildGeneric);
       else if (!buildSouth2(kit, b)) buildGeneric(kit, b);
       if (hand && !OPEN.has(b.id)) landmarkDoors(kit, b, i0);
     } catch (e) {
