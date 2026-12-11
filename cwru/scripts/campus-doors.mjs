@@ -81,6 +81,10 @@ export const HAND = {
   w409566391: { skip: true }, // a garden gate
   w1415891991: { skip: true }, // shed
   w1364855444: { skip: true }, // garage
+  // unnamed house deep in the Murray Hill Rd / Paul Ave block, no walk mapped to it: the guessed door chose its side by a
+  // few cm of slope, flipped to the back when the ground was refitted to the lidar, and stood on the way to the next house's
+  // door. Kept on the side toward Murray Hill Rd (not checked on a photo).
+  w999727072: { doors: [{ x: 781.3, z: -288, dir: [0.55, -0.84], main: true, kind: "wood1", w: 1.1 }] },
 };
 
 // CWRU campus map (map.case.edu), layer "Accessible Building Entrances", read 2026-12-10.
