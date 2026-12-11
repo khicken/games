@@ -320,8 +320,8 @@ ${SUBURB_GLSL}
   // running track (brick-red rubber) and synthetic turf: colours off the county's 2026 aerial, with a fine grain
   if (sb.r + sb.g > 0.0) {
     float grain = texture2D(tNoise, vGW.xz / 0.9).r * 0.5 + texture2D(tNoise, vGW.xz / 5.3 + 0.2).r * 0.5;
-    col = mix(col, vec3(0.235, 0.058, 0.036) * (0.7 + 0.35 * grain + 0.25 * macro2), sb.r);
-    col = mix(col, vec3(0.044, 0.125, 0.058) * (0.65 + 0.45 * grain + 0.25 * macro), sb.g);
+    col = mix(col, vec3(0.255, 0.075, 0.042) * (0.7 + 0.35 * grain + 0.25 * macro2), sb.r);
+    col = mix(col, vec3(0.05, 0.142, 0.056) * (0.65 + 0.45 * grain + 0.25 * macro), sb.g);
   }
   vec3 bk = texture2D(tBrick, vGW.xz / 2.0).rgb;
   col = mix(col, mix(vec3(dot(bk, vec3(0.3, 0.59, 0.11))), bk, 0.72) * 1.05, sb.b);
