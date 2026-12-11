@@ -10,6 +10,14 @@ export type DoorRow = readonly number[];
 
 export const DOORS: Record<string, readonly DoorRow[]> = {
   "w1389656150": [], // Veale Natatorium (nothing to walk into)
+  "w546926990": [], //  (nothing to walk into)
+  "w546926991": [], //  (nothing to walk into)
+  "w546926996": [], //  (nothing to walk into)
+  "w546926997": [], //  (nothing to walk into)
+  "w546926998": [], //  (nothing to walk into)
+  "w546927004": [], //  (nothing to walk into)
+  "w546927005": [], //  (nothing to walk into)
+  "w992208312": [], //  (nothing to walk into)
   "w1298210488": [], //  (nothing to walk into)
   "w1318243651": [], //  (nothing to walk into)
   "w1318243652": [], //  (nothing to walk into)

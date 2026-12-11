@@ -25,8 +25,8 @@ export const HAND = {
   // Glennan: at the foot of the glass link to White, facing the quad
   w108481331: { doors: [{ x: 88, z: 247, dir: [0.77, -0.63], main: true, kind: "glass2", acc: true }], drop: [[79, 290.7], [93.4, 279.3]] },
   // Sears Library: quad door, and the accessible one on the parking side
-  w108445966: { doors: [{ x: 10.8, z: 130.7, dir: [0.77, -0.63], main: true, kind: "glass2", acc: true }], drop: [[10.8, 130.7]] },
-  w108445968: { doors: [{ x: -8.6, z: 110, dir: [0.77, -0.63], main: true, kind: "glass2", acc: true }], drop: [[-8.6, 110]] },
+  w108445966: { doors: [{ x: 9.6, z: 129.3, dir: [0.77, -0.63], main: true, kind: "model", w: 8.6, acc: true }], drop: [[10.8, 130.7]] },
+  w108445968: { doors: [{ x: -8.8, z: 109.7, dir: [0.77, -0.63], main: true, kind: "model", w: 9, acc: true }], drop: [[-8.6, 110]] },
   w108526425: { doors: [{ x: 13.9, z: 49.7, dir: [-0.69, 0.72], main: true, kind: "wood2" }, { x: 33.7, z: 35.3, dir: [0.7, -0.7], kind: "wood2", acc: true }], drop: [[13.9, 49.7], [33.7, 35.3]] },
   // think[box]: the canopied walk from Veale ends at its north end; a second door on the parking lot
   r13212834: { doors: [{ x: 196, z: 358, dir: [-0.6, -0.8], main: true, kind: "glass2", acc: true }, { x: 191, z: 378, dir: [-0.9, 0.4], kind: "glass1" }] },
@@ -37,6 +37,25 @@ export const HAND = {
   // (north lobby is main: East Boulevard, where everybody goes in)
   w109114109: { doors: [{ x: -298, z: -612.4, dir: [0, -1], main: true, free: true, kind: "glass4", w: 4.4, acc: true }] },
   w981454862: { drop: [[286.5, -805.4]] }, // Bon Appetit: a full parking row stands against that door
+  w546926990: { skip: true }, // back yard at the map edge, fenced in
+  w546926991: { skip: true }, // back yard at the map edge, fenced in
+  w546926996: { skip: true }, // back yard at the map edge, fenced in
+  w546926997: { skip: true }, // back yard at the map edge, fenced in
+  w546926998: { skip: true }, // back yard at the map edge, fenced in
+  w546927004: { skip: true }, // back yard at the map edge, fenced in
+  w546927005: { skip: true }, // back yard at the map edge, fenced in
+  w546926994: { skip: true },
+  // seen in 2026 Street View by the south agent
+  w1287485113: { doors: [{ x: 488.3, z: 212.2, dir: [-0.71, -0.71], kind: "glass1" }, { x: 479.3, z: 225.5, dir: [-0.71, -0.71], kind: "glass1" }, { x: 463, z: 280, dir: [0, 1], kind: "glass2" }] }, // Noyes
+  w979435563: { doors: [{ x: 426, z: 312, dir: [-1, 0], kind: "glass2" }] }, // Fribley: the 2315 doors
+  w531468207: { doors: [{ x: 782.5, z: -526.2, dir: [0, 1], main: true, kind: "wood2", w: 2.4 }] }, // Holy Rosary: twin arch on Mayfield
+  // the quad fronts the quad agent modelled from Street View
+  w108481337: { doors: [{ x: 54.4, z: 217.4, dir: [0.78, -0.63], main: true, kind: "model", w: 4.6, acc: true }], drop: [[49.8, 211.6], [58.3, 222.3]] }, // White
+  w108526428: { doors: [{ x: 75.1, z: 111.1, dir: [-0.68, 0.73], main: true, kind: "model" }], drop: [[92.4, 127.5], [75.1, 111.1]] }, // A. W. Smith
+  w108526422: { doors: [{ x: 23.4, z: 15.4, dir: [-0.67, 0.74], main: true, kind: "model" }], drop: [[23.4, 15.4]] }, // Eldred
+  w108445643: { doors: [{ x: -128.9, z: -52.4, dir: [0.73, 0.68], main: true, kind: "model", w: 9 }], drop: [[-128.9, -52.4]] }, // Crawford
+  r20976251: { drop: [[202.7, 83.5]] }, // Adelbert Gym: Adelbert Road door shut behind the 2026 construction steel
+  w992208312: { skip: true }, // overlaps the house beside it
   w1298210488: { skip: true }, // sheds along the railway, no way up to them
   w1318243651: { skip: true },
   w1318243652: { skip: true },

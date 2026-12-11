@@ -23,10 +23,11 @@ out is in `src/game/interiors.ts`. `scripts/doors-test.mjs` walks to every door 
 - **Nord**: main is the glass gateway to the quad; narrow red door at 33,179 (Street View 41.502431,-81.60744); terrace doors at 18,182 need the quad agent's terrace. The mapped 38.7,174.5 is a window.
 - **Susi Building**: no. 2049, two pairs of doors up four steps at -61,39 (photo, news5cleveland.com "case-western-reserve-university-opens-300m-susi-interdisciplinary-research-building"; county fall 2026 aerial). The MLK-side door is a guess.
 - **Kelvin Smith Library**: one public entrance, the curved glass southeast corner. The other door is an alarmed fire exit (way out only).
-- **Severance**: three doors under the Euclid portico; small doors are from OSM.
+- **Severance**: three doors at the back of the Euclid portico (south agent placed the portico from photos); small doors are from OSM.
+- **Olin**: OSM has its door at 27,190, but that is a slot between Olin and the rail of the Nord terrace in our model, so it is used from round the corner at 32,190 (guess).
 - **Art museum**: everyday entrance is the north lobby under the concrete canopy; the south (1916) doors are also usable. OSM puts a north entrance 22 m further west; both are in.
 - **Adelbert Hall**: tower doors on the quad side; street side is the accessible one (campus map "Adelbert Hall - Street").
-- **Amasa Stone**: tower door, plus the mapped side doors. Two side doors are dropped because the model's walls are thicker than the real footprint.
+- **Amasa Stone**: tower door, plus the mapped side doors. Some side doors are dropped because the model's buttresses cover them.
 - **Veale Natatorium**: no door of its own, go in through Veale (guess). **think[box]** and the **Wickenden** MLK door: position read off the aerial, so a guess.
 - **Tinkham Veale**: the sign with a door in the middle of the lawn was made up; it is gone.
 - Removed as unreachable: Carlton terrace pair (546,436), Sigma Nu side (577,156), Delta Gamma side (549,187), Howe side (491,345), Bon Appetit (286,-806, parked cars), three sheds by the railway.
@@ -42,11 +43,12 @@ out is in `src/game/interiors.ts`. `scripts/doors-test.mjs` walks to every door 
 - **Aasgard** (w463523573): MAIN single wood, north side, at 252,-1303 [written source (OSM entrance)]; single wood, south side, at 252,-1292 [written source (OSM entrance)].
 - **Adelbert Gymnasium** (r20976251): MAIN double wood, southeast side, at 210,97, accessible [written source (campus map): "One to One Fitness Center - Street"]; single wood, northeast side, at 203,84 [written source (OSM entrance)]; single wood, northwest side, at 172,91 [written source (OSM entrance)]; single wood, southwest side, at 154,111 [written source (OSM entrance)].
 - **Adelbert Hall** (r16162840): MAIN double wood, southwest side, at -23,-79 [written source (OSM entrance)]; single wood, northeast side, at -2,-99 [written source (OSM entrance)].
+- **Administration Building** (w426378869): MAIN double glass, north side, at -636,-1125 [guess from where the footpath ends].
 - **Allen Memorial Medical Library** (w108445641): MAIN double glass, southwest side, at -41,-201, accessible [written source (campus map): "Allen Memorial Library - Southwest"]; single glass, northwest side, at -35,-225 [written source (OSM entrance)].
 - **Alpha Chi Omega** (w109394547): MAIN single glass, southeast side, at 227,-856 [written source (OSM entrance)].
 - **Alpha Gamma Delta / Sigma Chi** (w110258965): MAIN double glass, northwest side, at 626,291 [written source (OSM entrance)].
 - **Alumni House** (w108626619): MAIN double glass, west side, at 468,385 [written source (OSM entrance)]; single glass, west side, at 468,404 [written source (OSM entrance)]; single glass, east side, at 476,374 [written source (OSM entrance)].
-- **Amasa Stone Chapel** (w108445644): MAIN double wood, northeast side, at -60,-103, accessible [written source (campus map): "Amasa Stone Chapel - Southeast"]; single wood, northeast side, at -57,-100 [written source (OSM entrance)]; single wood, southwest side, at -71,-84 [written source (OSM entrance)]; single wood, northeast side, at -74,-115 [written source (OSM entrance)]; single wood, southwest side, at -89,-102 [written source (OSM entrance)]; single wood, northwest side, at -99,-112 [written source (OSM entrance)].
+- **Amasa Stone Chapel** (w108445644): MAIN double wood, northeast side, at -60,-103, accessible [written source (campus map): "Amasa Stone Chapel - Southeast"]; single wood, northeast side, at -57,-100 [written source (OSM entrance)]; single wood, northeast side, at -74,-115 [written source (OSM entrance)]; single wood, northwest side, at -99,-112 [written source (OSM entrance)].
 - **Barry House** (w981090400): MAIN single wood, northwest side, at 693,310 [written source (OSM entrance)].
 - **Bellflower House** (w109394543): MAIN single wood, southeast side, at 244,-877, accessible [written source (campus map): "Bellflower Hall Ramp Entrance"].
 - **Beta Theta Pi/Sigma Phi Epsilon** (w109766618): MAIN double glass, southeast side, at 532,180 [written source (OSM entrance)]; single glass, southeast side, at 543,167 [written source (OSM entrance)]; single glass, southeast side, at 540,171 [written source (OSM entrance)].
@@ -100,7 +102,7 @@ out is in `src/game/interiors.ts`. `scripts/doors-test.mjs` walks to every door 
 - **IBM** (w649600375): MAIN double glass, west side, at -571,578 [written source (OSM entrance)].
 - **Jolly's Pizza & Pub** (w978129528): MAIN single glass, southeast side, at 118,-821 [written source (OSM entrance)]; single glass, northwest side, at 115,-824 [written source (OSM entrance)].
 - **Judson Assisted Living** (w533593935): MAIN double glass, north side, at 436,610 [guess from where the footpath ends]; single glass, north side, at 480,599 [guess from where the footpath ends].
-- **Kelvin Smith Library** (w108400840): MAIN four glass, southeast side, at -104,-359, accessible [written source + checked by hand: "Kelvin Smith Library - Southeast"]; steel, north side, at -136,-397 [by hand (see notes)].
+- **Kelvin Smith Library** (w108400840): MAIN drawn by the building's own model, southeast side, at -103,-360, accessible [written source + checked by hand: "Kelvin Smith Library - Southeast"]; steel, north side, at -136,-397 [by hand (see notes)].
 - **Kent Hale Smith Building** (r20976252): MAIN double glass, southwest side, at 115,90, accessible [written source (campus map): "Kent Hale Smith Building - Southwest"]; single glass, northeast side, at 141,67 [written source (OSM entrance)].
 - **Kusch House** (w108629799): MAIN double glass, northeast side, at 667,355 [written source (OSM entrance)]; single glass, southwest side, at 661,360 [written source (OSM entrance)].
 - **L'Albatros** (w109766612): MAIN double glass, southeast side, at 148,-853 [written source (OSM entrance)].
@@ -117,10 +119,10 @@ out is in `src/game/interiors.ts`. `scripts/doors-test.mjs` walks to every door 
 - **Morley Chemical Laboratory** (w108526424): MAIN double wood, northeast side, at 70,28 [written source (OSM entrance)].
 - **Mt. Sinai Foundation** (w979365281): MAIN double glass, south side, at -563,14 [guess from where the footpath ends]; single glass, north side, at -562,-6 [guess from where the footpath ends].
 - **Museum of Contemporary Art Cleveland** (w190818686): MAIN double glass, north side, at 283,-564 [written source (OSM entrance)].
-- **Nord Hall** (w108445963): MAIN four glass, northeast side, at 35,159, accessible [written source + checked by hand: "Nord Hall - Quad"]; steel, southeast side, at 33,179, accessible [written source + checked by hand: "Olin Building - Quad"]; double glass, southwest side, at -3,181 [by hand (see notes)]; double glass, south side, at 18,182 [by hand (see notes)].
+- **Nord Hall** (w108445963): MAIN four glass, northeast side, at 35,159, accessible [written source + checked by hand: "Nord Hall - Quad"]; steel, southeast side, at 33,179, accessible [written source + checked by hand: "Olin Building - Quad"]; double glass, southwest side, at -3,181 [by hand (see notes)]; drawn by the building's own model, south side, at 18,182 [by hand (see notes)].
 - **Norton House** (w108334916): MAIN double glass, southeast side, at 200,-996, accessible [written source (campus map): "Norton House Entrance"].
 - **Noyes House** (w1287485113): MAIN double glass, northeast side, at 503,204 [written source (OSM entrance)]; single glass, south side, at 468,282 [written source (OSM entrance)]; single glass, east side, at 484,259 [written source (OSM entrance)]; single glass, southeast side, at 492,244 [written source (OSM entrance)].
-- **Olin Building** (r20976248): MAIN double glass, northwest side, at 27,190 [written source (OSM entrance)].
+- **Olin Building** (r20976248): MAIN double glass, northeast side, at 32,190, accessible [by hand (see notes)].
 - **One to One Fitness Center** (w108535061): MAIN double glass, southeast side, at 210,135, accessible [written source (campus map): "One to One Temporary Entrance "]; single glass, northeast side, at 210,101 [written source (OSM entrance)]; single glass, northwest side, at 171,131 [written source (OSM entrance)].
 - **Overlook House** (r16196639): MAIN double wood, north side, at 811,62 [written source (OSM entrance)]; single wood, south side, at 840,73 [written source (OSM entrance)]; single wood, west side, at 827,100 [written source (OSM entrance)]; single wood, north side, at 820,33 [written source (OSM entrance)]; single wood, north side, at 837,54 [written source (OSM entrance)].
 - **Park Lane Villa** (w627286965): MAIN double glass, south side, at -569,-246 [written source (OSM entrance)]; single glass, south side, at -565,-246 [written source (OSM entrance)]; single glass, east side, at -564,-248 [written source (OSM entrance)]; single glass, north side, at -562,-308 [written source (OSM entrance)].
@@ -139,7 +141,7 @@ out is in `src/game/interiors.ts`. `scripts/doors-test.mjs` walks to every door 
 - **Schmitt Auditorium** (w108535175): MAIN double glass, southeast side, at 95,31 [written source (OSM entrance)].
 - **Sears Library Building** (w108445966): MAIN double glass, northeast side, at 11,131, accessible [by hand (see notes)]; double glass, northwest side, at -33,149, accessible [written source (campus map): "Sears Building - Parking"].
 - **Sears think[box]** (r13212834): MAIN double glass, northwest side, at 197,358, accessible [by hand (see notes)]; single glass, northwest side, at 194,379 [by hand (see notes)].
-- **Severance Music Center** (w108400841): MAIN drawn by the building's own model, southeast side, at -99,-233 [by hand (see notes)]; single wood, west side, at -132,-244 [written source (OSM entrance)]; double wood, south side, at -120,-226 [by hand (see notes)]; single wood, west side, at -131,-274 [written source (OSM entrance)].
+- **Severance Music Center** (w108400841): MAIN drawn by the building's own model, south side, at -120,-226 [by hand (see notes)]; single wood, west side, at -132,-244 [written source (OSM entrance)]; single wood, west side, at -131,-274 [written source (OSM entrance)].
 - **Sherman House** (w108334917): MAIN double glass, northeast side, at 210,-972, accessible [written source (campus map): "Sherman House Entrance"].
 - **Sigma Nu** (w110310888): MAIN double glass, northwest side, at 589,142 [written source (OSM entrance)]; single glass, northwest side, at 582,151 [written source (OSM entrance)]; single glass, southwest side, at 573,169 [written source (OSM entrance)].
 - **Sigma Psi / Kappa Alpha Theta** (w110258969): MAIN double glass, northwest side, at 651,252 [guess from where the footpath ends].

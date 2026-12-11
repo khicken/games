@@ -191,11 +191,11 @@ check("walked out of KSL", !i3.inside && dOut < 4 && Math.abs(i3.y - ksl.y) < 1.
 await sleep(600);
 check("no instant re-entry", !(await info(A)).inside);
 
-// ---- a generic building: press E at its door ----
+// ---- a generic building: press E at its main door (side doors: doors-test --exits) ----
 const gen = await W(A, (sp) => {
   const it = window.__cwru.interiors;
   const B = new Map(window.__cwru.world.data.buildings.map((b) => [b.id, b]));
-  const list = it.doors().filter((d) => !d.landmark && B.get(d.bid)?.kind !== "dorm" && B.get(d.bid)?.kind !== "house");
+  const list = it.doors().filter((d) => d.main && !d.landmark && B.get(d.bid)?.kind !== "dorm" && B.get(d.bid)?.kind !== "house");
   list.sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z));
   return list[0];
 }, sp);

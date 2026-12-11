@@ -149,7 +149,7 @@ function guess(world: World, b: Building): DoorSpec | null {
       }
       if (clear < 1.4) continue;
       // past the edge of the map, or behind a tree, parked car or fence
-      if (x + nx * 3 < B.minX + 40 || x + nx * 3 > B.maxX - 40 || z + nz * 3 < B.minZ + 40 || z + nz * 3 > B.maxZ - 40) continue;
+      if (x + nx * 3 < B.minX + 30 || x + nx * 3 > B.maxX - 30 || z + nz * 3 < B.minZ + 30 || z + nz * 3 > B.maxZ - 30) continue;
       const blocked = inTheWay(world, x + nx * 1.1, z + nz * 1.1) || inTheWay(world, x + nx * 2.2, z + nz * 2.2);
       let top = -Infinity, low = Infinity;
       for (const s of [-0.9, 0, 0.9])

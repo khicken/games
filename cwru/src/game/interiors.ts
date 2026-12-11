@@ -372,6 +372,7 @@ export function createInteriors(o: {
   let station: Station | null = null;
   let doorHere: Door | null = null;
   let exitHere = false;
+  const exitAt = { x: 0, z: 0 }; // that exit, room-local
   const offerAt = { x: 0, z: 0 };
 
   // Can you use door D from here? Wide and forgiving: the wall's own collision can hold you a metre off a slanted one.
@@ -476,6 +477,8 @@ export function createInteriors(o: {
       if (ex) {
         const e = ex;
         exitHere = true;
+        exitAt.x = e.x;
+        exitAt.z = e.z;
         promptLabel = "Exit to campus";
         if (exA < 0.95 && exL < Math.max(1.3, e.w / 2) && lfx * e.nx + lfz * e.nz < -0.5 && ps.speed > 0.4) autoT += dt;
         else autoT = 0;
@@ -535,7 +538,7 @@ export function createInteriors(o: {
     offer() {
       if (!promptLabel) return null;
       if (cur) {
-        const [x, z] = exitHere || !station ? toWorld(cur, 0, 0) : toWorld(cur, station.x, station.z);
+        const [x, z] = exitHere ? toWorld(cur, exitAt.x, exitAt.z) : !station ? toWorld(cur, 0, 0) : toWorld(cur, station.x, station.z);
         offerAt.x = x;
         offerAt.z = z;
       } else if (doorHere) {
