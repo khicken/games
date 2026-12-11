@@ -165,6 +165,8 @@ void main() {
   // vignette
   vec2 d = vUv - 0.5;
   c *= 1.0 - uVignette * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+  // half a step of noise: the long dark gradients of a night sky band without it
+  c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`,
 };
