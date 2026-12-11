@@ -178,6 +178,17 @@ function thwing(b: Builder) {
   for (let z = 3; z < d; z += 4) b.light(0, z, 8, 0.28, false, H);
   b.doors(0, 0, 0, 2.6, 2.6, "#efe6cf");
   b.sign("Thwing Center", "", "#ffffff", "#24335c", 0, 4.25, 4.88, 4.4, 1);
+  // inside faces of the two old walls: plaster
+  const inside = (x: number, dir: 2 | 3, gaps: [number, number][], col: string) => {
+    let a = 0;
+    for (const [c, w] of [...gaps, [d + 0.001, 0] as [number, number]]) {
+      b.wallV("plaster", col, a, Math.min(d, c - w / 2), 0, H, x, dir);
+      if (w) b.wallV("plaster", col, c - w / 2, c + w / 2, 2.4, H, x, dir);
+      a = c + w / 2;
+    }
+  };
+  inside(R - 0.12, 3, dR, "#f7f4ec");
+  inside(L + 0.12, 2, dL, "#efe9d8");
   // ---- right: the Excelsior Ballroom
   b.rectH("wood", "#d9a868", x0, 0, R - 0.1, d, 0.004);
   b.rectH("carpet", "#33548f", x0 + 8, 2.5, R - 2.5, d - 2.5, 0.01);

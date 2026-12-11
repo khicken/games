@@ -671,7 +671,10 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
   const H = plan?.H ?? SPEC[theme].H;
   const B = new Builder(rect.x0, rect.x1, rect.d, H, hashStr(b.id));
   const name = b.name ?? (theme === "dorm" ? "Residence Hall" : theme === "library" ? "Library" : "Campus Building");
-  if (plan) plan.build(B, name, b);
+  if (plan) {
+    B.trueColor = true;
+    plan.build(B, name, b);
+  }
   else switch (theme) {
     case "library": library(B, name, b.landmark === "ksl"); break;
     case "student": studentCenter(B, name); break;

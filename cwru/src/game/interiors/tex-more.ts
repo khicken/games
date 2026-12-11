@@ -45,7 +45,7 @@ export function drawConcrete(g: G, s: number, r: R) {
     for (const ox of [-s, 0, s])
       for (const oy of [-s, 0, s]) {
         const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, q);
-        gr.addColorStop(0, i % 2 ? "rgba(255,255,255,0.10)" : "rgba(70,66,60,0.10)");
+        gr.addColorStop(0, i % 2 ? "rgba(255,255,255,0.05)" : "rgba(70,66,60,0.035)");
         gr.addColorStop(1, "rgba(0,0,0,0)");
         g.fillStyle = gr;
         g.fillRect(x + ox - q, y + oy - q, q * 2, q * 2);
@@ -61,13 +61,13 @@ export function drawConcrete(g: G, s: number, r: R) {
 }
 
 export function drawBrick(g: G, s: number, r: R) {
-  g.fillStyle = "#cdbfb2";
+  g.fillStyle = "#f2efe9";
   g.fillRect(0, 0, s, s);
   const rows = 16, h = s / rows, w = s / 5;
   for (let i = 0; i < rows; i++)
     for (let j = -1; j < 5; j++) {
       const v = 0.82 + r() * 0.3;
-      g.fillStyle = `rgb(${Math.round(190 * v)},${Math.round(112 * v)},${Math.round(84 * v)})`;
+      g.fillStyle = `rgb(${Math.round(205 * v)},${Math.round(198 * v)},${Math.round(194 * v)})`;
       const x = (j + (i % 2) * 0.5) * w;
       g.fillRect(x + 2, i * h + 2, w - 4, h - 4);
       if (x + w > s) g.fillRect(x - s + 2, i * h + 2, w - 4, h - 4);
@@ -78,7 +78,7 @@ export function drawSlat(g: G, s: number, r: R) {
   const n = 12, w = s / n;
   for (let i = 0; i < n; i++) {
     const v = 0.9 + r() * 0.2;
-    g.fillStyle = `rgb(${Math.round(216 * v)},${Math.round(160 * v)},${Math.round(104 * v)})`;
+    g.fillStyle = `rgb(${Math.round(214 * v)},${Math.round(206 * v)},${Math.round(198 * v)})`;
     g.fillRect(i * w, 0, w, s);
     g.strokeStyle = "rgba(90,50,20,0.16)";
     for (let k = 0; k < 4; k++) {

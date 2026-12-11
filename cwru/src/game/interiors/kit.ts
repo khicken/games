@@ -63,6 +63,11 @@ export const FACE_YAW: Record<Dir, number> = { 0: Math.PI, 1: 0, 2: -Math.PI / 2
 interface Light { x: number; z: number; y: number; r: number; k: number }
 const RAW = new Set<IMat>(["light", "window", "view", "glass"]);
 
+// mean colour (linear) of the tinted textures
+const TEX_MEAN: Partial<Record<IMat, [number, number, number]>> = {
+  wood: [0.5, 0.29, 0.14], fabric: [0.55, 0.55, 0.55], carpet: [0.5, 0.5, 0.5], furn: [0.68, 0.63, 0.55], concrete: [0.6, 0.59, 0.56], slat: [0.6, 0.6, 0.6], brick: [0.55, 0.55, 0.55], terrazzo: [0.75, 0.73, 0.7],
+};
+
 /** Arch profile, 0 at both ends and 1 at the crown. */
 function arcY(t: number, pointed: boolean) {
   const u = Math.abs(t * 2 - 1);
@@ -108,8 +113,13 @@ export class Builder {
   get cx() {
     return (this.x0 + this.x1) / 2;
   }
+  /** Bespoke rooms give the colour they want to see; this takes the texture's own colour back out. */
+  trueColor = false;
   m(k: IMat, col: string, mul = 1) {
-    return this.g[k].setCol(col, mul);
+    const g = this.g[k].setCol(col, mul);
+    const t = this.trueColor ? TEX_MEAN[k] : undefined;
+    if (t) g.col.setRGB(g.col.r / t[0], g.col.g / t[1], g.col.b / t[2]);
+    return g;
   }
   collide(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
     this.boxes.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1) });
