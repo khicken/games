@@ -12,6 +12,7 @@ import { ENV } from "./render-env";
 import { seasonAt } from "./season";
 import { SURF, type Ground } from "./world-ground";
 import type { Terrain } from "./world-geom";
+import { cobbleEdges } from "./world-pavers";
 
 export interface Grass {
   mesh: THREE.Mesh | null;
@@ -89,6 +90,12 @@ export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, 
     g.lineWidth = p.width + 0.8;
     g.beginPath();
     p.pts.forEach(([x, z], k) => (k ? g.lineTo(x - b.minX, z - b.minZ) : g.moveTo(x - b.minX, z - b.minZ)));
+    g.stroke();
+  }
+  for (const l of cobbleEdges(data)) {
+    g.lineWidth = l.half * 4 + 0.4; // the lawn's edge line, and the cobbles inside it
+    g.beginPath();
+    l.pts.forEach(([x, z], k) => (k ? g.lineTo(x - b.minX, z - b.minZ) : g.moveTo(x - b.minX, z - b.minZ)));
     g.stroke();
   }
   for (const bd of data.buildings) {

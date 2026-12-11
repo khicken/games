@@ -79,8 +79,8 @@ door, at right angles to the traffic, readable from both sides.
 | 51 | Salt buckets at stairs | winter | G | built |
 | 52 | Chalk on the Binary Walkway, quads | "Good luck on finals", "Trivia" | G | built |
 | 53 | Door mats | in front of every campus door | G | built |
-| 54 | Grey granite cobble edging round the new quad lawns | Case Quad | P (QP) | no (place agent owns paving) |
-| 55 | Toby's Plaza light/dark stripes | Uptown | P | no (place) |
+| 54 | Grey granite cobble edging round the new quad lawns | Case Quad | P (QP) | built (world-pavers.ts) |
+| 55 | Toby's Plaza light/dark stripes | Uptown | P | built (world-pavers.ts) |
 | 56 | Cut corners worn in lawns where walks meet | 284 spots | G | built |
 | 57 | US-322 wording/markings on Euclid | | P | no |
 
