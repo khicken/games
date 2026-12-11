@@ -137,6 +137,8 @@ async function measure(paths, ll) {
 }
 
 // ---------------------------------------------------------------------------------------------
+/** After fitPavement: the same side clearance for one path (a bridge that turned out to lie on the ground). */
+export let trimSides = () => {};
 /** Mutates `paths` (moves points, splits, adds p.w = [left, right] half-widths per point). Returns log lines. */
 export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
   const hard = areas.filter((a) => a.kind === "plaza" || a.kind === "parking");
@@ -225,7 +227,7 @@ export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
       while (j + 1 < pts.length && cl[j + 1] === cl[i]) j++;
       if (cl[i] && (j > i || cl[i] === 2)) {
         // crossings and their approaches share a point, so no hole opens between them
-        const a = cross && i > 0 && cl[i] === 1 ? i - 1 : i, b = cross && j + 1 < pts.length && cl[i] === 1 ? j + 1 : j;
+        const a = cross && cl[i] === 1 && cl[i - 1] === 2 ? i - 1 : i, b = cross && cl[i] === 1 && cl[j + 1] === 2 ? j + 1 : j;
         const piece = thin(pts.slice(a, b + 1));
         let len = 0;
         for (let k = 1; k < piece.length; k++) len += Math.hypot(piece[k][0] - piece[k - 1][0], piece[k][1] - piece[k - 1][1]);
@@ -238,12 +240,12 @@ export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
   paths.push(...out);
 
   // --- a: side clearance to walls, point by point
-  for (const p of paths) {
-    if (p.kind === "rail" || bridge(p) || through(p)) continue;
+  const sideRoom = (p) => {
+    if (p.kind === "rail" || bridge(p) || through(p)) return;
     const hw = p.width / 2;
     let close = false;
     for (const [x, z] of walkLine(p.pts, 1.5)) if (W.near(x, z).some((s) => dSeg(x, z, s) < hw + 0.9)) { close = true; break; }
-    if (!close) continue;
+    if (!close) return;
     const loop = p.pts.length > 3 && p.pts[0][0] === p.pts.at(-1)[0] && p.pts[0][1] === p.pts.at(-1)[1];
     const pts = dense(p.pts, 1);
     const w = [];
@@ -264,12 +266,16 @@ export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
       let L = Math.min(hw, lf - WALL), R = Math.min(hw, rt - WALL);
       if (L < hw - 0.02 || R < hw - 0.02) {
         touched = true;
-        if (isWalk(p)) { // keep its width by sliding to the free side, as far as the curb
+        const back = (x - a[0]) * (c[0] - x) + (z - a[1]) * (c[1] - z) < 0; // a hairpin has no free side
+        if (isWalk(p) && !back) { // keep its width by sliding to the free side, as far as the curb
           const side = (sg, have, room) => { let o = have; while (o < room && o < hw * 2 && L + R < hw * 2 - 1e-6 && !inStreet(x - tz * sg * (o + 0.1), z + tx * sg * (o + 0.1), CURB)) { o += 0.1; if (sg > 0) R = o; else L = o; } };
           if (L < R) side(1, R, rt - WALL); else side(-1, L, lf - WALL);
           if (L + R > hw * 2 - 0.15) stat.slid++; else stat.narrowed++;
         } else stat.narrowed++;
       }
+      // a wall that cuts across at an angle: whatever is inside it is not paved
+      for (const sg of [-1, 1]) for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) if (u >= s0 && u <= s1) for (let o = 0.1, m = sg > 0 ? R : L; o < m + 0.05; o += 0.1)
+        if (!inBld(x + tx * u, z + tz * u) && inBld(x + tx * u - tz * sg * o, z + tz * u + tx * sg * o)) { if (sg > 0) R = Math.min(R, o - 0.1); else L = Math.min(L, o - 0.1); touched = true; break; }
       w.push(Math.floor(Math.max(0, L) * 10 + 1e-6) / 10, Math.floor(Math.max(0, R) * 10 + 1e-6) / 10);
     });
     if (touched) {
@@ -278,7 +284,9 @@ export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
       p.w = keep.w;
       stat.walls++;
     }
-  }
+  };
+  paths.forEach(sideRoom);
+  trimSides = sideRoom;
   // --- stairs: a paved link from each end to the walk it belongs to, where trimming or the map left a gap
   const links = [];
   let lone = [];
@@ -299,6 +307,7 @@ export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
       if (best && !inBld((best[0] + e[0]) / 2, (best[1] + e[1]) / 2)) links.push({ pts: [[e[0], e[1]], best], width: Math.max(1.5, p.width), kind: "footway", _f: 0, _t: {} });
       else lone.push(e.map(Math.round).join(","));
     }
+    links.forEach(sideRoom);
     paths.push(...links);
   }
 
@@ -339,15 +348,14 @@ export function clearProps(props, paths, free) {
   }
   const on = (x, z, r) => G.near(x, z).some((s) => {
     const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz) || 1, t = ((x - s.ax) * dx + (z - s.az) * dz) / L / L;
-    if (t < 0 || t > 1) return false;
-    const o = (-(x - s.ax) * dz + (z - s.az) * dx) / L;
-    return o >= 0 ? o < s.r0 + (s.r1 - s.r0) * t + r : -o < s.l0 + (s.l1 - s.l0) * t + r;
+    const o = (-(x - s.ax) * dz + (z - s.az) * dx) / L, k = Math.max(0, Math.min(1, t)), half = o >= 0 ? s.r0 + (s.r1 - s.r0) * k : s.l0 + (s.l1 - s.l0) * k;
+    return Math.hypot(Math.max(0, Math.abs(o) - half), Math.abs(t - k) * L) < r; // (rounded at the joints, so the outside of a bend counts)
   });
   let moved = 0;
   const stuck = new Set();
   for (const p of props) {
     const r = R[p.kind];
-    if (!r || !on(p.x, p.z, Math.max(0.2, r - 0.3))) continue;
+    if (!r || !on(p.x, p.z, Math.max(0.2, r - 0.15))) continue;
     let hit = null;
     for (let d = 0.25; d <= 6 && !hit; d += 0.25) for (let a = 0; a < 24 && !hit; a++) {
       const x = p.x + Math.cos((a * Math.PI) / 12) * d, z = p.z + Math.sin((a * Math.PI) / 12) * d;

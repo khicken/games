@@ -9,6 +9,8 @@ import { facadeTex } from "./buildings-tex";
 import { buildGeneric } from "./buildings";
 import { landmarkDoor } from "./interiors-doors";
 import { isebBrick } from "./landmarks-north";
+import { CAMPUS } from "./data/campus";
+import { pavementOf } from "./pavement";
 import { buildQuadLandmark } from "./landmarks-quad";
 import { cbg, cmaSouth, cmnh, moca, severanceSouth } from "./landmarks-south";
 import { bandWall, colBox, column, curvedCap, facing, fit, nearestOnPath, pediment, pilasters, ringWindows, signAt, steps, windowQ, zoneOr, type Fit } from "./landmarks-kit";
@@ -285,10 +287,14 @@ function ksl(k: Kit, b: Building) {
   k.lights.push({ ...xyz(F.p(ex, lo + 3.6, -hz - 1.5)), r: 3, color: "#fff0d0" });
   for (const x of [xs[2], xs[N - 3]]) k.lights.push({ ...xyz(F.p(x, lo + 3.2, zc(x) - 1)), r: 2.4, color: "#ffe6b8" });
   // limestone monument sign out on the lawn
-  const zs = -hz - D - 12;
-  F.box(g.setCol("#e6dece"), 0, lo - 0.2, zs, 7.5, 1.4, 0.8);
-  colBox(k, F, 0, zs, 7.5, 0.8, lo - 0.5, lo + 1.2);
-  signAt(k, F, 0, lo + 0.75, zs - 0.41, 6.6, 0.85, [
+  // (beside the walk that crosses it, not on it: the nearest clear spot)
+  const pave = pavementOf(CAMPUS), z0 = -hz - D - 12;
+  const on = (sx: number, sz: number) => [-3.6, -1.8, 0, 1.8, 3.6].every((o) => { const q = F.p(sx + o, 0, sz); return pave.clear(q[0], q[2], 0.7); });
+  let xs0 = 0, zs = z0;
+  find: for (let d = 0; d < 14; d += 0.5) for (let a = 0; a < 16; a++) if (on(Math.cos((a * Math.PI) / 8) * d, z0 + Math.sin((a * Math.PI) / 8) * d)) { xs0 = Math.cos((a * Math.PI) / 8) * d; zs = z0 + Math.sin((a * Math.PI) / 8) * d; break find; }
+  F.box(g.setCol("#e6dece"), xs0, lo - 0.2, zs, 7.5, 1.4, 0.8);
+  colBox(k, F, xs0, zs, 7.5, 0.8, lo - 0.5, lo + 1.2);
+  signAt(k, F, xs0, lo + 0.75, zs - 0.41, 6.6, 0.85, [
     { text: "KELVIN SMITH LIBRARY", size: 0.42, y: 0.4, weight: "600", family: "Georgia, serif" },
     { text: "CASE WESTERN RESERVE UNIVERSITY", size: 0.2, y: 0.78, family: "Georgia, serif" },
   ], "#0a2f5c", "#e6dece");

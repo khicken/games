@@ -174,7 +174,8 @@ if (URL_) {
   }
   const meshes = (g) => { const n = {}; for (const c of g.cells) { const k = c[4].split("/").filter(Boolean).at(-1); n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0].replace("bld-", "")).join("+"); };
   // Really on the pavement in life: [x, z, radius, why]
-  const ALLOW = [[-104, -178, 24, "HealthLine station"], [357, -671, 24, "HealthLine station"], [-67, -433, 4, "Tinkham Veale arcade posts"], [-83, -489, 4, "Tinkham Veale arcade posts"], [150, 435, 30, "Cedar-University bus shelter roof"]];
+  const ALLOW = [[-104, -178, 24, "HealthLine station"], [357, -671, 24, "HealthLine station"], [-67, -433, 4, "Tinkham Veale arcade posts"], [-83, -489, 4, "Tinkham Veale arcade posts"], [150, 435, 30, "Cedar-University bus shelter roof"],
+    [-493, -135, 2.5, "The Artisan: the drive runs right up to this door's frame"], [1005, 258, 2.5, "The Ascent: the drive runs right up to this door's frame"]];
   // a parking gate's arm is meant to lie across its drive: the surveyed gates in details-mapped.ts
   const gates = [...readFileSync(new URL("../src/game/details-mapped.ts", import.meta.url), "utf8").match(/const GATES[^=]*= (\[.*\]);/)[1].matchAll(/\[(-?[\d.]+), (-?[\d.]+)\]/g)].map((m) => [+m[1], +m[2], 5, "parking gate"]);
   const gateArm = (r) => /^service/.test(r.on) && r.mesh.includes("details") && gates.some(([x, z, q]) => Math.hypot(r.x - x, r.z - z) < q);
@@ -212,6 +213,9 @@ if (URL_) {
     [401, -178, "climbs to the lawn behind the building; the 2024 and spring 2026 aerials show no walk up there"],
     [-550, -221, "ends on the house's own porch steps, with lawn past them (spring 2026 aerial)"],
     [-617, -349, "two flights meet end to end: the rise there is the next flight's first riser"],
+    [389, -261, "two flights meet end to end: the rise there is the next flight's first riser"],
+    [461, 417, "ends on Alumni House's own porch"],
+    [565, 131, "ends on the house's back patio (paved in the spring 2026 aerial, not mapped)"],
   ];
   const badS = flights.filter((r) => !STAIR_OK.some(([x, z]) => Math.hypot(r[1] - x, r[2] - z) < 1.5)).filter((r) => r[3] > 0.05 || (r[4] > 1 && r[5] > 0.1)).sort((a, b) => b[3] + b[4] - a[3] - a[4]);
   for (const r of badS.slice(0, ALL ? 999 : 20)) console.log(`  ${r[0].slice(0, 30).padEnd(30)} at ${Math.round(r[1])},${Math.round(r[2])}  lip ${(r[3] * 100).toFixed(0)} cm  gap to paving ${r[4].toFixed(1)} m  (flight rises ${r[5].toFixed(1)} m)`);

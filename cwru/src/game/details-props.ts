@@ -456,7 +456,7 @@ export function buildStation(s: Site, P: Protos, px: number, pz: number, label: 
   const side = (px - n.x) * -n.tz + (pz - n.z) * n.tx >= 0 ? 1 : -1, rx = -n.tz * side, rz = n.tx * side, tx = rz, tz = -rx; // out from the street, and along it
   // as near the surveyed spot as a clear strip allows: off the road, clear of trees, lamps and buildings
   let best: { x: number; z: number } | null = null, score = Infinity;
-  for (let a = -24; a <= 24; a += 1.5)
+  for (let a = -36; a <= 36; a += 1.5)
     for (let o = n.w / 2 + 1.4; o < n.w / 2 + 8; o += 0.25) {
       const x = n.x + tx * a + rx * o, z = n.z + tz * a + rz * o;
       let cost = Math.hypot(x - px, z - pz);
@@ -470,6 +470,7 @@ export function buildStation(s: Site, P: Protos, px: number, pz: number, label: 
             break;
           }
           if (m & B_PATH) cost += 0.12;
+          if (w > 0 && s.map.paving.depth(x + tx * u + rx * 1.05, z + tz * u + rz * 1.05) > 0.1) cost += 40; // the windscreen, machine and pylon never stand on the walk
           if (s.map.paving.depth(x + tx * u + rx * w * 1.1, z + tz * u + rz * w * 1.1) > 0.1) cost += 3; // keep the walk walkable
         }
       if (!ok || cost >= score) continue;

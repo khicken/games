@@ -4,7 +4,7 @@
 import type { CampusData, XZ } from "./contracts";
 import { CAMPUS, CAMPUS_EXTRA } from "./data/campus";
 
-interface Strip { ax: number; az: number; ux: number; uz: number; L: number; l0: number; r0: number; l1: number; r1: number; step: boolean }
+interface Strip { ax: number; az: number; ux: number; uz: number; L: number; l0: number; r0: number; l1: number; r1: number; step: boolean; j0: boolean; j1: boolean }
 const CELL = 8, PAD = 3;
 
 export class Pavement {
@@ -18,7 +18,7 @@ export class Pavement {
       for (let k = 1; k < p.pts.length; k++) {
         const [ax, az] = p.pts[k - 1], [bx, bz] = p.pts[k], L = Math.hypot(bx - ax, bz - az);
         if (L < 1e-6) continue;
-        const s: Strip = { ax, az, ux: (bx - ax) / L, uz: (bz - az) / L, L, l0: w ? w[k * 2 - 2] : h, r0: w ? w[k * 2 - 1] : h, l1: w ? w[k * 2] : h, r1: w ? w[k * 2 + 1] : h, step: p.kind === "steps" };
+        const s: Strip = { ax, az, ux: (bx - ax) / L, uz: (bz - az) / L, L, l0: w ? w[k * 2 - 2] : h, r0: w ? w[k * 2 - 1] : h, l1: w ? w[k * 2] : h, r1: w ? w[k * 2 + 1] : h, step: p.kind === "steps", j0: k > 1, j1: k < p.pts.length - 1 };
         const pad = Math.max(s.l0, s.l1, s.r0, s.r1) + PAD;
         for (let a = Math.floor((Math.min(ax, bx) - pad) / CELL); a <= Math.floor((Math.max(ax, bx) + pad) / CELL); a++)
           for (let b = Math.floor((Math.min(az, bz) - pad) / CELL); b <= Math.floor((Math.max(az, bz) + pad) / CELL); b++) {
@@ -36,7 +36,11 @@ export class Pavement {
     if (l) for (const s of l) {
       if (s.step) continue;
       const dx = x - s.ax, dz = z - s.az, t = dx * s.ux + dz * s.uz;
-      if (t < 0 || t > s.L) continue;
+      if (t < 0 || t > s.L) {
+        // the outside of a bend
+        if (t < 0 ? s.j0 && -t < s.l0 + s.r0 : s.j1 && t - s.L < s.l1 + s.r1) best = Math.max(best, (t < 0 ? Math.min(s.l0, s.r0) : Math.min(s.l1, s.r1)) - Math.hypot(t < 0 ? t : t - s.L, -dx * s.uz + dz * s.ux));
+        continue;
+      }
       const o = -dx * s.uz + dz * s.ux, k = t / s.L, d = o >= 0 ? s.r0 + (s.r1 - s.r0) * k - o : s.l0 + (s.l1 - s.l0) * k + o;
       if (d > best) best = d;
     }

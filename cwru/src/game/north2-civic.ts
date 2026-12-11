@@ -71,12 +71,12 @@ export function cmaHall(k: Kit, b: Building) {
   }
   // portico: four Ionic columns and a pediment over the steps
   const X = at(0.6), D = 5, py = Math.max(gy, lo), plat = 2.6, cH = top - 3 - py - plat;
-  F.box(k.g.ashlar.setCol(MARBLE), X, py - 2, -D / 2, 19, plat + 2, D);
-  colBox(k, F, X, -D / 2, 19, D, py - 2, py + plat);
-  steps(k, F, X, 15, -D - 7.5, -D, Math.min(py, k.world.heightAt(...P(0.6, -13))) - 0.2, py + plat, "#ece8df");
+  F.box(k.g.ashlar.setCol(MARBLE), X, py - 2, -D / 2, 17, plat + 2, D);
+  colBox(k, F, X, -D / 2, 17, D, py - 2, py + plat);
+  steps(k, F, X, 13.2, -D - 6, -D, /* the aerial's steps: 17 m over the cheeks, 6 m deep, clear of the walks beside them */ Math.min(py, k.world.heightAt(...P(0.6, -13))) - 0.2, py + plat, "#ece8df");
   for (const sx of [-1, 1]) {
-    F.box(k.g.ashlar.setCol(MARBLE), X + sx * 8.6, py - 2, -D - 3.5, 1.8, plat + 1.6, 7.5);
-    colBox(k, F, X + sx * 8.6, -D - 3.5, 1.8, 7.5, py - 2, py + plat - 0.4);
+    F.box(k.g.ashlar.setCol(MARBLE), X + sx * 7.5, py - 2, -D - 3, 1.8, plat + 1.6, 6);
+    colBox(k, F, X + sx * 7.5, -D - 3, 1.8, 6, py - 2, py + plat - 0.4);
   }
   for (const x of [-7.2, -2.5, 2.5, 7.2]) {
     column(k, F, X + x, -D + 1, py + plat, cH, 0.62, "#fbf9f3", k.quality === "low" ? 8 : 16);

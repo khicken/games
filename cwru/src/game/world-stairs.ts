@@ -445,7 +445,7 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       const padL = Math.min(PAD_MAX, Math.max(PAD_L, drop * 3));
       const p: Pad = { x: e.x, z: e.z, ux, uz, hw, L: padL, h: [] };
       for (let a = 0; a <= PAD_N; a++) for (let b = -1; b <= 1; b++) {
-        const s = (a / PAD_N) * padL, gx = e.x + ux * s - uz * hw * b, gz = e.z + uz * s + ux * hw * b, g = a === PAD_N ? terrain.at(gx, gz) - 0.02 : Math.max(terrain.at(gx, gz) + PAD_LIFT, paving(gx, gz) + 0.01), k = a / PAD_N;
+        const s = (a / PAD_N) * padL, gx = e.x + ux * s - uz * hw * b, gz = e.z + uz * s + ux * hw * b, g = a === PAD_N ? terrain.at(gx, gz) - 0.02 : Math.max(terrain.at(gx, gz) + PAD_LIFT, paving(gx, gz) + 0.03), k = a / PAD_N;
         p.h.push(a === 0 ? Math.max(y, g) : Math.max(g, y + (g - y) * k * k * (3 - 2 * k)));
       }
       // first row: level with the tread unless the ground pokes out of it

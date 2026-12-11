@@ -62,6 +62,7 @@ export function fmtTime(s: number): string {
 // Beam + ring marker in CWRU colors. One per checkpoint slot (next and after-next) plus the start pad.
 function createMarker(color: string, height: number, radius: number) {
   const g = new THREE.Group();
+  g.name = "marker"; // light, not a thing that stands there
   const beamGeo = new THREE.CylinderGeometry(radius * 0.32, radius * 0.32, height, 18, 1, true);
   beamGeo.translate(0, height / 2, 0);
   const pos = beamGeo.attributes.position;

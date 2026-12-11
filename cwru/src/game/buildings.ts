@@ -114,7 +114,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const base = lo - 0.4;
   // on a steep site keep at least one storey above the highest ground (the uphill side reads as a building)
   const top = part ? Math.max(part.lo + H, part.top + 1) : opts?.exactTop ? lo + H : Math.max(lo + H, hi + Math.min(H, 4.5));
-  const y0 = part ? part.top - 0.05 : b.minHeight ? lo + b.minHeight : base;
+  const y0 = part ? part.top - 0.05 : b.minHeight ? Math.min(top - 1, Math.max(lo + b.minHeight, hi + 2.4)) : base; // a wing over a drive clears the drive where it climbs
   const fk = facOverride ?? facadeFor(b, r);
   const fac = facadeTex(fk);
   const g = k.g[fk];

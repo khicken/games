@@ -262,7 +262,7 @@ export function groundStructures(ctx) {
     if (B.kind !== "rail") continue;
     // a deck only where it spans something (some OSM rail "bridges" sit on level ground over an old spur)
     const gap = B.pts.some(([x, z], i) => B._y[i] - 1.75 - gridH(x, z) > 1.2);
-    if (!gap) { B._f &= ~4; plain++; } else built++;
+    if (!gap) { B._f &= ~4; B._plain = true; plain++; } else built++;
   }
   for (const c of chains) {
     const e0 = gridH(...c.pts[0]), e1 = gridH(...c.pts.at(-1));
@@ -270,7 +270,7 @@ export function groundStructures(ctx) {
     const stream = c.mem.some((m) => bridgeInfo.get(m.B).crossesStream), road = c.mem.some((m) => bridgeInfo.get(m.B).crossesRoad);
     const keep = lift >= 2.0 || (stream && !road) || c.needs.some((n) => n.hard);
     for (const m of c.mem) {
-      if (!keep) { m.B._f &= ~4; plain++; continue; }
+      if (!keep) { m.B._f &= ~4; m.B._plain = true; plain++; continue; }
       const sq = cumLen(m.B.pts);
       m.B._y = m.B.pts.map((_, i) => deckAt(c, m.s0 + (m.rev ? m.L - sq[i] : sq[i]), e0, e1));
       built++;
