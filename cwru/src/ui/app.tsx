@@ -433,6 +433,9 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
       {inGame && g && overlay === "pause" && (
         <PauseMenu
           hud={hud}
+          game={g}
+          device={touch && hud.device === "keyboard" ? "touch" : hud.device}
+          campus={campus}
           prefs={prefs}
           auto={auto}
           onResume={() => open(null)}
@@ -441,7 +444,6 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
           onMap={() => open("map")}
           onDash={g.act ? () => (open(null), g.act?.({ t: "dashStart" })) : undefined}
           onLeave={leave}
-          account={AUTH_ON ? <CaseAccount user={user} onSignIn={() => askSignIn(null)} onSignOut={signOut} /> : undefined}
         />
       )}
       {inGame && overlay === "signin" && (
@@ -512,10 +514,10 @@ function Hud({
   const busy = !!overlay;
   const top = "top-[max(1.4rem,env(safe-area-inset-top))]";
   return (
-    <div className={cx("pointer-events-none absolute inset-0 z-10 transition-opacity duration-300", busy && "opacity-0")}>
+    <div inert={busy} className={cx("pointer-events-none absolute inset-0 z-10 transition-opacity duration-300", busy && "opacity-0")}>
       {/* Top-left: minimap, zone, quest line */}
       <div className={cx("pointer-events-auto absolute", top, touch ? "left-[max(.9rem,env(safe-area-inset-left))]" : "left-[max(1.6rem,env(safe-area-inset-left))]")}>
-        <MapCluster hud={h} data={campus} onMap={() => open("map")} small={touch} />
+        <MapCluster hud={h} data={campus} onMap={() => open("map")} onQuest={() => open("pause")} small={touch} />
         {/* Touch: chat sits under the map (the bottom-left belongs to the joystick). */}
         {touch && (
           <div className="mt-[.8rem]">

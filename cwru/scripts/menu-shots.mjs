@@ -7,7 +7,7 @@ import { chromium } from "playwright-core";
 const out = process.argv[2];
 const base = process.argv[3] || "http://localhost:4008/cwru";
 const which = process.argv[4] || "all";
-const pages = (process.argv[5] || "Campus,People,Settings").split(",");
+const pages = (process.argv[5] || "Severance,People,Settings").split(",");
 mkdirSync(out, { recursive: true });
 const b = await chromium.launch({
   executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -39,7 +39,7 @@ for (const [v, o] of Object.entries(VIEWS)) {
   await p.waitForTimeout(900);
   await p.screenshot({ path: join(out, `${v}-pause.png`) });
   for (const n of pages) {
-    const t = p.getByRole("button", { name: new RegExp(n, "i") }).first();
+    const t = p.locator("[data-menu]").getByRole("button", { name: new RegExp(n, "i") }).first();
     if (!(await t.count())) continue;
     await t.click();
     await p.waitForTimeout(500);

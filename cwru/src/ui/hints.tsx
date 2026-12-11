@@ -20,8 +20,7 @@ export const HINTS: Hint[] = [
   { id: "look", keys: ["Mouse"], label: "Look around", codes: [] },
   { id: "run", keys: ["Shift"], label: "Run", codes: ["ShiftLeft", "ShiftRight"] },
   // rides early: players kept asking where the skateboards and scooters are
-  { id: "board", keys: ["K"], label: "Skateboard", codes: ["KeyK"] },
-  { id: "bike", keys: ["B"], label: "Bike", codes: ["KeyB"] },
+  { id: "ride", keys: ["Hold", "E"], label: "Bike or skateboard", codes: [] },
   { id: "jump", keys: ["Space"], label: "Jump", codes: ["Space"] },
   { id: "chat", keys: ["Enter"], label: "Chat", codes: ["Enter", "KeyT"] },
   { id: "map", keys: ["M"], label: "Map", codes: ["KeyM"] },
@@ -79,9 +78,7 @@ export function HintBar({ device, hidden }: { device: Device; hidden?: boolean }
     <div className={cx("lbl on-world pointer-events-none flex items-center gap-[1.6rem] text-[.98rem] text-white transition-opacity duration-[1500ms]", late ? "opacity-0" : "opacity-100")}>
       {list.map((h) => (
         <div key={h.id} className={cx("flex items-center gap-[.55rem] whitespace-nowrap transition-all duration-700", fading[h.id] ? "opacity-0" : "opacity-100")}>
-          {h.keys.map((k) => (
-            <Key key={k} k={k} device={device} className="text-[.82rem]" />
-          ))}
+          {h.keys.map((k) => (k === "Hold" ? <span key={k}>Hold</span> : <Key key={k} k={k} device={device} className="text-[.82rem]" />))}
           {h.label}
         </div>
       ))}
@@ -91,34 +88,37 @@ export function HintBar({ device, hidden }: { device: Device; hidden?: boolean }
 
 // ---------------------------------------------------------------------------------------------
 
-const ROWS: { k: string[]; label: string }[] = [
+// Short, and only what the device in hand can do. Touch buttons carry their own names on screen, so touch lists gestures.
+type RowDef = { k: string[]; label: string };
+const BASE: RowDef[] = [
   { k: ["WASD"], label: "Move" },
-  { k: ["Mouse"], label: "Look around" },
-  { k: ["Shift"], label: "Run (hold)" },
-  { k: ["K"], label: "Skateboard: drop it anywhere and ride, pick it up" },
-  { k: ["B"], label: "Bike: call yours, get on / off" },
-  { k: ["E"], label: "Use: talk, feed, sit, buy; take / dock a scooter (green docks) or bike at a rack (on the map)" },
-  { k: ["Q"], label: "Bell (on a bike or scooter)" },
+  { k: ["Mouse"], label: "Look" },
+  { k: ["Shift"], label: "Run" },
   { k: ["Space"], label: "Jump" },
-  { k: ["C"], label: "Crouch / crawl" },
-  { k: ["R"], label: "Grab: snowball, frisbee, drop" },
-  { k: ["F"], label: "Jab, or throw what you hold" },
-  { k: ["G"], label: "Block (hold)" },
-  { k: ["1-8"], label: "Emotes" },
-  { k: ["Enter"], label: "Chat" },
-  { k: ["M"], label: "Campus map" },
-  { k: ["Esc"], label: "Pause and settings" },
+  { k: ["E"], label: "Doors, people, bikes" },
+  { k: ["Hold", "E"], label: "Bike or skateboard" },
+  { k: ["R"], label: "Grab or drop" },
+  { k: ["F"], label: "Throw or jab" },
+  { k: ["C"], label: "Crouch" },
 ];
+const ROWS: Record<Device, RowDef[]> = {
+  keyboard: [...BASE, { k: ["1-8"], label: "Emotes" }, { k: ["Enter"], label: "Chat" }, { k: ["M"], label: "Map" }],
+  gamepad: [...BASE, { k: ["D↑", "D→"], label: "Wave, dance" }, { k: ["M"], label: "Map" }],
+  touch: [
+    { k: ["WASD"], label: "Move" },
+    { k: ["Shift"], label: "Run" },
+    { k: ["Mouse"], label: "Look" },
+    { k: ["E"], label: "Doors, people, bikes" },
+  ],
+};
 
 export function ControlsList({ device, cols = 2 }: { device: Device; cols?: 1 | 2 }) {
   return (
-    <div className={cx("grid gap-y-[.15rem]", cols === 2 && "sm:grid-cols-2 sm:gap-x-[1.4rem]")}>
-      {ROWS.map((r) => (
-        <div key={r.label} className="flex items-center gap-[.8rem] py-[.38rem] text-[.82rem] ">
-          <span className="flex min-w-[4rem] gap-[.25rem]">
-            {r.k.map((k) => (
-              <Key key={k} k={k} device={device} className="text-[.8rem]" />
-            ))}
+    <div className={cx("grid", cols === 2 && "sm:grid-cols-2 sm:gap-x-[1.4rem]")}>
+      {ROWS[device].map((r) => (
+        <div key={r.label} className="flex items-center gap-[.9rem] py-[.3rem] text-[max(.95rem,12px)]">
+          <span className="flex min-w-[5.4rem] items-center gap-[.3rem] text-white/80">
+            {r.k.map((k) => (k === "Hold" ? <span key={k}>Hold</span> : <Key key={k} k={k} device={device} className="text-[.9em]" />))}
           </span>
           <span className="text-white/80">{r.label}</span>
         </div>
@@ -135,7 +135,7 @@ export function ShowTipsAgain({ onDone }: { onDone?: () => void }) {
         resetSeen();
         onDone?.();
       }}
-      className="lbl cursor-pointer text-[.77rem] text-sky/80 hover:text-white"
+      className="lbl cursor-pointer text-[max(.85rem,12px)] text-sky/80 hover:text-white"
     >
       Show tips again
     </button>
@@ -149,7 +149,7 @@ export function ControlsSheet({ device, onClose }: { device: Device; onClose: ()
         <ControlsList device={device} />
       </div>
       <div className="lbl flex items-center justify-between border-t border-white/10 px-[1.5rem] py-[1rem] text-[.77rem] text-white/45">
-        Gamepad and touch work too
+        <span>Controllers work too</span>
         <ShowTipsAgain onDone={onClose} />
       </div>
     </Sheet>
