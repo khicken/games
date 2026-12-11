@@ -481,7 +481,7 @@ const GATES: { x: number; z: number; to: XZ; w: number }[] = [
 ];
 function gateways(s: Site) {
   for (const gt of GATES) {
-    const at = s.map.spot(gt.x, gt.z, gt.w * 0.42, B_BUILD | B_ROAD | B_PATH | B_WATER, 26);
+    const at = s.map.spot(gt.x, gt.z, gt.w < 6 ? gt.w * 0.5 + 0.9 : gt.w * 0.42, B_BUILD | B_ROAD | B_PATH | B_WATER, 26);
     if (!at) continue;
     const [x, z] = at, yaw = yawTo(gt.to[0] - x, gt.to[1] - z), y = s.terrain.at(x, z), W = gt.w, k = new Kit();
     const STONE = 0xd9d2c0, CAP = 0xe6e0d1;
