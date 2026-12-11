@@ -6,21 +6,27 @@
 - **Look from above first** (Google Earth 3D at the building's own spot) for shape and roof, then one street photo for the
   front. Wall colour, window rhythm and roof shape are what people recognise; window counts are not.
 - **`node scripts/building-audit.mjs`** builds all 1,642 footprints in node in 4 seconds, no browser: broken numbers, floating
-  or buried walls, windows off a wall, footprints that drew nothing, triangle and mesh budgets. `--list` shows what is
+  or buried walls, windows off a wall, pieces hanging in the air (a group of touching pieces that never reaches the
+  ground and is over half a metre from anything that does), footprints that drew nothing, triangle and mesh budgets. `--list` shows what is
   still generic, `--heavy` the triangle hogs. Run it before every push.
 - **Rows live by area**: `building-specs-campus.ts` (Village, Greek houses, Public Safety, Health Services, Stone Commons,
   Music Settlement...), `building-specs-uptown.ts` (Uptown, Triangle, Centric, Courtyard, Commodore, East 115th to 117th,
-  Magnolia). Add a file for a new area and spread it into `SPECS` in `building-specs.ts`. Each row's `src` and `sure`
+  Magnolia), `building-specs-town.ts` (Little Italy, Murray Hill, Cedar, Stokes, Euclid, Wade Park, garages). Add a file for a new area and spread it into `SPECS` in `building-specs.ts`. Each row's `src` and `sure`
   say where it was seen; that is the fact record.
 - **Helpers in a row file**: a small function that returns a row (`village(n)`, `mansion(is)`, `walkup(is)`) makes a
   group of look-alikes one line each.
 - **Colours are what you see.** Give roof colours as the colour in the photo: the builder converts them for the dark
   blue slate texture. Wall `col` tints the brick texture, so pick it a bit lighter and less red than the photo.
-- High-up windows (over 13 m) draw the frame only, and balcony rails above 10 m have fewer bars: nobody sees the
+- High-up windows draw the frame only over 13 m and only the glass over 24 m, and balcony rails above 10 m have fewer bars: nobody sees the
   difference and a tower costs half the triangles.
 - **Merged meshes.** Push into `k.g.<material>` and a building costs no draw call. `k.extra` costs one each: avoid it.
 
 ## What failed
+- "Dashes floating in the sky" in a screenshot were window sills and coping seen from a camera standing inside a
+  building (walls are one-sided, so from inside only the box-shaped trim shows). Check the camera is outside every
+  footprint before hunting for broken geometry; the audit's hanging-pieces check tells the two apart.
+- 70 more rows took the whole map past the audit's 1.5 million triangles (every building is in a few merged meshes,
+  so all of them are drawn). Far, big buildings take `print` (windows printed on the wall, as the general model does).
 - Two kits with the same helpers under the same names (`win`, `wallAt`, `flat`) drifted apart. All helpers now live in
   `building-kit.ts`; `north2-kit.ts` and `landmarks-quad-kit.ts` only re-export it. Add new helpers there.
 - Glass that stops at the floor line reads as a fake door in doors-test (dark panel, bottom within 1.4 m of the ground).
@@ -59,3 +65,9 @@ Only three.js is used. Roofs and caps already go through earcut, which is inside
 | Polygon clipping and offset | clipper2-ts 3.0 (BSL, 1.6 MB), martinez 0.9 (MIT, 50 KB), polygon-clipping 0.15 (2023), polyclip-ts 0.16 | Left. Our `offset` and `wings` pass the audit on every footprint. If one ever fails, take martinez at build time |
 | Cutting solids | three-bvh-csg 0.0 | Left. Windows are drawn on walls, so nothing needs cutting; it also breaks merged meshes |
 | General geometry | @flatten-js/core 1.7 (1.4 MB) | Left. Too big for what we would use |
+
+## What is still wrong
+- 22 small named things are still the general model (booths, dugouts, the Skywalk, info kiosks, sheds).
+- Rows marked `sure: "guess"` were never seen: the VA buildings, Library Lofts' wall colours, Pentecostal and Mount
+  Zion churches, Michaelangelo's, Cornell Medical. Look at them first next time.
+- Red brick rows still read darker and redder than the photos at noon; tints near #d49c88 would be closer.
