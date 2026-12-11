@@ -75,7 +75,7 @@ export function colBox(k: Kit, F: Frame, lx: number, lz: number, w: number, d: n
     const n = Math.ceil(w / 1.2), m = Math.ceil(d / 1.2);
     for (let i = 0; i < n; i++)
       for (let j = 0; j < m; j++) {
-        if (y1 - y0 > 3.5 && i > 1 && j > 1 && i < n - 2 && j < m - 2) continue; // inside a solid mass
+        if (y1 - y0 > 7 && i > 1 && j > 1 && i < n - 2 && j < m - 2) continue; // inside a solid mass (a lower one is a porch or terrace people stand on)
         colBox(k, F, lx + ((i + 0.5) / n - 0.5) * w, lz + ((j + 0.5) / m - 0.5) * d, w / n, d / m, y0, y1);
       }
     return;

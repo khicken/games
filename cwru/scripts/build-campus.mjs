@@ -381,6 +381,8 @@ for (const a of areas) if (a.name === "Toby's Plaza") a.kind = "plaza";
 areas = areas.filter((a) => !(a.kind === "plaza" && Math.abs(areaOf(a.poly)) < 250 && pip(17, 187, a.poly)));
 // Severance's fore-court, traced from the 2026 county aerial.
 areas.push({ poly: orient([[-132, -219.5], [-128, -225.3], [-109.4, -220.7], [-107.1, -216.6], [-115.2, -209.7], [-118.7, -205.6], [-124.5, -205], [-130.3, -209.1], [-133.4, -214.9]], true), kind: "plaza", _t: {} });
+// Rainbow's drop-off on Adelbert: paved from the drive to the lobby doors under the canopy (landmarks-south3.ts).
+areas.push({ poly: orient([[175.4, -12.4], [168.3, -4.6], [166.8, -2.8], [175.6, 5.6], [177.3, 3.9], [182.5, -1.3], [182.5, -5.6]], true), kind: "plaza", _t: {} });
 console.log(`  ${buildings.length} buildings, ${areas.length} areas`);
 // Real heights, roof shapes, taller parts and courtyards from USGS 3DEP LiDAR (campus-lidar.mjs)
 for (const l of lidarMassing(buildings, { orient })) console.log("  " + l);
