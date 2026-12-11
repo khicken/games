@@ -281,8 +281,15 @@ export function createInteriors(o: {
   // ---- NPCs inside (made on entry, freed on exit) ----
   let npcs: { av: AvatarX; sit: boolean; name: string; bubble: string | null; bubbleT: number; pos: THREE.Vector3 }[] = [];
   const tags: InteriorTag[] = [];
+  // one a frame: an avatar takes ~10 ms to build, and a dozen at once froze the fade
+  let coming: Built | null = null;
   const spawnNpcs = (B: Built) => {
-    for (const sp of B.it.npcs.slice(0, MAX_NPCS)) {
+    coming = B;
+  };
+  const spawnNext = (B: Built) => {
+    const sp = B.it.npcs[npcs.length];
+    if (!sp || npcs.length >= MAX_NPCS) coming = null;
+    else {
       const av = o.mkAvatar(npcLook(sp.seed, false));
       av.root.position.set(sp.x, sp.y, sp.z);
       av.root.rotation.y = sp.yaw;
@@ -299,6 +306,7 @@ export function createInteriors(o: {
       n.av.dispose();
     }
     npcs = [];
+    coming = null;
   };
 
   // ---- enter / exit ----
@@ -523,6 +531,7 @@ export function createInteriors(o: {
         }
       }
       // NPCs: idle animation + bubbles
+      if (coming) spawnNext(coming);
       for (const n of npcs) {
         n.av.update(dt, n.sit ? "sit" : "idle", 0);
         if (n.bubbleT > 0 && (n.bubbleT -= dt) <= 0) n.bubble = null;
