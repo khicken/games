@@ -102,7 +102,11 @@ Guess throughout: no photo found. A white-columned hall with a stair and gallery
 
 - Maltz Performing Arts Center (photo): Silver Hall is a domed octagon with Guastavino arches and maroon seats; the Roe Green Theater has grey seats, blond wood and orange panels.
 - Health Education Campus, Samson Pavilion (photo): grey stone floor, white triangulated skylight roof, trees in wood planters.
-- Allen Memorial Library and the Western Reserve history museum: not researched; they use the general rooms.
+- The Western Reserve history museum: not researched; it uses the general rooms.
+
+### Allen Memorial Medical Library (Walker and Weeks, 1926; in museums.ts) – built
+
+Written (https://case.edu/chslibrary/about-us/history-allen-memorial-medical-library): bronze doors, marble lobby and grand staircase, four large Asklepios murals by Cora Millet Holden over it, Cushing Reading Room on the second floor, Ford Auditorium (450 seats), the Dittrick museum in the building. Guess: all positions and colours, and the museum (shown upstairs on the right; from general knowledge it is on the third floor). The murals are stand-ins, not copies. Missing: the stencilled Powell Room, the third floor, the auditorium inside.
 
 ## Museums on the edge of campus (museums.ts) – built
 

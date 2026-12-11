@@ -87,9 +87,9 @@ function severance(b: Builder) {
     b.box("metal", "#8a6a34", x, 1.6, 0.05, 1.8, 0.08, 0.06, false);
     b.box("metal", "#8a6a34", x, 0, 0.05, 0.08, 3.3, 0.06, false);
   }
-  b.npc(3.4, 9.4, 1, "Usher", false, 0, ["The hall's straight through those doors.", "Look up. That ceiling is real gold colour and real lotus flowers.", "Please silence your phones.", "Severance opened in 1931."]);
-  b.cyl("plaster", "#e6dfd0", -2.6, 0, 4.2, 0.3, 0.9, 0.36, 12);
-  b.ball("fabric", "#d98aa0", -2.6, 1.35, 4.2, 0.5, 0.55);
+  b.npc(3.4, 9.4, 1, "Usher", false, 0, ["The hall's straight through those doors.", "Look up in the hall. They say the ceiling copies the lace of Mrs. Severance's wedding dress.", "Please silence your phones.", "Severance opened in 1931."]);
+  b.cyl("plaster", "#e6dfd0", -4.2, 0, 2.6, 0.2, 0.95, 0.3, 16);
+  for (let i = 0; i < 9; i++) b.ball("fabric", ["#f1e7e0", "#d98aa0", "#5d7a4a"][i % 3], -4.2 + Math.cos(i * 2.4) * 0.24, 1 + (i % 4) * 0.1, 2.6 + Math.sin(i * 2.4) * 0.24, 0.13);
   b.about("Severance Music Center opened in 1931 as the home of The Cleveland Orchestra. This oval room is the Grand Foyer.", 2.9);
   // ---- the hall
   b.rectH("carpet", "#5a4a3e", x0, F, x1, d - 12, 0.004);
