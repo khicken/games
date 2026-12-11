@@ -10,7 +10,7 @@ import type { KitDoor } from "./buildings-kit";
 import type { PlayerX } from "./player";
 import type { AvatarX } from "./avatar";
 import { pointIn } from "./buildings-shape";
-import { buildInterior, fitRect, POCKET_Y, themeFor, type Interior, type Station } from "./interiors-build";
+import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type Station } from "./interiors-build";
 import { npcLook } from "./life-npcs";
 
 export { POCKET_Y } from "./interiors-build";
@@ -105,7 +105,7 @@ export function createInteriors(o: {
     let B = built.get(D.d.bid!);
     if (!B) {
       const theme = themeFor(D.b);
-      const rect = fitRect(D.b, D.ox, D.oz, D.yaw, theme);
+      const rect = rectFor(D.b, D.ox, D.oz, D.yaw, theme);
       const it = buildInterior(D.b, theme, rect);
       it.group.position.set(D.ox, POCKET_Y, D.oz);
       it.group.rotation.y = D.yaw;
@@ -142,7 +142,7 @@ export function createInteriors(o: {
       let hit = false;
       for (let pass = 0; pass < 2; pass++)
         for (const c of B.it.boxes) {
-          if (ly + height <= c.y0 || ly >= c.y1 - STEP_UP) continue;
+          if (ly + height <= c.y0 || ly >= (c.ramp ? boxTop(c, lx, lz) : c.y1) - STEP_UP) continue;
           if (lx < c.x0 - radius || lx > c.x1 + radius || lz < c.z0 - radius || lz > c.z1 + radius) continue;
           const cx = Math.max(c.x0, Math.min(lx, c.x1)), cz = Math.max(c.z0, Math.min(lz, c.z1));
           const dx = lx - cx, dz = lz - cz;
@@ -175,7 +175,7 @@ export function createInteriors(o: {
       const [lx, lz] = toLocal(B, x, z);
       const r2 = radius * radius * 0.25;
       for (const c of B.it.boxes) {
-        const top = POCKET_Y + c.y1;
+        const top = POCKET_Y + (c.ramp ? boxTop(c, lx, lz) : c.y1);
         if (top > y + STEP_UP || top <= f || c.y1 - c.y0 > 60) continue;
         const cx = Math.max(c.x0, Math.min(lx, c.x1)), cz = Math.max(c.z0, Math.min(lz, c.z1));
         if ((lx - cx) ** 2 + (lz - cz) ** 2 > r2) continue;
@@ -191,6 +191,7 @@ export function createInteriors(o: {
       const dx = d.x * B.c - d.z * B.s, dz = d.x * B.s + d.z * B.c, dy = d.y;
       let best = Infinity;
       for (const c of B.it.boxes) {
+        if (c.ramp) continue; // stairs never pull the camera in
         let t0 = 0, t1 = maxDist;
         let ok = true;
         for (let a = 0; a < 3 && ok; a++) {

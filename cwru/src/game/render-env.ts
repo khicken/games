@@ -33,6 +33,24 @@ export function currentSeason(): Season {
   return "fall"; // Oct..Nov: color
 }
 
+/**
+ * Marker light columns (quests, races): bright in the middle and soft at the sides, like a shaft of light rather than
+ * a painted tube, and dimmer at night, when nothing else is that bright. For an additive MeshBasicMaterial.
+ */
+export function softBeam<T extends THREE.MeshBasicMaterial>(mat: T): T {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = ENV.night;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vBeamN;\nvarying vec3 vBeamV;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\n  vBeamN = normalMatrix * vec3(position.x, 0.0, position.z);\n  vBeamV = -mvPosition.xyz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uNight;\nvarying vec3 vBeamN;\nvarying vec3 vBeamV;")
+      .replace("#include <color_fragment>", "#include <color_fragment>\n  float bf = abs(dot(normalize(vBeamN), normalize(vBeamV)));\n  diffuseColor.a *= bf * bf * mix(0.8, 0.3, uNight);");
+  };
+  mat.customProgramCacheKey = () => "soft-beam";
+  return mat;
+}
+
 /** GLSL snippet: snow factor for a world-space normal (call in fragment). Needs `uniform float uSnow;` */
 export const SNOW_GLSL = /* glsl */ `
 float snowAmount(vec3 wn, vec3 wp) {

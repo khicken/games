@@ -12,8 +12,19 @@ export const POCKET_Y = 420; // under the net wire's y cap (500) so remote playe
 
 export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic";
 
-/** Local axis-aligned box (y relative to the floor). */
-export interface LBox { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
+/** Local axis-aligned box (y relative to the floor). A ramp's top runs from a (low x/z edge) to b (high edge). */
+export interface LBox { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; ramp?: { axis: "x" | "z"; a: number; b: number } }
+export function boxTop(c: LBox, x: number, z: number) {
+  const r = c.ramp;
+  if (!r) return c.y1;
+  const t = r.axis === "x" ? (x - c.x0) / (c.x1 - c.x0) : (z - c.z0) / (c.z1 - c.z0);
+  return r.a + (r.b - r.a) * Math.max(0, Math.min(1, t));
+}
+
+/** A real outside door in the room's local frame (index 0 = the main door, at the origin). n points outward. */
+export interface OutDoor { x: number; z: number; nx: number; nz: number; kind?: string }
+/** Where a room lets you out: `door` indexes the OutDoor list, n points into the room. exits[0] is the main one. */
+export interface RoomExit { door: number; x: number; z: number; nx: number; nz: number; y: number; w: number }
 
 export type StationKind = "coffee" | "use" | "sit" | "toast" | "say";
 export interface Station {
@@ -38,6 +49,7 @@ export interface Interior {
   boxes: LBox[];
   stations: Station[];
   npcs: NpcSpec[];
+  exits: RoomExit[];
   x0: number;
   x1: number;
   d: number;
@@ -139,6 +151,11 @@ export function fitRect(b: Building, ox: number, oz: number, yaw: number, theme:
   return { x0: Math.round(x0 * 2) / 2, x1: Math.round(x1 * 2) / 2, d: Math.round(d * 2) / 2 };
 }
 
+/** The room rectangle for a building: its own plan when it has one, else fitted to the footprint. */
+export function rectFor(b: Building, ox: number, oz: number, yaw: number, theme: Theme) {
+  return fitRect(b, ox, oz, yaw, theme);
+}
+
 // ------------------------------------------------------------------------------------------------
 // Builder
 
@@ -168,6 +185,7 @@ class Builder {
   boxes: LBox[] = [];
   stations: Station[] = [];
   npcs: NpcSpec[] = [];
+  exits: RoomExit[] = [{ door: 0, x: 0, z: 0, nx: 0, nz: 1, y: 0, w: 2.6 }];
   signs: SignSpec[] = [];
   signQ: { i: number; cx: number; y: number; cz: number; w: number; dir: Dir }[] = [];
   lights: Light[] = [];
@@ -1059,7 +1077,7 @@ function academic(b: Builder, name: string) {
 }
 
 /** Build the interior of building b (rect from fitRect) in its local frame. */
-export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }): Interior {
+export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }, outDoors: OutDoor[] = []): Interior {
   const H = SPEC[theme].H;
   const B = new Builder(rect.x0, rect.x1, rect.d, H, hashStr(b.id));
   const name = b.name ?? (theme === "dorm" ? "Residence Hall" : theme === "library" ? "Library" : "Campus Building");
@@ -1086,6 +1104,7 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     boxes: B.boxes,
     stations: B.stations,
     npcs: B.npcs,
+    exits: B.exits,
     x0: rect.x0,
     x1: rect.x1,
     d: rect.d,
