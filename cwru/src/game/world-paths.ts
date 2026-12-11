@@ -6,7 +6,7 @@
 
 import * as THREE from "three";
 import type { CampusData, Path, XZ } from "./contracts";
-import { addSnow, ENV } from "./render-env";
+import { addSnow, ENV, NOISE_GLSL } from "./render-env";
 import { asphaltTexture, brickPathTexture, pathTexture, plazaTexture } from "./textures";
 import type { Terrain } from "./world-geom";
 import { createPaving, type Paving } from "./world-paving";
@@ -416,8 +416,8 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       prev?.call(mat, sh, r);
       sh.uniforms.uWet = ENV.wet;
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uWet;")
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.25, uWet);\n  diffuseColor.rgb *= mix(1.0, 0.7, uWet);");
+        .replace("#include <common>", "#include <common>\nuniform float uWet;\n" + NOISE_GLSL)
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.25, uWet);\n  diffuseColor.rgb *= 0.82 + 0.22 * facNoise(vSnowWP.xz * 0.11) + 0.14 * facNoise(vSnowWP.xz * 0.55 + 7.0);\n  diffuseColor.rgb *= mix(1.0, 0.7, uWet);");
     };
     return mat;
   };

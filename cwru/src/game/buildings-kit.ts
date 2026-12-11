@@ -5,7 +5,7 @@ import type { Collider, Quality, World, XZ } from "./contracts";
 import { Geo, type V3 } from "./buildings-geo";
 import { NORTH_FACADES, NORTH_SOLID } from "./buildings-tex-north";
 import { glassFacade, glassPanel } from "./buildings-glass";
-import { ENV } from "./render-env";
+import { ENV, NOISE_GLSL } from "./render-env";
 import { ashlarTex, FACADE_DEPTH, facadeTex, wallDetail, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
 import { shingleTex } from "./north2-tex";
 
@@ -84,12 +84,7 @@ uniform vec3 uSunDir;
 varying float vGround;
 varying float vRawV;
 varying float vRawU;
-float facHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float facNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(facHash(i), facHash(i + vec2(1.0, 0.0)), f.x), mix(facHash(i + vec2(0.0, 1.0)), facHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}`;
+`;
 const FACADE_MAP = /* glsl */ `
   float facMask = 0.0, facSun = 1.0, facAO = 1.0, facWall = 0.0;
   vec3 facN = vec3( 0.0 ), facT = vec3( 0.0 );
@@ -178,9 +173,9 @@ const FACADE_MAP = /* glsl */ `
     vec2 wm = vec2( vRawU, vWp.y );
     float wn = facNoise( wm * 0.22 ) * 0.6 + facNoise( wm * vec2( 1.7, 0.16 ) ) * 0.4;
     float wk = ( 1.0 - fsp.r ) * ( uDetK.x > 0.5 ? 1.0 : 0.6 );
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.5, 0.2 ) ) ), 0.16 * wk );
-    diffuseColor.rgb *= 1.0 + ( wn - 0.5 ) * 0.3 * wk;
-    if ( vGround > -1e4 && vGround < 9e3 ) diffuseColor.rgb *= 1.0 - 0.22 * wk * ( 1.0 - smoothstep( 0.4, 2.6, vWp.y - vGround + wn * 1.2 ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.5, 0.2 ) ) ), 0.26 * wk );
+    diffuseColor.rgb *= 1.0 + ( wn - 0.5 ) * 0.42 * wk;
+    if ( vGround > -1e4 && vGround < 9e3 ) diffuseColor.rgb *= 1.0 - 0.34 * wk * ( 1.0 - smoothstep( 0.4, 2.6, vWp.y - vGround + wn * 1.2 ) );
     diffuseColor.rgb *= facAO;
     if (vGround > -1e4 && vGround < 9e3 && vWp.y < vGround + 0.5) {
       // plinth: smooth cast stone, a shadowed drip line on top
@@ -209,6 +204,15 @@ const FACADE_NORMAL = /* glsl */ `
 const FACADE_SUN = `  reflectedLight.directDiffuse *= facSun;
   reflectedLight.directSpecular *= facSun;`;
 
+// Weathering for the plain, stone, roof and metal materials (the facades have their own above): tone drift and rain
+// streaks down walls, puddle stains and dust on flat roofs and ledges.
+const BARE_WEATHER = /* glsl */ `
+          vec2 bw = vec2( vWp.x + vWp.z, vWp.y );
+          float bn = vUpY > 0.5 ? facNoise( vWp.xz * 0.16 ) * 0.6 + facNoise( vWp.xz * 0.9 ) * 0.4
+                                : facNoise( bw * 0.22 ) * 0.55 + facNoise( bw * vec2( 2.1, 0.18 ) ) * 0.45;
+          diffuseColor.rgb *= 1.0 + ( bn - 0.55 ) * 0.34;
+          diffuseColor.rgb *= mix( vec3( 1.02, 1.0, 0.95 ), vec3( 1.0 ), bn );`;
+
 function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
   const ms = fac ? MASONRY[fac.kind] : undefined, det = fac ? wallDetail(ms?.det ?? "brick") : null;
   const fu = fac && det
@@ -233,11 +237,15 @@ function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
         .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n" + FACADE_SUN)
         .replace("#include <roughnessmap_fragment>", FACADE_SPEC);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uSnow;\nvarying float vUpY;\nvarying vec3 vWp;")
+      .replace("#include <common>", "#include <common>\n" + NOISE_GLSL + "\nuniform float uSnow;\nvarying float vUpY;\nvarying vec3 vWp;")
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
         {
+          ${fu ? "" : BARE_WEATHER}
+          // Real pale stone and paint reflect about half the light, never the near-white of a colour chip
+          float al = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+          diffuseColor.rgb *= (min(al, 0.32) + max(al - 0.32, 0.0) * 0.5) / max(al, 1e-3);
           float n = fract(sin(dot(floor(vWp.xz * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
           float s = uSnow * smoothstep(0.45, 0.8, vUpY + n * 0.12);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), s);

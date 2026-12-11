@@ -771,15 +771,16 @@ export function roofFlatTex() {
 
 /** Slate shingles. 3 m tile. */
 export function slateTex() {
-  return simple("slate", 256, 3, (g, n, r) => {
-    g.fillStyle = "#4a4c52";
+  return simple("slate2", 256, 3, (g, n, r) => {
+    g.fillStyle = "#4b4a48";
     g.fillRect(0, 0, n, n);
     const rows = 12, ch = n / rows;
     for (let row = 0; row < rows; row++) {
       const cw = n / 10;
       for (let x = row % 2 ? -cw / 2 : 0; x < n; x += cw) {
         const k = 0.8 + r() * 0.4;
-        g.fillStyle = rgb(112, 116, 124, k);
+        const h = r(); // mostly grey, some greenish and some brown slates
+        g.fillStyle = h < 0.6 ? rgb(112, 111, 108, k) : h < 0.82 ? rgb(104, 108, 98, k) : rgb(112, 102, 94, k);
         g.fillRect(x + 1, row * ch + 1, cw - 2, ch - 2);
         g.fillStyle = "rgba(0,0,0,0.35)";
         g.fillRect(x + 1, row * ch + ch - 3, cw - 2, 2);
