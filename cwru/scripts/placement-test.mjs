@@ -170,7 +170,7 @@ if (URL_) {
   }
   const meshes = (g) => { const n = {}; for (const c of g.cells) { const k = c[4].split("/").filter(Boolean).at(-1); n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0].replace("bld-", "")).join("+"); };
   // Really on the pavement in life: [x, z, radius, why]
-  const ALLOW = [[-104, -178, 24, "HealthLine station"], [357, -671, 24, "HealthLine station"], [150, 435, 30, "Cedar-University bus shelter roof"]];
+  const ALLOW = [[-104, -178, 24, "HealthLine station"], [357, -671, 24, "HealthLine station"], [-67, -433, 4, "Tinkham Veale arcade posts"], [-83, -489, 4, "Tinkham Veale arcade posts"], [150, 435, 30, "Cedar-University bus shelter roof"]];
   const nearB = (x, z) => { let n = "", d = 8; for (const b of CAMPUS.buildings) for (let i = 0; i < b.poly.length; i++) { const a = b.poly[i], c = b.poly[(i + 1) % b.poly.length], dx = c[0] - a[0], dz = c[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))), q = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (q < d) (d = q), (n = `${b.name || b.id} (${q.toFixed(1)} m from its wall)`); } return n; };
   const rows = groups.map((g) => { const w = g.cells.reduce((a, c) => (c[2] > a[2] ? c : a)); return { m2: g.cells.length / 16, d: w[2], x: w[0], z: w[1], up: Math.max(...g.cells.map((c) => c[3])), mesh: meshes(g), cells: g.cells, built: g.cells.filter((c) => c[4].includes("buildings/")).length > g.cells.length * 0.7, on: `${w[5]} ${w[6]}`, near: nearB(w[0], w[1]) }; }).sort((a, b) => b.m2 - a.m2);
   // at a real door (data/doors.ts) the walk runs up to the steps, frame or canopy posts: shown, not failed
