@@ -82,6 +82,8 @@ docks.sort((a, b) => Math.max(b.hi, -b.lo) - Math.max(a.hi, -a.lo));
 const bad = docks.filter((d) => !(d.lo >= LOW && d.hi <= HIGH));
 console.log(docks.slice(0, 6).map((d) => `      ${d.kind} ${d.name} (${d.x.toFixed(0)}, ${d.z.toFixed(0)}): wheels ${(d.lo * 100).toFixed(1)} to ${(d.hi * 100).toFixed(1)} cm, pitch ${((d.pitch * 180) / Math.PI).toFixed(1)} deg`).join("\n"));
 check(`all ${docks.length} docks: wheels at most 2 cm in or 4 cm over what is drawn`, docks.length >= 30 && bad.length === 0, bad.map((d) => d.name).join(", "));
+const spawnAt = await W(() => window.__cwru.world.data.spawn);
+check("no rack within 14 m of where you start", docks.every((d) => Math.hypot(d.x - spawnAt.x, d.z - spawnAt.z) >= 14));
 const steep = [...docks].sort((a, b) => b.pitch - a.pitch);
 let k = 0;
 for (const d of [docks[0], steep[0], docks.find((d) => d.kind === "bike"), docks.find((d) => d.kind === "scooter")]) {

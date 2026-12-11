@@ -2,7 +2,8 @@
 
 ## What works
 
-- **Walk every room with no player.** `node scripts/interior-audit.mjs http://localhost:PORT/cwru [name]` flood-fills all 1,337 rooms on their real colliders in about 90 s and lists corridors that end in a bare wall, doors that do nothing, drops, floor you see but can't reach, and gaps in the model. interior-test runs it. Its first run listed 1,317 rooms with a fault; fixing the five shared builders cleared all but nine.
+- **Walk every room with no player.** `node scripts/interior-audit.mjs http://localhost:PORT/cwru [name]` flood-fills all 1,333 rooms on their real colliders in about 60 s, from the main door and then each side door, and lists corridors that end in a bare wall, doors that do nothing, side doors into a closed-off room, drops, floor you see but can't reach, and gaps in the model. interior-test runs it. First run: 1,317 rooms with a fault; now 0.
+- **Side doors check they are reachable** (`otherExits` flood-fills the ground floor first): 21 houses had put their back door in a 12 m² closet.
 - **Fix the builder, not the building.** `woodDoor` and `lift` add a card reader and a "Locked" note by themselves. `corridorEnd()` puts a window and a bench where a corridor stops, unless a real door is there. `classHall` at 22 m or deeper ends in a commons across the back.
 - **Draw last what a side door may need** (`Builder.late`): side doors are placed after the plan, so a window drawn early can land on one.
 - A floor only meant to be looked at (a stage box, a flower bed) gets `offLimits()`, so the list stays at zero.
@@ -10,6 +11,7 @@
 ## What failed
 
 - Testing rays against every step of a coarse 1 m walk: rays slipped past walls and 1,965 false "voids" came back. Step 0.3 m and test both cells at a corner.
+- A column 1 m wide at the end of a corridor counted as a wall; now 80 % of the width must be wall.
 - Counting furniture as corridor walls, or calling 4.4 m a corridor: whole small rooms were listed. Only walls 2.4 m high count, 3.6 m apart at most.
 - A 1.6 m wide "room" beside a corridor (buildings whose door is near one end): its doorway opened on nothing. Under 4 m, the corridor takes the space.
 - Single-sided signs 6 cm apart show their backs from below; they need a solid board between.
@@ -89,8 +91,13 @@ Photo. Steep grey seats, dark wood portal round the boards, oak demonstration be
 ### Nord – built
 Photo of the rooms only. 400: tiered U-shaped white desks, brown chairs. 211: navy tablet chairs, cream walls, grey carpet. The café is Einstein Bros. Bagels (written, case.edu/dining). Guess: the lobby.
 
-### Other classroom buildings – built from a shared plan (lobby, corridor, four rooms)
-Photo: Bingham 304 (cream floor, navy tablet chairs, green chalkboard, dark window trim), Sears 541, White 411, Guilford 301 (big wood table, leaded glass, blackboard), Sears circuits lab (benches with scopes, red-orange chairs), the "#webelonghere" blue wall in Sears, ISEB's blond-wood "First Year Engineering Experience" nook.
+### Roger E. Susi Interdisciplinary Research Building (ISEB, HGA, opened 22 Oct 2026) – built in susi.ts
+Written: five floors, 189,000 sq ft; MLK floor Caribou Coffee; quad floor the Forum, Advanced Materials & Manufacturing, Galm Electrochemical; 2 Precision Diagnostics & Molecular Therapeutics; 3 (Nord Family Floor) NeuroTechnology, NeuroRobotics, Humanities Hub; 64 fume hoods, 19 meeting rooms. Renderings: white atrium, skylight, blond-wood stairs and slat ceiling, glass-fronted labs on walkways.
+Sources: https://case.edu/facilities/projects/roger-e-susi-interdisciplinary-research-building , https://case.edu/news/built-impact , https://case.edu/news/designed-innovation , https://observer.case.edu/roger-e-susi-interdisciplinary-research-building-grand-opening/
+Guess: only three floors are built; the café is shown on the entry floor (really a level down); which lab is on which side; stair and lift positions; skylight is plain light-blue panels.
+
+### Other classroom buildings – built from a shared plan (lobby, corridor, four rooms, and a commons across the back at 22 m or deeper)
+Photo: Bingham 304 (cream floor, navy tablet chairs, green chalkboard, dark window trim), Sears 541, White 411, Guilford 301 (big wood table, leaded glass, blackboard), Sears circuits lab (benches with scopes, red-orange chairs), the "#webelonghere" blue wall in Sears.
 Guess: every corridor plan, which room is next to which, and most other room numbers.
 Also here: Olin, Glennan, Wickenden, A. W. Smith, Kent Hale Smith, Morley, Clapp, DeGrace, Millis, Crawford, Tomlinson, Mather House, Mather Memorial, Haydn, Gund, Mandel, Wolstein, Dively, Eldred. Big unnamed academic buildings use the same plan in one of five colour sets and six room sets.
 

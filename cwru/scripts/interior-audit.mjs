@@ -2,7 +2,7 @@
 // stop. interior-test.mjs runs it; alone: node scripts/interior-audit.mjs http://localhost:PORT/cwru [name filter]
 // What it lists, per building:
 //   end    a corridor that ends in a bare wall (no window, board, door or turn)
-//   door   a door, lift or glass doors drawn with no way out and no "locked" note by it
+//   door   a door, lift or glass doors drawn with no way out and no "locked" note by it, or a side door into a closed-off room
 //   gap    a doorway with nothing to walk into on one side
 //   fall   an edge you can step off and drop more than 1.3 m
 //   stair  stairs without a floor to step off onto, or that lead to less than 6 m2
@@ -69,11 +69,17 @@ export function auditRoom(bid) {
     seen.get(k).push(y);
     q.push([i, j, y]);
   };
-  for (const e of exits) {
-    const x = e.x + e.nx * 1.2, z = e.z + e.nz * 1.2;
-    push(Math.floor((x - x0) / S), Math.floor(z / S), floorAt(x, z, e.y + 0.1));
-  }
-  for (let n = 0; n < q.length && n < 400000; n++) {
+  // from the main door first; a side door that only reaches a room of its own is a fault
+  let n = 0;
+  const lost = [];
+  exits.forEach((e, k) => {
+    const x = e.x + e.nx * 1.2, z = e.z + e.nz * 1.2, i = Math.floor((x - x0) / S), j = Math.floor(z / S), y = floorAt(x, z, e.y + 0.1);
+    if (k && !had(i, j, y)) lost.push([e, q.length]);
+    push(i, j, y);
+    fill();
+    if (lost.length && lost[lost.length - 1][0] === e) lost[lost.length - 1][1] = q.length - lost[lost.length - 1][1];
+  });
+  function fill() { for (; n < q.length && n < 400000; n++) {
     const [i, j, y] = q[n];
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const I = i + a, J = j + b;
@@ -88,7 +94,7 @@ export function auditRoom(bid) {
       if (blocked(x, z, f)) continue;
       push(I, J, f);
     }
-  }
+  } }
   const reached = (x, z, y, tol = 0.35, near = 2) => {
     const i = Math.floor((x - x0) / S), j = Math.floor(z / S);
     for (let a = -near; a <= near; a++) for (let b = -near; b <= near; b++) if (had(i + a, j + b, y, tol)) return true;
@@ -102,6 +108,7 @@ export function auditRoom(bid) {
     said.add(k);
     issues.push([kind, +x.toFixed(1), +z.toFixed(1), +y.toFixed(1), note]);
   };
+  for (const [e, c] of lost) issues.push(["door", +e.x.toFixed(1), +e.z.toFixed(1), e.y, `side door opens on ${(c * S * S).toFixed(0)} m2 cut off from the rest`]);
   for (const [x, z, y, f] of falls) once("fall", x, z, y, `drops ${(y - f).toFixed(1)} m`);
   // ---- stairs
   for (const c of boxes) {
@@ -196,6 +203,11 @@ export function auditRoom(bid) {
             else if (k < 6) break;
           }
           if (k < 24 || narrow < 17) continue;
+          let a = u, b = u, wide = 0; // a column in the way is not an end: the wall goes right across
+          while (!w(a - 1, v)) a--;
+          while (!w(b + 1, v)) b++;
+          for (let m = a; m <= b; m++) if (w(m, v + s) || w(m, v + 2 * s)) wide++;
+          if (wide < (b - a + 1) * 0.8) continue;
           const x = ax ? X(v) : X(u), z = ax ? Z(u) : Z(v);
           if (!reached(ax ? x - s * S * 2 : x, ax ? z : z - s * S * 2, y, 0.4, 1)) continue;
           const ex = ax ? x + s * S * 0.5 : x, ez = ax ? z : z + s * S * 0.5;

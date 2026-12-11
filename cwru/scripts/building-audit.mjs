@@ -2,7 +2,7 @@
 // usage: node scripts/building-audit.mjs [--list] [--only=Name]
 // FAILs on: numbers that aren't numbers, flat (zero-area) triangles in bulk, walls that don't reach the ground,
 // buildings floating or buried, geometry far from its own footprint, windows off a wall or on top of each other, a
-// data row whose footprint is gone, more meshes (draw calls) than the budget below.
+// pieces hanging in the air (not touching anything that reaches the ground), a data row whose footprint is gone, more meshes (draw calls) than the budget below.
 // Then lists the named buildings that are still only a generic box (no landmark, no row in building-specs.ts).
 import { spawnSync } from "node:child_process";
 import { registerHooks } from "node:module";
@@ -87,6 +87,53 @@ const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
 const H = world.heightAt;
 const heroIds = new Set(CAMPUS.buildings.filter((b) => b.landmark && HERO.has(b.landmark)).map((b) => b.id));
 const hand = (b) => !!(NORTH2[b.id] ?? QUAD_HALLS[b.id]) || heroIds.has(b.id);
+/** Pieces (triangles joined by shared corners), grouped when their boxes touch: a group that never comes down to the
+ *  ground is hanging in the air. Returns what is wrong, or "". */
+function floating(t) {
+  const key = (i) => `${Math.round(t[i] * 200)},${Math.round(t[i + 1] * 200)},${Math.round(t[i + 2] * 200)}`;
+  const n = t.length / 9, up = new Int32Array(n).map((_, i) => i);
+  const find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  const join = (a, c) => { a = find(a); c = find(c); if (a !== c) up[a] = c; };
+  const seen = new Map();
+  for (let q = 0; q < n; q++) for (let j = 0; j < 9; j += 3) { const k = key(q * 9 + j), o = seen.get(k); if (o === undefined) seen.set(k, q); else join(q, o); }
+  const box = new Map(); // piece -> [x0,y0,z0,x1,y1,z1]
+  for (let q = 0; q < n; q++) {
+    const r = find(q); let B = box.get(r);
+    if (!B) box.set(r, (B = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]));
+    for (let j = 0; j < 9; j += 3) for (let a = 0; a < 3; a++) { const v = t[q * 9 + j + a]; if (v < B[a]) B[a] = v; if (v > B[a + 3]) B[a + 3] = v; }
+  }
+  // pieces whose boxes touch (5 cm) belong together; a grid of 4 m cells keeps this quick
+  const ids = [...box.keys()], P = ids.map((r) => box.get(r)), cell = new Map(), pad = 0.05;
+  const gu = new Int32Array(P.length).map((_, i) => i), gf = (i) => { while (gu[i] !== i) i = gu[i] = gu[gu[i]]; return i; };
+  P.forEach((B, i) => {
+    for (let x = Math.floor((B[0] - pad) / 4); x <= Math.floor((B[3] + pad) / 4); x++) for (let z = Math.floor((B[2] - pad) / 4); z <= Math.floor((B[5] + pad) / 4); z++) {
+      const k = x * 100003 + z, l = cell.get(k);
+      if (!l) { cell.set(k, [i]); continue; }
+      for (const j of l) {
+        const C = P[j];
+        if (B[0] - pad <= C[3] && C[0] - pad <= B[3] && B[1] - pad <= C[4] && C[1] - pad <= B[4] && B[2] - pad <= C[5] && C[2] - pad <= B[5]) { const a = gf(i), c = gf(j); if (a !== c) gu[a] = c; }
+      }
+      l.push(i);
+    }
+  });
+  const grounded = new Set(), groups = new Map();
+  P.forEach((B, i) => {
+    const g = gf(i);
+    let G = groups.get(g); if (!G) groups.set(g, (G = { lo: Infinity, at: null, n: 0 }));
+    G.n++;
+    const ground = Math.max(H(B[0], B[2]), H(B[3], B[5]), H((B[0] + B[3]) / 2, (B[2] + B[5]) / 2));
+    if (B[1] < ground + 0.6) grounded.add(g);
+    if (B[1] - ground < G.lo) { G.lo = B[1] - ground; G.at = [(B[0] + B[3]) / 2, (B[2] + B[5]) / 2]; }
+  });
+  // ...and is more than half a metre from anything that does (a bay or panel set just proud of its wall is fine)
+  const gap = (B, C) => Math.hypot(Math.max(0, B[0] - C[3], C[0] - B[3]), Math.max(0, B[1] - C[4], C[1] - B[4]), Math.max(0, B[2] - C[5], C[2] - B[5]));
+  const firm = P.filter((_, i) => grounded.has(gf(i)));
+  const bad = [...groups].filter(([g, G]) => !grounded.has(g) && G.lo > 1.5 && P.every((B, i) => gf(i) !== g || firm.every((C) => gap(B, C) > 0.5)));
+  if (process.env.DEBUGF) P.forEach((B, i) => { if (bad.some(([g]) => g === gf(i))) console.log(" ", B.map((v) => v.toFixed(2)).join(" ")); });
+  if (!bad.length) return "";
+  const w = bad.sort((a, c) => c[1].lo - a[1].lo)[0][1];
+  return `${bad.length} piece(s) hanging in the air, the highest ${w.lo.toFixed(1)} m up at ${w.at.map((v) => v.toFixed(0))}`;
+}
 for (const [b, t] of per) {
   if (!b || (only && b.name !== only)) continue;
   let bad = 0, thin = 0, lo = Infinity, hi = -Infinity, far = 0;
@@ -111,6 +158,8 @@ for (const [b, t] of per) {
   if (!b.minHeight && lo > gh + 0.5) fail(b, `floats ${(lo - gh).toFixed(1)} m above the ground`);
   if (hi < gl + 1.5) fail(b, "is buried");
   if (far > 30) fail(b, `has geometry ${far.toFixed(0)} m outside its footprint`);
+  const fl = b.minHeight ? "" : floating(t);
+  if (fl) fail(b, fl);
   if (b.minHeight) continue;
   // walls reach the ground all the way round (hand-built fronts may step back from the mapped line: look wider)
   const ring = shape.clean(b.poly), reach = hand(b) || south2(b) ? 6 : 0.7;
