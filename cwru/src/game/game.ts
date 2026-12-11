@@ -885,6 +885,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
 
     // Player + camera
     route(player.update(dt, st, cam.yaw));
+    bikes.pose();
     st.interact = pressE && eFor === "door" && !player.riding;
     route(interiors.update(dt, st)); // doors, exits, indoor stations
     const ps = player.state;
@@ -912,15 +913,17 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         const a = r.avatar;
         a.root.position.set(p.x, p.y, p.z);
         a.root.rotation.y = p.yaw;
-        a.root.rotation.z = 0; // bike lean is set by bikes.syncRemotes below
+        a.root.rotation.x = a.root.rotation.z = 0; // a rider's lean is set by bikes.syncRemotes below
         a.setHeld(p.held);
         a.setVoice(p.talking ? 0.5 + 0.5 * Math.abs(Math.sin(now * 0.02)) : 0);
         a.update(dt, p.anim, p.speed);
         a.root.visible = interiors.sameSpace(p.x, p.y, p.z); // inside vs outside buildings
       }
-      bikes.syncRemotes(dt, rp, (id, roll) => {
+      bikes.syncRemotes(dt, rp, (id, roll, pitch, dy) => {
         const r = remotes.get(id);
-        if (r) r.avatar.root.rotation.z = roll;
+        if (!r) return;
+        r.avatar.root.rotation.set(pitch, r.avatar.root.rotation.y, roll, "YXZ");
+        r.avatar.root.position.y += dy;
       });
       for (const [id, r] of remotes) {
         if (!rp.has(id)) {

@@ -11,6 +11,7 @@ import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildin
 import { groundStructures } from "./campus-ground.mjs";
 import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } from "./spatial-ref.mjs";
 import { lidarMassing } from "./campus-lidar.mjs";
+import { fitPavement, fitWidths } from "./campus-pavement.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -290,7 +291,7 @@ function buildingOf(tags, ring, holes, id) {
 
 // ---------------------------------------------------------------------------------------------
 // Collect features
-const buildings = [], areas = [], paths = [], trees = [], props = [];
+let buildings = [], areas = [], paths = [], trees = [], props = [];
 const tagged = []; // [tags, outerRings(xz), innerRings(xz), id]
 // OSM fixes checked against the Cuyahoga County 2025 spring orthophoto and 2023 building footprints (spatial-check.mjs).
 // undefined deletes a tag. See docs/map-audit2-spatial.md.
@@ -314,6 +315,13 @@ const OSM_FIX = {
   w1232818621: { height: "10.7", "building:levels": "3" }, // Flats on Ford, Hessler side: about 35 ft
   // The Monroe: OSM outlines the whole lot; the building comes from the county footprint below.
   w1088263271: { building: undefined },
+  // Walkways in the air that OSM tags as plain buildings: the VA's bridges over Magnolia Dr / E 105th; the Cedar station shelter roof.
+  w1419440680: { building: "bridge" },
+  w1419440458: { building: "bridge" },
+  w1069390958: { building: "roof" },
+  // Severance: the walk and steps up to its porch are the model's own flight (landmarks-south.ts).
+  w981463056: { highway: undefined },
+  w981463057: { highway: undefined },
 };
 // Roads OSM marks as under construction that are still there, just closed (Stokes Blvd, Chester to Reserve Ct, 2026-28).
 const closedRoad = (t) => (t.highway === "construction" && /^Stokes Boulevard$/.test(t.name || "") ? { ...t, highway: "secondary", lanes: "4", lane_markings: "no", "turn:lanes": undefined, _closed: true } : t);
@@ -367,6 +375,10 @@ for (const [t, outers, inners, id] of tagged) {
     }
   }
 }
+// Nord's terrace is a model (landmarks-quad-nord.ts); the mapped polygon lay draped down the lawn behind it.
+areas = areas.filter((a) => !(a.kind === "plaza" && Math.abs(areaOf(a.poly)) < 250 && pip(17, 187, a.poly)));
+// Severance's fore-court, traced from the 2026 county aerial.
+areas.push({ poly: orient([[-132, -219.5], [-128, -225.3], [-109.4, -220.7], [-107.1, -216.6], [-115.2, -209.7], [-118.7, -205.6], [-124.5, -205], [-130.3, -209.1], [-133.4, -214.9]], true), kind: "plaza", _t: {} });
 console.log(`  ${buildings.length} buildings, ${areas.length} areas`);
 // Real heights, roof shapes, taller parts and courtyards from USGS 3DEP LiDAR (campus-lidar.mjs)
 for (const l of lidarMassing(buildings, { orient })) console.log("  " + l);
@@ -429,7 +441,7 @@ function laneSection(t, kind) {
 const BRICK =/^(brick|bricks|paving_stones|sett|cobblestone)$/;
 for (const w of ways.values()) {
   if (!w.tags) continue;
-  const t = closedRoad(w.tags);
+  const t = closedRoad(osmFix(w.tags, "w" + w.id));
   const hw = t.highway, rw = t.railway;
   if (!hw && !/^(rail|subway|light_rail|tram)$/.test(rw || "")) continue;
   if (t.area === "yes" || t.tunnel === "yes" || t.tunnel === "building_passage" && false || t.indoor === "yes" || (+t.layer || 0) < 0 && t.tunnel) continue;
@@ -461,6 +473,7 @@ for (const w of ways.values()) {
   if (kind === "service" && t.service === "parking_aisle") flags |= 128; // parking aisle: stalls painted both sides
   const pts = toXZ(wayLL(w));
   if (t.oneway === "-1") pts.reverse();
+  let part_ = 0;
   for (const part of clipLine(pts)) {
     // a closed loop (the Wade Oval ring walk, fountain circles, loop drives) would collapse to its end point in an
     // open simplify (both ends are the same point): simplify it as a ring and close it again
@@ -468,7 +481,8 @@ for (const w of ways.values()) {
     let s = simplify(loop ? part.slice(0, -1) : part, kind === "footway" ? 0.2 : 0.3, loop);
     if (loop) s = [...s, s[0]];
     if (s.length < 2 || polyLen(s) < 0.8) continue;
-    paths.push({ pts: s, width: Math.round(width * 10) / 10, kind, name: t.name, _f: flags, _t: t, _ln: section?.spec });
+    paths.push({ pts: s, width: Math.round(width * 10) / 10, kind, name: t.name, _f: flags, _t: t, _ln: section?.spec, _k: w.id + (part_ ? ":" + part_ : "") });
+    part_++;
   }
 }
 console.log(`  ${paths.length} paths`);
@@ -533,6 +547,11 @@ console.log(`  ${paths.length} paths`);
   }
   console.log(`  county footprints: ${added} buildings OSM is missing added, ${skipped} skipped (now parking / road / pitch / water)`);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Pavement: real widths, then trimmed so no street, walk or drive runs through a wall (campus-pavement.mjs)
+for (const l of await fitWidths(paths, { ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) console.log("  " + l);
+for (const l of fitPavement(paths, buildings, { pip, bbox })) console.log("  " + l);
 
 // ---------------------------------------------------------------------------------------------
 // Spatial indexes for placement checks
@@ -1311,7 +1330,7 @@ const RAW = {
   e0: Math.round(base * 100) / 100,
   st: streams.map((s) => ({ w: q(s.w), p: s.pts.flatMap(([x, z, y]) => [q(x), q(z), q(y)]) })),
   b: buildings.map((b) => strip({ i: b.id, n: b.name, k: KINDS.indexOf(b.kind), r: ROOFS.indexOf(b.roof), h: q(b.height), m: b.minHeight ? q(b.minHeight) : undefined, l: b.levels, rh: b.roofHeight ? q(b.roofHeight) : undefined, lm: b.landmark ? LM_IDS.indexOf(b.landmark) : undefined, c: b.color, p: flat(b.poly), o: b.holes?.map(flat), pt: b.parts?.map((p) => strip({ p: flat(p.poly), h: q(p.height), r: ROOFS.indexOf(p.roof), rh: p.roofHeight ? q(p.roofHeight) : undefined })), ...packStyle(b) })),
-  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, m: p._ln, p: flat(p.pts), y: p._y?.map(q) })),
+  p: paths.map((p) => strip({ k: PK.indexOf(p.kind), w: q(p.width), n: p.name, f: p._f || undefined, m: p._ln, p: flat(p.pts), y: p._y?.map(q), s: p.w?.map(q) })),
   sx: stairs,
   gs: {
     pf: ground.platforms.map((p) => ({ n: p.name, y: q(p.y), c: p.covered, p: flat(p.poly) })),
@@ -1397,7 +1416,7 @@ function unpack2d(s: string, nc: number, nr: number): Float32Array {
 }
 
 type RawB = { i: string; n?: string; k: number; r: number; h: number; m?: number; l?: number; rh?: number; lm?: number; c?: string; p: number[]; o?: number[][]; st?: number; tn?: string; tr?: string; ft?: number[]; ta?: number[]; pt?: { p: number[]; h: number; r: number; rh?: number }[] };
-type RawP = { k: number; w: number; n?: string; f?: number; m?: string; p: number[]; y?: number[] };
+type RawP = { k: number; w: number; n?: string; f?: number; m?: string; p: number[]; y?: number[]; s?: number[] };
 type RawGs = { pf: { n?: string; y: number; c: number; p: number[] }[]; cn: { y: number; p: number[] }[]; sk: { n?: string; y0: number; y1: number; p: number[] }[]; rw: { s: number; p: number[]; t: number[]; b: number[] }[] };
 const dm = (a: number[]) => Float32Array.from(a, (v) => v / 10);
 type RawA = { k: number; n?: string; y?: number; p: number[]; o?: number[][] };
@@ -1445,6 +1464,7 @@ function decode(): { data: CampusData; extra: CampusExtra } {
   const paths: Path[] = rp.map((p) => {
     const o: Path = { pts: ring(p.p), width: p.w / 10, kind: PKS[p.k] };
     if (p.n) o.name = p.n;
+    if (p.s) o.sides = dm(p.s);
     return o;
   });
   const pathFlags = new Uint8Array(rp.length);

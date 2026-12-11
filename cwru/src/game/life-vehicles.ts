@@ -14,8 +14,8 @@ import { createBikeMesh } from "./life-bike";
 export interface VehicleMesh {
   readonly root: THREE.Group;
   readonly kind: Exclude<Vehicle, "none">;
-  /** stand: parked on its kickstand. pitch: nose up (rad), the skateboard's ollie. */
-  set(x: number, y: number, z: number, yaw: number, lean: number, stand: boolean, pitch?: number): void;
+  /** stand: parked on its kickstand. pitch: nose up (rad), the skateboard's ollie. slope: nose up with the ground (rad). */
+  set(x: number, y: number, z: number, yaw: number, lean: number, stand: boolean, pitch?: number, slope?: number): void;
   spin(dist: number): void; // meters rolled since last call (+ forward)
   dispose(): void;
 }
@@ -57,7 +57,7 @@ function scooterBody(k: Kit, stand: boolean) {
   k.limb(v(-0.29, by, bz), v(-0.19, by, bz), 0.02, 0.02, 6, DARK);
   k.limb(v(0.19, by, bz), v(0.29, by, bz), 0.02, 0.02, 6, DARK);
   k.box(0.03, 0.012, 0.05, 0.17, by + 0.01, bz + 0.03, GRAY); // brake lever
-  if (stand) k.limb(v(-0.075, top - 0.05, 0.05), v(-0.2, 0.0, 0.13), 0.01, 0.01, 4, GRAY);
+  if (stand) k.limb(v(-0.075, top - 0.05, 0.05), v(-0.2, 0.024, 0.13), 0.01, 0.01, 4, GRAY);
 }
 /** A wheel around (0, y, z) (the origin for the spinning wheel mesh). */
 function scooterWheel(k: Kit, y = 0, z = 0) {
@@ -174,9 +174,10 @@ export function createScooterMesh(): VehicleMesh {
   return {
     root,
     kind: "scooter",
-    set(x, y, z, yaw, lean, stand) {
-      root.position.set(x, y, z);
-      root.rotation.y = yaw;
+    set(x, y, z, yaw, lean, stand, _pitch = 0, slope = 0) {
+      // lying on its side: rest it on the bar end, not through the ground
+      root.position.set(x, y + (Math.abs(lean) > 1 ? 0.07 : 0), z);
+      root.rotation.set(slope, yaw, 0, "YXZ");
       leanG.rotation.z = lean;
       body.visible = !stand;
       bodyStand.visible = stand;
@@ -215,9 +216,9 @@ export function createSkateMesh(): VehicleMesh {
   return {
     root,
     kind: "skate",
-    set(x, y, z, yaw, lean, _stand, pitch = 0) {
+    set(x, y, z, yaw, lean, _stand, pitch = 0, slope = 0) {
       root.position.set(x, y, z);
-      root.rotation.y = yaw;
+      root.rotation.set(slope, yaw, 0, "YXZ");
       leanG.rotation.z = lean * 0.6; // the board tilts on its trucks less than the rider leans
       // pitch around the tail wheels (pop) or the nose wheels (landing nose-first), so the board never sinks
       // rotate about the ground contact o = (0, 0, oz): p' = R p + (o - R o)
@@ -246,7 +247,7 @@ export function createVehicleMesh(kind: Exclude<Vehicle, "none">): VehicleMesh {
   return {
     root: b.root,
     kind: "bike",
-    set: (x, y, z, yaw, lean, stand) => b.set(x, y, z, yaw, lean, stand),
+    set: (x, y, z, yaw, lean, stand, _pitch, slope) => b.set(x, y, z, yaw, lean, stand, slope),
     spin: (d) => b.spin(d),
     dispose: () => b.dispose(),
   };
