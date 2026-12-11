@@ -366,7 +366,10 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       const every = level > 0 ? 2 : q.shadowEvery;
       renderer.shadowMap.autoUpdate = false;
       if (frame++ % every === 0 || !sun.shadow.map) renderer.shadowMap.needsUpdate = true;
-      if (post) post.render(1 / 60);
+      // build every shader in the world early (the driver links them in the background), not when its first user comes into view
+      const warm = frame === 4 || frame === 300;
+      if (warm && !post) renderer.compile(scene, camera);
+      if (post) post.render(1 / 60, warm);
       else renderer.render(scene, camera);
     },
     resize(w, h) {

@@ -237,8 +237,9 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       else bloom?.setSize(W, H);
       bloomIn?.setSize(aw, ah);
     },
-    render(dt: number) {
+    render(dt: number, warm?: boolean) {
       renderer.setRenderTarget(rt);
+      if (warm) renderer.compile(scene, camera);
       renderer.render(scene, camera);
       if (aoOn && u.uAO.value > 0.001) {
         projInv.value.copy(camera.projectionMatrixInverse);
