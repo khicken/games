@@ -551,7 +551,7 @@ console.log(`  ${paths.length} paths`);
 // ---------------------------------------------------------------------------------------------
 // Pavement: real widths, then trimmed so no street, walk or drive runs through a wall (campus-pavement.mjs)
 for (const l of await fitWidths(paths, { ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) console.log("  " + l);
-for (const l of fitPavement(paths, buildings, { pip, bbox })) console.log("  " + l);
+for (const l of fitPavement(paths, buildings, { pip, bbox, areas })) console.log("  " + l);
 
 // ---------------------------------------------------------------------------------------------
 // Spatial indexes for placement checks

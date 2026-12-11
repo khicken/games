@@ -138,7 +138,9 @@ async function measure(paths, ll) {
 
 // ---------------------------------------------------------------------------------------------
 /** Mutates `paths` (moves points, splits, adds p.w = [left, right] half-widths per point). Returns log lines. */
-export function fitPavement(paths, buildings, { pip, bbox }) {
+export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
+  const hard = areas.filter((a) => a.kind === "plaza" || a.kind === "parking");
+  const open = (x, z) => hard.some((a) => pip(x, z, a.poly) && !(a.holes || []).some((h) => pip(x, z, h)));
   // walls a person would bump into: whole footprints, and not the parts held up in the air
   const solids = buildings.filter((b) => !(b.minHeight >= 2.5));
   const inside = (b, x, z) => pip(x, z, b.poly) && !(b.holes || []).some((h) => pip(x, z, h));
@@ -155,7 +157,20 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
   const St = segGrid();
   for (const p of paths) if (isStreet(p) && !bridge(p)) for (let i = 1; i < p.pts.length; i++) St.add({ ax: p.pts[i - 1][0], az: p.pts[i - 1][1], bx: p.pts[i][0], bz: p.pts[i][1], hw: p.width / 2 }, 14);
   const inStreet = (x, z, m = 0) => St.near(x, z).some((s) => dSeg(x, z, s) < s.hw + m);
-  const stat = { cutWall: 0, cutCurb: 0, slid: 0, narrowed: 0, moved: 0, walls: 0 };
+  // flights of stairs: no walk is drawn over the treads (it may reach the first 0.5 m at either end)
+  const Fl = segGrid(8);
+  for (const p of paths) if (p.kind === "steps") {
+    const L = p.pts.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p.pts[i - 1][0], q[1] - p.pts[i - 1][1]) : 0), 0);
+    let s = 0;
+    for (let i = 1; i < p.pts.length; i++) { const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], l = Math.hypot(bx - ax, bz - az); Fl.add({ ax, az, bx, bz, hw: p.width / 2, s, l, L }, 3); s += l; }
+  }
+  const onFlight = (x, z) => Fl.near(x, z).some((f) => {
+    const dx = f.bx - f.ax, dz = f.bz - f.az, t = f.l ? ((x - f.ax) * dx + (z - f.az) * dz) / f.l / f.l : 0;
+    if (t < 0 || t > 1) return false;
+    const s = f.s + t * f.l;
+    return s > 0.5 && s < f.L - 0.5 && Math.abs(-(x - f.ax) * dz + (z - f.az) * dx) / f.l < f.hw - 0.1;
+  });
+  const stat = { cutStairs: 0, cutWall: 0, cutCurb: 0, slid: 0, narrowed: 0, moved: 0, walls: 0 };
 
   // --- b: walks along a street go outside its curb
   for (const p of paths) {
@@ -189,7 +204,7 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
     // class of each point: 0 gone (inside a wall, or a walk on the street), 1 drawn, 2 crossing on the street
     let hit = false;
     const cl = pts.map(([x, z]) => {
-      if (!street && p.kind !== "steps" && (inBld(x, z) || (walk && inAdd(x, z)))) { hit = true; return 0; }
+      if (!street && p.kind !== "steps" && (inBld(x, z) || (walk && (inAdd(x, z) || onFlight(x, z))))) { hit = true; return 0; }
       if (walk && inStreet(x, z, 0.1)) { hit = true; return 3; }
       if (cross) { if (inStreet(x, z, 0.1)) return 2; hit = true; }
       return 1;
@@ -263,6 +278,29 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
       stat.walls++;
     }
   }
+  // --- stairs: a paved link from each end to the walk it belongs to, where trimming or the map left a gap
+  const links = [];
+  let lone = [];
+  {
+    const R = segGrid(8);
+    for (const p of paths) if (p.kind !== "rail" && !bridge(p)) for (let i = 1; i < p.pts.length; i++) R.add({ ax: p.pts[i - 1][0], az: p.pts[i - 1][1], bx: p.pts[i][0], bz: p.pts[i][1], p, hw: p.w ? Math.min(p.w[i * 2 - 2], p.w[i * 2 - 1], p.w[i * 2], p.w[i * 2 + 1]) : p.width / 2 }, 8);
+    for (const p of paths) if (p.kind === "steps") for (const top of [0, 1]) {
+      const e = top ? p.pts.at(-1) : p.pts[0], b = top ? p.pts.at(-2) : p.pts[1], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, ux = (e[0] - b[0]) / l, uz = (e[1] - b[1]) / l;
+      const x = e[0] + ux * 0.5, z = e[1] + uz * 0.5;
+      if (R.near(x, z).some((s) => s.p !== p && dSeg(x, z, s) < s.hw) || open(x, z) || inBld(e[0] + ux, e[1] + uz) || inBld(e[0], e[1]) || inAdd(x, z)) continue;
+      let best = null, bd = 7.5;
+      for (const s of R.near(x, z)) {
+        if (s.p === p) continue;
+        const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))), q = [s.ax + dx * t, s.az + dz * t], d = Math.hypot(q[0] - x, q[1] - z) - s.hw;
+        const back = (q[0] - e[0]) * ux + (q[1] - e[1]) * uz < -0.3 && Math.abs(-(q[0] - e[0]) * uz + (q[1] - e[1]) * ux) < p.width / 2 + 0.6; // never back under the flight
+        if (d < bd && !back) (bd = d), (best = q);
+      }
+      if (best && !inBld((best[0] + e[0]) / 2, (best[1] + e[1]) / 2)) links.push({ pts: [[e[0], e[1]], best], width: Math.max(1.5, p.width), kind: "footway", _f: 0, _t: {} });
+      else lone.push(e.map(Math.round).join(","));
+    }
+    paths.push(...links);
+  }
+
   // --- one street mapped as several ways of different widths: the widths blend over 14 m instead of jumping
   const ends = new Map();
   for (const p of paths) if (isStreet(p) && !bridge(p)) for (const e of [0, 1]) {
@@ -287,7 +325,7 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
     p.w = keep.w;
     blended++;
   }
-  return [`pavement: ${blended} street pieces blend into a neighbour of another width`, `pavement fitted: ${stat.moved} walks moved outside a curb, ${stat.cutCurb} walk ends cut at a curb, ${stat.cutWall} pieces cut at walls, ${stat.walls} ways trimmed along walls (${stat.slid} points slid, ${stat.narrowed} narrowed)`];
+  return [`stairs: ${links.length} links paved to the nearest walk; no walk within 7.5 m of ${lone.length} ends: ${lone.join(" ")}`, `pavement: ${blended} street pieces blend into a neighbour of another width`, `pavement fitted: ${stat.moved} walks moved outside a curb, ${stat.cutCurb} walk ends cut at a curb, ${stat.cutWall} pieces cut at walls, ${stat.walls} ways trimmed along walls (${stat.slid} points slid, ${stat.narrowed} narrowed)`];
 }
 
 /** Moves street furniture off the streets, walks and stairs it stands on (to the nearest clear spot within 4 m). */

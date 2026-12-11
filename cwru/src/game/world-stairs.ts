@@ -145,6 +145,10 @@ type Poly = ReturnType<typeof polyline>;
 
 interface Flight { segs: Seg[]; hw: number; sR: Float64Array; N: number; y0: number; r: number; fromS: number; toS: number; L: number }
 
+/** Paving between a flight's end and the walk: a strip hw wide to each side, running PAD_L out along (ux, uz); heights 3 across. */
+interface Pad { x: number; z: number; ux: number; uz: number; hw: number; h: number[] }
+const PAD_L = 1, PAD_N = 4, PAD_LIFT = 0.072; // a hair above the walk's ribbon (world-paths.ts)
+
 export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo[]): Stairs {
   const group = new THREE.Group();
   group.name = "stairs";
@@ -155,6 +159,7 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
   const built = new Set<number>();
   const flights: Stairs["flights"] = [];
   const signs: { x: number; z: number; y: number; yaw: number; text: string; sub: string }[] = [];
+  const pads: Pad[] = [], padGrid = new Map<number, Pad[]>();
   const discs: { x: number; z: number; r: number; y: number }[] = [];
 
   for (const st of info) {
@@ -184,6 +189,11 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       f = profile(pl);
     }
     const n = f.length, ds = pl.L / (n - 1);
+    // the foot starts at the walk's own level (its middle), not at the high side of a cross slope
+    for (let i = 0; i < n && i * ds < 0.6; i++) {
+      const c = pl.at(i * ds), k = (i * ds) / 0.6;
+      f[i] = Math.min(f[i], (terrain.at(c.x, c.z) + 0.035) * (1 - k) + f[i] * k);
+    }
     for (let i = 1; i < n; i++) f[i] = Math.max(f[i], f[i - 1]); // monotone uphill
     const y0 = f[0], R = f[n - 1] - y0;
     if (R < 0.1) continue; // the terrain lost these few steps: the flat ribbon stays
@@ -286,8 +296,13 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       if (k === N) {
         // back face at the very top
         const e = pl.at(b);
-        const l = [e.x + e.nx * (hw + WALL_T), e.z + e.nz * (hw + WALL_T)], rr = [e.x - e.nx * (hw + WALL_T), e.z - e.nz * (hw + WALL_T)];
-        body.quad([l[0], Math.min(groundUnder(l[0], l[1]), y - 0.2), l[1]], [rr[0], Math.min(groundUnder(rr[0], rr[1]), y - 0.2), rr[1]], [rr[0], y + wallH, rr[1]], [l[0], y + wallH, l[1]], cW);
+        const at = (o: number) => [e.x + e.nx * o, e.z + e.nz * o], l = at(hw), rr = at(-hw);
+        body.quad([l[0], Math.min(groundUnder(l[0], l[1]), y - 0.2), l[1]], [rr[0], Math.min(groundUnder(rr[0], rr[1]), y - 0.2), rr[1]], [rr[0], y, rr[1]], [l[0], y, l[1]], cR);
+        for (const side of [1, -1]) {
+          if (innerSkip(b, side)) continue;
+          const i = at(hw * side), o = at((hw + WALL_T) * side);
+          body.quad([i[0], Math.min(groundUnder(i[0], i[1]), y - 0.2), i[1]], [o[0], Math.min(groundUnder(o[0], o[1]), y - 0.2), o[1]], [o[0], y + wallH, o[1]], [i[0], y + wallH, i[1]], cW);
+        }
       }
       // covered: a pitched timber roof stepping up with the treads
       if (covered) {
@@ -411,6 +426,30 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
           const off = (hw + WALL_T * 0.5) * side;
           body.post(c.x + c.nx * off, c.z + c.nz * off, y + wallH, y + 2.3, 0.16, C_TIMBER);
         }
+      }
+    }
+    // landing pads: from each end the paving eases from the tread down (or up) to the walk it meets
+    for (const top of [false, true]) {
+      const e = pl.at(top ? pl.L : 0), d = top ? 1 : -1, y = yT(top ? N : 0), ux = e.tx * d, uz = e.tz * d;
+      const p: Pad = { x: e.x, z: e.z, ux, uz, hw, h: [] };
+      for (let a = 0; a <= PAD_N; a++) for (let b = -1; b <= 1; b++) {
+        const s = (a / PAD_N) * PAD_L, gx = e.x + ux * s - uz * hw * b, gz = e.z + uz * s + ux * hw * b, g = terrain.at(gx, gz) + PAD_LIFT, k = a / PAD_N;
+        p.h.push(a === 0 ? Math.max(y, g) : Math.max(g, y + (g - y) * k * k * (3 - 2 * k)));
+      }
+      // first row: level with the tread unless the ground pokes out of it
+      pads.push(p);
+      const P = (a: number, b: number) => { const s = (a / PAD_N) * PAD_L; return [e.x + ux * s - uz * hw * b, p.h[a * 3 + b + 1], e.z + uz * s + ux * hw * b]; };
+      for (let a = 0; a < PAD_N; a++) {
+        for (let b = -1; b < 1; b++) body.quad(P(a, b), P(a + 1, b), P(a + 1, b + 1), P(a, b + 1), cT, true);
+        for (const b of [-1, 1]) { const u = P(a, b), v = P(a + 1, b); body.quad([u[0], u[1] - 0.45, u[2]], [v[0], v[1] - 0.45, v[2]], v, u, cR); }
+      }
+      const u = P(PAD_N, -1), v = P(PAD_N, 1);
+      body.quad([u[0], u[1] - 0.4, u[2]], [v[0], v[1] - 0.4, v[2]], v, u, cR);
+      const R = hw + PAD_L;
+      for (let i = Math.floor((e.x - R) / CELL); i <= Math.floor((e.x + R) / CELL); i++) for (let j = Math.floor((e.z - R) / CELL); j <= Math.floor((e.z + R) / CELL); j++) {
+        const kk = key(i, j), l = padGrid.get(kk);
+        if (l) l.push(p);
+        else padGrid.set(kk, [p]);
       }
     }
     // runtime lookup
@@ -555,6 +594,16 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
         if (bestD[fi] > fl.hw) continue;
         const h = treadY(fl, bestS[fi]);
         if (!(h <= y)) y = h;
+      }
+      if (Number.isNaN(y)) {
+        const l = padGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+        if (l) for (const p of l) {
+          const dx = x - p.x, dz = z - p.z, s = dx * p.ux + dz * p.uz, o = (-dx * p.uz + dz * p.ux) / p.hw;
+          if (s < -0.03 || s > PAD_L || o < -1 || o > 1) continue;
+          const a = Math.min(PAD_N - 1, Math.max(0, Math.floor((s / PAD_L) * PAD_N))), fa = Math.max(0, (s / PAD_L) * PAD_N - a), b = o < 0 ? 0 : 1, fb = o + 1 - b, i = a * 3 + b;
+          const h = (p.h[i] * (1 - fb) + p.h[i + 1] * fb) * (1 - fa) + (p.h[i + 3] * (1 - fb) + p.h[i + 4] * fb) * fa;
+          if (!(h <= y)) y = h;
+        }
       }
       // landing decks (only off the flights' own strips)
       if (Number.isNaN(y)) for (const d of discs) if (Math.abs(x - d.x) < d.r && Math.abs(z - d.z) < d.r && Math.hypot(x - d.x, z - d.z) < d.r) return d.y;
