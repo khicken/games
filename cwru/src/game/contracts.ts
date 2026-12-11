@@ -241,8 +241,9 @@ export interface InputState {
   menu: boolean; // Esc pressed this frame
   device: "keyboard" | "gamepad" | "touch";
   // Activities (bike, Spartan Dash, tag, nearby chat). Optional so older constructors still type-check.
-  bike?: boolean; // B / R3 pressed this frame: summon, mount or get off the bike
-  board?: boolean; // K / LB pressed this frame: skateboard on (drop it and hop on) or off (pick it up)
+  interactHeld?: boolean; // E is down (hold it with nothing in front of you to call a bike or skateboard)
+  bike?: boolean; // call the bike this frame (from the ride menu, not a key)
+  board?: boolean; // call the skateboard this frame (from the ride menu, not a key)
   bell?: boolean; // Q / L3 pressed this frame: ring the bike bell
   tag?: boolean; // T / D-pad left pressed this frame: challenge, accept or join a tag game
   no?: boolean; // N / D-pad down pressed this frame: "Not now" on a tag invite
@@ -250,7 +251,7 @@ export interface InputState {
   nearChat?: boolean; // "/" pressed this frame: UI opens the chat box in nearby mode
 }
 
-export type TouchButton = "jump" | "primary" | "guard" | "interact" | "grab" | "run" | "crawl" | "bike" | "board" | "bell" | "tag" | "no" | "giveUp";
+export type TouchButton = "jump" | "primary" | "guard" | "interact" | "grab" | "run" | "crawl" | "bell" | "tag" | "no" | "giveUp";
 
 export interface Input {
   readonly state: InputState;
@@ -621,8 +622,9 @@ export interface ActivityHud {
     result: string | null; // "Alex was it at the end"
     won: boolean | null;
   } | null;
-  // Key chips for what can be done right now ("B Bike", "T Tag Alex").
-  chips: { key: string; label: string }[];
+  // Key chips for what can be done right now ("Hold E  Ride", "T Tag Alex"). act: what a tap on it does (touch).
+  chips: { key: string; label: string; act?: "ride" | "off" | "bell" | "tag" | "hold" }[];
+  ride?: { open: boolean; pick: "bike" | "skate" }; // the hold-E "call a ride" pick
   hold?: number; // 0..1 hold-to-give-up / hold-to-leave-tag progress
 }
 
@@ -630,6 +632,7 @@ export interface ActivityHud {
 export type ActivityCmd =
   | { t: "bike" }
   | { t: "board" }
+  | { t: "rideMenu" } // touch: open / close the bike-or-skateboard pick
   | { t: "tagAccept" }
   | { t: "tagDecline" }
   | { t: "dashStart" }

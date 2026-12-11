@@ -60,6 +60,23 @@ const tp = (p, x, z, yaw) =>
     window.__cwru.cam.snap(yaw, 0.25);
   }, [x, z, yaw]);
 
+// call a ride the way a player does: hold E with nothing in front, push toward the one you want, let go.
+// Something in front (a person, a bench)? Then E is theirs, so use the touch button's route instead.
+const call = async (p, kind) => {
+  if (await W(p, () => !!window.__cwru.ix.now)) {
+    await W(p, (k) => window.__cwru.game.act({ t: k === "bike" ? "bike" : "board" }), kind);
+    return false;
+  }
+  await p.page.keyboard.down("e");
+  await sleep(550);
+  const k = kind === "bike" ? "a" : "d";
+  await p.page.keyboard.down(k);
+  await sleep(150);
+  await p.page.keyboard.up(k);
+  await p.page.keyboard.up("e");
+  return true;
+};
+
 const room = "act-" + Math.random().toString(36).slice(2, 7);
 const A = await player("Alice", room);
 const B = await player("Bob", room);
@@ -109,12 +126,28 @@ const runV = Math.hypot(s1.x - s0.x, s1.z - s0.z) / 2.5;
 await tp(A, sp.x, sp.z, open.yaw);
 await sleep(400);
 
+// E with nothing in front: a tap does nothing, a hold opens the bike-or-skateboard pick; B is retired
+await W(A, ([x, z, yaw]) => {
+  // a clear spot: step along the open heading until E has no target
+  window.__cwru.player.teleport(x - Math.sin(yaw) * 12, z - Math.cos(yaw) * 12, yaw);
+  window.__cwru.cam.snap(yaw, 0.25);
+}, [sp.x, sp.z, open.yaw]);
+await sleep(500);
 await key(A, "b");
+await key(A, "k");
+await key(A, "e");
+await sleep(1500);
+check("B, K and a tap of E call nothing", !(await state(A)).riding && (await W(A, () => window.__cwru.bikes.hud().kind)) === "none");
+await A.page.keyboard.down("e");
+await sleep(600);
+check("holding E with nothing in front opens the ride pick", (await A.page.locator("[data-ride-pick]").count()) === 1, JSON.stringify(await W(A, () => window.__cwru.ix.now && window.__cwru.ix.now.label)));
+await shot(A, "bike-0-ride-pick");
+await A.page.keyboard.up("e");
 await sleep(400);
 await shot(A, "bike-1-summon");
 await sleep(2200);
 let sa = await state(A);
-check("B summons the bike and you get on", sa.riding, `anim=${sa.anim}`);
+check("letting go calls the bike and you get on", sa.riding && (await W(A, () => window.__cwru.player.vehicle)) === "bike", `anim=${sa.anim}`);
 await shot(A, "bike-2-mounted");
 
 // remote sees the bike (B stands ~5 m away, looking at A)
@@ -196,10 +229,10 @@ await shot(A, "bike-5-wall");
 if (crashed) await sleep(2500);
 // get off
 sa = await state(A);
-if (sa.riding) await key(A, "b");
+if (sa.riding) await key(A, "e");
 await sleep(400);
 sa = await state(A);
-check("B gets off", !sa.riding);
+check("E gets off", !sa.riding);
 
 // ---------------- 1b. Racks, e-scooter, skateboard ----------------
 const rshot = (p, n) => p.page.screenshot({ path: `${RIDE}/${n}.png` });
@@ -236,7 +269,7 @@ await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + 0.5, 0.
 await sleep(900);
 await rshot(A, "rack-1-bikes");
 const bikeFree0 = await filled(br.i);
-check("bike rack shows the E Take bike prompt", /Take bike/i.test(await promptText()), `free ${bikeFree0}/${br.n}`);
+check("bike rack shows the E Ride bike prompt", /Ride bike/i.test(await promptText()), `free ${bikeFree0}/${br.n}`);
 // double-tapped E: the second press must not dock it straight back
 await key(A, "e");
 await sleep(120);
@@ -375,12 +408,12 @@ await sleep(400);
       window.__cwru.cam.snap(0, 0.3);
     }, [deck.x, deck.z, deck.f]);
     await sleep(600);
-    await key(A, "b");
+    await call(A, "bike");
     await sleep(2800);
     const s = await state(A);
     check("calling the bike on a raised floor keeps you on it", s.riding && Math.abs(s.y - deck.f) < 0.35, `floor ${deck.f.toFixed(2)}, y ${s.y.toFixed(2)}, riding ${s.riding}`);
     await rshot(A, "bike-on-deck");
-    if (s.riding) await key(A, "b");
+    if (s.riding) await key(A, "e");
     await sleep(400);
   }
 }
@@ -388,10 +421,10 @@ await sleep(400);
 // skateboard
 await tp(A, sp.x, sp.z, open.yaw);
 await sleep(300);
-await key(A, "k");
+await call(A, "skate");
 await sleep(500);
 sa = await W(A, () => ({ riding: window.__cwru.player.riding, veh: window.__cwru.player.vehicle, anim: window.__cwru.player.state.anim }));
-check("K summons the skateboard and you ride it", sa.riding && sa.veh === "skate", JSON.stringify(sa));
+check("hold E, D, let go: the skateboard, and you ride it", sa.riding && sa.veh === "skate", JSON.stringify(sa));
 check("the parked scooter went back to its dock", (await filled(sr.i)) === scFree0, `dock ${await filled(sr.i)}/${sr.n}`);
 await W(A, () => window.__cwru.cam.snap(window.__cwru.player.state.yaw + Math.PI / 2, 0.12));
 await sleep(700);
@@ -448,10 +481,96 @@ for (let i = 0; i < 12; i++) {
 await A.page.keyboard.up("w");
 check("Space ollies: you leave the ground and the board comes with you", maxUp > 0.2 && Math.abs(boardUp - maxUp) < 0.05, `peak ${maxUp.toFixed(2)} m, board ${boardUp.toFixed(2)} m`);
 await sleep(1200);
-await key(A, "k");
+await key(A, "e");
 await sleep(400);
 sa = await W(A, () => ({ riding: window.__cwru.player.riding, kind: window.__cwru.bikes.hud().kind }));
-check("K picks the board up", !sa.riding && sa.kind === "none", JSON.stringify(sa));
+check("E picks the board up", !sa.riding && sa.kind === "none", JSON.stringify(sa));
+
+// ---------------- 1c. E: one target, the one you face ----------------
+{
+  // park a bike 1.6 m out from a door, stand between the two: facing the door E says Enter, facing the bike E says Ride
+  const D = await W(A, () => {
+    const { interiors, world, player } = window.__cwru;
+    const v = player.position.clone();
+    for (const d of interiors.doors()) {
+      const x = d.x + d.nx * 1.3, z = d.z + d.nz * 1.3;
+      v.set(x, d.y + 0.1, z);
+      if (!world.collide(v, 0.5, 1.6) && Math.abs(world.floorAt(x, z, d.y + 0.4, 0.3) - d.y) < 0.15) return d;
+    }
+    return null;
+  });
+  if (!D) check("found a door to test E at", false);
+  else {
+    const inYaw = Math.atan2(D.nx, D.nz); // facing the door
+    await W(A, ([x, z, yaw, y]) => {
+      window.__cwru.player.teleport(x, z, yaw, y);
+      window.__cwru.cam.snap(yaw, 0.2);
+      window.__cwru.game.act({ t: "bike" });
+    }, [D.x + D.nx * 2.2, D.z + D.nz * 2.2, inYaw, D.y]);
+    await sleep(2600);
+    const rode = (await state(A)).riding;
+    await key(A, "e"); // E by a door while riding gets off, it does not go in
+    await sleep(500);
+    const s = await W(A, () => ({ riding: window.__cwru.player.riding, inside: window.__cwru.interiors.inside, off: window.__cwru.ix.now?.label ?? "" }));
+    check("E on a bike by a door gets off and stays outside", rode && !s.riding && !s.inside, JSON.stringify(s));
+    const face = async (yaw) => {
+      await W(A, ([x, z, yaw, y]) => {
+        window.__cwru.player.teleport(x, z, yaw, y);
+        window.__cwru.cam.snap(yaw, 0.2);
+      }, [D.x + D.nx * 1.3, D.z + D.nz * 1.3, yaw, D.y]);
+      await sleep(500);
+      return W(A, () => window.__cwru.ix.now?.label ?? "");
+    };
+    const a = await face(inYaw), away = await face(inYaw + Math.PI);
+    check("E picks the door or the bike by which one you face", /^Enter/.test(a) && /bike/.test(away), `${a} / ${away}`);
+    await shot(A, "e-1-bike-by-door");
+  }
+}
+
+// ---------------- 1d. Jab on the move ----------------
+// Real player code, stepped at 60 fps outside the render loop, so the distances are exact.
+{
+  const j = await W(A, ([sx, sz, yaw]) => {
+    const { player } = window.__cwru;
+    const legs = [];
+    player.avatar.root.traverse((o) => o.isSkinnedMesh && legs.push(...o.skeleton.bones));
+    // a clear straight 12 m: step along until a plain walk covers its full distance
+    let ox = sx, oz = sz;
+    const run = ({ run = false, jabs = [], T = 2, stopAt = 99 }) => {
+      player.teleport(ox, oz, yaw);
+      let at = null, max = 0, feet = 0, n = 0, prev = null;
+      for (let i = 0; i < T * 60; i++) {
+        const t = i / 60;
+        const I = { moveX: 0, moveY: t < stopAt ? 1 : 0, run, jump: false, crawl: player.crawling, primary: jabs.some((x) => Math.abs(x - t) < 1 / 120), guard: false, interact: false, grab: false, lookX: 0, lookY: 0, zoom: 0, emote: null, map: false, chat: false, menu: false, device: "keyboard" };
+        player.update(1 / 60, I, yaw);
+        max = Math.max(max, player.state.speed);
+        if (t >= stopAt && !at) at = { x: player.state.x, z: player.state.z };
+        if (player.state.anim === "jab") {
+          // how much the joints move while the jab plays: frozen legs barely do
+          const now = legs.map((b) => b.quaternion.x);
+          if (prev) { feet += now.reduce((s, v, k) => s + Math.abs(v - prev[k]), 0); n++; }
+          prev = now;
+        } else prev = null;
+      }
+      const s = player.state;
+      return { d: Math.hypot(s.x - ox, s.z - oz), max, after: at ? Math.hypot(s.x - at.x, s.z - at.z) : 0, legs: n ? feet / n : 0 };
+    };
+    for (let k = 0; k < 20; k++) {
+      ox = sx - Math.sin(yaw) * k * 2;
+      oz = sz - Math.cos(yaw) * k * 2;
+      if (run({ run: true }).d > 8) break;
+    }
+    const many = [0.5, 0.75, 1, 1.25, 1.5, 1.75];
+    return { walk: run({}), walkJab: run({ jabs: many }), sprint: run({ run: true }), sprintJab: run({ run: true, jabs: many }), still: run({ jabs: many, stopAt: 0 }), stop: run({ run: true, jabs: [1], stopAt: 1.1 }) };
+  }, [sp.x, sp.z, open.yaw]);
+  const r = (n) => n.toFixed(2);
+  check("jabbing while walking: no burst, only slightly slower", j.walk.d > 3 && j.walkJab.d < j.walk.d && j.walkJab.d > j.walk.d * 0.75 && j.walkJab.max <= j.walk.max + 0.05, `${r(j.walk.d)} m without, ${r(j.walkJab.d)} m with six jabs`);
+  check("jabbing while sprinting: the same", j.sprint.d > 8 && j.sprintJab.d < j.sprint.d && j.sprintJab.d > j.sprint.d * 0.75 && j.sprintJab.max <= j.sprint.max + 0.05, `${r(j.sprint.d)} m without, ${r(j.sprintJab.d)} m with`);
+  check("jabbing while standing still does not move you", j.still.d < 0.02, `${r(j.still.d)} m`);
+  check("letting go of W mid-jab stops you", j.sprint.d > 8 && j.stop.after < 0.75, `${r(j.stop.after)} m to stop from a sprint`);
+  check("the legs keep stepping during a jab on the move", j.walkJab.legs > j.still.legs * 1.15, `joint motion ${j.walkJab.legs.toFixed(3)} moving, ${j.still.legs.toFixed(3)} still`);
+  await tp(A, sp.x, sp.z, open.yaw);
+}
 
 // ---------------- 2. Spartan Dash ----------------
 const dashInfo = await W(A, () => ({ pad: window.__cwru.dash.pad, cps: window.__cwru.dash.checkpoints }));
