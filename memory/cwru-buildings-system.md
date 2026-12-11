@@ -61,3 +61,9 @@ Only three.js is used. Roofs and caps already go through earcut, which is inside
 | Polygon clipping and offset | clipper2-ts 3.0 (BSL, 1.6 MB), martinez 0.9 (MIT, 50 KB), polygon-clipping 0.15 (2023), polyclip-ts 0.16 | Left. Our `offset` and `wings` pass the audit on every footprint. If one ever fails, take martinez at build time |
 | Cutting solids | three-bvh-csg 0.0 | Left. Windows are drawn on walls, so nothing needs cutting; it also breaks merged meshes |
 | General geometry | @flatten-js/core 1.7 (1.4 MB) | Left. Too big for what we would use |
+
+## What is still wrong
+- 22 small named things are still the general model (booths, dugouts, the Skywalk, info kiosks, sheds).
+- Rows marked `sure: "guess"` were never seen: the VA buildings, Library Lofts' wall colours, Pentecostal and Mount
+  Zion churches, Michaelangelo's, Cornell Medical. Look at them first next time.
+- Red brick rows still read darker and redder than the photos at noon; tints near #d49c88 would be closer.
