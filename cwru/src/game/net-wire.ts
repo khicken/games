@@ -130,8 +130,8 @@ export const sameLook = (a: AvatarLook, b: AvatarLook) => {
 };
 
 // v: protocol version. ago: unused (older clients sort by it).
-// cv: "Case-verified" badge. Self-reported: anyone can send true, so it is cosmetic only and never gates anything.
-export type Hello = { v: number; name: string; look: AvatarLook; ago: number; cv?: boolean };
+// (Older clients also send a "cv" flag, a badge that no longer exists: it is dropped here like any unknown field.)
+export type Hello = { v: number; name: string; look: AvatarLook; ago: number };
 export const PROTOCOL = 1;
 
 export function cleanHello(raw: unknown, maxAgo: number): Hello | null {
@@ -142,7 +142,6 @@ export function cleanHello(raw: unknown, maxAgo: number): Hello | null {
     name: cleanName(typeof h.name === "string" ? h.name : ""),
     look: cleanLook(h.look),
     ago: num(h.ago, 0, maxAgo, 0),
-    cv: h.cv === true,
   };
 }
 
@@ -176,7 +175,7 @@ export function cleanEvent(raw: unknown): NetEvent | null {
       return { t: "catch", seq, owner: e.owner };
     }
     case "look":
-      return { t: "look", look: cleanLook(e.look), name: cleanName(typeof e.name === "string" ? e.name : ""), cv: e.cv === true };
+      return { t: "look", look: cleanLook(e.look), name: cleanName(typeof e.name === "string" ? e.name : "") };
     case "near": {
       const text = cleanChat(typeof e.text === "string" ? e.text : "");
       return text ? { t: "near", text } : null;

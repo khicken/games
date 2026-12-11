@@ -10,7 +10,6 @@ import type { Backdrop } from "@/game/game";
 import { loadFaces } from "@/game/type";
 import { playUi, setMasterVolume } from "@/game/audio";
 import { Activities } from "./activities";
-import { AUTH_ON, CaseAccount, CaseSignIn, LockedCard, fetchMe, gameNameFor, signOutServer, type CaseUser } from "./auth";
 import { onLoadProgress } from "@/game/loading";
 import { BigMap } from "./bigmap";
 import { Chat } from "./chat";
@@ -34,7 +33,7 @@ export type StartBackdrop = (host: HTMLElement) => Promise<Backdrop>;
 // Optional extras a game may implement beyond the contract (settings the contract has no setter for).
 type GameExtras = { setSensitivity?: (s: number) => void; setInvertY?: (on: boolean) => void };
 
-type Overlay = "pause" | "map" | "wardrobe" | "controls" | "signin" | null;
+type Overlay = "pause" | "map" | "wardrobe" | "controls" | null;
 
 const TIPS = [
   "Press E near a squirrel to feed it",
@@ -56,19 +55,12 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [titleWardrobe, setTitleWardrobe] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [online, setOnline] = useState<number | null>(null);
   const [campus, setCampus] = useState<CampusData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [bd, setBd] = useState<Backdrop | null>(null);
   const [shot, setShot] = useState(0);
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
   const touch = useIsTouch();
-  // Case sign-in (only when NEXT_PUBLIC_GOOGLE_CLIENT_ID is set; otherwise everyone is a guest and every door opens)
-  const [user, setUser] = useState<CaseUser | null>(null);
-  const [titleSignIn, setTitleSignIn] = useState(false);
-  const [signInReason, setSignInReason] = useState<string | null>(null);
-  const [locked, setLocked] = useState<string | null>(null);
-  const caseOpts = () => ({ verified: !!userRef.current, caseCard: !AUTH_ON || !!userRef.current });
 
   const host = useRef<HTMLDivElement>(null);
   const bgHost = useRef<HTMLDivElement>(null);
@@ -80,8 +72,6 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   overlayRef.current = overlay;
   const chatRef = useRef(false);
   chatRef.current = chatOpen;
-  const userRef = useRef<CaseUser | null>(null);
-  userRef.current = user;
 
   // Load prefs, URL room, quality, campus map.
   useEffect(() => {
@@ -94,29 +84,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     if (r && cleanRoom(r).length >= 4) setTestWorld(cleanRoom(r));
     setReady(true);
     void loadCampus().then(setCampus);
-    if (AUTH_ON) void fetchMe().then((u) => u && setUser(u));
   }, []);
-
-  // Signing in or out mid-game: doors and the badge follow at once.
-  useEffect(() => {
-    game.current?.setCase?.(caseOpts());
-    if (user) setLocked(null);
-  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Esc closes the title screen's sign-in sheet (in game, the overlay handler does it).
-  useEffect(() => {
-    if (!titleSignIn) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && (playUi("close"), setTitleSignIn(false));
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [titleSignIn]);
-
-  // A locked-door note fades on its own.
-  useEffect(() => {
-    if (!locked) return;
-    const t = setTimeout(() => setLocked(null), 10000);
-    return () => clearTimeout(t);
-  }, [locked]);
 
   const look: AvatarLook = sanitizeLook(prefs.look ?? FALLBACK_LOOK, prefs.level, prefs.unlocked);
   const quality = prefs.quality ?? auto;
@@ -136,7 +104,6 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
         setBd(x);
         poll = window.setInterval(() => {
           setShot(x.shot());
-          if (x.online) setOnline(x.online());
         }, 400);
       })
       .catch(() => {});
@@ -179,7 +146,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     if (screen !== "loading" || !host.current) return;
     let alive = true;
     let g: Game | null = null;
-    const opts: GameOptions = { name: prefs.name, look, quality, testWorld: testWorld ?? undefined, ...caseOpts() };
+    const opts: GameOptions = { name: prefs.name, look, quality, testWorld: testWorld ?? undefined };
     setError(null);
     const el = host.current;
     loadFaces()
@@ -217,12 +184,6 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
           open(overlayRef.current ? null : "pause");
         };
         gm.onMap = () => open(overlayRef.current === "map" ? null : "map");
-        gm.setCase?.(caseOpts()); // in case sign-in finished while the campus loaded
-        gm.onLocked = (b) => {
-          if (overlayRef.current) return;
-          unlockPointer(); // free the mouse so the Sign in button can be clicked
-          setLocked(b);
-        };
         setScreen("game");
       })
       .catch((e) => {
@@ -259,31 +220,8 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     setOverlay(null);
     setChatOpen(false);
     setHud(null);
-    setLocked(null);
     setScreen("title");
   }, []);
-
-  const signedIn = (u: CaseUser) => {
-    setUser(u);
-    // Your display name defaults to your Google name (still editable in Customize)
-    const n = gameNameFor(u);
-    const next = savePrefs({ name: n });
-    setPrefs(next);
-    game.current?.setLook(sanitizeLook(next.look ?? FALLBACK_LOOK, next.level, next.unlocked), n);
-    game.current?.setCase?.({ verified: true, caseCard: true });
-    playUi("join");
-  };
-  const signOut = () => {
-    setUser(null);
-    void signOutServer();
-    game.current?.setCase?.({ verified: false, caseCard: !AUTH_ON });
-  };
-  const askSignIn = (reason: string | null) => {
-    setSignInReason(reason);
-    setLocked(null);
-    if (screen === "game") open("signin");
-    else (playUi("open"), setTitleSignIn(true));
-  };
 
   const applySettings = (p: SettingsPatch) => {
     const next = savePrefs(p);
@@ -364,7 +302,6 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
         <Title
           prefs={prefs}
           auto={auto}
-          online={online}
           backdrop={bd}
           shot={shot}
           onPlay={play}
@@ -373,18 +310,6 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
           onPlayAt={(id) => {
             travelTo.current = id;
             play();
-          }}
-          modal={titleSignIn}
-          account={AUTH_ON ? <CaseAccount user={user} onSignIn={() => askSignIn(null)} onSignOut={signOut} /> : undefined}
-        />
-      )}
-      {titleSignIn && screen === "title" && (
-        <CaseSignIn
-          reason={signInReason}
-          onClose={() => (playUi("close"), setTitleSignIn(false))}
-          onSignedIn={(u) => {
-            signedIn(u);
-            setTitleSignIn(false);
           }}
         />
       )}
@@ -433,6 +358,9 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
       {inGame && g && overlay === "pause" && (
         <PauseMenu
           hud={hud}
+          game={g}
+          device={touch && hud.device === "keyboard" ? "touch" : hud.device}
+          campus={campus}
           prefs={prefs}
           auto={auto}
           onResume={() => open(null)}
@@ -441,23 +369,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
           onMap={() => open("map")}
           onDash={g.act ? () => (open(null), g.act?.({ t: "dashStart" })) : undefined}
           onLeave={leave}
-          account={AUTH_ON ? <CaseAccount user={user} onSignIn={() => askSignIn(null)} onSignOut={signOut} /> : undefined}
         />
-      )}
-      {inGame && overlay === "signin" && (
-        <CaseSignIn
-          reason={signInReason}
-          onClose={() => open(null)}
-          onSignedIn={(u) => {
-            signedIn(u);
-            open(null);
-          }}
-        />
-      )}
-      {inGame && locked && !overlay && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[max(7.5rem,calc(env(safe-area-inset-bottom)+7rem))] z-20 flex justify-center px-[1rem]">
-          <LockedCard building={locked} onSignIn={() => askSignIn(`${locked} needs a CaseCard.`)} onClose={() => setLocked(null)} />
-        </div>
       )}
       {inGame && overlay === "controls" && <ControlsSheet device={hud.device} onClose={() => open(null)} />}
       {inGame && g && overlay === "map" && <BigMap hud={hud} data={campus} onClose={() => open(null)} onTravel={(id) => g.travel(id)} />}
@@ -512,10 +424,10 @@ function Hud({
   const busy = !!overlay;
   const top = "top-[max(1.4rem,env(safe-area-inset-top))]";
   return (
-    <div className={cx("pointer-events-none absolute inset-0 z-10 transition-opacity duration-300", busy && "opacity-0")}>
+    <div inert={busy} className={cx("pointer-events-none absolute inset-0 z-10 transition-opacity duration-300", busy && "opacity-0")}>
       {/* Top-left: minimap, zone, quest line */}
       <div className={cx("pointer-events-auto absolute", top, touch ? "left-[max(.9rem,env(safe-area-inset-left))]" : "left-[max(1.6rem,env(safe-area-inset-left))]")}>
-        <MapCluster hud={h} data={campus} onMap={() => open("map")} small={touch} />
+        <MapCluster hud={h} data={campus} onMap={() => open("map")} onQuest={() => open("pause")} small={touch} />
         {/* Touch: chat sits under the map (the bottom-left belongs to the joystick). */}
         {touch && (
           <div className="mt-[.8rem]">

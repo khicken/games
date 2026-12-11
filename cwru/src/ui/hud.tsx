@@ -10,7 +10,6 @@ import { xpToNext } from "@/game/life-progress";
 import { ICloud, IGear, IMic, IMicOff, IMoon, IRain, ISnow, ISun } from "./icons";
 import { IconBtn, Key, cx, type Device } from "./kit";
 import { Minimap } from "./minimap";
-import { CaseBadge } from "./auth";
 
 export function Wordmark({ className }: { className?: string }) {
   return <span className={cx("font-display ", className)}>CWRU Simulator</span>;
@@ -21,7 +20,7 @@ const fmtDist = (d: number) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).
 // ---------------------------------------------------------------------------------------------
 // Top-left: minimap (with XP ring), zone name, quiet quest line
 
-export function MapCluster({ hud, data, onMap, small }: { hud: HudState; data: CampusData | null; onMap: () => void; small?: boolean }) {
+export function MapCluster({ hud, data, onMap, onQuest, small }: { hud: HudState; data: CampusData | null; onMap: () => void; onQuest?: () => void; small?: boolean }) {
   const p = hud.progress;
   const need = xpToNext(p.level);
   const pct = Math.max(0, Math.min(1, p.xp / need));
@@ -71,6 +70,21 @@ export function MapCluster({ hud, data, onMap, small }: { hud: HudState; data: C
           )}
         </div>
       </div>
+      {q && small && (
+        // phones: what to do next, beside the map (the card under it is too narrow)
+        <button
+          type="button"
+          key={q.id}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onQuest}
+          className="glass-soft cwru-fade absolute top-0 left-[calc(100%+.6rem)] flex max-w-[calc(100vw-12rem)] flex-col rounded-tr-[1rem] px-[.9rem] py-[.5rem] text-left text-[12px] leading-[1.25] whitespace-nowrap landscape:max-w-[calc(50vw-17rem)] portrait:top-[3.4rem]"
+        >
+          <span className="max-w-full truncate font-semibold text-white">{q.title}</span>
+          <span className="font-semibold text-sky tabular-nums">
+            {timer != null ? `${Math.floor(timer / 60)}:${String(Math.floor(timer % 60)).padStart(2, "0")}` : [q.progress && `${q.progress.n} of ${q.progress.of}`, q.dist != null && fmtDist(q.dist)].filter(Boolean).join(" · ")}
+          </span>
+        </button>
+      )}
       {gain && (
         <span key={gain.k} className="on-world pointer-events-none absolute top-[4rem] left-[calc(100%+.6rem)] text-[1.15rem] font-bold whitespace-nowrap text-white" style={{ animation: "cwru-glow 2.2s ease-out both" }}>
           +{gain.n} XP
@@ -153,7 +167,6 @@ export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMi
           {hud.people.map((p, i) => (
             <div key={i} className="flex items-center gap-[.5rem] rounded-full px-[.5rem] py-[.3rem] text-[.8rem] text-white/85">
               <span className="min-w-0 truncate">{p.name}</span>
-              {p.verified && <CaseBadge />}
               {p.me && <span className="lbl ml-auto text-[.76rem] text-white/40">You</span>}
             </div>
           ))}
