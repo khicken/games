@@ -11,6 +11,8 @@ import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
+import { NORTH2 } from "./landmarks-north2";
+import { finishQuadGlass } from "./landmarks-quad-kit";
 import { buildingDoors, landmarkDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { addLampLight, bakeLampMap } from "./render-lamps";
@@ -340,16 +342,20 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   }
   const heroIds = new Set([...heroFor.values()].map((b) => b.id));
   for (const b of world.data.buildings) {
-    if (heroIds.has(b.id)) continue;
+    const hand = NORTH2[b.id]; // hand-built halls north of Euclid
+    if (heroIds.has(b.id) && !hand) continue;
     yield;
     rooms.begin(b, world);
+    const i0 = kit.doors.length;
     try {
-      buildGeneric(kit, b);
+      (hand ?? buildGeneric)(kit, b);
+      if (hand) landmarkDoors(kit, b, i0);
     } catch (e) {
       console.warn("building failed", b.id, e);
     }
   }
   for (const b of heroFor.values()) {
+    if (NORTH2[b.id]) continue;
     yield;
     rooms.begin(b, world);
     const i0 = kit.doors.length;
@@ -370,6 +376,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   } catch (e) {
     console.warn("street details failed", e);
   }
+  finishQuadGlass(kit);
 
   setWallGround(null);
   yield;

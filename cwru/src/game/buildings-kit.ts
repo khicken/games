@@ -100,7 +100,7 @@ const FACADE_MAP = /* glsl */ `
     if (vGround > -1e4) {
       float fv = mod(vRawV, uFloorH);
       float fb = vWp.y - fv; // this floor's line in world y
-      if (fb + uSolid.y < vGround + 0.35 && fv > uSolid.x) {
+      if (fb + uSolid.y < vGround + 0.35 && (fv > uSolid.x || vGround > 9e3)) {
         // ping-pong the solid band so the brick/stone courses carry on without a seam
         float h = uSolid.y - uSolid.x;
         float q = mod(fv - uSolid.x, 2.0 * h);

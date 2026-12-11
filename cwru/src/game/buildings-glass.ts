@@ -309,6 +309,7 @@ const FACADE_EMIT = /* glsl */ `
   {
     vec3 lampU = totalEmissiveRadiance;
     totalEmissiveRadiance *= textureGrad( emissiveMap, facUv, dFdx( vMapUv ), dFdy( vMapUv ) ).rgb * ( 1.0 - facMask );
+    if ( gOn ) totalEmissiveRadiance *= 0.0; // the painted lit windows give way to real rooms
     if ( gOn && facGlass > 0.004 ) {
       float fam = floor( vRoom.x ), seed = gSeed( vRoom.x );
       vec2 rp = vec2( vRawU, vRawV ) + ( facUv - vMapUv ) / vec2( uRepX, uRepY );

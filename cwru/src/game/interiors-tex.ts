@@ -1,13 +1,14 @@
 // Interior materials: canvas textures drawn once (module cache), unlit MeshBasicMaterials with baked vertex light.
 // Tiling textures repeat per meter of uv; "panel" textures (boards, art, windows, signs) take explicit 0..1 uvs.
 import { campusFace, face } from "./type";
+import { drawArt, drawBrick, drawConcrete, drawSlat, drawStripe, drawTerrazzo, drawView } from "./interiors/tex-more";
 import * as THREE from "three";
 
-export type IMat = "wood" | "carpet" | "tile" | "marble" | "court" | "plaster" | "ceiling" | "furn" | "fabric" | "books" | "panel" | "window" | "light" | "metal";
-export const IMATS: IMat[] = ["wood", "carpet", "tile", "marble", "court", "plaster", "ceiling", "furn", "fabric", "books", "panel", "window", "light", "metal"];
+export type IMat = "wood" | "carpet" | "tile" | "marble" | "court" | "plaster" | "ceiling" | "furn" | "fabric" | "books" | "panel" | "window" | "light" | "metal" | "stripe" | "terrazzo" | "concrete" | "brick" | "slat" | "glass" | "view" | "art";
+export const IMATS: IMat[] = ["wood", "carpet", "tile", "marble", "court", "plaster", "ceiling", "furn", "fabric", "books", "panel", "window", "light", "metal", "stripe", "terrazzo", "concrete", "brick", "slat", "view", "art", "glass"];
 
 // meters of world covered by one texture repeat (0 = explicit 0..1 uv)
-const SPAN: Record<IMat, number> = { wood: 2, carpet: 1, tile: 1.2, marble: 2.4, court: 2, plaster: 2, ceiling: 1.2, furn: 1, fabric: 0.5, books: 0, panel: 0, window: 0, light: 0, metal: 1 };
+const SPAN: Record<IMat, number> = { wood: 2, carpet: 1, tile: 1.2, marble: 2.4, court: 2, plaster: 2, ceiling: 1.2, furn: 1, fabric: 0.5, books: 0, panel: 0, window: 0, light: 0, metal: 1, stripe: 2, terrazzo: 1.5, concrete: 4, brick: 1.4, slat: 1.2, glass: 0, view: 0, art: 0 };
 
 type Draw = (g: CanvasRenderingContext2D, s: number, r: () => number) => void;
 
@@ -30,6 +31,13 @@ function noise(g: CanvasRenderingContext2D, s: number, r: () => number, n: numbe
 }
 
 const DRAW: Partial<Record<IMat, Draw>> = {
+  stripe: drawStripe,
+  terrazzo: drawTerrazzo,
+  concrete: drawConcrete,
+  brick: drawBrick,
+  slat: drawSlat,
+  view: drawView,
+  art: drawArt,
   // honey oak planks, staggered joints (2 m x 2 m)
   wood(g, s, r) {
     const rows = 10, h = s / rows;
@@ -462,31 +470,38 @@ const DRAW: Partial<Record<IMat, Draw>> = {
   },
 };
 
-let cache: Record<IMat, THREE.MeshBasicMaterial> | null = null;
+const cache: Partial<Record<IMat, THREE.MeshBasicMaterial>> = {};
 
-/** Shared interior materials (created on first use, kept for the session like the facade textures). */
-export function interiorMats(): Record<IMat, THREE.MeshBasicMaterial> {
-  if (cache) return cache;
-  const out = {} as Record<IMat, THREE.MeshBasicMaterial>;
-  IMATS.forEach((k, i) => {
-    const d = DRAW[k];
-    let map: THREE.CanvasTexture | null = null;
-    if (d) {
-      const s = k === "panel" || k === "books" || k === "window" ? 1024 : k === "fabric" || k === "ceiling" ? 256 : 512;
-      const c = document.createElement("canvas");
-      c.width = c.height = s;
-      d(c.getContext("2d")!, s, rnd(101 + i * 977));
-      map = new THREE.CanvasTexture(c);
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.wrapS = map.wrapT = THREE.RepeatWrapping;
-      map.anisotropy = 4;
-      if (SPAN[k] > 0) map.repeat.set(1 / SPAN[k], 1 / SPAN[k]);
-    }
-    out[k] = new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false, side: k === "light" ? THREE.DoubleSide : THREE.FrontSide });
-  });
-  cache = out;
-  return out;
+/** A shared interior material (made on first use, kept for the session like the facade textures). */
+export function interiorMat(k: IMat): THREE.MeshBasicMaterial {
+  const hit = cache[k];
+  if (hit) return hit;
+  const d = DRAW[k];
+  let map: THREE.CanvasTexture | null = null;
+  if (d) {
+    const s = k === "panel" || k === "books" || k === "window" || k === "view" || k === "art" ? 1024 : k === "fabric" || k === "ceiling" || k === "terrazzo" || k === "slat" ? 256 : 512;
+    const c = document.createElement("canvas");
+    c.width = c.height = s;
+    d(c.getContext("2d")!, s, rnd(101 + IMATS.indexOf(k) * 977));
+    map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = k === "view" ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    map.anisotropy = 4;
+    if (SPAN[k] > 0) map.repeat.set(1 / SPAN[k], 1 / SPAN[k]);
+  }
+  const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false, side: k === "light" || k === "glass" ? THREE.DoubleSide : THREE.FrontSide });
+  if (k === "glass") {
+    m.transparent = true;
+    m.opacity = 0.2;
+    m.depthWrite = false;
+  }
+  cache[k] = m;
+  return m;
 }
+
+/** uv rect of a cell in the 4x4 "art" atlas. */
+export const artUV = (i: number) => panelUV(i);
 
 /** uv rect [u0, v0, u1, v1] of a cell in the 4x4 panel atlas (v up). */
 export function panelUV(i: number): [number, number, number, number] {
