@@ -19,7 +19,7 @@ export function thwing(k: Kit, b: Building) {
   const P = (s: number, t: number): XZ => [21.5 - 0.713 * s - 0.701 * t, -370.5 - 0.701 * s + 0.713 * t];
   const q = (s0: number, s1: number, t0: number, t1: number): XZ[] => [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)];
   const g0 = groundRange(k.world, b.poly).lo;
-  const BR = "#d8a49a", MAT = "gothic" as const, WH = "#efe9da", SL = "#b9bcc2";
+  const BR = "#d8a49a", MAT = "gothic" as const, WH = "#efe9da", SL = "#ddd0c0";
   const y = (h: number) => g0 + h;
   const eave = 12.9;
 
@@ -234,7 +234,7 @@ export function covenant(k: Kit, b: Building) {
   const P = (u: number, v: number): XZ => [69.7 - 0.714 * u + 0.7 * v, -433.9 - 0.7 * u - 0.714 * v];
   const q = (u0: number, u1: number, v0: number, v1: number): XZ[] => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
   const g0 = groundRange(k.world, b.poly).lo, y = (h: number) => g0 + h;
-  const MAT = "limestone" as const, ST = "#f6edda", TR = "#e9dfc9", SL = "#b9c4bd", DOOR = "#7a3a2a";
+  const MAT = "limestone" as const, ST = "#f6edda", TR = "#c4baa2", SL = "#e6d9c2", DOOR = "#7a3a2a";
   const body = (r: XZ[], h: number, up = 0) => {
     mass(k, r, g0 - 0.6, y(h), MAT, ST);
     massCol(k, r, g0 - 0.6, y(h + up));
