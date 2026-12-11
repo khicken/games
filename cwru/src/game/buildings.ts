@@ -11,6 +11,7 @@ import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
 import { NORTH2 } from "./landmarks-north2";
+import { finishQuadGlass } from "./landmarks-quad-kit";
 import { buildingDoors, landmarkDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { addLampLight, bakeLampMap } from "./render-lamps";
@@ -369,6 +370,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   } catch (e) {
     console.warn("street details failed", e);
   }
+  finishQuadGlass(kit);
 
   setWallGround(null);
   yield;
