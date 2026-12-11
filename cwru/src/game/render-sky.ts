@@ -87,7 +87,7 @@ export function skyPalette(sunDir: THREE.Vector3, weather: Weather, out?: SkyPal
   // turned shade a saturated teal-black next to photos)
   p.hemiSky.copy(p.zenith).lerp(p.horizon, 0.55);
   // at dusk the light from overhead is a soft grey-blue: the sky's own blue-and-peach mix turned roads and paths purple
-  p.hemiSky.lerp(_b.setRGB(0.5, 0.51, 0.56), 0.75 - 0.45 * THREE.MathUtils.smoothstep(alt, 4, 18));
+  p.hemiSky.lerp(_b.setRGB(0.5, 0.51, 0.56), 0.75 - 0.2 * THREE.MathUtils.smoothstep(alt, 4, 18));
   p.hemiI *= 1 + 0.15 * THREE.MathUtils.clamp(alt / 20, 0, 1); // a little more skylight in full day only
   p.hemiGround.setRGB(0.42, 0.44, 0.3);
   // overcast: soft blue-grey, keep a weak sun so forms still read; snow brightens everything from below

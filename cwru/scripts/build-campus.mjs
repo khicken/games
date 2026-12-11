@@ -1255,8 +1255,8 @@ for (const [id, name, kind, r, at] of ZDEF) {
   zones.push({ id, name, x: Math.round(at[0] * 10) / 10, z: Math.round(at[1] * 10) / 10, r, kind });
 }
 zones.push(...buildingZones(buildings, zones)); // one zone per named hall / dorm (campus-buildings.mjs)
-const adel = zones.find((z) => z.id === "adelbert");
-const spawn = { x: 0, z: 12, yaw: adel ? +faceYaw(adel.x - 0, adel.z - 12).toFixed(3) : 0 };
+// Freiberger Field, looking north at the club fair (src/game/club-list.ts) with Tink behind it
+const spawn = { x: -104.4, z: -433.5, yaw: 0 };
 console.log(`  ${zones.length} zones`, zones.map((z) => `${z.id}(${z.x.toFixed(0)},${z.z.toFixed(0)})`).join(" "));
 
 // ---------------------------------------------------------------------------------------------

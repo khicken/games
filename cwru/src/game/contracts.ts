@@ -145,7 +145,7 @@ export interface CampusData {
   trees: Tree[];
   props: Prop[];
   zones: Zone[];
-  spawn: { x: number; z: number; yaw: number }; // Case Quad, facing KSL / Adelbert
+  spawn: { x: number; z: number; yaw: number }; // Freiberger Field, facing the club fair and Tink
 }
 
 // ---------------------------------------------------------------------------------------------

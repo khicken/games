@@ -16,6 +16,9 @@ import { Kit, Mesher } from "./world-kit";
 import type { Terrain } from "./world-geom";
 import { ATLAS_W, freeCanvas, packSigns, signPx } from "./sign-pack";
 import { rot, rotBoxes } from "./world-art";
+import { CAMPUS } from "./data/campus";
+import { pavementOf } from "./pavement";
+import { sportFences } from "./sports-data";
 
 export interface Street {
   group: THREE.Group;
@@ -489,7 +492,7 @@ export function* createStreet(data: StreetData, terrain: Terrain, quality: strin
   // --- barriers ---
   const ms = new Mesher();
   const fx: number[] = [], fuv: number[] = [], fidx: number[] = [];
-  const seg = data.seg;
+  const seg = [...data.seg, ...sportFences((x, z) => pavementOf(CAMPUS).depth(x, z) > 0)];
   let run = 0;
   for (let i = 0; i < seg.length; i += 6) {
     const x0 = seg[i], z0 = seg[i + 1], x1 = seg[i + 2], z1 = seg[i + 3], k = data.bk[seg[i + 4]], h = seg[i + 5];

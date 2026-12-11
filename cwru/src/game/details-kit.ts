@@ -182,6 +182,56 @@ export class Decals {
         }
       }
   }
+  /**
+   * Flat paint inside an outline, cut along the terrain's own triangles so it lies exactly on the ground. (u, v) is
+   * one spot of the atlas: white of some opacity. `convex` skips the general triangulation.
+   */
+  paint(poly: XZ[], col: THREE.Color, u: number, v: number, convex: boolean, lift = 0.045) {
+    const t = this.terrain, S = t.step, [a, b, c, d] = ringBox(poly);
+    const clip = (p: XZ[], f: (q: XZ) => number): XZ[] => {
+      const out: XZ[] = [];
+      for (let i = 0; i < p.length; i++) {
+        const q = p[i], r = p[(i + 1) % p.length], fq = f(q), fr = f(r);
+        if (fq >= 0) out.push(q);
+        if (fq * fr < 0) out.push([q[0] + ((r[0] - q[0]) * fq) / (fq - fr), q[1] + ((r[1] - q[1]) * fq) / (fq - fr)]);
+      }
+      return out;
+    };
+    for (let i = Math.floor((a - t.minX) / S); i <= Math.floor((c - t.minX) / S); i++) {
+      const x0 = t.minX + i * S, col0 = clip(clip(poly, (q) => q[0] - x0), (q) => x0 + S - q[0]);
+      if (col0.length < 3) continue;
+      for (let j = Math.floor((b - t.minZ) / S); j <= Math.floor((d - t.minZ) / S); j++) {
+        const z0 = t.minZ + j * S, cell = clip(clip(col0, (q) => q[1] - z0), (q) => z0 + S - q[1]);
+        if (cell.length < 3) continue;
+        for (const side of [1, -1]) {
+          const p = clip(cell, (q) => side * (q[0] - x0 - (q[1] - z0)));
+          if (p.length < 3) continue;
+          const tri = convex ? p.slice(2).map((_, k) => [0, k + 1, k + 2]) : THREE.ShapeUtils.triangulateShape(p.map((q) => new THREE.Vector2(q[0], q[1])), []);
+          for (const [e, f, g] of tri) {
+            const A = p[e], B = p[f], C = p[g], cr = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+            if (Math.abs(cr) < 1e-5) continue;
+            for (const q of cr > 0 ? [A, C, B] : [A, B, C]) {
+              this.pos.push(q[0], t.at(q[0], q[1]) + lift, q[1]);
+              this.uv.push(u, v);
+              this.col.push(col.r, col.g, col.b);
+            }
+          }
+        }
+      }
+    }
+  }
+  /** A picture from a block of cells (cw x ch cells from column cu, row cv), w x l metres. */
+  picture(cu: number, cv: number, cw: number, ch: number, x: number, z: number, yaw: number, w: number, l: number, col: THREE.Color, lift = 0.06) {
+    const nx = Math.max(1, Math.ceil(w / 2.5)), nz = Math.max(1, Math.ceil(l / 2.5)), c = Math.cos(yaw), s = Math.sin(yaw), e = 1.5 / 1024;
+    const at = (a: number, b: number) => {
+      const px = (a / nx - 0.5) * w, pz = (b / nz - 0.5) * l, wx = x + px * c + pz * s, wz = z - px * s + pz * c;
+      this.pos.push(wx, this.terrain.at(wx, wz) + lift, wz);
+      this.uv.push(cu / 8 + e + (a / nx) * (cw / 8 - 2 * e), 1 - (cv / 8 + e + (b / nz) * (ch / 8 - 2 * e)));
+      this.col.push(col.r, col.g, col.b);
+    };
+    for (let b = 0; b < nz; b++)
+      for (let a = 0; a < nx; a++) for (const [i, j] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) at(a + i, b + j);
+  }
   build(): THREE.BufferGeometry | null {
     if (!this.pos.length) return null;
     const g = new THREE.BufferGeometry();
