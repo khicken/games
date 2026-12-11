@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { AnimState, AvatarLook, EmoteId, GameEvent, Held, InputState, Player, PlayerState, Surface, Vehicle, World } from "./contracts";
+import { wheelStance } from "./life-wheels";
 import { createAvatar, stepLength } from "./avatar";
 import { SKATE_PUSH } from "./avatar-anim";
 import type { AvatarX } from "./avatar";
@@ -154,6 +155,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
   let S: RideSpec = BIKE;
   let bikeV = 0, lean = 0, braking = false, crashed = false;
   let pushing = false, pushT = 0, bumpCd = 0;
+  let slope = 0, rideY = NaN; // ridden: pitch with the ground under the two wheels, and the height they are drawn at
   // Just got on: the camera is still swinging round behind the new heading, so a stick pointing "backwards" is the
   // old camera, not a wish to brake and back up.
   let mountT = 0;
@@ -218,9 +220,9 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     vx = -Math.sin(yaw) * bikeV * 0.3;
     vz = -Math.cos(yaw) * bikeV * 0.3;
     bikeV = 0;
-    lean = 0;
+    lean = slope = 0;
     yawGoal = yaw;
-    avatar.root.rotation.z = 0;
+    avatar.root.rotation.x = avatar.root.rotation.z = 0;
   };
 
   // Riding: speed along the heading, the heading turns toward the camera-relative stick, lean into turns,
@@ -336,7 +338,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (grounded) {
         const f = world.floorAt(pos.x, pos.z, pos.y + S.step, S.radius + 0.03);
         if (f > pos.y && f - pos.y <= S.step) {
-          if (veh !== "bike" && f - pos.y > 0.05 && bumpCd <= 0 && Math.abs(bikeV) > 1.5) {
+          if (veh !== "bike" && f - pos.y > 0.09 && bumpCd <= 0 && Math.abs(bikeV) > 1.5) {
             // small wheels: a kerb is a jolt
             bumpCd = 0.35;
             events.push({ t: "ride", kind: "bump", veh, x: pos.x, z: pos.z });
@@ -440,6 +442,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (!on) return getOff();
       riding = true;
       veh = kind;
+      rideY = NaN;
       S = RIDE_SPECS[kind];
       pushing = false;
       pushT = 0;
@@ -484,11 +487,22 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (riding) {
         const speed = Math.abs(bikeV);
         anim = veh === "scooter" ? "scoot" : veh === "skate" ? (pushing ? "push" : "skate") : "ride";
-        visOff *= Math.exp(-dt * 14);
-        if (Math.abs(visOff) < 1e-3) visOff = 0;
-        avatar.root.position.set(pos.x, pos.y + visOff, pos.z);
-        avatar.root.rotation.y = yaw;
-        avatar.root.rotation.z = lean;
+        {
+          // both wheels on the ground: kerbs are smoothed, but along a slope the height keeps pace with the speed
+          // (plain smoothing lags 15 cm at 7 m/s on a 30 % hill: the wheels sink going up and hang going down)
+          const w = grounded && veh !== "none" ? wheelStance(world, veh, pos.x, pos.y, pos.z, yaw) : null;
+          const e = 1 - Math.exp(-dt * 14);
+          const y = pos.y + (w ? w.dy : 0);
+          if (!(Math.abs(y - rideY) < 0.6)) rideY = y;
+          else {
+            rideY += (w ? bikeV * Math.tan(w.pitch) : vy) * dt;
+            rideY += (y - rideY) * e;
+          }
+          slope += ((w ? w.pitch : 0) - slope) * e;
+          visOff = rideY - pos.y; // (walking on from here eases the rest out)
+        }
+        avatar.root.position.set(pos.x, rideY, pos.z);
+        avatar.root.rotation.set(slope, yaw, lean, "YXZ");
         avatar.update(dt, anim, speed);
         state.x = pos.x;
         state.y = pos.y;
