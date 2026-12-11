@@ -33,7 +33,7 @@ door, at right angles to the traffic, readable from both sides.
 | 13 | Permit lot sign | navy 0.56 x 2.1, P, PERMIT ONLY, Tow zone | ~32 surface lots (Lot 13, 44, 52A, 52B, 54, 79...) | W look, G spot | built |
 | 14 | SRV plaque on concrete pillar in iron fence | "North/South Residential Village" | NRV E 115th edge | W | no |
 | 15 | Vehicle direction sign | navy 1.27 x 3.8 | Adelbert, MLK | W | no |
-| 16 | Health Sciences garage / Veale garage panel | navy with arrows | (165,10) | P (SV 2026) | part (as #12) |
+| 16 | Garage direction panel (Veale / Health Sciences) | navy, big P | (165,10) | P (SV 2026) | built |
 | 17 | Small blue address plates on hall corners ("2340") | white on blue | SRV halls | P | no |
 | 18 | "HOWE" wall letters | metal letters by door | (495,350) | P | no |
 | 19 | Invented beige CWRU monument at Euclid and by spawn | was in the game, not real | - | - | removed |
@@ -46,7 +46,7 @@ door, at right angles to the traffic, readable from both sides.
 | 22 | Cobra street light | dark steel 8.6 m, curved arm over the road | Euclid, Adelbert, MLK and other city streets | P | built |
 | 23 | Wooden utility pole | crossarm, insulators, street light arm, pole tag | Bellflower, Ford, Juniper, Murray Hill, E 115th-123rd, Cornell | P (SV 2026) | built |
 | 24 | Overhead wires | three power lines above, two thick phone cables below, sagging | between #23 | P | built (164 spans) |
-| 25 | Transformer can on some poles | grey drum | Murray Hill, Cedar | P | no |
+| 25 | Transformer can on some poles | grey drum | 47 utility poles | P kind | built |
 | 26 | CWRU banners | navy, on lamp posts along campus roads | ~95 posts | P | built, recoloured |
 | 27 | Slim white ring-head poles | silver | drive at (-10,-170) | P (2022) | no |
 | 28 | Signal mast arms, heads, walk signal, yellow push button | | all signalled corners | OSM/P | built before |
@@ -55,12 +55,12 @@ door, at right angles to the traffic, readable from both sides.
 | 31 | Stop signs with two street blades | octagon on galvanised post | ~60 corners without signals | G | built |
 | 32 | Pedestrian sign | yellow-green diamond | unsignalled crossings on Adelbert, Bellflower, Ford, E 115th... | P at PBL, G elsewhere | built |
 | 33 | No parking any time / speed limit 25 | white plates | about every 120 m | G | built |
-| 34 | In-street "yield to pedestrians" paddle | yellow | Adelbert crosswalk (170,30) | P (2026) | no |
+| 34 | In-street yield-to-pedestrians paddle | yellow-green | Adelbert crosswalk (170,30) | P (2026) | built |
 | 35 | Double parking meters | greyish yellow heads on one post | East Blvd | P (2026) | built (~120) |
-| 36 | RTA bus shelter | dark bronze frame, white barrel roof, glass, bench, ad panel | Adelbert at Euclid (-33,-160) and local stops | P | built; before, every local stop was a 14 m HealthLine platform |
+| 36 | RTA and campus loop shelters | dark bronze frame, white barrel roof, glass, bench | 13: Adelbert (-33,-160), loop stops (57,-76), (151,15), (422,344) and others [OSM] | P look | built |
 | 37 | RTA stop flag ("48 50") | white and red | at #36 | P | built |
 | 38 | GreenLink / CircleLink shuttle sign | | Adelbert | P | part (on #37) |
-| 39 | HealthLine median stations | platform, canopy, purple panel | Euclid | OSM | before; look unchecked |
+| 39 | HealthLine stations | From Stokes Blvd east the line runs at the KERB (Wikipedia, NACTO), not in the median. Thin steel roof, glass screen, pylon, fare machine | Adelbert eastbound, Cornell both ways (opposite Adelbert stop left out: no clear kerb found) | W place, G look | built; the old 34 m median platforms are gone |
 
 ## 3. Ground
 | # | Item | Where | Cert | Status |
@@ -81,7 +81,7 @@ door, at right angles to the traffic, readable from both sides.
 | 53 | Door mats | in front of every campus door | G | built |
 | 54 | Grey granite cobble edging round the new quad lawns | Case Quad | P (QP) | no (place agent owns paving) |
 | 55 | Toby's Plaza light/dark stripes | Uptown | P | no (place) |
-| 56 | Desire lines worn in lawns | Freiberger, Mather Quad | G | no |
+| 56 | Cut corners worn in lawns where walks meet | 284 spots | G | built |
 | 57 | US-322 wording/markings on Euclid | | P | no |
 
 ## 4. Case Quad (x -60..140, z -150..215)
@@ -98,7 +98,7 @@ door, at right angles to the traffic, readable from both sides.
 | 113 | Spitball (back since Oct 2024) | (52.2,145.1) | W | built before |
 | 114 | Michelson-Morley rock, Hudson Relays rocks, Morning Star, Doc Oc bench | [OSM] | W | built before |
 | 115 | Mulch under the ~50 new trees | | W | built |
-| 116 | Bike dismount zone marks | quad entrances | W | no |
+| 116 | Bike dismount marks | 4 quad walks | W, look G | built |
 | 117 | Observer news boxes | by Nord, by Adelbert | G | built |
 | 118 | A-frame notice boards | two on the quad | G | built |
 | 119 | CASE QUAD totems | (2,26), (60,150) | G | built |
@@ -136,7 +136,7 @@ door, at right angles to the traffic, readable from both sides.
 | 161 | Wire loungers | Toby's Plaza | P | built |
 | 162 | Black bins, planters | Toby's Plaza | P | part |
 | 163 | Birch planting islands | Toby's Plaza | P | no (trees) |
-| 164 | Ornamental grasses in the Euclid median | | P | no |
+| 164 | Ornamental grasses in the Euclid median | x 60..470 | P | part: only 12, the map has little median to plant |
 | 165 | Shop signs and awnings | | OSM | before |
 
 ## 8. Villages
@@ -162,7 +162,10 @@ door, at right angles to the traffic, readable from both sides.
 |---|---|---|---|
 | 190 | Green pad transformer with yellow posts, behind 34 buildings | G | built |
 | 191 | Hydrants, red | OSM/P | before |
-| 192 | Fire hose connection, gas meter, ivy | G | models made, not placed |
+| 192 | Fire hose connection (23), gas meter (34) | G | built |
+| 196 | Paper notices by main doors (49) | G | built |
+| 197 | Parked cars: were stacked boxes; now sedan and SUV shapes with glass, mirrors, lights, plates | - | built |
+| 198 | Lot S-63 visitor pylon (-135,-131) | W | built |
 | 193 | Rooftop units | - | before (buildings) |
 | 194 | Loading docks | - | no (building agents) |
 | 195 | May 2026: blue CWRU fence wrap on MLK by Crawford, cones; orange barriers by Veale garage | P | no: may be gone by December |
@@ -172,7 +175,7 @@ door, at right angles to the traffic, readable from both sides.
 - Local bus stops were huge HealthLine platforms.
 - The invented monuments are gone.
 - "Floating white boxes with pyramid caps over the quad": not found. From low on the quad, the Rockefeller portal
-  seen behind a tree looks a bit like one.
+  seen behind a tree looks a bit like one, and rooftop boxes seen from inside a building (walls do not draw from behind) float in the sky.
 
 ## Lots the map names
 52A (165,-848), 79 (136,-816), 44 (376,243), 57 (650,207), 33 (23,-479), 56E (112,-1161), 04 (10,-1106),
