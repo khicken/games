@@ -11,6 +11,7 @@ import { allen, cmaHall } from "./north2-civic";
 import { natural } from "./north2-nature";
 import { denison, leutner, sprung, tubbsJones, wadeCommons, wyant } from "./north2-nrv";
 import { ciaMain, ciaNew, ciaTheatre, mandelSchool } from "./north2-mandel";
+import { botanical } from "./north2-garden";
 import { greyHouse, tanHouse } from "./north2-dorms";
 import { clark, guilford, harkness, haydn, matherHouse, memorial } from "./north2-mather";
 
@@ -43,6 +44,7 @@ export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined>
   w408883602: ciaMain,
   w408883603: ciaNew,
   w408883604: ciaTheatre,
+  r14277162: botanical,
   r1548581: natural,
   w108349150: tanHouse,
   w108349156: tanHouse,
