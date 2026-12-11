@@ -10,7 +10,7 @@ with other jobs, so trust triangles and draw calls first; a GPU or CPU ms value 
   pass and 1.99M in the shadow pass, and Wade Lagoon's mirror drew 3.1M more.
 - Cutting the resolution to a quarter changed nothing on the 3060: the frame was bound by geometry and commands.
 - Avatars cost about 3 of 6.3 ms of CPU submission at Case Quad. The mascot's helmet alone was 38 draw calls.
-- A long run had JS frames of up to 170 ms (one run), from canvas signs, look keys and shaders linked on first sight.
+- A long run had JS frames of up to 170 ms (one run). One proven cause is a shader linked on first sight (73 of 88 ms).
 
 ## Before and after
 
