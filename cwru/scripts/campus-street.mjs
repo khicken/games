@@ -228,6 +228,7 @@ export async function buildStreet(ctx) {
     const ft = `${t.fence_type || ""} ${t.material || ""}`;
     const k = t.barrier === "hedge" ? 4 : t.barrier === "bollard" ? 5 : t.barrier === "wall" ? 3 : /chain/.test(ft) ? 1 : /wood/.test(ft) ? 2 : 0;
     if (/construction/.test(ft)) continue;
+    if (w.id === 1345169722) continue; // chain link round the 2025-26 works by the Michelson-Morley fountain: gone in the Fall 2026 county aerial
     let h = parseFloat(t.height);
     if (!(h > 0.3 && h < 5)) h = [1.5, 2.0, 1.5, 1.0, 1.3, 0.9][k];
     const r = wayXZ(w);

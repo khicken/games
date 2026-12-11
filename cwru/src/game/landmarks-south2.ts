@@ -7,7 +7,10 @@ import { Frame, type V3 } from "./buildings-geo";
 import { band, cap, groundRange, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
 import { clean, offset, polyColliders, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
+import { pavementOf } from "./pavement";
+import { textSign } from "./landmarks-quad-kit";
 import { colBox, colStrip, signAt, windowQ } from "./landmarks-kit";
+import { littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 
 const DARK = "#26292c", TIMBER = "#a8794e", TAN = "#cfae98", SLATE_STONE = "#4b4e52";
@@ -18,19 +21,19 @@ const SANS = "Helvetica, Arial, sans-serif";
 // ------------------------------------------------------------------------------------------------
 
 /** A wall of the footprint: F has local x along the wall from its start, local -z outward. */
-interface Edge { i: number; a: XZ; q: XZ; L: number; F: Frame; nx: number; nz: number }
+export interface Edge { i: number; a: XZ; q: XZ; L: number; F: Frame; nx: number; nz: number }
 
-function edgesOf(ring: XZ[]): Edge[] {
+export function edgesOf(ring: XZ[]): Edge[] {
   return ring.map((a, i) => {
     const q = ring[(i + 1) % ring.length], L = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1e-6;
     return { i, a, q, L, F: new Frame(a[0], 0, a[1], Math.atan2(-(q[1] - a[1]), q[0] - a[0])), nx: (q[1] - a[1]) / L, nz: -(q[0] - a[0]) / L };
   });
 }
-const edge = (a: XZ, q: XZ): Edge => edgesOf([a, q])[0];
-const along = (e: Edge, t: number, o = 0): XZ => [e.a[0] + ((e.q[0] - e.a[0]) * t) / e.L + e.nx * o, e.a[1] + ((e.q[1] - e.a[1]) * t) / e.L + e.nz * o];
+export const edge = (a: XZ, q: XZ): Edge => edgesOf([a, q])[0];
+export const along = (e: Edge, t: number, o = 0): XZ => [e.a[0] + ((e.q[0] - e.a[0]) * t) / e.L + e.nx * o, e.a[1] + ((e.q[1] - e.a[1]) * t) / e.L + e.nz * o];
 
 /** buildGeneric with plain (window-free) walls. */
-function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean | "bare" = true, exactTop = false) {
+export function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean | "bare" = true, exactTop = false) {
   setWallGround(() => 1e4);
   try {
     buildGeneric(k, b, fk, { noRoofDetail, exactTop });
@@ -39,11 +42,11 @@ function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean |
   }
 }
 
-const doorsOf = (k: Kit, b: Building) => k.doors.filter((d) => d.bid === b.id);
+export const doorsOf = (k: Kit, b: Building) => k.doors.filter((d) => d.bid === b.id);
 const clearOfDoor = (k: Kit, b: Building, p: XZ, y: number, r = 2.4) => !doorsOf(k, b).some((d) => Math.hypot(d.x - p[0], d.z - p[1]) < r && y < d.y + 4.2);
 
 /** One framed window standing just proud of the wall. */
-function win(k: Kit, e: Edge, x: number, y: number, w: number, h: number, frame: string, fr = 0.12, o = 0.06) {
+export function win(k: Kit, e: Edge, x: number, y: number, w: number, h: number, frame: string, fr = 0.12, o = 0.06) {
   const p = (dx: number, yy: number): V3 => e.F.p(x + dx, yy, -o);
   k.g.plain.setCol(frame).quadOut(p(-w / 2 - fr, y - fr), p(w / 2 + fr, y - fr), p(w / 2 + fr, y + h + fr), p(-w / 2 - fr, y + h + fr), e.nx, 0, e.nz);
   windowQ(k, e.F, x - w / 2, x + w / 2, y, y + h, -(o + 0.05), -1);
@@ -51,7 +54,7 @@ function win(k: Kit, e: Edge, x: number, y: number, w: number, h: number, frame:
 
 interface Grid { w: number; h: number; gap: number; rows: number[]; frame: string; margin?: number; x0?: number; x1?: number; o?: number; clear?: number; sill?: string }
 /** Rows of windows along a wall, skipping any that would sit in the ground or over a door. */
-function grid(k: Kit, b: Building, e: Edge, g: Grid) {
+export function grid(k: Kit, b: Building, e: Edge, g: Grid) {
   const x0 = g.x0 ?? 0, x1 = g.x1 ?? e.L, m = g.margin ?? 0.5, n = Math.floor((x1 - x0 - 2 * m + (g.gap - g.w) * 0.5) / g.gap);
   if (n < 1) return;
   const step = (x1 - x0) / n;
@@ -66,7 +69,7 @@ function grid(k: Kit, b: Building, e: Edge, g: Grid) {
 }
 
 /** Glass curtain wall with real mullions and floor lines, `o` metres proud of the wall; closed at the sides and top. */
-function curtain(k: Kit, e: Edge, x0: number, x1: number, y0: number, y1: number, opt: { o?: number; vx?: number; floors?: number[]; fins?: number; frame?: string; tint?: string; y1b?: number } = {}) {
+export function curtain(k: Kit, e: Edge, x0: number, x1: number, y0: number, y1: number, opt: { o?: number; vx?: number; floors?: number[]; fins?: number; frame?: string; tint?: string; y1b?: number } = {}) {
   const o = opt.o ?? 0.1, fr = opt.frame ?? DARK, yb = opt.y1b ?? y1;
   const top = (x: number) => y1 + ((yb - y1) * (x - x0)) / (x1 - x0);
   const P = (x: number, y: number, oo = o): V3 => e.F.p(x, y, -oo);
@@ -86,21 +89,26 @@ function curtain(k: Kit, e: Edge, x0: number, x1: number, y0: number, y1: number
 }
 
 /** Thin flat canopy with a timber underside on posts: x0..x1 along the wall, `d` metres out. */
-function canopy(k: Kit, e: Edge, x0: number, x1: number, d: number, y: number, posts = true, col = DARK, soffit = TIMBER) {
+export function canopy(k: Kit, e: Edge, x0: number, x1: number, d: number, y: number, posts = true, col = DARK, soffit = TIMBER) {
   const P = (x: number, o: number, yy: number): V3 => e.F.p(x, yy, -o);
   e.F.box(k.g.plain.setCol(col), (x0 + x1) / 2, y, -d / 2, x1 - x0, 0.3, d);
   k.g.plain.setCol(soffit).quadOut(P(x0, 0, y - 0.01), P(x1, 0, y - 0.01), P(x1, d, y - 0.01), P(x0, d, y - 0.01), 0, -1, 0);
   if (!posts) return;
   const n = Math.max(1, Math.round((x1 - x0) / 5));
   for (let j = 0; j <= n; j++) {
-    const x = x0 + 0.25 + ((x1 - x0 - 0.5) * j) / n, w = e.F.p(x, 0, -d + 0.25), gy = k.world.heightAt(w[0], w[2]);
-    e.F.box(k.g.plain.setCol(col), x, gy - 0.2, -d + 0.25, 0.16, y - gy + 0.2, 0.16);
-    colBox(k, e.F, x, -d + 0.25, 0.2, 0.2, gy, y);
+    const x = x0 + 0.25 + ((x1 - x0 - 0.5) * j) / n;
+    // a post that would stand on a drive or walk moves in towards the wall, or is left out
+    let o = d - 0.25, w = e.F.p(x, 0, -o);
+    while (o > 0.5 && !pavementOf(k.world.data).clear(w[0], w[2], 0.2)) w = e.F.p(x, 0, -(o -= 0.25));
+    if (o <= 0.5) continue;
+    const gy = k.world.heightAt(w[0], w[2]);
+    e.F.box(k.g.plain.setCol(col), x, gy - 0.2, -o, 0.16, y - gy + 0.2, 0.16);
+    colBox(k, e.F, x, -o, 0.2, 0.2, gy, y);
   }
 }
 
 /** A plain vertical panel on a wall. */
-function panel(k: Kit, e: Edge, x0: number, x1: number, y0: number, y1: number, col: string, o = 0.05, mat: MatKey = "plain") {
+export function panel(k: Kit, e: Edge, x0: number, x1: number, y0: number, y1: number, col: string, o = 0.05, mat: MatKey = "plain") {
   const P = (x: number, y: number): V3 => e.F.p(x, y, -o);
   k.g[mat].setCol(col).quadOut(P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1), e.nx, 0, e.nz, [x0, y0, x1, y0, x1, y1, x0, y1]);
 }
@@ -132,7 +140,7 @@ function solidPoly(k: Kit, poly: XZ[], y0: number, y1: number, col: string, topC
   for (const c of polyColliders(ring, undefined, y0, y1, 0.5)) k.colliders.push(c);
 }
 
-const letters = (k: Kit, e: Edge, x: number, y: number, w: number, h: number, text: string, color: string, bg: string, o = 0.16) =>
+export const letters = (k: Kit, e: Edge, x: number, y: number, w: number, h: number, text: string, color: string, bg: string, o = 0.16) =>
   signAt(k, e.F, x, y, -o, w, h, [{ text, size: 0.8, y: 0.54, weight: "700", family: SANS }], color, bg);
 
 // ------------------------------------------------------------------------------------------------
@@ -411,7 +419,7 @@ function hall(kind: "tower" | "carlton" | "walkup", tint = "#d8c4c0") {
 const HOSP = "#dccab2", HOSP_TRIM = "#d9cfb8", TEAL = "#2f5f60";
 
 /** A block that climbs out of a bigger building, standing just proud of its walls. */
-function block(k: Kit, b: Building, tag: string, poly: XZ[], height: number, tint: string, fk: FacadeKind, plain = false, trim = HOSP_TRIM): Edge[] {
+export function block(k: Kit, b: Building, tag: string, poly: XZ[], height: number, tint: string, fk: FacadeKind, plain = false, trim = HOSP_TRIM): Edge[] {
   const ring = offset(positive(clean(poly)), 0.13);
   const nb = { id: b.id + tag, poly: ring, height, kind: b.kind, roof: "flat", tint, trim } as Building;
   if (plain) plainBody(k, nb, fk);
@@ -420,7 +428,7 @@ function block(k: Kit, b: Building, tag: string, poly: XZ[], height: number, tin
 }
 
 /** Part of a round glass bay, angles in degrees (0 = east, 90 = south). */
-function roundBay(k: Kit, cx: number, cz: number, r: number, a0: number, a1: number, y0: number, y1: number, fh: number, tint = "#a9c9c9", frame = "#5d6b6a") {
+function roundBay(k: Kit, cx: number, cz: number, r: number, a0: number, a1: number, y0: number, y1: number, fh: number, tint = "#b9d6d6", frame = "#dfe3e0") {
   const n = 8, at = (i: number): XZ => {
     const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
     return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
@@ -433,7 +441,9 @@ function roundBay(k: Kit, cx: number, cz: number, r: number, a0: number, a1: num
   for (const c of polyColliders(positive(clean(pts)), undefined, y0, y1, 0.5)) k.colliders.push(c);
 }
 
-function hospital(k: Kit, b: Building) {
+function hospital(k: Kit, full: Building) {
+  // the Rainbow drop-off canopy is part of the OSM outline: it is open underneath, so leave it out of the walls
+  const b = { ...full, poly: full.poly.filter((p) => !RAINBOW_CANOPY.some((q) => q !== RAINBOW_CANOPY[4] && Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.3)) };
   const ps = b.parts ?? [], mid = (p: { poly: XZ[] }): XZ => [p.poly.reduce((s, q) => s + q[0], 0) / p.poly.length, p.poly.reduce((s, q) => s + q[1], 0) / p.poly.length];
   const near = (x: number, z: number, h: number) => ps.find((p) => { const m = mid(p); return Math.hypot(m[0] - x, m[1] - z) < 4 && Math.abs(p.height - h) < 2; });
   const seid = near(195, -390, 42), sign = near(256, -264, 42), horv = near(232, -244, 42);
@@ -501,7 +511,8 @@ function hospital(k: Kit, b: Building) {
   const g = k.world.heightAt(150, -14);
   roundBay(k, 150.6, -18.1, 4.2, 45, 225, g + 5.4, g + 34, 4.1);
   roundBay(k, 163.5, -18.2, 4, -45, 135, g + 5.4, g + 34, 4.1);
-  canopy(k, edge([157.8, -11.9], [143.5, -24.3]), 4, 15, 6, g + 4.8, true, "#e3e2dc", "#d8d8d2");
+  canopy(k, edge([157.8, -11.9], [143.5, -24.3]), 4, 15, 1.6, g + 4.8, false, "#e3e2dc", "#d8d8d2");
+  rainbowEntrance(k);
 }
 
 // Biomedical Research Building: red brick on a pale stone base, white cornice, steep green metal roof round the top.
@@ -683,8 +694,9 @@ function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: bo
 }
 
 // Greek houses of 1964 on Carlton and Murray Hill: three-storey red brick boxes under a thin flat eave that oversails
-// the wall, a ribbon of glass tucked under it, gold letters on a blank end, one-storey wings with a pale fascia.
-function greek(text: string, eave = "#d9d4c6") {
+// the wall, a ribbon of glass tucked under it, one-storey wings with a pale fascia.
+// Letters only where Street View shows them: `at` is the start corner of the blank end wall that carries them.
+function greek(sign?: { text: string; at: XZ; col: string; solid?: boolean }, eave = "#d9d4c6") {
   return (k: Kit, b: Building) => {
     const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, main = lo + b.height;
     plainBody(k, { ...b, style: undefined, levels: undefined, tint: "#cfb0a2", trim: "#6b4234" }, "modbrick", "bare");
@@ -696,17 +708,16 @@ function greek(text: string, eave = "#d9d4c6") {
         band(k.g.plain, r, out, top - 0.35, false);
         cap(k.g.roofFlat.setCol("#cfccc5"), out, undefined, top + 0.1);
       }
-      const E = edgesOf(r), blank = Math.min(...E.filter((e) => e.L > 5).map((e) => e.L));
-      let named = false;
+      const E = edgesOf(r);
       for (const e of E) {
         const M = along(e, e.L / 2, 0.6), hid = within(ring, M), gy = k.world.heightAt(M[0], M[1]), from = hid ? main + 1.2 : gy;
         if (e.L < 2.5 || (hid && !tall) || (!tall && (b.parts ?? []).some((p) => within(p.poly, along(e, e.L / 2, -0.6))))) continue;
         if (!tall) e.F.box(k.g.plain.setCol(eave), e.L / 2, top - 0.35, -0.2, e.L + 0.4, 0.45, 0.5);
-        panel(k, e, 0.2, e.L - 0.2, top - 1.25, top - 0.36, "#3d4a55", 0.04, "glass");
-        for (let x = 1.4; x < e.L - 0.5; x += 1.5) e.F.box(k.g.plain.setCol("#e8e4d8"), x, top - 1.25, -0.07, 0.09, 0.9, 0.06);
-        if (tall && !named && !hid && Math.abs(e.L - blank) < 0.6) {
-          named = true;
-          letters(k, e, e.L / 2, top - 2.2, Math.min(e.L - 1.5, 5), 1.3, text, "#d9b04a", "#7a4636", 0.1);
+        const ribbon = !sign?.solid;
+        if (ribbon) panel(k, e, 0.2, e.L - 0.2, top - 1.25, top - 0.36, "#3d4a55", 0.04, "glass");
+        for (let x = 1.4; ribbon && x < e.L - 0.5; x += 1.5) e.F.box(k.g.plain.setCol("#e8e4d8"), x, top - 1.25, -0.07, 0.09, 0.9, 0.06);
+        if (sign && Math.hypot(e.a[0] - sign.at[0], e.a[1] - sign.at[1]) < 1.5) {
+          textSign(k, e.F, [sign.text], e.L / 2, top - 3.9, -0.05, 3.4, 1.4, sign.col, "center", "500 {s}px Georgia, Times New Roman, serif");
           continue;
         }
         if (e.L < 5) continue;
@@ -734,14 +745,14 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w108629794: hall("carlton"), // Michelson
   w108629799: hall("carlton"), // Kusch
   r13185170: hall("carlton"), // Glaser
-  w110258966: greek("ΣΣΣ"),
-  w110258967: greek("ΦΚΨ"),
-  w110258968: greek("ΦΔΘ"),
-  w110258969: greek("ΚΑΘ"),
-  w110258965: greek("ΑΓΔ"),
-  w109766616: greek("ΔΓ"),
-  w109766618: greek("ΒΘΠ"),
-  w110310888: greek("ΣΝ"),
+  w110258966: greek(),
+  w110258967: greek(),
+  w110258968: greek({ text: "ΦΔΘ", at: [560.1, 116.4], col: "#f2f0ea", solid: true }),
+  w110258969: greek({ text: "ΚΑΘ", at: [676.7, 257.1], col: "#d9b04a" }),
+  w110258965: greek({ text: "ΣΧ", at: [646.1, 303.9], col: "#e2ddd2" }),
+  w109766616: greek(),
+  w109766618: greek(),
+  w110310888: greek(),
   w531468207: holyRosary,
   w531468186: shop({ tint: "#e8d7c0", awning: "#7a1f2b" }), // Mama Santa's
   w531468184: shop({ tint: "#e6d2bd", awning: "#1f5a3a" }), // Guarino's
@@ -783,7 +794,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
 
 /** Builds `b` if this file models it. */
 export function buildSouth2(k: Kit, b: Building): boolean {
-  const f = SKINS[b.id];
+  const f = SKINS[b.id] ?? SOUTH3[b.id] ?? littleItaly(b);
   if (!f) return false;
   f(k, b);
   return true;
