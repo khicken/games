@@ -307,21 +307,6 @@ export const MANDEL = classHall({ look: NEW, sub: "School of Applied Social Scie
 export const WOLSTEIN = classHall({ look: NEW, sub: "Medical research", rooms: [["chem", "Research Lab"], ["seminar", "1413"], ["chem", "Genomics"], ["lounge", ""]], about: "The Wolstein Research Building holds medical school labs." });
 export const DIVELY = classHall({ look: NEW, sub: "Executive education", rooms: [["tiered", "101"], ["seminar", "203"], ["tiered", "102"], ["lounge", ""]], about: "The George S. Dively Building hosts Weatherhead's executive education." });
 export const ELDRED = classHall({ look: OLD, sub: "Theater", x0: -10, x1: 10, rooms: [["lounge", ""], ["office", "Costume Shop"], ["chalk", "Acting Studio"], ["lounge", ""]], about: "Eldred Hall opened as a student center and became the university's theater." });
-export const ISEB = classHall({
-  look: { ...NEW, ceil: ["plaster", "#fbfbfa"] }, sub: "Interdisciplinary research", x0: -14, x1: 14, d: 28, H: 4.8, rooms: [["chem", "Research Lab"], ["cad", "Data Lab"], ["lounge", ""], ["chem", "Materials Lab"]],
-  about: "The newest building on the engineering quad, home to research teams from across the university.",
-  lobby: (b) => {
-    // the blond-wood framed nook
-    b.box("wood", "#e0bc86", 9, 0, 4.9, 5.4, 0.45, 0.8);
-    for (const x of [6.2, 11.8]) b.box("wood", "#e0bc86", x, 0, 4.8, 0.2, 3.2, 1, false);
-    b.box("wood", "#e0bc86", 9, 3.1, 4.8, 5.8, 0.2, 1, false);
-    b.sign("First Year Engineering Experience", "Roger E. Susi CIT '77", "#0a304e", "#f4efe4", 9, 1.5, 5.26, 4, 1);
-    for (const x of [7.5, 9, 10.5]) b.stations.push({ kind: "sit", x, z: 4.2, y: 0, r: 0.8, label: "Sit", yaw: 0 });
-    b.curtain(2, 13.6, 0, 0, 0.2, 4.4, 1.6, "#8f969c", 2.2);
-    b.curtain(-13.6, -2, 0, 0, 0.2, 4.4, 1.6, "#8f969c", 2.2);
-  },
-});
-
 /** For every other academic building: one of several sets, picked by the building. */
 const ERAS = [OLD, MID, NEW, { ...MID, wain: { k: "tile" as IMat, col: "#8fa79a", h: 1.25 }, accent: "#2f6b4a" }, { ...OLD, floor: ["stripe", "#9c948a"] as [IMat, string], chair: "#7a2531" }];
 const SETS: RoomKind[][] = [["tablet", "seminar", "office", "lounge"], ["chalk", "chem", "cad", "office"], ["tablet", "cad", "lounge", "office"], ["chem", "tablet", "office", "seminar"], ["tiered", "chalk", "lounge", "office"], ["scopes", "tablet", "seminar", "lounge"]];

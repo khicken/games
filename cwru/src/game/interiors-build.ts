@@ -417,7 +417,7 @@ function lecture(b: Builder, name: string) {
 function chapel(b: Builder, name: string) {
   const { x0, x1, d, H } = b;
   b.shell("marble", "#d8cfc0", "plaster", "#e8dcc8", "ceiling", "#d8c6a8");
-  b.entrance(name, "Amasa Stone Chapel · 1911", "#f2d488", "#3a2a18");
+  b.entrance(name, "Place of worship · open to all", "#f2d488", "#3a2a18");
   b.windows(3, d - 3, x0, 2, 2.2, H - 4, 1.4, 3.4, 1);
   b.windows(3, d - 3, x1, 3, 2.2, H - 4, 1.4, 3.4, 1);
   b.rectV("window", "#ffffff", 0, 3, d - 0.02, 3.2, H - 4.5, 1, [0.502, 0, 1, 1]);
