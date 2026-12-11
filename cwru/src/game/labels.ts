@@ -24,11 +24,6 @@ const CSS = `
 .cl-mic{display:none;width:.42rem;height:.42rem;border-radius:50%;background:#7fd34a;position:relative;box-shadow:0 0 .4rem #61a530}
 .cl-mic::after{content:"";position:absolute;inset:-.22rem;border-radius:50%;border:1px solid #7fd34a;animation:clpulse 1s ease-out infinite}
 .cl-talk .cl-mic{display:block}
-.cl-cv{display:none;align-items:center;gap:.18rem;padding:.06rem .34rem .06rem .26rem;border-radius:999px;
-  background:#2359ef;color:#e6f3fa;font-family:var(--f-ui),Arial,sans-serif;font-size:.62rem;font-weight:700;
-  text-shadow:none;line-height:1.35}
-.cl-cv::before{content:"";width:.42rem;height:.42rem;border-radius:50%;background:#a6d2e6 no-repeat center/70% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.2 2.2 4.8-4.8' fill='none' stroke='%2309143a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
-.cl-ver .cl-cv{display:inline-flex}
 @keyframes clpulse{from{transform:scale(.6);opacity:1}to{transform:scale(1.5);opacity:0}}
 `;
 
@@ -45,7 +40,6 @@ interface Item {
   level: number;
   npc: boolean;
   talking: boolean;
-  verified: boolean;
   shown: boolean;
   used: boolean; // set this frame
   pos: THREE.Vector3;
@@ -88,15 +82,11 @@ export function createLabels(host: HTMLElement): Labels {
     const name = document.createElement("span");
     const role = document.createElement("span");
     role.className = "cl-role";
-    // "Case" badge: signed in with a Case account (self-reported over P2P, cosmetic only)
-    const cv = document.createElement("span");
-    cv.className = "cl-cv";
-    cv.textContent = "Case";
-    tag.append(lv, mic, name, cv, role);
+    tag.append(lv, mic, name, role);
     el.append(bub, tag);
     el.style.display = "none";
     layer.appendChild(el);
-    return { el, tag, lv, name, role, bub, text: "", bubble: "", level: -1, npc: false, talking: false, verified: false, shown: false, used: false, pos: new THREE.Vector3() };
+    return { el, tag, lv, name, role, bub, text: "", bubble: "", level: -1, npc: false, talking: false, shown: false, used: false, pos: new THREE.Vector3() };
   }
 
   return {
@@ -138,11 +128,6 @@ export function createLabels(host: HTMLElement): Labels {
       if (talking !== it.talking) {
         it.talking = talking;
         it.el.classList.toggle("cl-talk", talking);
-      }
-      const verified = !!opts?.verified && !npc;
-      if (verified !== it.verified) {
-        it.verified = verified;
-        it.el.classList.toggle("cl-ver", verified);
       }
       const b = opts?.bubble ?? "";
       if (b !== it.bubble) {

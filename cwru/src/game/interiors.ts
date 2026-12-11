@@ -58,10 +58,6 @@ export function createInteriors(o: {
   ui?(kind: "open" | "close"): void;
   award?(xp: number, stat: string): GameEvent[];
   mkAvatar(look: AvatarLook): AvatarX;
-  /** CaseCard access (access.ts): false keeps the door shut. Absent = every door opens. */
-  canEnter?(b: Building): boolean;
-  /** A shut door was tried (E or walking into it); the UI explains and offers sign-in. */
-  locked?(name: string): void;
 }): Interiors {
   const { scene, world, player } = o;
 
@@ -396,21 +392,13 @@ export function createInteriors(o: {
         if (!armed && (!D || D !== lastDoor || along > 2)) armed = true;
         if (D && armed) {
           doorHere = D;
-          const open = o.canEnter ? o.canEnter(D.b) : true;
-          promptLabel = open ? `Enter ${D.b.name ?? "building"}` : "CaseCard required";
+          promptLabel = `Enter ${D.b.name ?? "building"}`;
           const facing = -(fx * D.d.nx + fz * D.d.nz);
           if (along < 1.05 && Math.abs(lat) < 1.15 && facing > 0.5 && ps.speed > 0.4) autoT += dt;
           else autoT = 0;
           if (I.interact || autoT > 0.12) {
             I.interact = false;
-            if (open) startFade(() => doEnter(D));
-            else {
-              // shut: say why once, then stay quiet until the player steps away from this door
-              autoT = 0;
-              armed = false;
-              lastDoor = D;
-              o.locked?.(D.b.name ?? "This building");
-            }
+            startFade(() => doEnter(D));
           }
           // glow on the door
           glow.visible = true;
@@ -539,7 +527,7 @@ export function createInteriors(o: {
       return cur ? cur.it.stations.filter((s) => s.kind !== "sit").map((s) => ({ kind: s.kind, label: s.label, x: s.x, z: s.z, y: s.y })) : [];
     },
     doors() {
-      return doors.map((D) => ({ bid: D.b.id, name: D.b.name ?? "", landmark: D.b.landmark ?? null, x: D.d.x, z: D.d.z, y: D.d.y, nx: D.d.nx, nz: D.d.nz, open: o.canEnter ? o.canEnter(D.b) : true }));
+      return doors.map((D) => ({ bid: D.b.id, name: D.b.name ?? "", landmark: D.b.landmark ?? null, x: D.d.x, z: D.d.z, y: D.d.y, nx: D.d.nx, nz: D.d.nz, open: true }));
     },
     info() {
       const ps = player.state;
