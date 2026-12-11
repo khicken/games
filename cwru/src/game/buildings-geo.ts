@@ -21,6 +21,9 @@ export class Geo {
   gnd: number[] = [];
   groundFn: ((x: number, z: number) => number) | null = null;
   col = new THREE.Color(1, 1, 1);
+  /** Which building each vertex belongs to (buildings-glass.ts: the rooms behind its windows); 0 = none. */
+  static room = 0;
+  rm: number[] = [];
 
   setCol(hex: string | number, k = 1) {
     this.col.set(hex);
@@ -34,6 +37,7 @@ export class Geo {
     this.u.push(u, v);
     this.c.push(this.col.r, this.col.g, this.col.b);
     this.gnd.push(this.groundFn ? this.groundFn(x, z) : NO_GROUND);
+    this.rm.push(Geo.room);
   }
 
   // Flat-shaded triangle. uv optional: [u0,v0,u1,v1,u2,v2].
@@ -130,13 +134,19 @@ export class Geo {
     return this.p.length / 3;
   }
 
-  build(): THREE.BufferGeometry {
+  /** rooms: turns each vertex's building number into its aRoom attribute (glass-bearing materials only). */
+  build(rooms?: (id: number) => [number, number]): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
     g.setAttribute("aGround", new THREE.Float32BufferAttribute(this.gnd, 1));
+    if (rooms) {
+      const a = new Float32Array(this.rm.length * 2);
+      this.rm.forEach((id, i) => a.set(rooms(id), i * 2));
+      g.setAttribute("aRoom", new THREE.BufferAttribute(a, 2));
+    }
     g.computeBoundingSphere();
     g.computeBoundingBox();
     this.p = [];
@@ -144,6 +154,7 @@ export class Geo {
     this.u = [];
     this.c = [];
     this.gnd = [];
+    this.rm = [];
     return g;
   }
 }

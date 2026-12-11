@@ -259,6 +259,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       const wetT = weather === "rain" ? 1 : 0;
       ENV.wet.value += (wetT - ENV.wet.value) * Math.min(1, dt * 0.4);
       ENV.night.value = pal.night;
+      ENV.hours = hours;
+      ENV.low = q === QUALITY.low;
       ENV.reflect.value = q.reflect && q.post ? 1 : 0;
       const hazeT = weather === "clear" ? 0 : weather === "cloudy" ? 0.55 : weather === "rain" ? 0.85 : 0.92;
       ENV.haze.value += (hazeT - ENV.haze.value) * Math.min(1, dt * 0.5);

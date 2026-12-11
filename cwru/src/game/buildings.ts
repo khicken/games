@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { Building, BuildingStyle, Buildings, Collider, Quality, World, XZ } from "./contracts";
 import { buildFeatures, nameSign, type DoorSpot } from "./buildings-features";
 import { Frame, Geo } from "./buildings-geo";
+import { glassTick, RoomBook } from "./buildings-glass";
 import { band, cap, FACADES, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea, wings, type OBB, type Wing } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
@@ -11,6 +12,7 @@ import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
 import { buildStreetDetails } from "./landmarks-street";
+import { ENV } from "./render-env";
 
 export type { Buildings };
 
@@ -407,6 +409,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   const group = new THREE.Group();
   group.name = "buildings";
   const kit = newKit(world, quality);
+  const rooms = new RoomBook(Geo); // which building each window belongs to (buildings-glass.ts)
   setWallGround((x, z) => world.heightAt(x, z));
 
   // Landmarks: the largest footprint tagged with a hero id gets the hand-built model.
@@ -420,6 +423,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   for (const b of world.data.buildings) {
     if (heroIds.has(b.id)) continue;
     yield;
+    rooms.begin(b, world);
     try {
       buildGeneric(kit, b);
     } catch (e) {
@@ -428,6 +432,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   }
   for (const b of heroFor.values()) {
     yield;
+    rooms.begin(b, world);
     try {
       if (MASSING_LANDMARKS.has(b.landmark!)) buildMassingLandmark(kit, b);
       else buildLandmark(kit, b);
@@ -436,6 +441,8 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
       buildGeneric(kit, b);
     }
   }
+  rooms.end();
+  rooms.doors(kit.doors);
   yield;
   try {
     buildStreetDetails(kit);
@@ -456,7 +463,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     const geo = kit.g[key];
     if (!geo.count) continue;
     yield;
-    const mesh = new THREE.Mesh(geo.build(), mats.m[key]);
+    const mesh = new THREE.Mesh(geo.build(key === "dark" || key === "window" || (FACADES as string[]).includes(key) ? rooms.at : undefined), mats.m[key]);
     mesh.name = "bld-" + key;
     mesh.castShadow = key !== "window";
     mesh.receiveShadow = true;
@@ -498,6 +505,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   return {
     group,
     update(_dt: number, _camPos: THREE.Vector3, night: number) {
+      glassTick(night);
       if (Math.abs(night - lastNight) < 0.002) return;
       lastNight = night;
       const n = THREE.MathUtils.smoothstep(night, 0.15, 0.85);
