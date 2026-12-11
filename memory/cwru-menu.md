@@ -109,3 +109,7 @@ then out. Pad presses act on release so the same press never reaches the game.
 
 `node scripts/menu-test.mjs [base] [menu,travel,quests,people]`: old save, keys, controller, Show me, guide and Stop, all 12
 places, all 14 quests in order, Go to another player. `node scripts/menu-shots.mjs <dir>`: the pages on three screens.
+
+Last run (2026-12-10): menu-test all pass; act-test 54/58 (E by door vs bike at Village House 2; three jab checks whose test
+spot is now blocked: 1.85 m walking and sprinting alike); ground 13/14 (Adelbert Rd bridge); interior 32/33 (exit lands
+12.9 m from the door); stairs 12/12. Those failures are in others' areas and were not traced.
