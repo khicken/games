@@ -30,18 +30,19 @@ const TINTS: Record<FacadeKind, string[]> = {
   buff: ["#ffffff", "#f6ece0"],
   limestone: ["#ffffff", "#f4efe4"],
   modbrick: ["#ffffff", "#f0dccf", "#e6d0c4"],
+  greystone: ["#ffffff", "#f4f2ee"],
   ...NORTH_TINTS,
 };
 const TRIM: Partial<Record<FacadeKind, string>> = {
   brick: "#d9d0be", dorm: "#d4cbb9", stone: "#cdbd9c", modern: "#8e959c", glass: "#9aa3aa", concrete: "#b9b4aa", house: "#f2efe8", garage: "#a8a49b",
-  gothic: "#e2d6bc", georgian: "#ece6d8", midcentury: "#d8d0c0", buff: "#d9d2c4", limestone: "#d8cdb6", modbrick: "#5b6168",
+  gothic: "#e2d6bc", georgian: "#ece6d8", midcentury: "#d8d0c0", buff: "#d9d2c4", limestone: "#d8cdb6", modbrick: "#5b6168", greystone: "#c9c5bb",
   ...NORTH_TRIM,
 };
-const MASONRY = new Set<FacadeKind>(["brick", "stone", "dorm", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick", ...NORTH_FACADES]);
+const MASONRY = new Set<FacadeKind>(["brick", "stone", "dorm", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick", "greystone", ...NORTH_FACADES]);
 // Real-building style family (Building.style, from scripts/campus-buildings.mjs) -> facade texture.
 const STYLE_FACADE: Record<BuildingStyle, FacadeKind> = {
   gothic: "gothic", stone: "stone", limestone: "limestone", georgian: "georgian", midcentury: "midcentury", buff: "buff", modbrick: "modbrick", glass: "glass", modern: "modern", concrete: "concrete",
-  precast: "precast", ribbed: "ribbed", punched: "punched", warehouse: "warehouse",
+  precast: "precast", ribbed: "ribbed", punched: "punched", warehouse: "warehouse", greystone: "greystone",
 };
 
 // Facade overrides for named CWRU buildings the generic path renders (real materials).

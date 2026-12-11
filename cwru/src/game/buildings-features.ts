@@ -409,7 +409,7 @@ export function nameSign(k: Kit, b: Building, d: DoorSpot, top: number, fk: Faca
   const br: [number, number, number] = [cx + rx * w / 2, y - h / 2, cz + rz * w / 2];
   const tr: [number, number, number] = [br[0], y + h / 2, br[2]];
   const tl: [number, number, number] = [bl[0], y + h / 2, bl[2]];
-  const stone = fk === "gothic" || fk === "stone" || fk === "limestone" || fk === "georgian";
+  const stone = fk === "gothic" || fk === "stone" || fk === "greystone" || fk === "limestone" || fk === "georgian";
   k.signs.push({
     lines: [{ text: stone ? name.toUpperCase() : name, size: 0.56, y: 0.53, weight: stone ? "600" : "700", family: stone ? "Georgia, serif" : "Helvetica, Arial, sans-serif" }],
     color: stone ? "#3a3428" : "#ffffff",

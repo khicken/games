@@ -110,7 +110,7 @@ const F = [
   ["w108358034", "Mather House", 3, "gothic", "#f6e8e0", "#e2d6bc", "gable", ["dormers", "chimneys"]],
   ["w108358037", "Mather Dance Center", 2, "gothic", "#ffffff", "#e2d6bc", "gable", []],
   ["w108358309", "Thwing Center", 4, "gothic", "#ffffff", "#e2d6bc", "flat", ["crenel"]],
-  ["w409566395", "Church of the Covenant", 3, "stone", "#eef2fc", "#e0ddd6", "gable", ["bigtower"]], // pale grey-beige limestone: the least yellow the stone family allows
+  ["w409566395", "Church of the Covenant", 3, "greystone", "#ffffff", "#c9c5bb", "gable", ["bigtower"]], // pale grey Indiana limestone Gothic
   ["w409566398", null, 2, "gothic", "#f6e8e0", "#e2d6bc", "gable", []], // Interfaith Center
   // ---- Bellflower Rd / Euclid
   ["w108349143", "George Gund Hall (School of Law)", 4, "midcentury", "#e8cfc0", "#b9b4aa", "flat", ["fins", "cornice"]],
@@ -130,10 +130,10 @@ const F = [
 ];
 
 const BY_ID = new Map(F.map((r) => [r[0], r]));
-export const STYLES = ["gothic", "stone", "limestone", "georgian", "midcentury", "buff", "modbrick", "glass", "modern", "concrete", "precast", "ribbed", "punched", "warehouse"];
+export const STYLES = ["gothic", "stone", "limestone", "georgian", "midcentury", "buff", "modbrick", "glass", "modern", "concrete", "precast", "ribbed", "punched", "warehouse", "greystone"];
 export const FEATURES = ["tower", "bigtower", "crenel", "cupola", "porch", "chimneys", "dormers", "turret", "fins", "cornice", "quoins", "base", "gables", "midtower", "masts", "pavilion", "letters", "granite", "glassstair", "bays", "obsdome", "storefront", "coping", "whitewin", "blockbase", "stairtower", "glasspav"];
 // meters per storey by family; residence halls are lower (about 3 m floor to floor)
-const STOREY = { gothic: 4.2, stone: 4.4, limestone: 4.0, georgian: 3.4, midcentury: 3.6, buff: 3.4, modbrick: 3.6, glass: 4.0, modern: 4.0, concrete: 4.0, precast: 3.6, ribbed: 3.6, punched: 4.0, warehouse: 3.6 };
+const STOREY = { gothic: 4.2, stone: 4.4, limestone: 4.0, georgian: 3.4, midcentury: 3.6, buff: 3.4, modbrick: 3.6, glass: 4.0, modern: 4.0, concrete: 4.0, precast: 3.6, ribbed: 3.6, punched: 4.0, warehouse: 3.6, greystone: 4.4 };
 const DORM_STOREY = 3.05;
 // where a bigtower stands when it is not the footprint corner nearest the street (x, z meters)
 const TOWER_AT = { w409566395: [62, -479] }; // Church of the Covenant: the OSM building:part w1221586169
