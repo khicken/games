@@ -33,3 +33,10 @@ Read this before touching squirrels, rabbits, bikes, scooters or anything that s
 ## Sign in with Case
 - Removed on purpose, all of it. Do not bring back auth routes, badges or sign-in buttons.
 - Local dev tests: editing src/ while a test runs hot-reloads the page and breaks the test.
+
+## Long tests
+- ground-test "tab crash" at the covered walkway (241, 460): not the game. The full run takes about 190 s and the
+  walkway is reached at about 165-175 s; a `timeout 175` wrapper (or a shell tool that kills commands near 3 min) killed
+  node, Playwright then closed Chrome, and page.evaluate reported "Target crashed". Found by timing: three runs died at
+  174.4-174.8 s with no audio, no heap or GPU growth (renderer about 660 MB, JS heap about 480 MB, no webglcontextlost),
+  and section 5 alone passed; untimed runs pass 14/14. Run long tests in the background with no timeout.
