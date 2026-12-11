@@ -4,30 +4,9 @@ import type { Building, XZ } from "./contracts";
 import { Frame, type V3 } from "./buildings-geo";
 import { cap, groundRange, type Kit } from "./buildings-kit";
 import { centroid, offset, positive } from "./buildings-shape";
-import { course, face, flat, lights, mass, massCol, nameAt, post, slab, type Wall } from "./north2-kit";
+import { along, course, face, flat, glass, lights, mass, massCol, nameAt, post, sideAt, sides, slab } from "./building-kit";
 
-/** Every wall of a ring as a frame: local x along it, -z outward. */
-export function sides(ring: XZ[]): Wall[] {
-  const r = positive(ring);
-  return r.map((a, i) => {
-    const b = r[(i + 1) % r.length], dx = b[0] - a[0], dz = b[1] - a[1];
-    return { F: new Frame(a[0], 0, a[1], Math.atan2(-dz, dx)), L: Math.hypot(dx, dz), a, b };
-  });
-}
-/** The wall whose middle is nearest to a point. */
-export const sideAt = (ring: XZ[], x: number, z: number) =>
-  sides(ring).reduce((m, w) => (Math.hypot((w.a[0] + w.b[0]) / 2 - x, (w.a[1] + w.b[1]) / 2 - z) < Math.hypot((m.a[0] + m.b[0]) / 2 - x, (m.a[1] + m.b[1]) / 2 - z) ? w : m));
-/** Local x on a wall of the point nearest to (x, z). */
-const along = (w: Wall, x: number, z: number) => (x - w.a[0]) * w.F.c - (z - w.a[1]) * w.F.s;
-/** Out from a wall by d, as world x z. */
-const glass = (k: Kit, w: Wall, x0: number, x1: number, y0: number, y1: number, o: { col?: string; frame?: string; step?: number; z?: number } = {}) => {
-  const z = o.z ?? -0.06;
-  face(k.g.dark.setCol(o.col ?? "#31414d"), w.F, x0, x1, y0 - 2.8, y1, z);
-  const n = Math.max(1, Math.round((x1 - x0) / (o.step ?? 1.6))), f = k.g.plain.setCol(o.frame ?? "#e8e6e0");
-  for (let i = 0; i <= n; i++) slab(f, w.F, x0 + ((x1 - x0) * i) / n - 0.05, x0 + ((x1 - x0) * i) / n + 0.05, y0 - 0.6, y1, 0.09, z);
-  slab(f, w.F, x0, x1, y1 - 0.1, y1 + 0.06, 0.09, z);
-};
-export { glass, along };
+export { glass, along, sides, sideAt };
 
 export function leutner(k: Kit, b: Building) {
   const O = positive(b.poly), { lo, hi } = groundRange(k.world, O), top = Math.max(lo + b.height, hi + 4.6), W = "#efe9dc";
