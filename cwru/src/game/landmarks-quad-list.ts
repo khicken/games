@@ -252,7 +252,9 @@ function eldred(k: Kit, b: Building) {
 }
 
 // Tomlinson: the stepped stone centre over the quad doors.
-function tomlinson(k: Kit, b: Building) {
+function tomlinson(k: Kit, full: Building) {
+  // the low south-west annex came down for the Susi Building; the switchback walk runs through it now (fall 2026 aerial)
+  const b = { ...full, poly: full.poly.filter((p) => p[1] < 14 || p[0] < -114) };
   buildGeneric(k, b);
   const at: XZ = [-117.9, -15.6], f = fit(k, b), w = nearest(f.outer, at), F = w.F, x = localX(w, at), q = k.world.heightAt(at[0] + 2, at[1] - 2), g = k.g.ashlar, st = k.g.ashlar, top = f.lo + b.height;
   const tall: Hole = { x0: x - 1.6, x1: x + 1.6, y0: q + 4.5, y1: Math.min(q + 10.5, top - 1) }, way: Hole = { x0: x - 2.4, x1: x + 2.4, y0: q + 0.05, y1: q + 2.9 };
