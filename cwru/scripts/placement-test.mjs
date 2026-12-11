@@ -111,6 +111,8 @@ console.log("3. The walk network: gaps, pinches and dead ends (walk-network.mjs)
     [270, -771, "back lot"], [-628, 248, "plaza of the clinic garage"], [-663, 473, "gate in a fence"], [960, -109, "drive ramp, not mapped"], [57, 579, "back yard"],
     [-655, 110, "clinic plaza, not mapped"], [-674, -1074, "school yard"], [-685, -1109, "school yard"], [-687, -1143, "garage forecourt, not mapped"], [-181, -1071, "yard gate"],
     [490, 208, "squeezed between a wall and the planting strip"], [481, 221, "the same strip"], [271, -143, "squeezed past the tower's corner"], [-225, 732, "squeezed past a wall"],
+    [31, -637, "tail of the walk beside its way round Peter B. Lewis's flare"], [445, 265, "tail beside its way round Noyes Commons' steps"], [-55, -98, "stops at Amasa's east steps"],
+    [28, -633, "its other tail"], [-381, -303, "tails beside the way round the fountain"], [956, -357, "tails beside the way round a stoop"], [311, -949, "goes on under a roof"], [305, -368, "goes on under a roof"],
     [650, -23, "house corner on the sidewalk"], [749, -369, "house on the sidewalk"], [-488, -760, "squeezed past a wall"],
   ];
   const ok = (g) => REAL.some(([x, z]) => Math.hypot(g.x - x, g.z - z) < 3);

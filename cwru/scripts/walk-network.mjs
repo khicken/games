@@ -57,6 +57,8 @@ export function walkNetwork(data, flags, doors = [], surface = null) {
   });
   const gaps = [], dead = [], pinched = [], notches = [];
   let ends = 0;
+  const dirAt = (p, end) => { const e = end ? p.pts.at(-1) : p.pts[0], b = end ? p.pts.at(-2) : p.pts[1], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1; return [(e[0] - b[0]) / l, (e[1] - b[1]) / l]; };
+  const tips = paths.flatMap((p, i) => (isWalk(p) && !((flags[i] || 0) & (2 | 4 | 32 | 64)) ? [0, 1].map((end) => ({ i, end, e: end ? p.pts.at(-1) : p.pts[0], u: dirAt(p, end) })) : []));
   paths.forEach((p, i) => {
     const f = flags[i] || 0;
     if (!isWalk(p) || f & (4 | 64)) return;
@@ -69,12 +71,19 @@ export function walkNetwork(data, flags, doors = [], surface = null) {
       let b = end ? p.pts[n - 2] : p.pts[1];
       const l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, u = [(e[0] - b[0]) / l, (e[1] - b[1]) / l];
       ends++;
+      // two ends that face each other: the line between them should be paved
+      const joined = (q, k) => tips.some((t) => t.i !== k && Math.hypot(t.e[0] - q[0], t.e[1] - q[1]) < 0.3);
+      const mate = !(f & 2) && !joined(e, i) && tips.find((t) => { const dx = t.e[0] - e[0], dz = t.e[1] - e[1], d = Math.hypot(dx, dz); return (t.i !== i || t.end !== end) && d > 0.5 && d < 6 && dx * u[0] + dz * u[1] > d * 0.95 && -(dx * t.u[0] + dz * t.u[1]) > d * 0.95 && !joined(t.e, t.i); });
+      if (mate) {
+        const q = mate.e, d = Math.hypot(q[0] - e[0], q[1] - e[1]), bare = [0.2, 0.35, 0.5, 0.65, 0.8].some((t) => { const x = e[0] + (q[0] - e[0]) * t, z = e[1] + (q[1] - e[1]) * t; return !what(x, z, -1, 0) && !wall(x, z, 0.1); });
+        if (bare) { gaps.push({ i, end, x: e[0], z: e[1], u, cross: false, name: p.name || "", w: p.width, to: "walk", d, tx: q[0], tz: q[1] }); continue; }
+      }
       let r = "";
-      for (const s of [0, 0.35, 0.7]) { const k = what(e[0] + u[0] * s, e[1] + u[1] * s, i); if (k && (!r || k === "walk")) r = k; }
+      for (const s of surface && !(f & 2) ? [0, 0.15, 0.3] : [0, 0.35, 0.7]) { const k = what(e[0] + u[0] * s, e[1] + u[1] * s, i); if (k && (!r || k === "walk")) r = k; }
       if (f & 2 ? r === "walk" || r === "cross" || r === "steps" || r === "plaza" || r === "drive" : r) continue;
       if (D.near(...e).some((d) => Math.hypot(d[0] - e[0], d[1] - e[1]) < 2.2) || wall(e[0] + u[0] * 0.5, e[1] + u[1] * 0.5, 0.9)) continue;
       let hit = null;
-      for (let d = 0.8; d <= 6 && !hit; d += 0.2) for (let a = 0; a <= 8 && !hit; a++) {
+      for (let d = surface ? 0.4 : 0.8; d <= 6 && !hit; d += 0.2) for (let a = 0; a <= 8 && !hit; a++) {
         const th = (a % 2 ? 1 : -1) * Math.ceil(a / 2) * 0.35, cx = u[0] * Math.cos(th) - u[1] * Math.sin(th), cz = u[0] * Math.sin(th) + u[1] * Math.cos(th), x = e[0] + cx * d, z = e[1] + cz * d;
         const k = what(x, z, i, 0);
         if (k && !(f & 2 && k === "street")) hit = [k, d, x, z];

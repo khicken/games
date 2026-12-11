@@ -256,13 +256,28 @@ const LINKS = join(dirname(fileURLToPath(import.meta.url)), "campus-links.json")
  * joined to it where the 2017 county land cover shows paving between them (a crossing always reaches its walk). Kept
  * in campus-links.json; measured again with MEASURE=1. Returns the links as paths.
  */
-export async function linkWalks(paths, { buildings, areas, bounds, ll, doors = [] }) {
-  if (!process.env.MEASURE && existsSync(LINKS)) return JSON.parse(readFileSync(LINKS, "utf8")).map((l) => ({ ...l, kind: "footway", _f: 0, _t: {} }));
+// By hand: past a terrace a model builds across the walk (Noyes Commons; a block by Wade Park)
+const HAND = [
+  { pts: [[442, 277.6], [442.9, 280.6], [450, 283], [453, 282]], width: 1.8 },
+  { pts: [[-384.5, -304.8], [-382, -306], [-379.5, -304.6], [-377.6, -301.6]], width: 1.8 }, // a fountain on the lagoon's ring walk
+  { pts: [[957.4, -360], [954.5, -358.8], [953.3, -357], [953.9, -354.8]], width: 1.4 }, // a stoop
+  { pts: [[-488.9, -762.8], [-491, -761.5], [-491, -756.5], [-488.3, -754], [-486.5, -753.6]], width: 1.4 },
+];
+export async function linkWalks(paths, { buildings, areas, bounds, ll, doors = [], solids = [] }) {
+  if (!process.env.MEASURE && existsSync(LINKS)) return JSON.parse(readFileSync(LINKS, "utf8")).concat(HAND).map((l) => ({ ...l, kind: "footway", _f: 0, _t: {} }));
   const { readLandcover, ensureLandcover, LC } = await import("./placement-ref.mjs"), { walkNetwork } = await import("./walk-network.mjs");
   await ensureLandcover();
   const lc = await readLandcover(), PAVED = new Set([LC.paved, LC.treePaved, LC.road, LC.treeRoad]), out = [];
   const paved = (x, z) => PAVED.has(lc.at(...ll(x, z)));
   const net = walkNetwork({ paths: paths.map((p) => ({ ...p, sides: p.w })), areas, buildings, bounds }, paths.map((p) => p._f), doors);
+  // (round, not through, a terrace or porch that a model builds beyond its outline)
+  const at = (x, z, r) => r.reduce((c, p, i) => { const q = r[(i + r.length - 1) % r.length]; return p[1] > z !== q[1] > z && x < ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) + p[0] ? !c : c; }, false);
+  const open = (pts, hw) => pts.every((b, i) => { // (its two ends may start against one)
+    if (!i) return true;
+    const a = pts[i - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+    for (let d = i === 1 ? 0.8 : 0; d <= l - (i === pts.length - 1 ? 0.8 : 0); d += 0.2) for (const o of [-hw, 0, hw]) if (solids.some((s) => at(a[0] + ux * d - uz * o, a[1] + uz * d + ux * o, s.poly))) return false;
+    return true;
+  });
   for (const g of [...net.gaps, ...net.dead]) {
     let best = null, bs = Infinity;
     for (let a = 0; a <= 8; a++) {
@@ -282,9 +297,14 @@ export async function linkWalks(paths, { buildings, areas, bounds, ll, doors = [
     }
     if (!best) continue;
     const r = (v) => Math.round(v * 10) / 10, p = paths[g.i], w = p.w ? p.w[g.end ? p.w.length - 2 : 0] + p.w[g.end ? p.w.length - 1 : 1] : p.width;
-    const l = { pts: [[r(g.x - g.u[0] * 0.3), r(g.z - g.u[1] * 0.3)], best.map(r)], width: r(Math.max(1.2, Math.min(2.4, w))) };
-    out.push(l);
+    const from = [r(g.x - g.u[0] * 0.3), r(g.z - g.u[1] * 0.3)], to = best.map(r), width = r(Math.max(1.2, Math.min(2.4, w)));
+    // (the two ends of one gap give one link)
+    if (out.some((l) => Math.hypot(l.pts[0][0] - to[0], l.pts[0][1] - to[1]) < 1.5 && Math.hypot(l.pts.at(-1)[0] - from[0], l.pts.at(-1)[1] - from[1]) < 1.5)) continue;
+    const L = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, side = (o) => [0.3, 0.7].map((t) => [r(from[0] + (to[0] - from[0]) * t - ((to[1] - from[1]) / L) * o), r(from[1] + (to[1] - from[1]) * t + ((to[0] - from[0]) / L) * o)]);
+    const ways = [{ pts: [from, to], width }, ...[0.6, -0.6, 1, -1, 1.5, -1.5, 2, -2, 2.6, -2.6, 3.2, -3.2].map((o) => ({ pts: [from, ...side(o), to], width: Math.min(width, 1.4) }))];
+    const l = ways.find((q) => open(q.pts, q.width / 2) && (q.pts.length === 2 || q.pts.slice(1, -1).every(([x, z]) => !net.wall(x, z, 0.8) && net.what(x, z, g.i, 0) !== "street")));
+    if (l) out.push(l);
   }
   writeFileSync(LINKS, "[\n" + out.map((l) => JSON.stringify(l)).join(",\n") + "\n]\n");
-  return out.map((l) => ({ ...l, kind: "footway", _f: 0, _t: {} }));
+  return out.concat(HAND).map((l) => ({ ...l, kind: "footway", _f: 0, _t: {} }));
 }

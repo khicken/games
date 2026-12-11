@@ -559,7 +559,7 @@ for (const l of await fitWidths(paths, { ll: (x, z) => [ORIGIN.lat - z / MZ, ORI
 for (const l of fitPavement(paths, buildings, { pip, bbox, areas })) console.log("  " + l);
 // (the doors of the last build-doors.mjs run)
 const DOORS = [...readFileSync(join(dirname(OUT), "doors.ts"), "utf8").matchAll(/\[(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+),\s*([\d.]+)/g)].map((m) => m.slice(1).map(Number));
-for (const l of await linkWalks(paths, { doors: DOORS, buildings, areas, bounds: BOUNDS, ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) { trimSides(l); paths.push(l); }
+for (const l of await linkWalks(paths, { doors: DOORS, solids: JSON.parse(readFileSync(join(HERE, "campus-solids.json"), "utf8")), buildings, areas, bounds: BOUNDS, ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) { trimSides(l); paths.push(l); }
 
 // ---------------------------------------------------------------------------------------------
 // Spatial indexes for placement checks
