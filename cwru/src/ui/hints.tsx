@@ -20,7 +20,7 @@ export const HINTS: Hint[] = [
   { id: "look", keys: ["Mouse"], label: "Look around", codes: [] },
   { id: "run", keys: ["Shift"], label: "Run", codes: ["ShiftLeft", "ShiftRight"] },
   // rides early: players kept asking where the skateboards and scooters are
-  { id: "ride", keys: ["Hold", "E"], label: "Bike or skateboard", codes: [] },
+  { id: "ride", keys: ["Hold", "E"], label: "Call a bike", codes: [] },
   { id: "jump", keys: ["Space"], label: "Jump", codes: ["Space"] },
   { id: "chat", keys: ["Enter"], label: "Chat", codes: ["Enter", "KeyT"] },
   { id: "map", keys: ["M"], label: "Map", codes: ["KeyM"] },
@@ -96,7 +96,7 @@ const BASE: RowDef[] = [
   { k: ["Shift"], label: "Run" },
   { k: ["Space"], label: "Jump" },
   { k: ["E"], label: "Doors, people, bikes" },
-  { k: ["Hold", "E"], label: "Bike or skateboard" },
+  { k: ["Hold", "E"], label: "Call bike or skateboard" },
   { k: ["R"], label: "Grab or drop" },
   { k: ["F"], label: "Throw or jab" },
   { k: ["C"], label: "Crouch" },

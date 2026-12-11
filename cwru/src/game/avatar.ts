@@ -137,6 +137,8 @@ export interface AvatarX extends Avatar {
   readonly phase: number;
   /** Restart the current one-shot (a second jab while already jabbing). */
   trigger(): void;
+  /** In the air: 0 no, 1 going up, 2 coming down. Only read by one-shots (a mid-air jab keeps jump legs). */
+  setAir(a: 0 | 1 | 2): void;
   /** 0 = sit on the ground; else seat height above the feet (bench ~0.45). */
   setSitHeight(h: number): void;
   /** 0..1 voice level: flaps the mouth (voice chat). */
@@ -266,7 +268,7 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
   let crank = 0, crankExt = false;
   const armOutOf = (l: AvatarLook) => (l.top === "puffer" ? 0.12 : l.top === "hoodie" || l.top === "jacket" || l.top === "labcoat" ? 0.03 : 0);
   const seed = (avatarSeq++ * 0.6180339) % 1;
-  const ctx: PoseCtx = { t: 0, time: 0, phase: 0, speed: 0, crouch: 0, held: "none", holdW: 0, sitH: 0, seed, armOut: 0, crank: 0 };
+  const ctx: PoseCtx = { t: 0, time: 0, phase: 0, speed: 0, crouch: 0, held: "none", holdW: 0, sitH: 0, seed, armOut: 0, crank: 0, air: 0 };
 
   const startFade = (dur: number) => {
     from.set(out);
@@ -357,6 +359,9 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
       }
       heldMesh.geometry = g;
       heldMesh.visible = true;
+    },
+    setAir(a) {
+      ctx.air = a;
     },
     trigger() {
       startFade(fadeTime(cur, cur));

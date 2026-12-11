@@ -47,16 +47,16 @@ function blank(): InputState {
   return {
     moveX: 0, moveY: 0, run: false, jump: false, crawl: false, primary: false, guard: false, interact: false, grab: false,
     lookX: 0, lookY: 0, zoom: 0, emote: null, map: false, chat: false, menu: false, device: "keyboard",
-    bike: false, board: false, bell: false, tag: false, no: false, giveUp: false, nearChat: false,
+    interactHeld: false, bike: false, board: false, bell: false, tag: false, no: false, giveUp: false, nearChat: false,
   };
 }
 
 export function createInput(dom: HTMLElement): InputX {
   const state = blank();
   const keys = new Set<string>();
-  const latch = { jump: false, primary: false, interact: false, grab: false, map: false, chat: false, menu: false, bike: false, board: false, bell: false, tag: false, no: false, nearChat: false };
+  const latch = { jump: false, primary: false, interact: false, grab: false, map: false, chat: false, menu: false, bell: false, tag: false, no: false, nearChat: false };
   let claimH = false;
-  let padGiveUp = false;
+  let padGiveUp = false, padUse = false;
   let emoteLatch: EmoteId | null = null;
   let crawl = false;
   let enabled = true;
@@ -74,7 +74,7 @@ export function createInput(dom: HTMLElement): InputX {
 
   // touch (from UI)
   let stickX = 0, stickY = 0;
-  const tdown: Record<TouchBtn, boolean> = { jump: false, primary: false, guard: false, interact: false, grab: false, run: false, crawl: false, bike: false, board: false, bell: false, tag: false, no: false, giveUp: false };
+  const tdown: Record<TouchBtn, boolean> = { jump: false, primary: false, guard: false, interact: false, grab: false, run: false, crawl: false, bell: false, tag: false, no: false, giveUp: false };
   // touch look on the canvas
   const touches = new Map<number, { x: number; y: number }>();
   let pinch = 0;
@@ -130,8 +130,6 @@ export function createInput(dom: HTMLElement): InputX {
       case "Enter": latch.chat = true; break;
       case "Slash": latch.nearChat = true; break;
       case "KeyT": latch.tag = true; break;
-      case "KeyB": latch.bike = true; break;
-      case "KeyK": latch.board = true; break;
       case "KeyQ": latch.bell = true; break;
       case "KeyN": latch.no = true; break;
       case "Escape": latch.menu = true; break;
@@ -336,27 +334,27 @@ export function createInput(dom: HTMLElement): InputX {
         padActive = pmx !== 0 || pmy !== 0 || plx !== 0 || ply !== 0;
         if (edge(0)) { latch.jump = true; padActive = true; }
         if (edge(1)) { crawl = !crawl; padActive = true; }
-        const eX = edge(2), eRT = edge(7);
-        if (eX || eRT) { latch.primary = true; padActive = true; }
-        if (edge(3)) { latch.interact = true; padActive = true; }
-        if (edge(5)) { latch.grab = true; padActive = true; }
+        // X use, Y grab, RT jab / throw: what the on-screen prompts say
+        if (edge(7)) { latch.primary = true; padActive = true; }
+        if (edge(2)) { latch.interact = true; padActive = true; }
+        const eY = edge(3), eRB = edge(5);
+        if (eY || eRB) { latch.grab = true; padActive = true; }
         if (edge(8)) { latch.map = true; padActive = true; }
         if (edge(9)) { latch.menu = true; padActive = true; }
         if (edge(10)) { padRun = !padRun; latch.bell = true; padActive = true; }
-        if (edge(11)) { latch.bike = true; padActive = true; }
-        if (edge(4)) { latch.board = true; padActive = true; }
         if (edge(12)) emoteLatch = "wave";
         if (edge(15)) emoteLatch = "dance";
         if (edge(13)) { latch.no = true; padActive = true; }
         if (edge(14)) { latch.tag = true; padActive = true; }
         padGiveUp = pb(13);
-        padGuard = pb(6); // LT (LB is the skateboard)
+        padUse = pb(2);
+        padGuard = pb(6); // LT
         if (padGuard) padActive = true;
         if (padActive) device = "gamepad";
         if (Math.hypot(pmx, pmy) < 0.2) padRun = false;
       } else {
         padPrev.fill(false);
-        padGiveUp = false;
+        padGiveUp = padUse = false;
       }
 
       if (!enabled) {
@@ -399,8 +397,8 @@ export function createInput(dom: HTMLElement): InputX {
       s.map = latch.map;
       s.chat = latch.chat;
       s.menu = latch.menu;
-      s.bike = latch.bike;
-      s.board = latch.board;
+      s.interactHeld = keys.has("KeyE") || tdown.interact || padUse;
+      s.bike = s.board = false; // set by the game (ride menu)
       s.bell = latch.bell;
       s.tag = latch.tag;
       s.no = latch.no;
@@ -447,8 +445,6 @@ export function createInput(dom: HTMLElement): InputX {
       else if (b === "interact") latch.interact = true;
       else if (b === "grab") latch.grab = true;
       else if (b === "crawl") crawl = !crawl;
-      else if (b === "bike") latch.bike = true;
-      else if (b === "board") latch.board = true;
       else if (b === "bell") latch.bell = true;
       else if (b === "tag") latch.tag = true;
       else if (b === "no") latch.no = true;

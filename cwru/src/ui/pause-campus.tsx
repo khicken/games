@@ -243,7 +243,7 @@ function CampusMap({ hud, data, device, focus, onOpen }: { hud: HudState; data: 
       for (const s of TOUR) {
         const p = stopXZ(s, (id) => data.zones.find((z) => z.id === id));
         if (!p) continue;
-        g.fillStyle = done.includes("tour:" + s.id) ? "#2359ef" : "#fff";
+        g.fillStyle = done.includes("tour:" + s.id) ? "#61a530" : "#fff";
         g.strokeStyle = done.includes("tour:" + s.id) ? "#fff" : "#2359ef";
         g.lineWidth = 2 * dpr;
         g.beginPath();
@@ -274,7 +274,7 @@ function CampusMap({ hud, data, device, focus, onOpen }: { hud: HudState; data: 
       g.stroke();
     }
     for (const d of others) {
-      g.fillStyle = "#61a530";
+      g.fillStyle = "#d63d1f";
       g.strokeStyle = "#fff";
       g.lineWidth = 2 * dpr;
       g.beginPath();

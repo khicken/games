@@ -33,6 +33,8 @@ export interface Interiors {
   update(dt: number, input: InputState): GameEvent[];
   /** Prompt label for the HUD (null: nothing here, or a life action such as coffee that life prompts itself). */
   prompt(): string | null;
+  /** Where the thing prompt() is about stands, so the one E picker can weigh it (interact.ts). null: nothing here. */
+  offer(): { x: number; z: number } | null;
   /** Is a player at (x, y, z) in the same space as me (both outside, or in the same interior)? */
   sameSpace(x: number, y: number, z: number): boolean;
   /** life.ts act hook: an interior station that maps to a life action, "none" to block outdoor actions, null outside. */
@@ -337,6 +339,7 @@ export function createInteriors(o: {
   let station: Station | null = null;
   let doorHere: Door | null = null;
   let exitHere = false;
+  const offerAt = { x: 0, z: 0 };
 
   const pickDoor = (px: number, py: number, pz: number) => {
     let best: Door | null = null, bd = Infinity, along = 0, lat = 0;
@@ -443,7 +446,9 @@ export function createInteriors(o: {
           const dx = s.x - lx, dz = s.z - lz;
           const d2 = dx * dx + dz * dz;
           if (d2 > s.r * s.r || Math.abs(ly - s.y) > 1.3) continue;
-          const w = s.kind === "sit" ? d2 + 4 : d2; // anything else beats a seat
+          // what you face beats what is behind you; anything else beats a seat
+          const fk = 1.6 - (d2 > 0.16 ? (0.6 * (dx * lfx + dz * lfz)) / Math.sqrt(d2) : 0.6);
+          const w = d2 * fk * fk + (s.kind === "sit" ? 4 : 0);
           if (w < bd) {
             if (s.kind === "sit" && player.override === "sit") continue;
             if (s.kind === "sit" && it.npcs.some((n) => n.sit && Math.abs(n.x - s.x) < 0.2 && Math.abs(n.z - s.z) < 0.2)) continue;
@@ -480,6 +485,18 @@ export function createInteriors(o: {
     },
     prompt() {
       return promptLabel;
+    },
+    offer() {
+      if (!promptLabel) return null;
+      if (cur) {
+        const [x, z] = exitHere || !station ? toWorld(cur, 0, 0) : toWorld(cur, station.x, station.z);
+        offerAt.x = x;
+        offerAt.z = z;
+      } else if (doorHere) {
+        offerAt.x = doorHere.fx;
+        offerAt.z = doorHere.fz;
+      } else return null;
+      return offerAt;
     },
     sameSpace(x, y, z) {
       if (!cur) return y < 300;

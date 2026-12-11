@@ -56,7 +56,8 @@ for (const kind of WHICH === "both" ? ["desktop", "phone"] : [WHICH]) {
     await key("Enter");
     await shot("chat");
     await key("Escape");
-    await key("KeyB", 2500);
+    await p.evaluate(() => window.__cwru.game.act({ t: "bike" }));
+    await p.waitForTimeout(2500);
     await shot("bike");
   }
   await ctx.close();
