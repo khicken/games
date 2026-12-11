@@ -103,7 +103,7 @@ export function windowWall(k: Kit, s: Skin, w: Wall, y0: number, y1: number, q: 
 }
 
 /** A glazed entrance cut into the wall: lit lobby behind, door leaves in the middle, optional canopy, portal and steps. */
-function entrance(k: Kit, b: Building, w: Wall, x: number, y: number, e: Entry) {
+export function entrance(k: Kit, b: Building, w: Wall, x: number, y: number, e: Entry) {
   const { F } = w, x0 = x - e.w / 2, x1 = x + e.w / 2, d = 3, p = k.g.plain, fr = e.frame ?? "#62686c", H = y + e.h;
   const face = (col: string, v: [number, number, number][], n: [number, number, number]) => p.setCol(col).quadOut(F.p(...v[0]), F.p(...v[1]), F.p(...v[2]), F.p(...v[3]), ...n);
   face("#7a6a52", [[x0, y, d], [x1, y, d], [x1, H, d], [x0, H, d]], [-F.s, 0, -F.c]);

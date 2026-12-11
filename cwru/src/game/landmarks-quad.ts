@@ -125,7 +125,7 @@ function strosacker(k: Kit, b: Building) {
   F.box(k.g.plain.setCol("#efece4"), cx, fl + vh - 0.015, gz - 0.75, vx1 - vx0 + 1.5, 0.03, 1.4);
   for (const x of [-2.1, 0, 2.1]) F.box(k.g.dark.setCol("#fff6e2"), cx + x, fl + vh - 0.03, gz - 1.15, 1.1, 0.03, 0.1);
   // raised metal letters over the canopy
-  letters(k, F, "STROSACKER  AUDITORIUM", cx, fl + vh + 0.72, gz, 0.3, "#e3e6e6");
+  letters(k, F, "STROSACKER  AUDITORIUM", cx, fl + vh + 0.86, gz, 0.3, "#e3e6e6");
 
   // poster cases, bronze plaque, door-opener post
   for (const [x, col] of [[vx0 - 1.35, "#b4a27e"], [vx1 + 1.35, "#1d4a44"]] as const) {

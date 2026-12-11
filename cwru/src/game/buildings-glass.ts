@@ -77,7 +77,7 @@ const NAMED: [RegExp, number][] = [
   [/veale|natatorium|gymnasium|athletic|one to one|wyant/i, 7],
   [/commons|uptown|apartments|bakery|pizza|restaurant|caf|coffee|albatros|the den|medley|smoke shop|ristorante|trattoria|mama santa|triangle|centric|library lofts|the artisan$|pnc/i, 8],
   [/hospital|medical center|clinic|rainbow|seidman/i, 4], // lit round the clock
-  [/morley|millis|degrace|clapp|robbins|goff wood|biomedical|research|kent hale|white building|bingham|glennan|olin|smith building|rockefeller|susi|think\[box\]|pathology|sears tower|dental|nursing|sprung/i, 4],
+  [/morley|millis|degrace|clapp|robbins|goff wood|biomedical|research|kent hale|white building|bingham|glennan|olin|smith building|rockefeller|susi|nord hall|think\[box\]|pathology|sears tower|dental|nursing|sprung/i, 4],
   [/house|residence hall|towers?$|fiji|sigma|delta|phi |theta|chi |greek|condominium|villa|manor|arms|lofts|commodore|dwellings|the monroe|ascent|ohio/i, 3],
   [/hall|building|school|center/i, 2],
 ];

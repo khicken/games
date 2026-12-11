@@ -8,6 +8,7 @@ import { cap, walls, type Kit } from "./buildings-kit";
 import { polyColliders } from "./buildings-shape";
 import { landmarkDoor } from "./interiors-doors";
 import { colStrip, fit } from "./landmarks-kit";
+import { michelsonMorley } from "./landmarks-quad-more";
 import { susiRamp } from "./landmarks-quad-ramp";
 import { doorLight, flatTop, glassFront, letters, pane, paneSide, panel, railing, textSign, wallAt, type Wall } from "./landmarks-quad-kit";
 
@@ -229,5 +230,6 @@ export function susi(k: Kit, b: Building) {
     wr([-81.4, 13.6], [-60.9, 35.2]);
     landmarkDoor(k, F, b, 2.9, 0, y);
     susiRamp(k);
+    michelsonMorley(k);
   }
 }
