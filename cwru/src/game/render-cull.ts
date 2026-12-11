@@ -298,12 +298,19 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     vis: Int32Array;
   }
   const insts: Inst[] = [];
-  const depthMat = new THREE.MeshDepthMaterial();
+  // three's own depth material is shared by plain, skinned and instanced casters, which makes it look its program up
+  // again at every switch between them; instanced casters get their own (with and without a colour per instance)
+  const depthMats = [new THREE.MeshDepthMaterial(), new THREE.MeshDepthMaterial()];
+  const giveDepth = (mesh: THREE.InstancedMesh) => {
+    const m = mesh.material as THREE.Material;
+    if (mesh.castShadow && !mesh.customDepthMaterial && !Array.isArray(m) && !m.alphaTest && !m.alphaToCoverage) mesh.customDepthMaterial = depthMats[mesh.instanceColor ? 1 : 0];
+  };
   const adopt = (mesh: THREE.InstancedMesh) => {
     const geo = mesh.geometry;
     if (!geo.boundingSphere) geo.computeBoundingSphere();
     const cap = mesh.instanceMatrix.count;
     const list = [mesh.instanceMatrix, mesh.instanceColor, ...Object.values(geo.attributes)].filter((a): a is THREE.InstancedBufferAttribute => !!(a as THREE.InstancedBufferAttribute)?.isInstancedBufferAttribute);
+    for (const a of list) a.setUsage(THREE.DynamicDrawUsage); // refilled as the view turns
     const it: Inst = {
       mesh,
       attrs: list.map((attr) => ({ attr, src: new Float32Array(attr.array.length), size: attr.itemSize })),
@@ -321,10 +328,6 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     mesh.frustumCulled = false;
     let all = 0;
     if (mesh.castShadow) {
-      // three's own depth material is shared by plain, skinned and instanced objects, which makes it look its
-      // program up again at every switch; instanced casters get one of their own
-      const m = mesh.material as THREE.Material & { alphaTest: number };
-      if (!mesh.customDepthMaterial && !m.alphaTest) mesh.customDepthMaterial = depthMat;
       mesh.onBeforeShadow = () => {
         all = mesh.count;
         if (!it.off) mesh.count = it.casting;
@@ -418,6 +421,9 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       seen.add(o);
       if (o.userData.onView) views.push(o.userData.onView);
       const m = o as THREE.Mesh;
+      if ((o as THREE.InstancedMesh).isInstancedMesh) giveDepth(o as THREE.InstancedMesh);
+      // glass: one draw instead of back faces then front faces (which also makes three look the program up twice a frame)
+      if (m.isMesh && !Array.isArray(m.material) && m.material.transparent && m.material.side === THREE.DoubleSide) m.material.forceSinglePass = true;
       if (m.isMesh && !o.userData.noCull && m.geometry && identity(o.matrixWorld)) {
         const mat = m.material as THREE.Material;
         const im = o as THREE.InstancedMesh;
@@ -427,8 +433,7 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
           const g = m.geometry, p = g.getAttribute("position") as AnyAttr | undefined;
           const tris = (g.index ? g.index.count : (p?.count ?? 0)) / 3;
           const simple = p && !(p as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !(g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry && !g.groups.length && p.array.length > 0;
-          // a transparent two-sided mesh is drawn twice between our hooks
-          if (simple && tris >= MIN_TRIS && !(mat.transparent && mat.side === THREE.DoubleSide)) chunk(m);
+          if (simple && tris >= MIN_TRIS) chunk(m);
         }
       }
     }
@@ -487,7 +492,7 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     stats: () => ({ chunked, instanced: insts.filter((i) => !i.off).length }),
     dispose() {
       scene.onBeforeRender = () => {};
-      depthMat.dispose();
+      for (const m of depthMats) m.dispose();
     },
   };
 }

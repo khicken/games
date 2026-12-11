@@ -195,7 +195,7 @@ if (flags.includes("--run")) {
     g.player.update = was;
     return { cpu: P.cpu, frame: P.frame, long, total };
   });
-  all.run = { frames: res.frame.length, p50: r2(pct(res.frame, 0.5)), p95: r2(pct(res.frame, 0.95)), p99: r2(pct(res.frame, 0.99)), max: r2(Math.max(...res.frame)), cpu50: r2(pct(res.cpu, 0.5)), cpu99: r2(pct(res.cpu, 0.99)), cpuMax: r2(Math.max(...res.cpu)), over33: res.frame.filter((x) => x > 33.5).length, over50: res.frame.filter((x) => x > 50).length, long: res.long };
+  all.run = { frames: res.frame.length, p50: r2(pct(res.frame, 0.5)), p95: r2(pct(res.frame, 0.95)), p99: r2(pct(res.frame, 0.99)), max: r2(Math.max(...res.frame)), cpu50: r2(pct(res.cpu, 0.5)), cpu99: r2(pct(res.cpu, 0.99)), cpuMax: r2(Math.max(...res.cpu)), js16: res.cpu.filter((x) => x > 16).length, over33: res.frame.filter((x) => x > 33.5).length, over50: res.frame.filter((x) => x > 50).length, long: res.long };
   console.log("\n## run " + JSON.stringify(all.run));
 }
 writeFileSync(`${OUT}/${TAG}-${QUAL}-${SEASON}.json`, JSON.stringify(all, null, 1));
