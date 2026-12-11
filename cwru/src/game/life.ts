@@ -207,8 +207,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   };
   addPair(spawn.x - rightX * 9 + fwdX * 4, spawn.z - rightZ * 9 + fwdZ * 4, 500);
   {
-    const k = anchorOf("ksl");
-    if (k) addPair(k.x + 4, k.z + 3, 510);
+    if (findZone(world, "ksl")) addPair(-99, -347, 510); // beside the walk, not in the doorway
     const t = anchorOf("tink");
     if (t) addPair(t.x - 3, t.z + 4, 520);
   }
@@ -240,12 +239,10 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   // KSL coffee cart + barista.
   let cart: { x: number; z: number; fx: number; fz: number } | null = null;
   {
-    const k = anchorOf("ksl");
-    const kz = findZone(world, "ksl");
-    if (k && kz) {
-      const p = findOpen(world, k.x + (k.x - kz.x) * 0.15, k.z + (k.z - kz.z) * 0.15, 1.6, 25, true);
-      // cart front faces away from the library center
-      const yaw = Math.atan2(-(p.x - kz.x), -(p.z - kz.z));
+    if (findZone(world, "ksl")) {
+      // On the lawn right of the main doors, so the way in stays clear; the counter faces away from the library.
+      const p = findOpen(world, -90.5, -358.5, 1.6, 6, true);
+      const yaw = Math.atan2(-0.66, -0.75);
       addBuilt(buildCart(world, p.x, p.z, yaw));
       const fx = p.x - Math.sin(yaw) * 1.2, fz = p.z - Math.cos(yaw) * 1.2;
       cart = { x: p.x, z: p.z, fx, fz };

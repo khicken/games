@@ -31,6 +31,7 @@ const ZONE = CAMPUS.zones ?? [];
 const free = buildMask({ wall: 0.9, road: 0.55, walk: 0.45 }), strict = buildMask({ wall: 0.6, road: 0.15, walk: 0.15 });
 const HARD = BLD | ROAD | WALK | STEPS | COURT | WATER | RAIL | DOOR;
 const ok = (m, x, z, park) => !(at(m, x, z) & (park ? HARD : HARD | PARKING));
+const kerb = buildMask({ wall: 0, road: 2.5, walk: 0 });
 const out = [];
 for (const t of trees) {
   // (b) trunk on real ground. A LiDAR peak is the crown's top, not its foot, so it may move a little further.
@@ -107,6 +108,10 @@ function species(t) {
   if (rO >= 5) return pick(u, { maple: 4, oak: 3, linden: 0.6 });
   return pick(u, { oak: 3, honeylocust: 2.4, linden: 1.8, norway: 1.6, elm: 1.4, plane: 1.4, maple: 1, tulip: 0.5, ginkgo: 0.3 });
 }
+// seen to be wrong on the street: small trees in front of shops
+const SMALL = [[836, -521.2]];
+// an "evergreen" in a tree lawn is a bad reading of the aerial: cities plant small street trees at the kerb
+for (const t of trees) if ((t.ever && !t.name && at(kerb, t.x, t.z) & ROAD) || (SMALL.some(([x, z]) => Math.hypot(t.x - x, t.z - z) < 2) && !(t.name = t.known = undefined))) { t.ever = false; t.r = t.r0 = Math.min(t.r, 2.4); t.h = Math.min(t.h, 7); count("kerbside evergreen made a street tree"); }
 for (const t of trees) t.sp = species(t);
 // a row or grove of one size was planted as one kind: take the neighbours' commonest (known and evergreen trees stay)
 const fixed = (t) => taken.has(t) || t.ever || t.name;

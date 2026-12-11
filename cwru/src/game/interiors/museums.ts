@@ -1,6 +1,6 @@
 // The museums round Wade Oval and Uptown: natural history, the Botanical Garden's glasshouse, MOCA.
 // The materials and exhibits are real; where they stand is mostly a guess (memory/cwru-interiors.md).
-import type { Builder } from "./kit";
+import type { Builder, Dir } from "./kit";
 import { student } from "./kit";
 import { sky } from "./life";
 import type { Plan } from "./plans";
@@ -214,3 +214,149 @@ function moca(b: Builder) {
   b.about("MOCA Cleveland moved here in 2012, into a mirrored black building by Farshid Moussavi whose inside walls are painted deep blue.", 3);
 }
 export const MOCA: Plan = { rect: { x0: -13, x1: 13, d: 28 }, H: 11, sub: "Museum of Contemporary Art", build: moca };
+
+// ---- Allen Memorial Medical Library (1926): marble lobby, grand stair under four murals, Dittrick museum ---
+
+/** One of Cora Millet Holden's Asklepios murals, much simplified: a robed figure with the snake-wound staff. */
+function mural(b: Builder, x: number, y: number, z: number, i: number) {
+  const w = 3, h = 2.8;
+  const sky1 = ["#8fa6b0", "#b89c78", "#7f97a8", "#a8a083"][i], robe = ["#e6dcc4", "#8a3f35", "#3f5673", "#d2b271"][i];
+  b.m("wood", "#8a6a34").box(x, y - 0.1, z, w + 0.2, h + 0.2, 0.06);
+  b.rectV("plaster", sky1, x, y, z - 0.04, w, h, 1);
+  b.rectV("plaster", ["#6f7a55", "#7c6a4a", "#66704f", "#75744e"][i], x, y, z - 0.045, w, 0.75, 1);
+  for (const s of [-1, 1]) {
+    // temple columns at the sides
+    b.m("plaster", "#ded3bb").box(x + s * 1.2, y + 0.5, z - 0.06, 0.24, 1.9, 0.03);
+    // people who came to be healed
+    b.m("fabric", s > 0 ? "#6d5a78" : "#5e7466").box(x + s * 0.8, y + 0.25, z - 0.07, 0.36, 0.8, 0.03);
+    b.ball("plaster", "#b98a68", x + s * 0.78, y + 1.15, z - 0.07, 0.12, 0.14, 0.03);
+  }
+  b.m("plaster", "#ded3bb").box(x, y + 2.4, z - 0.06, 2.7, 0.16, 0.03);
+  b.beam("fabric", robe, [x, y + 0.2, z - 0.09], [x, y + 1.55, z - 0.09], 0.62, 0.04);
+  b.m("fabric", robe, 0.85).box(x, y + 0.2, z - 0.1, 0.8, 0.8, 0.03);
+  b.ball("plaster", "#c2926e", x, y + 1.75, z - 0.09, 0.16, 0.2, 0.04);
+  b.ball("plaster", "#e9e4da", x, y + 1.62, z - 0.12, 0.13, 0.13, 0.03);
+  b.m("wood", "#4a3420").box(x - 0.5, y + 0.2, z - 0.11, 0.06, 1.7, 0.03);
+  for (let k = 0; k < 7; k++) b.beam("fabric", "#3e6b3a", [x - 0.5 + (k % 2 ? 0.11 : -0.11), y + 0.45 + k * 0.18, z - 0.14], [x - 0.5 + (k % 2 ? -0.11 : 0.11), y + 0.63 + k * 0.18, z - 0.14], 0.05, 0.03);
+}
+
+function allen(b: Builder) {
+  const { x0, x1, d, H } = b;
+  const M = 4.2, L = 13.6, W = 17.6; // upper floor, top of the stair, the mural wall
+  const stone = "#ebe3d6", cream = "#f4ecdb", oak = "#6a4426";
+  b.base = 0.54;
+  b.shell("marble", "#e2dccf", "plaster", cream, "plaster", "#faf6ea");
+  b.doors(0, 0, 0, 2.8, 2.9, "#6b4a22"); // bronze
+  b.windows(x0 + 1, -2.4, 0, 0, 1, 2.6, 1.4, 2.8);
+  b.windows(2.4, x1 - 1, 0, 0, 1, 2.6, 1.4, 2.8);
+  // marble wainscot, floor border and columns in the two-storey lobby
+  for (const [x, dir] of [[x0, 2], [x1, 3]] as [number, 2 | 3][]) b.rectV("marble", "#d9b8a8", L / 2, 0, x + (dir === 2 ? 0.03 : -0.03), L, 1.2, dir);
+  for (const z of [0.7, 5.4]) b.rectH("marble", "#b98776", -5, z, 5, z + 0.25, 0.006);
+  for (const s of [-1, 1]) {
+    b.rectH("marble", "#b98776", s < 0 ? -5 : 4.75, 0.7, s < 0 ? -4.75 : 5, 5.65, 0.006);
+    for (const z of [3.2, 8.2, 13.1]) {
+      b.cyl("marble", stone, s * 5.6, 0.25, z, 0.36, H - 1.15, 0.3, 18);
+      b.box("marble", "#d9b8a8", s * 5.6, 0, z, 0.95, 0.25, 0.95, false);
+      b.m("plaster", "#fffaf0").box(s * 5.6, H - 0.9, z, 0.95, 0.24, 0.95);
+    }
+    b.m("plaster", "#fffaf0").box(s * 5.6, H - 0.66, L / 2, 0.8, 0.66, L);
+  }
+  // the grand stair
+  b.slab("marble", "#e2dccf", x0, L, x1, d, M, 0.4, cream);
+  b.stairs(-1.9, 1.9, 6.2, L, 0, M, 0, "marble", stone, "bars", "#6b4a22");
+  b.rail(x0, L, -2, L, M, "bars", "#6b4a22");
+  b.rail(2, L, x1, L, M, "bars", "#6b4a22");
+  // downstairs at the back
+  b.box("plaster", cream, 0, 0, 15.4, x1 - x0, M - 0.4, 0.2);
+  for (const [x, t] of [[7.2, "Ford Auditorium"], [-7.2, "Library Collections"]] as [number, string][]) {
+    b.woodDoor(x - 0.55, 15.3, 1, 1.1, 2.3);
+    b.woodDoor(x + 0.55, 15.3, 1, 1.1, 2.3);
+    b.sign(t, "", "#ffffff", "#51606b", x, 2.6, 15.28, 2.6, 1);
+    b.light(x, 14.4, 4, 0.4, true, M - 0.4);
+  }
+  b.box("wood", oak, -8.6, 0, 3.8, 2.4, 1.05, 0.8);
+  b.npc(-8.6, 4.8, 1, "Library desk", false, 0, ["The Dittrick is upstairs on the right. Free, and full of old saws.", "Four hundred fifty seats in Ford Auditorium. You'll have a class there one day.", "Harvey Cushing more or less invented brain surgery. He grew up in Cleveland."]);
+  b.sofa(9.4, 4.4, 2.2, 3, "#5a2f2a");
+  b.sofa(9.4, 9.4, 2.2, 3, "#5a2f2a");
+  // a portrait, and the murals above the stair
+  b.art(12, 6.9, 1.6, x1, 1.2, 1.5, 3, "#b08a3a");
+  const wall = (xa: number, xb: number, ya = M, yb = H) => b.box("plaster", cream, (xa + xb) / 2, ya, W + 0.1, xb - xa, yb - ya, 0.2);
+  wall(x0, -10.2); wall(-8.2, 8.2); wall(10.2, x1);
+  wall(-10.2, -8.2, M + 2.4); wall(8.2, 10.2, M + 2.4);
+  [-5.7, -1.9, 1.9, 5.7].forEach((x, i) => mural(b, x, M + 0.75, W, i));
+  for (const s of [-1, 1]) {
+    for (const q of [-1.1, 1.1]) b.m("wood", oak).box(s * 9.2 + q, M, W, 0.2, 2.5, 0.3);
+    b.m("wood", oak).box(s * 9.2, M + 2.4, W, 2.4, 0.2, 0.3);
+  }
+  b.sign("Cushing Reading Room", "", "#ffffff", "#3c2617", 9.2, M + 2.75, W - 0.02, 2.6, 1);
+  b.sign("Dittrick Museum", "Medical history", "#ffffff", "#3c2617", -9.2, M + 2.75, W - 0.02, 2.6, 1);
+  b.box("plaster", cream, 0, M, (W + d) / 2 + 0.1, 0.2, H - M, d - W - 0.2);
+  // left: the reading room
+  b.rectH("carpet", "#5c2a2a", 0.2, W + 0.3, x1 - 0.1, d - 0.1, M + 0.006);
+  const shelf = (x: number, z: number, len: number, dir: Dir) => {
+    const v = dir < 2, s = dir === 0 || dir === 2 ? 1 : -1;
+    b.box("wood", oak, x, M, z, v ? len : 0.45, 2.5, v ? 0.45 : len);
+    b.rectV("books", "#ffffff", v ? x : z, M + 0.1, (v ? z : x) + s * 0.24, len - 0.15, 2.2, dir, [0, 0, len, 1]);
+  };
+  shelf(0.4, 22.8, 7.4, 2);
+  for (const x of [4.1, 8.1]) shelf(x, d - 0.28, 2.2, 1);
+  for (const x of [-10, -6, -2, 2.1, 6.1, 10.1]) b.windows(x - 0.9, x + 0.9, d, 1, M + 0.9, 2.4, 1.3, 1.8);
+  for (const z of [20.4, 23.6]) {
+    b.box("wood", "#7a4c2a", 6.4, M + 0.7, z, 4.4, 0.07, 1.2);
+    for (const q of [-1.9, 1.9]) b.m("wood", "#5a3620").box(6.4 + q, M, z, 0.18, 0.7, 0.9);
+    for (const q of [-1.2, 1.2]) {
+      b.chair(6.4 + q, z - 0.95, 0, "#5a2f2a", M);
+      b.chair(6.4 + q, z + 0.95, 1, "#5a2f2a", M);
+      b.cyl("metal", "#b08a3a", 6.4 + q, M + 0.77, z, 0.04, 0.4, 0.04, 8, false);
+      b.ball("light", "#bfe0b0", 6.4 + q, M + 1.2, z, 0.2, 0.1, 0.12);
+    }
+  }
+  b.npc(5.2, 19.75, 0, student(b), true, M, ["Shh.", "Quietest room on campus. Don't tell anyone.", "This book is older than Ohio."]);
+  b.art(12, 22, M + 1.3, x1, 1.3, 1.6, 3, "#b08a3a");
+  b.sign("Harvey Cushing", "1869 to 1939 · Neurosurgeon", "#ffffff", "#3c2617", 22, M + 0.75, x1 - 0.04, 1.6, 3);
+  // right: the museum
+  b.rectH("wood", "#8a5c36", x0 + 0.1, W + 0.3, -0.2, d - 0.1, M + 0.006);
+  const vitrine = (x: number, z: number, len: number, alongX: boolean, label: string, put: (px: number, pz: number, i: number) => void) => {
+    const w = alongX ? len : 0.9, dp = alongX ? 0.9 : len;
+    b.box("wood", oak, x, M, z, w, 0.85, dp);
+    b.collide(x - w / 2, x + w / 2, M, M + 1.6, z - dp / 2, z + dp / 2);
+    b.m("glass", "#dfeaee").box(x, M + 0.85, z, w - 0.04, 0.7, dp - 0.04);
+    b.m("metal", "#3a3028").box(x, M + 1.55, z, w, 0.04, dp);
+    for (let i = 0; i < 4; i++) {
+      const t = -len / 2 + (len * (i + 0.5)) / 4;
+      put(alongX ? x + t : x, alongX ? z : z + t, i);
+    }
+    b.sign(label, "", "#f4ecdb", "#3c2617", alongX ? x : z, M + 0.32, alongX ? z - dp / 2 - 0.02 : x + w / 2 + 0.02, Math.min(len - 0.2, 2.4), alongX ? 1 : 2);
+  };
+  const y = M + 0.87;
+  vitrine(-5.2, 20.4, 3, true, "Microscopes", (px, pz) => {
+    b.m("metal", "#a9843a").box(px, y, pz, 0.22, 0.04, 0.22);
+    b.beam("metal", "#b8923f", [px - 0.06, y, pz], [px - 0.06, y + 0.3, pz], 0.05);
+    b.beam("metal", "#c9a24a", [px + 0.06, y + 0.12, pz], [px - 0.02, y + 0.48, pz], 0.07);
+  });
+  vitrine(-5.2, 23.4, 3, true, "Surgeon's instruments", (px, pz, i) => {
+    b.beam("wood", "#4a2e1c", [px - 0.2, y + 0.06, pz], [px - 0.02, y + 0.06, pz], 0.06);
+    b.beam("metal", "#cfd4d8", [px - 0.02, y + 0.06, pz], [px + 0.25, y + 0.06, pz], 0.02, i % 2 ? 0.1 : 0.04);
+  });
+  vitrine(x0 + 0.5, 22.2, 4, false, "Apothecary", (px, pz, i) => {
+    for (const q of [-0.2, 0.2]) b.cyl("plaster", ["#3f6b8a", "#7a4a22", "#e8e0cc", "#4f7a52"][i], px, y, pz + q, 0.1, 0.32, 0.08, 10, false);
+  });
+  // a doctor's office from the 1880s
+  b.rectH("carpet", "#6b3a34", -3.2, W + 5.8, -0.2, d - 0.2, M + 0.01);
+  b.box("wood", "#4a2e1c", -1.2, M, d - 1.3, 1.8, 0.76, 0.9);
+  b.chair(-1.2, d - 2.2, 0, "#3a2418", M, false);
+  b.m("plaster", "#efe8d8").box(-0.45, M + 0.5, 24.2, 0.1, 1.5, 0.5);
+  b.sign("A doctor's office, 1880", "", "#f4ecdb", "#3c2617", 24.6, M + 2.1, -0.14, 2, 3);
+  b.npc(-8.4, 25.2, 1, "Museum guide", false, M, ["Yes, that's a bone saw. No, they didn't have anesthesia.", "The contraception collection is the biggest in the world. Ask me anything.", "In the real building this is on the third floor."]);
+  for (const x of [-8.5, 0, 8.5]) for (const z of [3, 9]) b.light(x, z, 7, 0.4, false, H);
+  for (const x of [-9, -3, 3, 9]) {
+    b.light(x, 15.6, 5, 0.34, true, H);
+    b.light(x, 22.4, 6, 0.42, true, H);
+  }
+  // the lobby lantern
+  b.m("metal", "#6b4a22").box(0, H - 1.5, 3.2, 0.05, 1.5, 0.05);
+  b.ball("light", "#ffe9bd", 0, H - 1.8, 3.2, 0.36, 0.46, 0.36);
+  b.about("The Allen Memorial Medical Library opened in 1926, given by Elisabeth Severance Allen Prentiss in memory of her husband, Dr. Dudley Allen. Cora Millet Holden painted the Asklepios murals over the stair.", 3.4);
+}
+
+export const ALLEN: Plan = { rect: { x0: -12, x1: 12, d: 27 }, H: 8.8, sub: "Medical library · Dittrick Museum", build: allen };

@@ -89,6 +89,9 @@ export function createLabels(host: HTMLElement): Labels {
     return { el, tag, lv, name, role, bub, text: "", bubble: "", level: -1, npc: false, talking: false, shown: false, used: false, pos: new THREE.Vector3() };
   }
 
+  const tagX = new Float32Array(64), tagY = new Float32Array(64);
+  let nTags = 0;
+
   return {
     set(key, world, name, opts) {
       let it = items.get(key);
@@ -139,6 +142,7 @@ export function createLabels(host: HTMLElement): Labels {
 
     commit(camera, w, h) {
       camera.getWorldPosition(camPos);
+      nTags = 0;
       for (const [key, it] of items) {
         if (!it.used) {
           // Not set this frame: hide and recycle.
@@ -173,6 +177,14 @@ export function createLabels(host: HTMLElement): Labels {
         it.el.style.opacity = o.toFixed(3);
         it.el.style.zIndex = String(1000 - Math.round(d));
         it.bub.style.visibility = d < BUBBLE_FAR ? "" : "hidden";
+        // two names on top of each other are unreadable: the second waits
+        let clash = false;
+        for (let i = 0; i < nTags && !clash; i++) clash = Math.abs(tagX[i] - x) < 46 && Math.abs(tagY[i] - y) < 15;
+        it.tag.style.visibility = clash ? "hidden" : "";
+        if (!clash && it.text && nTags < 64) {
+          tagX[nTags] = x;
+          tagY[nTags++] = y;
+        }
       }
     },
 
