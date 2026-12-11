@@ -13,7 +13,7 @@ Positions are game metres: x east, z south, origin near Case Quad.
 | Doors, entrances, exits | [cwru-doors.md](cwru-doors.md) |
 | Rooms inside | [cwru-interiors.md](cwru-interiors.md) |
 | Windows and glass | [cwru-glass.md](cwru-glass.md) |
-| Signs, lamps, benches, small things | [cwru-details.md](cwru-details.md) |
+| Signs, lamps, benches, small things, sports fields | [cwru-details.md](cwru-details.md) |
 | Trees and seasons | [cwru-trees.md](cwru-trees.md) |
 | Day and night light | [cwru-lighting.md](cwru-lighting.md) |
 | Students, the E key, jab | [cwru-people.md](cwru-people.md) |

@@ -31,7 +31,7 @@ const at = (f: Frame, list: number[]): XZ[] => {
   return out;
 };
 
-// ---- DiSanto Field and the Bill Sudeck Track (by Wyant): a standard 400 m oval, eight lanes, straights 84.39 m
+// ---- DiSanto Field and the Bill Sudek Track (by Wyant): a standard 400 m oval, eight lanes, straights 84.39 m
 export const OVAL = new Frame(378.155, -1046.5, 0.99989, -0.01483);
 export const TRACK = { A: 42.2, R: 36.5, lane: 1.067, out: 36.5 + 8 * 1.067 + 0.15 };
 /** An oval of radius r round the track's two centres; `n` points an end. */

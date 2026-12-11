@@ -217,7 +217,7 @@ function stands(s: Site) {
   k.box(11.8, 0.2, 3, 0.5, top + 7.6, 8.4, 0xb9bcba);
   // a flight at each end, up to the front row
   for (const e of [-1, 1])
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       const h = DECK - 0.44 * i, x = e * (L / 2 + 0.25 + i * 0.3), [wx, wz] = to(x, 1.1);
       k.box(0.3, h + 0.6, 1.4, x, (h - 0.6) / 2, 1.1, 0xa59f93);
       s.colliders.push({ minX: wx - 0.7, maxX: wx + 0.7, minZ: wz - 0.15, maxZ: wz + 0.15, minY: y0 - 1, maxY: y0 + h });
