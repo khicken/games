@@ -15,7 +15,7 @@ Plain facts about the light on campus, how the game does it, and what is still a
 ## How the game does it (round 4)
 
 - **Lamps light the world.** `render-lamps.ts` adds every lamp, lit door and floodlit front into one campus-wide light map at load. Ground, walls, trees, people and cars read it, so there are no real point lights and no extra draw calls. To light something new, add to `kit.lights` (doors and canopies) or call `addLampLight` before buildings finish building. Materials that are not MeshStandard/MeshPhysical do not get it.
-- **Path lamps are amber** and reach about 18 m. A lamp beside a road is a street light: whiter, reaches 24 m.
+- **Light follows the lamp shape** (`lampSpec` in `details-lamps.ts`, from the head positions): acorn lanterns are amber and reach 18 m; the rebuilt quad's disc lamps are white, 18 m; street lights hang over the road at 8.5 m, whiter, 28 m.
 - **Night** (`render-sky.ts` KEYS): moonlight plus city glow, never black. Glow is warmer and stronger to the west (downtown).
 - **Dusk**: overhead light is soft grey-blue. Before, the pink sky turned roads purple and the ground was darker at dusk than at midnight.
 - **Sun and moon** each fade to nothing before the other starts, so shadows do not jump at sunset.

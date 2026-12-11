@@ -147,30 +147,6 @@ function glowTexture() {
   return t;
 }
 
-/** True within a couple of metres of a road's kerb. */
-function roadIndex() {
-  const C = 16, grid = new Map<number, number[]>();
-  const key = (x: number, z: number) => Math.floor(x / C) * 8192 + Math.floor(z / C);
-  for (const p of CAMPUS.paths) {
-    if (p.kind !== "major" && p.kind !== "road") continue;
-    for (let i = 1; i < p.pts.length; i++) {
-      const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 4));
-      for (let s = 0; s <= n; s++) {
-        const x = ax + ((bx - ax) * s) / n, z = az + ((bz - az) * s) / n, k = key(x, z);
-        (grid.get(k) || grid.set(k, []).get(k)!).push(x, z, p.width / 2 + 3);
-      }
-    }
-  }
-  return (x: number, z: number) => {
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) {
-        const a = grid.get(key(x + i * C, z + j * C));
-        if (a) for (let q = 0; q < a.length; q += 3) if ((a[q] - x) ** 2 + (a[q + 1] - z) ** 2 < a[q + 2] ** 2) return true;
-      }
-    return false;
-  };
-}
-
 export function* createProps(props: Prop[], terrain: Terrain, quality: string): Generator<void, Props, void> {
   const group = new THREE.Group();
   group.name = "props";
@@ -245,10 +221,15 @@ export function* createProps(props: Prop[], terrain: Terrain, quality: string): 
   });
 
   // Night: halo sprites at lamp heads (one Points draw); the light itself goes into the lamp map (render-lamps.ts).
-  // A lamp at the kerb of a road is a street light: brighter, wider and lit from higher up.
-  const lamps = lists.get("lamp") || [];
-  const roadside = roadIndex();
-  for (const l of lamps) addLampLight(roadside(l.x, l.z) ? { x: l.x, z: l.z, ch: 1, e: 2.6, h: 6.5, r: 24 } : { x: l.x, z: l.z, ch: 0, e: 3.6, h: 4.5, r: 18 });
+  // Acorn lanterns are amber; the rebuilt quad's disc heads are white LED at the same height; street lights hang over
+  // the road, higher, whiter and wider.
+  for (const { l, s } of specs)
+    for (const [hx, hy, hz] of s.heads) {
+      const x = l.x + hx, z = l.z + hz;
+      if (s.kind === 0) addLampLight({ x, z, ch: 0, e: 3.6, h: hy + 0.4, r: 18 });
+      else if (s.kind === 1) addLampLight({ x, z, ch: 1, e: 2.9, h: hy + 0.4, r: 18 });
+      else addLampLight({ x, z, ch: 1, e: 2.5, h: hy, r: 28 });
+    }
   const glowTex = glowTexture();
   const haloGeo = new THREE.BufferGeometry();
   haloGeo.setAttribute("position", new THREE.Float32BufferAttribute(specs.flatMap(({ l, s }) => s.heads.flatMap((h) => [l.x + h[0], l.y + h[1], l.z + h[2]])), 3));
