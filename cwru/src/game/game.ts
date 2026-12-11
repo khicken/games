@@ -27,11 +27,14 @@ import type {
 import { NEAR_CHAT_M } from "./contracts";
 import { CAMPUS } from "./data/campus";
 import { createInput } from "./input";
+import { createInteract, createRideMenu } from "./interact";
 import { createInteriors } from "./interiors";
 import type { KitDoor } from "./buildings-kit";
 import { createLabels } from "./labels";
-import { createLife } from "./life";
-import { createBikes } from "./life-bike";
+import { createLife, type LifeOffer } from "./life";
+import { createBikes, type RideOffer } from "./life-bike";
+import { anchorNear, findOpen } from "./life-places";
+import { TOUR } from "./life-tour";
 import { createDash, fmtTime } from "./life-dash";
 import { createTag } from "./life-tag";
 import { cleanChat, createNet, type NetPlus } from "./net";
@@ -400,9 +403,21 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     mkAvatar: (l) => createAvatar(l),
   });
   life.setActHook(() => interiors.actHook());
+  life.setSpots((id, x, z) => {
+    if (id === "dash") return dash.pad;
+    let best: { x: number; z: number } | null = null, bd = Infinity;
+    for (const r of bikes.racks.list) {
+      const d = (r.x - x) ** 2 + (r.z - z) ** 2;
+      if (d < bd && r.full.some(Boolean)) (bd = d), (best = r);
+    }
+    return best;
+  });
   let chatMode: "campus" | "near" = "campus";
   let actBike = false; // Bike button in the UI: acts next frame
   let actBoard = false; // Board button in the UI
+  let touchRide = false; // touch: the bike-or-skateboard pick is open
+  const ix = createInteract(); // what E is for right now
+  const rideMenu = createRideMenu(); // hold E: call a ride
   let actGiveUp = false; // hold-to-give-up button in the UI
   const ON: Record<DashMode, string> = { foot: "", skate: " on a skateboard", scooter: " on a scooter", bike: " on a bike" };
   const dashLine = (who: string, ms: number, mode: DashMode) => `${who} finished the Spartan Dash in ${fmtTime(ms / 1000)}${ON[mode] ?? ""}`;
@@ -424,6 +439,15 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   // Spawn on the Case Quad, a little scattered so players don't stack.
   const sp = CAMPUS.spawn;
   const jitter = () => (Math.random() - 0.5) * 6;
+  // Travel: stand in the open within `spread` m of (x, z), facing (lx, lz).
+  const land = (x: number, z: number, lx: number, lz: number, spread: number) => {
+    if (interiors.inside) interiors.exit();
+    const a = Math.random() * Math.PI * 2;
+    const p = findOpen(world, x + Math.cos(a) * spread, z + Math.sin(a) * spread, 0.6, 20);
+    const yaw = Math.hypot(lx - p.x, lz - p.z) > 0.5 ? Math.atan2(-(lx - p.x), -(lz - p.z)) : player.state.yaw;
+    player.teleport(p.x, p.z, yaw);
+    cam.snap(yaw, 0.25);
+  };
   player.teleport(sp.x + jitter(), sp.z + jitter(), sp.yaw);
   cam.snap(sp.yaw, 0.25);
 
@@ -483,6 +507,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         case "level":
         case "toast":
         case "zone":
+        case "place":
         case "coffee":
         case "squirrel":
         case "catch":
@@ -653,17 +678,42 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     travel(id: string) {
       const z = world.zone(id);
       if (!z) return;
-      if (interiors.inside) interiors.exit();
-      player.teleport(z.x + jitter() * 0.5, z.z + jitter() * 0.5, player.state.yaw);
-      cam.snap(player.state.yaw, 0.25);
+      // a building's center is inside its walls: land on the nearest path instead
+      const p = z.kind === "quad" || z.kind === "park" ? z : anchorNear(world, z.x, z.z, Math.max(60, z.r * 2));
+      land(p.x, p.z, z.x, z.z, 3);
+    },
+    goTo(id: string) {
+      const q = id === "quest" ? life.quest()?.target : null;
+      if (q) return land(q.x, q.z, q.x, q.z, 4);
+      const s = life.tourPoint(id);
+      const z = TOUR.find((t) => t.id === id)?.zone;
+      const c = z ? world.zone(z) : null;
+      if (s) return land(s.x, s.z, c?.x ?? s.x, c?.z ?? s.z, 2);
+      const p = net?.players().get(id);
+      if (p) land(p.x, p.z, p.x, p.z, 3);
+    },
+    guide(id: string | null) {
+      life.guideTo(id);
+    },
+    show() {
+      const t = life.quest()?.target;
+      if (t) cam.swing(Math.atan2(-(t.x - player.state.x), -(t.z - player.state.z)));
     },
     act(cmd: ActivityCmd) {
       switch (cmd.t) {
         case "bike":
           actBike = true;
+          touchRide = false;
+          rideMenu.used("bike");
           break;
         case "board":
           actBoard = true;
+          touchRide = false;
+          rideMenu.used("skate");
+          break;
+        case "rideMenu":
+          touchRide = !touchRide;
+          hudAt = 0;
           break;
         case "tagAccept":
           tag.accept();
@@ -768,27 +818,54 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       if (!paused && !typing) st.board = true;
       actBoard = false;
     }
+    // E goes to one thing: what you face, closest first (interact.ts). Everything that uses E offers it here.
+    const pressE = st.interact;
+    const at = player.state;
+    ix.begin(at.x, at.z, at.yaw, cam.yaw);
+    const padPrompt = dash.prompt();
+    if (padPrompt) ix.offer("dash", padPrompt, dash.pad.x, dash.pad.z, player.riding ? 0.05 : 0.5);
+    if (!interiors.inside) for (const o of bikes.offers()) ix.offer("ride", o.label, o.x, o.z, o.bias, o);
+    if (!player.riding) {
+      const door = interiors.offer();
+      if (door) ix.offer("door", interiors.prompt() ?? "", door.x, door.z, 0.75);
+      for (const o of life.offers(at.held)) ix.offer("life", o.label, o.x, o.z, o.bias, o);
+    }
+    const ePick = ix.pick();
+    const eFor = ePick ? ePick.who : "";
+    life.take(eFor === "life" ? (ePick!.ref as LifeOffer) : null);
+    // held with nothing in front: call a bike or skateboard
+    const canCall = !interiors.inside && !player.riding && !dash.frozen && at.grounded && at.stunned <= 0 && !player.crawling && at.anim !== "sit";
+    if (!canCall) touchRide = false;
+    const wasMenu = rideMenu.open ? rideMenu.pick : "";
+    const call = rideMenu.update(dt, st, pressE && !ePick, canCall);
+    if ((rideMenu.open ? rideMenu.pick : "") !== wasMenu) hudAt = 0; // show it now, not at the next 10 Hz tick
+    if (call === "bike") st.bike = true;
+    else if (call === "skate") st.board = true;
+    if (call) rideMenu.used(call);
     if (interiors.inside) st.bike = st.board = false; // no riding indoors
+
     input.setClaimH(dash.holdsH || tag.playing);
+    st.interact = pressE && eFor === "dash";
     route(dash.update(dt, st, player.vehicle, actGiveUp));
     const fin = dash.takeFinish();
     if (fin) {
       net?.send({ t: "dash", ms: fin.ms, bike: fin.bike, mode: fin.mode });
       pushChat("system", "System", dashLine(name, fin.ms, fin.mode));
       route(life.award(dash.takeXp(), "dashes"));
+      route(life.note("dash"));
     }
     if (dash.frozen) {
       st.moveX = 0;
       st.moveY = 0;
       st.jump = false;
     }
-    route(bikes.update(dt, st, false));
+    st.interact = pressE && eFor === "ride";
+    route(bikes.update(dt, st, false, eFor === "ride" ? (ePick!.ref as RideOffer).use : undefined));
     if (net) for (const r of bikes.racks.drain()) net.send({ t: "rack", i: r.i, full: r.full });
     if (player.riding) {
-      // riding: no jabs, grabs, emotes or talking (E got off already)
+      // riding: no jabs, grabs or emotes
       st.grab = false;
       st.emote = null;
-      st.interact = false;
       const held = player.state.held;
       if (held !== "frisbee" && held !== "snowball") st.primary = false;
     }
@@ -803,7 +880,8 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
 
     // Player + camera
     route(player.update(dt, st, cam.yaw));
-    route(interiors.update(dt, st)); // doors, exits, indoor stations (takes E before life)
+    st.interact = pressE && eFor === "door" && !player.riding;
+    route(interiors.update(dt, st)); // doors, exits, indoor stations
     const ps = player.state;
     cam.setFocusHeight(player.crawling ? 0.7 : 1.45);
     cam.update(dt, player.position, st, ps.yaw, ps.speed > 0.3);
@@ -852,6 +930,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     route(tag.update(dt, st, rp, (!!st.giveUp || actGiveUp) && !dash.holdsH));
 
     // Campus life
+    st.interact = pressE && eFor === "life" && !player.riding;
     route(life.update(dt, { player: ps, input: st, hours, weather: sky.weather, remotes: rp }));
     if (net) for (const ev of life.drainOutgoing()) net.send(ev);
 
@@ -935,20 +1014,17 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       }
       const K =
         st.device === "gamepad"
-          ? { bike: "R3", board: "LB", bell: "L3", tag: "D-pad ←", hold: "Hold D-pad ↓" }
+          ? { use: "X", ride: "Hold X", bell: "L3", tag: "D-pad ←", hold: "Hold D-pad ↓" }
           : st.device === "touch"
-            ? { bike: "Bike", board: "Board", bell: "Bell", tag: "Tag", hold: "Hold" } // touch buttons map by these keys
-            : { bike: "B", board: "K", bell: "Q", tag: "T", hold: "Hold H" };
+            ? { use: "Use", ride: "Ride", bell: "Bell", tag: "Tag", hold: "Hold" }
+            : { use: "E", ride: "Hold E", bell: "Q", tag: "T", hold: "Hold H" };
       const bh = bikes.hud();
       const chips: ActivityHud["chips"] = [];
       if (bh.riding) {
-        if (bh.kind === "skate") chips.push({ key: K.board, label: "Pick up board" });
-        else chips.push({ key: K.bike, label: "Get off" }, { key: K.bell, label: "Bell" });
-      } else if (!interiors.inside) {
-        // no riding indoors, so no Bike / Board buttons there
-        chips.push({ key: K.bike, label: bh.parkedNear && bh.kind === "bike" ? "Ride bike" : "Call bike" });
-        chips.push({ key: K.board, label: bh.parkedNear && bh.kind === "skate" ? "Ride board" : "Skateboard" });
-      }
+        // at a dock or the dash pad E does something else, and the prompt says so
+        if (ix.now?.who === "ride" && (ix.now.ref as RideOffer).use === "off") chips.push({ key: K.use, label: ix.now.label, act: "off" });
+        if (bh.kind !== "skate") chips.push({ key: K.bell, label: "Bell", act: "bell" });
+      } else if (canCall && !rideMenu.open) chips.push({ key: K.ride, label: "Bike or skateboard", act: "ride" });
       let near: ActivityHud["bike"]["near"] = null;
       if (bh.near && !interiors.inside) {
         const dx = bh.near.x - ps.x, dz = bh.near.z - ps.z;
@@ -969,14 +1045,14 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
           t: "toast",
           icon: "🛴",
           text: touch
-            ? "Tap Skateboard for a board, or find a green scooter dock (on the map)"
-            : `${pad ? "LB" : "K"}: skateboard · ${pad ? "R3" : "B"}: bike · green scooter docks are on the map (${pad ? "View" : "M"})`,
+            ? "Tap Ride to call a bike or skateboard"
+            : `Hold ${pad ? "X" : "E"} to call a bike or skateboard`,
         });
       }
       const ta = tag.action(rp);
-      if (ta) chips.push({ key: K.tag, label: ta });
-      if (dash.holdsH) chips.push({ key: K.hold, label: "Give up" });
-      else if (tag.playing) chips.push({ key: K.hold, label: "Leave tag" });
+      if (ta) chips.push({ key: K.tag, label: ta, act: "tag" });
+      if (dash.holdsH) chips.push({ key: K.hold, label: "Give up", act: "hold" });
+      else if (tag.playing) chips.push({ key: K.hold, label: "Leave tag", act: "hold" });
       const dh = dash.hud();
       let dashHud: ActivityHud["dash"] = null;
       if (dh) {
@@ -996,17 +1072,18 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         dash: dashHud,
         tag: th,
         chips,
+        ride: { open: rideMenu.open || touchRide, pick: rideMenu.pick },
         hold: dash.holdsH ? (dashHud?.giveUp ?? 0) : tag.leaving,
       };
-      const dp = dash.prompt() ?? bikes.prompt();
-      const k = st.device === "gamepad" ? "X" : st.device === "touch" ? "Use" : "E";
-      const ip = interiors.prompt();
+      // one prompt: what E does, or with nothing for E what R or F does (getting off is in the key chips)
+      const e = ix.now;
+      const getOff = e?.who === "ride" && (e.ref as RideOffer).use === "off";
       game.onHud({
         act,
         zone: interiors.title ?? zoneName,
         online: net ? net.online() : 1,
         status: net ? net.status : "offline",
-        prompt: dp ? { key: k, label: dp } : player.riding ? null : ip ? { key: k, label: ip } : life.prompt(),
+        prompt: rideMenu.open || touchRide ? null : e && !getOff ? { key: K.use, label: e.label } : player.riding ? null : life.prompt(),
         quest,
         progress: life.progress(),
         chat: chat.slice(),
@@ -1044,7 +1121,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   setLoad(1, "Ready", true);
 
   if (process.env.NODE_ENV !== "production") {
-    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, interiors, chatMode: () => chatMode, chatLines: () => chat };
+    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, interiors, ix, rideMenu, chatMode: () => chatMode, chatLines: () => chat };
   }
 
   return game;
