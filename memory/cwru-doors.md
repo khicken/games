@@ -33,6 +33,7 @@ out is in `src/game/interiors.ts`. `scripts/doors-test.mjs` walks to every door 
 - Removed as unreachable: Carlton terrace pair (546,436), Sigma Nu side (577,156), Delta Gamma side (549,187), Howe side (491,345), Bon Appetit (286,-806, parked cars), three sheds by the railway.
 
 ## Not checked / still wrong
+- Wickenden: OSM has a glass door at -53,104 on the slope side, but it is behind a chain-link fence, so it is left out.
 - Samson Pavilion and the Dental Clinic are off the map. Alta House and the CWRU Visitor Information Center have no usable door (map edge; no source).
 - The look of most doors (wood or glass, width) follows the building's style, not a photo.
 - Nearly all "guess" lines below have never been seen in a photo.
@@ -194,7 +195,7 @@ out is in `src/game/interiors.ts`. `scripts/doors-test.mjs` walks to every door 
 - **Wade Park Main Building** (w242837834): MAIN double glass, south side, at -425,-971 [written source (OSM entrance)]; single glass, west side, at -587,-1044 [written source (OSM entrance)].
 - **Waldorf Towers Apartments** (w716708030): MAIN double glass, northeast side, at 951,-58 [guess from where the footpath ends]; single glass, southwest side, at 938,-49 [guess from where the footpath ends].
 - **White Building** (w108481337): MAIN drawn by the building's own model, northeast side, at 54,217, accessible [by hand (see notes)]; single glass, southwest side, at 30,227 [written source (OSM entrance)].
-- **Wickenden Building** (w108445968): MAIN drawn by the building's own model, northeast side, at -9,110, accessible [by hand (see notes)]; single glass, southwest side, at -53,104 [written source (OSM entrance)].
+- **Wickenden Building** (w108445968): MAIN drawn by the building's own model, northeast side, at -9,110, accessible [by hand (see notes)].
 - **Wolstein Hall** (w108358036): MAIN double wood, northwest side, at 180,-747 [written source (OSM entrance)]; single wood, southeast side, at 183,-724 [written source (OSM entrance)]; single wood, southwest side, at 171,-728 [written source (OSM entrance)]; single wood, northeast side, at 194,-741 [written source (OSM entrance)].
 - **Wolstein Research Building** (w190818685): MAIN double glass, southwest side, at 403,-248, accessible [written source (campus map): "Wolstein Research Bulding - South"]; single glass, southwest side, at 392,-265 [written source (OSM entrance)].
 - **Wyant Athletic and Wellness Center** (w463523483): MAIN double glass, south side, at 385,-1139, accessible [written source (campus map): "Wyant Athletic and Wellness Center - West"]; double glass, southwest side, at 405,-1131, accessible [written source (campus map): "Wyant Athletic and Wellness Center - East"]; single glass, northeast side, at 410,-1151 [written source (OSM entrance)].

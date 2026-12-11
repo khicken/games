@@ -26,7 +26,7 @@ export const HAND = {
   w108481331: { doors: [{ x: 88, z: 247, dir: [0.77, -0.63], main: true, kind: "glass2", acc: true }], drop: [[79, 290.7], [93.4, 279.3]] },
   // Sears Library: quad door, and the accessible one on the parking side
   w108445966: { doors: [{ x: 9.6, z: 129.3, dir: [0.77, -0.63], main: true, kind: "model", w: 8.6, acc: true }], drop: [[10.8, 130.7]] },
-  w108445968: { doors: [{ x: -8.8, z: 109.7, dir: [0.77, -0.63], main: true, kind: "model", w: 9, acc: true }], drop: [[-8.6, 110]] },
+  w108445968: { doors: [{ x: -8.8, z: 109.7, dir: [0.77, -0.63], main: true, kind: "model", w: 9, acc: true }], drop: [[-8.6, 110], [-53, 103.9]] },
   w108526425: { doors: [{ x: 13.9, z: 49.7, dir: [-0.69, 0.72], main: true, kind: "wood2" }, { x: 33.7, z: 35.3, dir: [0.7, -0.7], kind: "wood2", acc: true }], drop: [[13.9, 49.7], [33.7, 35.3]] },
   // think[box]: the canopied walk from Veale ends at its north end; a second door on the parking lot
   r13212834: { doors: [{ x: 196, z: 358, dir: [-0.6, -0.8], main: true, kind: "glass2", acc: true }, { x: 191, z: 378, dir: [-0.9, 0.4], kind: "glass1" }] },
