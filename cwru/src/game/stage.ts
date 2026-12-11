@@ -142,6 +142,7 @@ async function build(host: HTMLElement, quality: Quality): Promise<Stage> {
       if (canvas.parentElement !== h) h.insertBefore(canvas, h.firstChild);
     },
     reset() {
+      render.setQuality(quality); // the pause menu may have changed it
       for (const c of [...render.scene.children]) if (!base.has(c)) render.scene.remove(c);
       world.setCollisionExt(null);
       world.trimColliders(colliders);
