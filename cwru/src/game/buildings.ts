@@ -346,8 +346,8 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     yield;
     const i0 = kit.doors.length;
     try {
-      if (!buildSouth2(kit, b)) buildGeneric(kit, b);
-      (hand ?? buildGeneric)(kit, b);
+      if (hand) hand(kit, b);
+      else if (!buildSouth2(kit, b)) buildGeneric(kit, b);
       if (hand) landmarkDoors(kit, b, i0);
     } catch (e) {
       console.warn("building failed", b.id, e);
