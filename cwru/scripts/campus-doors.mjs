@@ -9,7 +9,7 @@ export const HAND = {
   // Strosacker: one wide glazed vestibule on the quad (two mapped nodes are its two door pairs)
   w108526427: { doors: [{ x: 50.4, z: 87.5, dir: [-0.69, 0.72], main: true, kind: "glass4", w: 4.4, acc: true }, { x: 43.3, z: 76.3, dir: [-0.69, 0.72], kind: "glass1" }], drop: [[53.4, 90.3], [51, 88]] },
   // Nord: portal on the quad; terrace door in the curved atrium wall; stair tower door at MLK level
-  w108445963: { doors: [{ x: 35, z: 159.5, dir: [0.77, -0.63], main: true, kind: "glass4", w: 4.2, acc: true }, { x: -3.3, z: 181.2, dir: [-0.79, 0.61], kind: "glass2" }, { x: 33.3, z: 178.8, dir: [0.62, 0.79], kind: "steel", w: 1 }, { x: 17.9, z: 181.8, dir: [0.14, 0.99], kind: "glass2" }], drop: [[34, 158.1], [-3.6, 180.8]] },
+  w108445963: { doors: [{ x: 35, z: 159.5, dir: [0.77, -0.63], main: true, kind: "glass4", w: 4.2, acc: true }, { x: -3.3, z: 181.2, dir: [-0.79, 0.61], kind: "glass2" }, { x: 33.3, z: 178.8, dir: [0.62, 0.79], kind: "steel", w: 1 }, { x: 17.9, z: 181.8, dir: [0.14, 0.99], kind: "model" }], drop: [[34, 158.1], [-3.6, 180.8]] },
   // Carlton: two terrace doors stand 1.5 m up behind the retaining wall
   w108629787: { drop: [[546.1, 435.5], [548.9, 431.1]] },
   // Thwing: the atrium behind the four-column portico (Euclid side), and the rear atrium doors by the Tink
@@ -43,6 +43,10 @@ export const HAND = {
   w110310888: { drop: [[577.8, 156.3]] }, // Sigma Nu: behind a planter
   w109766616: { drop: [[548.3, 187.2]] }, // Delta Gamma: in a light well
   w108626616: { drop: [[491.2, 345.8]] }, // Howe: in a notch facing its own wall
+  // Olin: the mapped door (27.1,189.8) is in the slot between Olin and Nord's terrace rail; used from round the corner
+  r20976248: { doors: [{ x: 31.9, z: 189.6, dir: [0.78, -0.63], main: true, kind: "glass2", acc: true }], drop: [[27.1, 189.8]] },
+  // Amasa Stone: two side doors that the model's buttresses cover
+  w108445644: { drop: [[-70.9, -83.6], [-88.8, -101]] },
   w409566391: { skip: true }, // a garden gate
   w1415891991: { skip: true }, // shed
   w1364855444: { skip: true }, // garage

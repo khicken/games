@@ -149,7 +149,7 @@ function guess(world: World, b: Building): DoorSpec | null {
       }
       if (clear < 1.4) continue;
       // past the edge of the map, or behind a tree, parked car or fence
-      if (x + nx * 3 < B.minX + 30 || x + nx * 3 > B.maxX - 30 || z + nz * 3 < B.minZ + 30 || z + nz * 3 > B.maxZ - 30) continue;
+      if (x + nx * 3 < B.minX + 40 || x + nx * 3 > B.maxX - 40 || z + nz * 3 < B.minZ + 40 || z + nz * 3 > B.maxZ - 40) continue;
       const blocked = inTheWay(world, x + nx * 1.1, z + nz * 1.1) || inTheWay(world, x + nx * 2.2, z + nz * 2.2);
       let top = -Infinity, low = Infinity;
       for (const s of [-0.9, 0, 0.9])
@@ -375,12 +375,18 @@ export function settleDoors(k: Kit) {
     if (!d.bid) continue;
     d.y = Math.max(d.y, d.ground);
     let first = -1, y = d.y;
-    for (let o = 0.2; o < 6; o += 0.2) {
-      const f = at(d.x + d.nx * o, d.z + d.nz * o, y);
-      if (Number.isNaN(f) || Math.abs(f - d.y) > 1.3) continue;
-      first = o;
-      y = f;
-      break;
+    // (the second look is for a deck built over the ground in front)
+    for (const up of [0, 0.9]) {
+      for (let o = 0.2; o < 6 && first < 0; o += 0.2) {
+        const f = at(d.x + d.nx * o, d.z + d.nz * o, d.y + up);
+        if (Number.isNaN(f) || Math.abs(f - d.y) > 1.3) continue;
+        first = o;
+        y = f;
+      }
+      if (first >= 0) {
+        if (up) d.y = y;
+        break;
+      }
     }
     if (first < 0) bad.add(d);
     else if (first > 1) {
