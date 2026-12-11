@@ -58,8 +58,8 @@ function strosacker(k: Kit, b: Building) {
   const c0 = 4.4, c1 = L - 4.4, cx = (c0 + c1) / 2, proud = 0.45;
   const fl = Math.max(...[-2.6, 0, 2.6].flatMap((x) => [-1.2, 0.5, 2.5].map((z) => gAt(F, cx + x, z)))) + 0.04; // lobby floor, flush with the pavement
   const gTop = fl + 3.85, bayTop = topA + 0.45; // top of the granite, top of the brick bay
-  panel(g.setCol(BR), F, 0, c0, base, topA, 0, [], 0);
-  panel(g.setCol(BR), F, c1, L, base, topA, 0, [], 0);
+  panel(g.setCol(BR), F, 0, c0, base, topA, -0.1, [], 0);
+  panel(g.setCol(BR), F, c1, L, base, topA, -0.1, [], 0);
   panel(g.setCol(BR), F, c0, c1, gTop, bayTop, -proud, [], 0);
   bare(g, () => {
     for (const [x, s] of [[c0, -1], [c1, 1]] as const) g.quadOut(F.p(x, base, 0), F.p(x, base, -proud), F.p(x, bayTop, -proud), F.p(x, bayTop, 0), F.c * s, 0, -F.s * s, [0, base, proud, base, proud, topA, 0, topA]);
