@@ -11,6 +11,7 @@ import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
+import { buildSouth2 } from "./landmarks-south2";
 import { NORTH2 } from "./landmarks-north2";
 import { finishQuadGlass } from "./landmarks-quad-kit";
 import { buildingDoors, landmarkDoors } from "./doors";
@@ -97,7 +98,7 @@ function hash(s: string) {
 interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
 
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean; part?: PartRef }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean; part?: PartRef; exactTop?: boolean }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -111,7 +112,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const H = Math.max(3, b.height || 10);
   const base = lo - 0.4;
   // on a steep site keep at least one storey above the highest ground (the uphill side reads as a building)
-  const top = part ? Math.max(part.lo + H, part.top + 1) : Math.max(lo + H, hi + Math.min(H, 4.5));
+  const top = part ? Math.max(part.lo + H, part.top + 1) : opts?.exactTop ? lo + H : Math.max(lo + H, hi + Math.min(H, 4.5));
   const y0 = part ? part.top - 0.05 : b.minHeight ? lo + b.minHeight : base;
   const fk = facOverride ?? facadeFor(b, r);
   const fac = facadeTex(fk);
@@ -348,7 +349,8 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     rooms.begin(b, world);
     const i0 = kit.doors.length;
     try {
-      (hand ?? buildGeneric)(kit, b);
+      if (hand) hand(kit, b);
+      else if (!buildSouth2(kit, b)) buildGeneric(kit, b);
       if (hand) landmarkDoors(kit, b, i0);
     } catch (e) {
       console.warn("building failed", b.id, e);
