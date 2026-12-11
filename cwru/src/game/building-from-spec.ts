@@ -9,7 +9,8 @@ import { Frame, type V3 } from "./buildings-geo";
 import { cap, groundRange, walls, type Kit, type KitDoor, type MatKey } from "./buildings-kit";
 import { clean, negative, obb, offset, pointIn, polyColliders, positive, signedArea, wings } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
-import { buildingAt, buildingDoors } from "./doors";
+import { buildingAt, buildingDoors, doorsOf, drawDoor } from "./doors";
+import { pavementOf } from "./pavement";
 import { along, chimney, course, dormer, face, groundAt, isFac, letters, nameAt, parapetRoof, post, roofAB, sides, slab, solid, win, type Wall, type WinOpt } from "./building-kit";
 import { column, windowQ } from "./landmarks-kit";
 
@@ -210,6 +211,17 @@ const footOf = (k: Kit, b: Building) => {
   if (v === undefined) feet.set(b, (v = groundRange(k.world, b.poly).lo));
   return v;
 };
+/** How far out from a wall (local x0..x1) the ground stays off streets, drives and walks, up to max m: whatever
+ *  stands in front of a wall at head height (porch, bay, sill, awning) keeps within it (placement-test section 4). */
+function room(k: Kit, F: Frame, x0: number, x1: number, max: number): number {
+  const P = pavementOf(k.world.data), n = Math.max(1, Math.ceil((x1 - x0) / 0.4));
+  for (let d = 0.05; d < max + 0.05; d += 0.05)
+    for (let i = 0; i <= n; i++) {
+      const p = F.p(x0 + ((x1 - x0) * i) / n, 0, -d);
+      if (P.depth(p[0], p[2]) > 0.08) return Math.max(0, d - 0.05);
+    }
+  return max;
+}
 /** Is the open air in front of this bit of wall (no higher neighbour)? */
 function open(c: Pick<Ctx, "k" | "b">, w: SWall, x: number, y: number): boolean {
   const p = w.F.p(x, 0, -0.9), o = buildingAt(c.k.world)(p[0], p[2]);
@@ -255,7 +267,10 @@ function windowRow(c: Ctx, w: SWall, say: WinSay | undefined, floorY: number, st
     const x = edge + gap * (i + 0.5);
     if (groundAt(k, w.F, x - q.w / 2, x + q.w / 2).hi + 0.35 > y0 || !open(c, w, x, y0)) continue;
     if (!claim(w, { x0: x - q.w / 2 - tw, x1: x + q.w / 2 + tw, y0, y1: y1 + ah }, top)) continue;
-    win(k, w.F, x, y0, q.w, h, k.quality === "low" ? { arch: a, rise: q.o?.rise } : y0 - c.g0 > 24 && !a ? { tint: q.o?.tint } : y0 - c.g0 > 13 && !a ? { ...q.o, sill: undefined, lintel: undefined, rows: 1 } : q.o); // high up, only the frame shows; higher still, only the glass
+    // a sill or hood at head height over a walk that runs along the wall stays off: the trim alone reaches out less
+    const low = q.o && (q.o.sill || q.o.hood) && y0 - groundAt(k, w.F, x - q.w / 2, x + q.w / 2, -0.3).lo < 2.3 && room(k, w.F, x - q.w / 2 - 0.4, x + q.w / 2 + 0.4, 0.3) < 0.3;
+    const o = low ? { ...q.o, sill: undefined, hood: undefined } : q.o;
+    win(k, w.F, x, y0, q.w, h, k.quality === "low" ? { arch: a, rise: q.o?.rise } : y0 - c.g0 > 24 && !a ? { tint: q.o?.tint } : y0 - c.g0 > 13 && !a ? { ...q.o, sill: undefined, lintel: undefined, rows: 1 } : o); // high up, only the frame shows; higher still, only the glass
   }
 }
 
@@ -473,8 +488,10 @@ function shopfront(c: Ctx, w: SWall, s: Shop, storeyH: number) {
   k.lights.push({ x: p[0], y: p[1], z: p[2], r: 3, color: "#ffe6bd" });
 }
 
-function awning(k: Kit, w: Wall, x0: number, x1: number, y: number, d: number, col: string) {
+function awning(k: Kit, w: Wall, x0: number, x1: number, y0: number, d: number, col: string) {
   const g = k.g.plain.setCol(col), F = w.F;
+  // its hem clears a head walking underneath: on a slope the awning goes up the wall rather than down to the walk
+  const y = Math.max(y0, groundAt(k, F, x0, x1, -d).hi + 2.15 + 0.95);
   const q: [V3, V3, V3, V3] = [F.p(x0, y, -0.02), F.p(x1, y, -0.02), F.p(x1, y - 0.7, -d), F.p(x0, y - 0.7, -d)];
   g.quadOut(...q, -F.s, 1, -F.c);
   g.quadOut(...q, F.s, -1, F.c);
@@ -485,8 +502,17 @@ function awning(k: Kit, w: Wall, x0: number, x1: number, y: number, d: number, c
 /** What stands in front of a door: wooden porch, columned portico, hood, flat canopy, awning. The floor of a porch is
  *  the door's own landing, which buildFromSpec asks doors.ts to make that big. */
 function porch(c: Ctx, w: SWall, x: number, sill: number, dw: number, p: Porch) {
-  const { k } = c, F = w.F, H = p.h ?? 2.9, small = p.as === "hood" || p.as === "awning" || p.as === "canopy";
-  const W = p.w ?? (small ? dw + 1.4 : p.as === "porch" ? Math.min(w.L, 5) : dw + 2.4), D = p.d ?? (small ? 1.3 : 2);
+  const { k } = c, F = w.F, H = p.h ?? 2.9;
+  let small = p.as === "hood" || p.as === "awning" || p.as === "canopy", W = p.w ?? (small ? dw + 1.4 : p.as === "porch" ? Math.min(w.L, 5) : dw + 2.4), D = p.d ?? (small ? 1.3 : 2);
+  // a walk or drive close in front: the porch comes in to meet it, and where there is no room for posts it is a hood
+  const fit = room(k, F, x - W / 2 - 0.1, x + W / 2 + 0.1, D + 0.3);
+  if (fit < D + 0.1 && p.as !== "awning") {
+    if (!small && fit < 1) {
+      p = { ...p, as: "hood", posts: undefined, floors: undefined, rail: undefined };
+      (small = true), (W = dw + 1.4), (D = Math.max(0.6, Math.min(1.3, fit)));
+    } else D = Math.max(0.6, fit);
+    if (fit < 0.75) p = { ...p, posts: undefined };
+  }
   const col = p.col ?? "#f1eee6", roof = slateCol(p.roof ?? "#6f6b66"), g = k.g.plain, n = p.as === "porch" ? p.floors ?? 1 : 1, fh = 2.9;
   const y = sill + H + (n - 1) * fh, yS = sill + H;
   w.taken.push({ x0: Math.max(0.12, x - W / 2), x1: Math.min(w.L - 0.12, x + W / 2), y0: yS - 0.4, y1: y + (p.as === "portico" ? W * 0.2 + 0.7 : small ? 0.6 : 1.2) });
@@ -574,7 +600,11 @@ function bays(c: Ctx, s: NonNullable<Spec["bays"]>) {
     const n = s.n ?? Math.max(1, Math.floor(w.L / (s.every ?? 6)));
     for (let i = 0; i < n; i++) {
       const x = (w.L * (i + 0.5)) / n, y1 = s.to !== undefined && s.to < fl.length ? fl[s.to].y : top - 0.3;
-      const yb = from === 0 ? c.lo - 1 : fl[Math.min(from, fl.length - 1)].y - 0.2;
+      let yb = from === 0 ? c.lo - 1 : fl[Math.min(from, fl.length - 1)].y - 0.2;
+      // over a walk along the wall the bay starts a floor up, out of the way (an oriel), or not at all
+      const gr = groundAt(k, w.F, x - W / 2, x + W / 2, -D - 0.1).lo, oriel = yb - gr < 2.3 && room(k, w.F, x - W / 2 - 0.1, x + W / 2 + 0.1, D + 0.2) < D + 0.15;
+      if (oriel) yb = (fl.find((f) => f.y - 0.2 - gr >= 2.3)?.y ?? Infinity) - 0.2;
+      if (y1 - yb < 2.4) continue;
       if (!open(c, w, x, c.hi + 1) || !claim(w, { x0: x - W / 2, x1: x + W / 2, y0: yb, y1 }, top)) continue;
       const g = k.g[m].setCol(s.col ?? c.s.col ?? "#ffffff");
       g.groundFn = isFac(m) ? SOLID : null;
@@ -583,10 +613,10 @@ function bays(c: Ctx, s: NonNullable<Spec["bays"]>) {
       slab(k.g.plain.setCol(c.s.cope ?? "#d8d0c0"), w.F, x - W / 2 - 0.08, x + W / 2 + 0.08, y1, y1 + 0.15, D + 0.08);
       fl.forEach((f, j) => {
         const y = f.y + q.sill, h = Math.min(q.h, f.h - q.sill - 0.3);
-        if (j < from || y + h > y1 - 0.1 || y < c.hi + 0.3) return;
+        if (j < from || y + h > y1 - 0.1 || y < c.hi + 0.3 || y < yb + 0.2) return;
         win(k, w.F, x, y, Math.min(q.w, W - 0.5), h, { ...q.o, z: -D });
       });
-      if (from === 0) for (const e of polyColliders(positive([[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([a, d]) => flatXZ(w.F.p(x + (a * W) / 2, 0, -d * D)))), undefined, c.lo - 1, y1)) k.colliders.push(e);
+      if (from === 0 && !oriel) for (const e of polyColliders(positive([[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([a, d]) => flatXZ(w.F.p(x + (a * W) / 2, 0, -d * D)))), undefined, c.lo - 1, y1)) k.colliders.push(e);
     }
   }
 }
@@ -633,9 +663,30 @@ export function buildFromSpec(k: Kit, b: Building, row: Spec, generic?: (k: Kit,
   let seed = 7;
   for (let i = 0; i < b.id.length; i++) seed = (seed * 31 + b.id.charCodeAt(i)) >>> 0;
   const porches = list(s.porch), own = porches.find((p) => !p.at);
-  const deck = own && (own.as === "porch" || own.as === "portico") ? { w: own.w ?? 5, d: own.d ?? 2 } : undefined;
+  let deck = own && (own.as === "porch" || own.as === "portico") ? { w: own.w ?? 5, d: own.d ?? 2 } : undefined;
+  const m = deck && doorsOf(k.world, b).find((d) => d.main);
+  if (deck && m) {
+    // the porch floor stops where a walk or drive begins, as the porch itself does
+    const fit = room(k, new Frame(m.x, 0, m.z, Math.atan2(-m.nx, -m.nz)), -deck.w / 2 - 0.1, deck.w / 2 + 0.1, deck.d + 0.3);
+    if (fit < deck.d + 0.1) deck = fit < 1 ? undefined : { w: deck.w, d: fit };
+  }
   if (s.print && generic) generic(k, { ...b, style: undefined, height: H, tint: s.col, trim: s.cope, levels: s.floors ?? b.levels, roof: s.roof ? (s.roof.as === "flat" ? "flat" : s.roof.as === "hip" ? "hip" : "gable") : b.roof, roofHeight: s.roof?.rise ?? b.roofHeight }, s.print);
-  else buildingDoors(k, { ...b, trim: s.trim ?? b.trim }, { main: { canopy: own ? false : s.canopy, landing: deck } });
+  else {
+    // doors.ts lays the landings and steps; the doors themselves are drawn here, so that one with a walk running
+    // along its wall sits back in its opening instead of standing out on the walk
+    buildingDoors(k, { ...b, trim: s.trim ?? b.trim }, { look: false, main: { landing: deck } });
+    const known = !!m || doorsOf(k.world, b).length > 0;
+    let seed = 0;
+    for (let i = 0; i < b.id.length; i++) seed = (seed * 31 + b.id.charCodeAt(i)) >>> 0;
+    for (const d of k.doors.slice(i0)) {
+      const kind = (d.kind ?? "glass1") as Parameters<typeof drawDoor>[2]["kind"], w = d.w ?? 1.2, mx = d.x - d.nx * 0.5, mz = d.z - d.nz * 0.5;
+      const F0 = new Frame(mx, d.y, mz, Math.atan2(-d.nx, -d.nz)), tight = room(k, F0, -w / 2 - 0.4, w / 2 + 0.4, 0.45) < 0.45;
+      const sink = tight ? (kind.startsWith("glass") ? 0.24 : 0.15) : 0, F = sink ? new Frame(mx - d.nx * sink, d.y, mz - d.nz * sink, F0.yaw) : F0;
+      drawDoor(k, F, { kind, w, main: d.main }, { trim: s.trim ?? b.trim, seed });
+      if ((own ? false : s.canopy) ?? (d.main && kind.startsWith("glass") && !b.features?.includes("granite"))) F0.box(k.g.plain.setCol("#3a3f45"), 0, 3.2, -0.85, w + 1.1, 0.2, 1.7);
+      if (d.main || known) k.lights.push({ x: mx + d.nx * 0.9, y: d.y + 2.9, z: mz + d.nz * 0.9, r: d.main ? 2.4 : 1.5, color: "#ffd59a" });
+    }
+  }
   const ws = toWalls(ring), doors = k.doors.slice(i0);
   const c: Ctx = { k, b, s, ring, holes, walls: ws, lo, hi, g0: hi + 0.1, top, doorX: 0, r: rng(seed) };
   for (const d of doors) {

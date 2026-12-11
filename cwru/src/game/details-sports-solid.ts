@@ -215,12 +215,13 @@ function stands(s: Site) {
   k.box(33.5, 0.3, 4, 0.5, top + 5, 7.9, 0xb9bcba);
   k.box(11, 2.4, 2.2, 0.5, top + 6.3, 8.6, 0x23282d);
   k.box(11.8, 0.2, 3, 0.5, top + 7.6, 8.4, 0xb9bcba);
-  // a flight at each end, up to the front row
+  // a flight at each end, up to the front row: it runs back beside the end wall (0.25 m risers), not out past the
+  // end, where the walk passes the north end (placement-test section 4)
   for (const e of [-1, 1])
-    for (let i = 0; i < 4; i++) {
-      const h = DECK - 0.44 * i, x = e * (L / 2 + 0.25 + i * 0.3), [wx, wz] = to(x, 1.1);
-      k.box(0.3, h + 0.6, 1.4, x, (h - 0.6) / 2, 1.1, 0xa59f93);
-      s.colliders.push({ minX: wx - 0.7, maxX: wx + 0.7, minZ: wz - 0.15, maxZ: wz + 0.15, minY: y0 - 1, maxY: y0 + h });
+    for (let i = 0; i < 6; i++) {
+      const h = DECK - 0.25 * (i + 1), x = e * (L / 2 + 0.6), z = 0.45 + i * 0.3, [wx, wz] = to(x, z);
+      k.box(0.9, h + 0.6, 0.3, x, (h - 0.6) / 2, z, 0xa59f93);
+      s.colliders.push({ minX: wx - 0.15, maxX: wx + 0.15, minZ: wz - 0.45, maxZ: wz + 0.45, minY: y0 - 1, maxY: y0 + h });
     }
   const g = k.build();
   s.solid.put(g, cx, y0, cz, yaw);

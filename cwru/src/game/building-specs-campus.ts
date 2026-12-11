@@ -168,11 +168,12 @@ export const CAMPUS_SPECS: Record<string, Spec> = {
     extra: ({ k, g0, top }) => {
       const P: V3[] = [[138.6, g0 + 9, -514.6], [139, g0 + 8.4, -499.4], [155.2, top + 1, -500.4], [155.2, top + 1.4, -514.4]];
       wedge(k, P, top - 0.1, { mat: "seam", col: "#b9bfc5" }, { mat: "seam", col: "#8f969d" });
-      // glass front under the fold, facing the lot
-      for (const [a, b] of [[P[0], P[1]]]) {
-        const x = a[0] - 0.05;
-        k.g.window.setCol("#dfe9ee").quadOut([x, g0 + 0.6, a[2] + 1], [x, g0 + 0.6, b[2] - 1], [x, top + 1.6, b[2] - 1], [x, top + 1.6, a[2] + 1], -1, 0, 0, [0.27, 0.27, 0.48, 0.27, 0.48, 0.48, 0.27, 0.48]);
-        for (let z = a[2] + 1; z <= b[2] - 1; z += 1.65) k.g.plain.setCol("#8f969d").box(x - 0.05, g0 + 0.4, z, 0.1, top + 1.3 - g0, 0.1);
+      // glass front under the fold, facing the lot: on the west wall (140,-506.5)-(140.2,-499); the fold roofs the walk
+      // that runs past it
+      {
+        const X = (z: number) => 140 + (0.2 * (z + 506.5)) / 7.5 - 0.03, z0 = -506.2, z1 = -499.3;
+        k.g.window.setCol("#dfe9ee").quadOut([X(z0), g0 + 0.2, z0], [X(z1), g0 + 0.2, z1], [X(z1), top + 0.6, z1], [X(z0), top + 0.6, z0], -1, 0, 0, [0.27, 0.27, 0.48, 0.27, 0.48, 0.48, 0.27, 0.48]);
+        for (let z = z0; z <= z1 + 0.01; z += (z1 - z0) / 4) k.g.plain.setCol("#8f969d").box(X(z) - 0.03, g0 + 0.2, z, 0.06, top + 0.4 - g0, 0.08);
       }
       // skylight
       k.g.window.setCol("#cfe0ea").quadOut([150.2, top + 2.95, -513.9], [154.6, top + 1.62, -513.9], [154.6, top + 1.5, -506.5], [150.2, top + 2.8, -506.5], 0, 1, 0, [0.27, 0.02, 0.48, 0.02, 0.48, 0.23, 0.27, 0.23]);

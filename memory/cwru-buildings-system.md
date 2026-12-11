@@ -20,6 +20,11 @@
 - High-up windows draw the frame only over 13 m and only the glass over 24 m, and balcony rails above 10 m have fewer bars: nobody sees the
   difference and a tower costs half the triangles.
 - **Merged meshes.** Push into `k.g.<material>` and a building costs no draw call. `k.extra` costs one each: avoid it.
+- **Nothing at head height over a walk** (placement-test section 4). `room()` in `building-from-spec.ts` measures how far
+  the ground in front of a wall stays off streets and walks (pavement.ts). Porches, porticos, canopies and porch floors stop
+  there, and a porch with under 1 m left becomes a hood. A bay becomes an oriel a floor up, and low sills and hoods are dropped.
+  Awnings rise until their hem is 2.15 m up, and doors on such a wall sit back in their opening. Fix rows this way,
+  never with campus-solids.json.
 
 ## What failed
 - "Dashes floating in the sky" in a screenshot were window sills and coping seen from a camera standing inside a
