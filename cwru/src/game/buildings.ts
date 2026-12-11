@@ -13,8 +13,9 @@ import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
 import { buildSouth2 } from "./landmarks-south2";
 import { NORTH2 } from "./landmarks-north2";
+import { QUAD_HALLS } from "./landmarks-quad-list";
 import { finishQuadGlass } from "./landmarks-quad-kit";
-import { buildingDoors, landmarkDoors } from "./doors";
+import { buildingDoors, drawnDoors, landmarkDoors, settleDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { addLampLight, bakeLampMap } from "./render-lamps";
 
@@ -343,7 +344,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   }
   const heroIds = new Set([...heroFor.values()].map((b) => b.id));
   for (const b of world.data.buildings) {
-    const hand = NORTH2[b.id]; // hand-built halls north of Euclid
+    const hand = NORTH2[b.id] ?? QUAD_HALLS[b.id]; // hand-built halls north of Euclid, and on the Case Quad
     if (heroIds.has(b.id) && !hand) continue;
     yield;
     rooms.begin(b, world);
@@ -380,6 +381,8 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   }
   finishQuadGlass(kit);
 
+  settleDoors(kit);
+  if (process.env.NODE_ENV !== "production") (world as unknown as { drawnDoors?: unknown }).drawnDoors = drawnDoors(kit);
   setWallGround(null);
   yield;
   yield* bakeNightLight(kit, world);

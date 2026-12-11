@@ -65,16 +65,16 @@ function tink(b: Builder) {
     b.m("furn", "#c09868").box(x + 0.03, h - 0.05, 15.7, 0.06, 0.05, 5.4);
     if (i > 0 && i < 9) for (const z of [14, 15.4, 16.8, 18]) b.stations.push({ kind: "sit", x: x + 0.3, z, y: h, r: 0.8, label: "Sit", yaw: Math.PI / 2 });
   }
-  b.npc(sx0 + 2.4 * tw, 14.2, 3, student(b), true, (2 * M) / n + 0.02, ["The steps are the best seat on campus.", "Waiting for my Melt order.", "You can see the whole field from here."]);
+  b.npc(sx0 + 2.4 * tw, 14.2, 3, student(b), true, (2 * M) / n + 0.02, ["The steps are the best seat on campus.", "Waiting for my Choolaah order.", "You can see the whole field from here."]);
   b.npc(sx0 + 4.4 * tw, 17, 3, student(b), true, (4 * M) / n + 0.02, ["I have class in ten minutes. I'm not moving.", "Study group's on its way."]);
   b.rail(sx0, 13, 12, 13, 0, "wall", "#fafaf8", 0.5);
   // ---- Cavern, the zigzag mural, two storeys of the end wall
   b.rectV("art", "#ffffff", 14, M, x1 - 0.05, 12, H - M, 3, [0.004, 0.754, 0.246, 0.996]);
   b.rectV("art", "#ffffff", 5.5, 0, x1 - 0.05, 8, H, 3, [0.004, 0.754, 0.246, 0.996]);
   // ---- food under the mezzanine
-  const stalls: [string, string, string][] = [["Melt University", "#e0a526", "Grilled cheese acquired. Worth the line."], ["Naan", "#b5472c", "Chicken tikka and warm naan."], ["8Twenty6", "#2f6b4a", "A burger with everything."], ["Pinzas", "#a83232", "Two slices, extra crispy."], ["Cool Beanz", "#5a3d28", "An iced coffee for the road."]];
+  const stalls: [string, string, string][] = [["PK@CWRU", "#2f3f8f", "A plate of everything. Worth the line."], ["Med23", "#2f7f8a", "A grain bowl with extra hummus."], ["Choolaah", "#b5472c", "Chicken tikka and warm naan."], ["Dunkin'", "#d8662c", "An iced coffee and a munchkin for the road."]];
   stalls.forEach(([nm, c, txt], i) => {
-    const x = x0 + 5.5 + i * 6.4;
+    const x = x0 + 6.5 + i * 7.6;
     b.box("tile", c, x, 0, d - 2.8, 5, 1.0, 0.8);
     b.box("marble", "#f7f5f1", x, 1.0, d - 2.8, 5.2, 0.06, 1, false);
     b.box("light", "#ffe9c4", x + 1, 1.06, d - 2.8, 2, 0.3, 0.5, false);

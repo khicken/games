@@ -7,32 +7,65 @@ export const KINDS = ["glass2", "glass1", "wood2", "wood1", "steel", "revolving"
 
 export const HAND = {
   // Strosacker: one wide glazed vestibule on the quad (two mapped nodes are its two door pairs)
-  w108526427: { doors: [{ x: 50.4, z: 87.5, dir: [-0.69, 0.72], main: true, kind: "glass4", w: 4.4, acc: true }], drop: [[53.4, 90.3], [51, 88]] },
+  w108526427: { doors: [{ x: 50.4, z: 87.5, dir: [-0.69, 0.72], main: true, kind: "glass4", w: 4.4, acc: true }, { x: 43.3, z: 76.3, dir: [-0.69, 0.72], kind: "glass1" }], drop: [[53.4, 90.3], [51, 88]] },
   // Nord: portal on the quad; terrace door in the curved atrium wall; stair tower door at MLK level
-  w108445963: { doors: [{ x: 35, z: 159.5, dir: [0.77, -0.63], main: true, kind: "glass4", w: 4.2, acc: true }, { x: -3.3, z: 181.2, dir: [-0.79, 0.61], kind: "glass2" }], drop: [[34, 158.1], [-3.6, 180.8]] },
+  w108445963: { doors: [{ x: 35, z: 159.5, dir: [0.77, -0.63], main: true, kind: "glass4", w: 4.2, acc: true }, { x: -3.3, z: 181.2, dir: [-0.79, 0.61], kind: "glass2" }, { x: 33.3, z: 178.8, dir: [0.62, 0.79], kind: "steel", w: 1 }, { x: 17.9, z: 181.8, dir: [0.14, 0.99], kind: "model" }], drop: [[34, 158.1], [-3.6, 180.8]] },
+  // Carlton: two terrace doors stand 1.5 m up behind the retaining wall
+  w108629787: { drop: [[546.1, 435.5], [548.9, 431.1]] },
   // Thwing: the atrium behind the four-column portico (Euclid side), and the rear atrium doors by the Tink
   w108358309: { doors: [{ x: -3.5, z: -359.5, dir: [0.71, 0.71], main: true, kind: "glass2", w: 2.4 }, { x: -37.3, z: -396.3, dir: [-0.7, -0.71], kind: "glass2", acc: true }], drop: [[-3.6, -359.3], [-6.4, -358.8], [-37.3, -396.3]] },
   w409566395: { doors: [{ x: 77.5, z: -439.5, dir: [0.72, 0.69], main: true, kind: "wood2", w: 2.4 }], drop: [[75.4, -439.2]] },
   // Kelvin Smith: one public entrance, the curved glass corner facing the Thwing walk; the rest are alarmed fire exits
-  w108400840: { doors: [{ x: -104.5, z: -359.1, dir: [0.8, 0.6], main: true, kind: "glass4", w: 4.2, acc: true }, { x: -136.1, z: -396.9, dir: [0.1, -1], kind: "steel", exit: true }], drop: [[-104.5, -359.1], [-136.1, -396.9]] },
-  // Severance: the Euclid Avenue portico (the hand-built model has its bronze doors)
-  w108400841: { doors: [{ x: -119.6, z: -226.4, dir: [0.3, 0.95], main: true, kind: "model" }], drop: [[-119.6, -226.4]] },
+  w108400840: { doors: [{ x: -102.6, z: -360.1, dir: [0.8, 0.6], free: true, main: true, kind: "model", w: 4.2, acc: true }, { x: -136.1, z: -396.9, dir: [0.1, -1], kind: "steel", exit: true }], drop: [[-104.5, -359.1], [-136.1, -396.9]] },
+  // Severance: the Euclid Avenue portico 
+  w108400841: { doors: [{ x: -119.6, z: -226.4, dir: [0.3, 0.95], main: true, kind: "model" }], drop: [[-119.6, -226.4], [-98.8, -233]] },
   // Mather Memorial: Ford Drive side by the bus stop is the accessible one; Bellflower arch is the front
   r18151393: { drop: [[123.5, -613.1]], doors: [{ x: 123.5, z: -613.1, dir: [0.68, -0.73], acc: true, kind: "wood2" }, { x: 64.3, z: -614.2, dir: [-0.68, 0.73], main: true, kind: "wood2" }] },
   // Rockefeller: stone steps on the quad are the front; a second door on the Morley alley
   // Glennan: at the foot of the glass link to White, facing the quad
   w108481331: { doors: [{ x: 88, z: 247, dir: [0.77, -0.63], main: true, kind: "glass2", acc: true }], drop: [[79, 290.7], [93.4, 279.3]] },
   // Sears Library: quad door, and the accessible one on the parking side
-  w108445966: { doors: [{ x: 10.8, z: 130.7, dir: [0.77, -0.63], main: true, kind: "glass2", acc: true }], drop: [[10.8, 130.7]] },
-  w108445968: { doors: [{ x: -8.6, z: 110, dir: [0.77, -0.63], main: true, kind: "glass2", acc: true }], drop: [[-8.6, 110]] },
+  w108445966: { doors: [{ x: 9.6, z: 129.3, dir: [0.77, -0.63], main: true, kind: "model", w: 8.6, acc: true }], drop: [[10.8, 130.7]] },
+  w108445968: { doors: [{ x: -8.8, z: 109.7, dir: [0.77, -0.63], main: true, kind: "model", w: 9, acc: true }], drop: [[-8.6, 110], [-53, 103.9]] },
   w108526425: { doors: [{ x: 13.9, z: 49.7, dir: [-0.69, 0.72], main: true, kind: "wood2" }, { x: 33.7, z: 35.3, dir: [0.7, -0.7], kind: "wood2", acc: true }], drop: [[13.9, 49.7], [33.7, 35.3]] },
   // think[box]: the canopied walk from Veale ends at its north end; a second door on the parking lot
   r13212834: { doors: [{ x: 196, z: 358, dir: [-0.6, -0.8], main: true, kind: "glass2", acc: true }, { x: 191, z: 378, dir: [-0.9, 0.4], kind: "glass1" }] },
-  // Susi ISEB (opens 2026-27): the quad front, and the MLK side
-  w1563671790: { doors: [{ x: -48.7, z: 50.6, dir: [0.8, -0.6], main: true, kind: "glass4", w: 4.2 }, { x: -96, z: 80, dir: [-0.8, 0.6], kind: "glass2" }] },
+  // Susi ISEB (opens 2026-27): no. 2049, two pairs of doors up four steps (news5cleveland photo), and the MLK side (guess)
+  w1563671790: { doors: [{ x: -60.6, z: 39.2, dir: [0.78, -0.63], main: true, free: true, kind: "model", w: 3.8 }, { x: -96, z: 80, dir: [-0.8, 0.6], kind: "glass2" }] },
   w1389656150: { skip: true }, // the pool hall is inside Veale: in through Veale
   // Art museum: 1916 bronze doors up the Wade Lagoon stairs, and the everyday north lobby
   // (north lobby is main: East Boulevard, where everybody goes in)
+  w109114109: { doors: [{ x: -298, z: -612.4, dir: [0, -1], main: true, free: true, kind: "glass4", w: 4.4, acc: true }] },
+  w981454862: { drop: [[286.5, -805.4]] }, // Bon Appetit: a full parking row stands against that door
+  w546926990: { skip: true }, // back yard at the map edge, fenced in
+  w546926991: { skip: true }, // back yard at the map edge, fenced in
+  w546926996: { skip: true }, // back yard at the map edge, fenced in
+  w546926997: { skip: true }, // back yard at the map edge, fenced in
+  w546926998: { skip: true }, // back yard at the map edge, fenced in
+  w546927004: { skip: true }, // back yard at the map edge, fenced in
+  w546927005: { skip: true }, // back yard at the map edge, fenced in
+  w546926994: { skip: true },
+  // seen in 2026 Street View by the south agent
+  w1287485113: { doors: [{ x: 488.3, z: 212.2, dir: [-0.71, -0.71], kind: "glass1" }, { x: 479.3, z: 225.5, dir: [-0.71, -0.71], kind: "glass1" }, { x: 463, z: 280, dir: [0, 1], kind: "glass2" }] }, // Noyes
+  w979435563: { doors: [{ x: 426, z: 312, dir: [-1, 0], kind: "glass2" }] }, // Fribley: the 2315 doors
+  w531468207: { doors: [{ x: 782.5, z: -526.2, dir: [0, 1], main: true, kind: "wood2", w: 2.4 }] }, // Holy Rosary: twin arch on Mayfield
+  // the quad fronts the quad agent modelled from Street View
+  w108481337: { doors: [{ x: 54.4, z: 217.4, dir: [0.78, -0.63], main: true, kind: "model", w: 4.6, acc: true }], drop: [[49.8, 211.6], [58.3, 222.3]] }, // White
+  w108526428: { doors: [{ x: 75.1, z: 111.1, dir: [-0.68, 0.73], main: true, kind: "model" }], drop: [[92.4, 127.5], [75.1, 111.1]] }, // A. W. Smith
+  w108526422: { doors: [{ x: 23.4, z: 15.4, dir: [-0.67, 0.74], main: true, kind: "model" }], drop: [[23.4, 15.4]] }, // Eldred
+  w108445643: { doors: [{ x: -128.9, z: -52.4, dir: [0.73, 0.68], main: true, kind: "model", w: 9 }], drop: [[-128.9, -52.4]] }, // Crawford
+  r20976251: { drop: [[202.7, 83.5]] }, // Adelbert Gym: Adelbert Road door shut behind the 2026 construction steel
+  w992208312: { skip: true }, // overlaps the house beside it
+  w1298210488: { skip: true }, // sheds along the railway, no way up to them
+  w1318243651: { skip: true },
+  w1318243652: { skip: true },
+  w110310888: { drop: [[577.8, 156.3]] }, // Sigma Nu: behind a planter
+  w109766616: { drop: [[548.3, 187.2]] }, // Delta Gamma: in a light well
+  w108626616: { drop: [[491.2, 345.8]] }, // Howe: in a notch facing its own wall
+  // Olin: the mapped door (27.1,189.8) is in the slot between Olin and Nord's terrace rail; used from round the corner
+  r20976248: { doors: [{ x: 31.9, z: 189.6, dir: [0.78, -0.63], main: true, kind: "glass2", acc: true }], drop: [[27.1, 189.8]] },
+  // Amasa Stone: two side doors that the model's buttresses cover
+  w108445644: { drop: [[-70.9, -83.6], [-88.8, -101]] },
   w409566391: { skip: true }, // a garden gate
   w1415891991: { skip: true }, // shed
   w1364855444: { skip: true }, // garage

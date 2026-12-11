@@ -87,6 +87,8 @@ function farWall(poly: XZ[], x: number, z: number, dx: number, dz: number) {
 }
 
 export interface OutsideView {
+  /** The hour has moved on since the pictures were taken. */
+  stale(): boolean;
   /** Take the pictures: call after entering is decided and before the outdoors is hidden. */
   shoot(o: { poly: XZ[]; door: { x: number; y: number; z: number; nx: number; nz: number }; yaw: number; room: THREE.Vector3; depth: number; hide: THREE.Object3D[] }): void;
   /** Back outside: free the picture. */
@@ -102,12 +104,15 @@ export function createOutsideView(o: { renderer: THREE.WebGLRenderer; scene: THR
     rt?.dispose();
     rt = null;
   };
+  let hour = 0;
   return {
     drop,
+    stale: () => !!rt && Math.abs(ENV.hours - hour) > 0.2,
     shoot({ poly, door, yaw, room, depth, hide }) {
       drop();
       try {
         patch();
+        hour = ENV.hours;
         const w = ENV.low ? 512 : 1024, h = Math.round(w / ASPECT);
         rt = new THREE.WebGLRenderTarget(w * 2, h * 2, { type: THREE.HalfFloatType, generateMipmaps: false });
         const s = Math.sin(yaw), c = Math.cos(yaw);

@@ -319,6 +319,8 @@ const FACADE_EMIT = /* glsl */ `
       bool open = uPane.z > 0.5 && ( fl < 0.5 || ( fam > 5.5 && fam < 6.5 ) ); // glass-walled ground floors and lobbies: one hall
       vec3 id = vec3( open ? 0.0 : ci, fl, seed );
       float row = open && fam > 5.5 && fam < 6.5 ? 5.0 : gRow( fam, fl, gHash( id + vec3( 3.0, 1.0, 2.0 ) ) );
+      // halls of residence, offices and class buildings put their lobbies and lounges behind the glass walls
+      if ( uPane.z > 0.5 && fam < 3.5 && ( open || ( fam > 2.5 && gHash( id + vec3( 8.0, 2.0, 6.0 ) ) < 0.5 ) ) ) row = 5.0;
       bool hall = open || row > 3.5;
       if ( hall ) id.x = 0.0;
       vec3 lamp = gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
@@ -340,7 +342,8 @@ const FACADE_EMIT = /* glsl */ `
         }
         c = mix( c, rc, gNear );
       }
-      totalEmissiveRadiance = mix( totalEmissiveRadiance, c * uPaneTint * gClear( gRay, facN ), facGlass );
+      vec3 glow = vec3( 0.7, 0.85, 1.0 ) * gSkyLight() * 0.09 * lampU.r * smoothstep( -0.05, 0.35, gRay.y ); // night sky in the panes
+      totalEmissiveRadiance = mix( totalEmissiveRadiance, c * uPaneTint * gClear( gRay, facN ) + glow, facGlass );
     }
   }
 `;

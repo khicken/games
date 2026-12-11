@@ -1,4 +1,5 @@
 // Hand-built hero landmarks, snapped to their OSM footprint (position, size, orientation).
+import { heroDoor } from "./doors";
 import * as THREE from "three";
 import type { Building, LandmarkId, XZ } from "./contracts";
 import { Frame, type V3 } from "./buildings-geo";
@@ -17,7 +18,7 @@ export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "ti
 export function buildLandmark(k: Kit, b: Building) {
   if (buildQuadLandmark(k, b)) return; // landmarks-quad.ts
   switch (b.landmark) {
-    case "severance": return severanceSouth(k, b, euclid); // landmarks-south.ts (real stone color)
+    case "severance": return severanceSouth(k, b); // landmarks-south.ts (real stone color)
     case "amasa": return amasa(k, b);
     case "ksl": return ksl(k, b);
     case "tink": return tink(k, b);
@@ -187,7 +188,7 @@ function amasa(k: Kit, b: Building) {
     }
     windowQ(k, Fs, -0.7, 0.7, lo + 13.5, lo + 18, -s / 2 - 0.06, -1, 1.0);
     if (side === 0) {
-      F.box(k.g.dark.setCol("#3a2a20"), tx, lo, tz - s / 2 - 0.1, 2.4, 3.6, 0.4);
+      { const d = F.p(tx, 0, tz - s / 2 - 1); heroDoor(k, F, tx, Math.max(lo, k.world.heightAt(d[0], d[2])), tz - s / 2, "wood2", 2.2, "#c9c3b4"); }
       k.lights.push({ ...xyz(F.p(tx, lo + 3.2, tz - s / 2 - 0.9)), r: 2.5, color: "#ffd8a0" });
       landmarkDoor(k, F, b, tx, tz - s / 2 - 0.75, lo);
     }
@@ -275,9 +276,13 @@ function ksl(k: Kit, b: Building) {
   colBox(k, F, 0, -hz - D / 2 + sag / 2, CW, D - sag + 1, ent, ent + 2.6);
   signAt(k, F, 0, ent + 1.45, zc(0) - 0.72, Math.min(14, CW * 0.55), 0.85, [{ text: "KELVIN SMITH LIBRARY", size: 0.62, y: 0.55, family: "Georgia, 'Times New Roman', serif" }], "#4a4436", "#f1e7d2");
   // entrance doors in the middle bay
-  F.box(k.g.dark.setCol("#1b2228"), 0, lo + plat, -hz - 0.3, 5, 3.4, 0.4);
-  landmarkDoor(k, F, b, 0, -hz - 1, lo + plat);
-  k.lights.push({ ...xyz(F.p(0, lo + 3.6, -hz - 1.5)), r: 3, color: "#fff0d0" });
+  // where the walk from Euclid ends: a lit glass bay in white frames
+  const dx = -102.6 - F.ox, dz = -360.1 - F.oz;
+  const ex = dx * F.c - dz * F.s, ez = -hz - sag * 0.8 * ((ex * 2) / CW) ** 2 - 0.6;
+  const ep = F.p(ex, 0, ez - 0.6), ey = Math.max(lo + plat, k.world.heightAt(ep[0], ep[2]));
+  heroDoor(k, F, ex, ey, ez, "glass4", 4.4, "#e9e6dd");
+  landmarkDoor(k, F, b, ex, ez - 0.1, ey);
+  k.lights.push({ ...xyz(F.p(ex, lo + 3.6, -hz - 1.5)), r: 3, color: "#fff0d0" });
   for (const x of [xs[2], xs[N - 3]]) k.lights.push({ ...xyz(F.p(x, lo + 3.2, zc(x) - 1)), r: 2.4, color: "#ffe6b8" });
   // limestone monument sign out on the lawn
   const zs = -hz - D - 12;
@@ -335,9 +340,6 @@ function tink(k: Kit, b: Building) {
   let maxY = lo;
   for (const p of f.outer) maxY = Math.max(maxY, fy(p[0], p[1]));
   footprintColliders(k, f, maxY + 0.7);
-  const { F, hz: fz } = facing(f, quad(k), "long");
-  signAt(k, F, 0, lo + 3.4, -fz - 0.25, 9, 0.7, [{ text: "TINKHAM VEALE UNIVERSITY CENTER", size: 0.55, y: 0.55, weight: "700", family: "Helvetica, Arial, sans-serif" }], "#ffffff", "#2b3d4f");
-  landmarkDoor(k, F, b, 0, -fz, lo, true);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -399,7 +401,7 @@ function adelbert(k: Kit, b: Building) {
   F.box(k.g.plain.setCol("#3b3b3b"), 0, lo + TH + RH - 0.4, tz, 0.15, 2.2, 0.15); // finial
   // arched entrance in the tower
   F.box(k.g.ashlar.setCol(red), 0, lo - 0.3, tz - s / 2 - 0.4, 3.8, 4.8, 0.8);
-  F.box(k.g.dark.setCol("#2b1e18"), 0, lo, tz - s / 2 - 0.85, 2.2, 3.4, 0.2);
+  { const d = F.p(0, 0, tz - s / 2 - 1.6); heroDoor(k, F, 0, Math.max(lo, k.world.heightAt(d[0], d[2])), tz - s / 2 - 0.8, "wood2", 2.2, red); }
   k.lights.push({ ...xyz(F.p(0, lo + 3.4, tz - s / 2 - 1.5)), r: 2.6, color: "#ffd8a0" });
   landmarkDoor(k, F, b, 0, tz - s / 2 - 0.8, lo);
   colBox(k, F, 0, tz, s + 1, s + 1, lo - 0.5, lo + TH + 2);
@@ -604,6 +606,7 @@ function iseb(k: Kit, b: Building) {
   F.box(pg.setCol("#f2f3f3"), 0, g0 + GH, -hz - GD / 2 - 1, GW + 5, 0.6, GD + 5); // canopy slab
   colBox(k, F, 0, -hz - GD / 2 + 0.75, GW, GD + 1.5, g0 - 0.5, g0 + GH + 0.6);
   F.box(k.g.dark.setCol("#1c242b"), 0, g0, -hz - GD - 0.15, 5, 3.2, 0.3); // doors
+  landmarkDoor(k, F, b, 0, -hz - GD - 0.3, g0);
   k.lights.push({ ...xyz(F.p(0, g0 + 3.4, -hz - GD - 1.2)), r: 3.2, color: "#fff0d8" });
   signAt(k, F, 0, g0 + GH + 0.3, -hz - GD - 3.52, (GW + 5) * 0.85, 0.5, [{ text: "SUSI INTERDISCIPLINARY RESEARCH BUILDING", size: 0.62, y: 0.55, weight: "600", family: "Helvetica, Arial, sans-serif" }], "#003071", "#f2f3f3");
   // Kelvin & Eleanor Smith Foundation Terrace: a pale stone deck in front of the gateway (only where the ground is
