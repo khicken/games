@@ -142,7 +142,7 @@ for (const name of (ONLY || Object.keys(VIEWS).join(",")).split(",")) {
   const tot = { tris: 0, calls: 0, gpu: r2(pct(raw.gpu.map((x) => Object.values(x).reduce((a, b) => a + b, 0)), 0.25)) };
   for (const p of Object.values(passes)) { tot.tris += p.tris; tot.calls = r2(tot.calls + p.calls); }
   const top = Object.entries(raw.objs).map(([k, v]) => [k, Math.round(v.t / raw.n), r2(v.c / raw.n)]).sort((a, b) => b[1] - a[1]);
-  const v = { total: tot, cpu: r2(pct(raw.cpu, 0.5)), cpu95: r2(pct(raw.cpu, 0.95)), ms: r2(pct(raw.frame, 0.5)), spans: Object.fromEntries(Object.entries(raw.spans).map(([k, a]) => [k, r2(pct(a, 0.5))])), passes, size: raw.size, gpuName: raw.gpuName, top: top.slice(0, 60) };
+  const v = { total: tot, cpu: r2(pct(raw.cpu, 0.5)), cpu95: r2(pct(raw.cpu, 0.95)), ms: r2(pct(raw.frame, 0.5)), spans: Object.fromEntries(Object.entries(raw.spans).map(([k, a]) => [k, r2(pct(a, 0.5))])), passes, size: raw.size, gpuName: raw.gpuName, top: top.slice(0, 400) };
   all.views[name] = v;
   console.log(`\n## ${name} ${TAG} ${QUAL} ${SEASON} ${raw.size.join("x")} frame ${v.ms}ms  tris ${(tot.tris / 1e6).toFixed(2)}M calls ${tot.calls} GPU ${tot.gpu}ms CPU ${v.cpu}ms (p95 ${v.cpu95})`);
   console.log("  passes " + Object.entries(passes).map(([k, p]) => `${k} ${(p.tris / 1e3).toFixed(0)}k/${p.calls}c/${p.gpu}ms`).join("  "));

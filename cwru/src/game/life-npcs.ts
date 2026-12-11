@@ -2,6 +2,7 @@
 // stations stand at fixed spots (club tables, chat pairs, benches, open mic, coffee cart), and Spartie roams the quad.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AnimState, Avatar, AvatarLook, Held, HairStyle, TopStyle, BottomStyle, HatStyle, World } from "./contracts";
 import { FIRST_NAMES, MAJORS } from "./life-dialogue";
 import type { Proj } from "./life-throwables";
@@ -162,11 +163,20 @@ function buildHelmet(headY: number): THREE.Group {
   const stem = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.3), gold);
   stem.position.set(0, 0.17, 0);
   g.add(stem);
-  g.position.y = headY;
-  g.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = true;
-  });
-  return g;
+  // one mesh per material: 19 little parts cost 38 draw calls a frame
+  const out = new THREE.Group();
+  for (const mat of [gold, blue]) {
+    const parts = g.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).material === mat).map((o) => {
+      o.updateMatrix();
+      return o.geometry.applyMatrix4(o.matrix);
+    });
+    const mesh = new THREE.Mesh(mergeGeometries(parts)!, mat);
+    for (const p of parts) p.dispose();
+    mesh.castShadow = true;
+    out.add(mesh);
+  }
+  out.position.y = headY;
+  return out;
 }
 
 export interface NpcSystem {

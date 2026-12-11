@@ -411,6 +411,16 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   // ---- scan ----
   const seen = new WeakSet<THREE.Object3D>();
   const views: ((v: CullView) => void)[] = [];
+  // Small single objects (booth banners, microphones, trash) get no drawing at all once they are a few pixels big.
+  // Layers, not visible: owners switch visible on and off themselves.
+  const small: { o: THREE.Mesh; r: number }[] = [];
+  const hideSmall = () => {
+    for (const { o, r } of small) {
+      const e = o.matrixWorld.elements;
+      const d = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z);
+      o.layers.mask = d > Math.max(60, r * 250) ? 0 : 1;
+    }
+  };
   const identity = (m: THREE.Matrix4) => {
     const e = m.elements;
     return e[0] === 1 && e[5] === 1 && e[10] === 1 && e[12] === 0 && e[13] === 0 && e[14] === 0;
@@ -424,6 +434,12 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       if ((o as THREE.InstancedMesh).isInstancedMesh) giveDepth(o as THREE.InstancedMesh);
       // glass: one draw instead of back faces then front faces (which also makes three look the program up twice a frame)
       if (m.isMesh && !Array.isArray(m.material) && m.material.transparent && m.material.side === THREE.DoubleSide) m.material.forceSinglePass = true;
+      if (m.isMesh && !o.userData.noCull && !(o as THREE.InstancedMesh).isInstancedMesh && !(o as THREE.SkinnedMesh).isSkinnedMesh && o.frustumCulled && o.layers.mask === 1 && m.geometry?.getAttribute("position")) {
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        const r = m.geometry.boundingSphere!.radius * o.matrixWorld.getMaxScaleOnAxis();
+        // (the far limit is measured to the object's own origin, so only for meshes modelled around it)
+        if (r > 0 && r < 3 && m.geometry.boundingSphere!.center.length() < r * 4) small.push({ o: m, r });
+      }
       if (m.isMesh && !o.userData.noCull && m.geometry && identity(o.matrixWorld)) {
         const mat = m.material as THREE.Material;
         const im = o as THREE.InstancedMesh;
@@ -450,10 +466,11 @@ export function createCuller(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   scene.onBeforeRender = (_r, _s, camera) => {
     planeCam = null;
     if ((camera as THREE.Camera) !== mainCam) return;
-    if (frame++ % 60 === 0) look(scene);
+    if (frame % 60 === 0) look(scene);
     eye.setFromMatrixPosition(mainCam.matrixWorld);
     eyeX = eye.x;
     eyeZ = eye.z;
+    if (frame++ % 20 === 0) hideSmall();
     dir.set(0, 0, -1).transformDirection(mainCam.matrixWorld);
     limitK = Math.max(1, Math.min(4, (eye.y - shadow.at.y) / 18));
     exact.set(mainCam, 0.02, 0.5);
