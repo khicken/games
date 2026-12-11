@@ -32,6 +32,8 @@ export interface WorldExtra {
   colliderCount(): number;
   /** Drop colliders registered after the first n (a finished game session's props), keeping the campus itself. */
   trimColliders(n: number): void;
+  /** No more grass within r of (x, z): something was built there. */
+  mow(x: number, z: number, r: number): void;
   /** Extra collision geometry outside the static hash (building interiors, interiors.ts), or null. */
   setCollisionExt(ext: CollisionExt | null): void;
 }
@@ -71,7 +73,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   yield water.group;
   const trees = createTrees(data.trees, terrain, quality);
   yield trees.group;
-  const props = yield* createProps(data.props, terrain, quality);
+  const props = yield* createProps(data.props, terrain, quality, paths.paving.at);
   yield props.group;
   const details = data === CAMPUS ? yield* createDetails(data, terrain) : null; // signs and small things
   yield details?.group;
@@ -216,6 +218,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
     data,
     group,
     heightAt,
+    mow: grass.mow,
     surfaceAt(x, z) {
       if (!Number.isNaN(water.levelAt(x, z))) return ENV.snow.value > 0.6 ? "snow" : "water";
       const pk = pathKindAt(x, z);
