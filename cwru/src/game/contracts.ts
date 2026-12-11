@@ -87,6 +87,8 @@ export interface Path {
   width: number; // meters
   kind: PathKind;
   name?: string;
+  /** Half-widths left, right at each point (2 per point), where the paving is trimmed beside a wall; else width / 2. */
+  sides?: Float32Array;
 }
 
 export type AreaKind = "grass" | "water" | "parking" | "plaza" | "wood" | "sports" | "garden";
