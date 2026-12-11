@@ -184,3 +184,150 @@ export function polyColliders(outer: XZ[], holes: XZ[][] | undefined, y0: number
   }
   return out;
 }
+
+/** One rectangular wing of a footprint (same frame as OBB): a pitched roof runs along its long side. */
+export interface Wing extends OBB {
+  /** The end at local +x / -x stands on an outside wall (it gets a gable wall); false where it runs into another wing. */
+  wallA: boolean;
+  wallB: boolean;
+}
+
+/**
+ * Splits a footprint into rectangular wings (largest first), each aligned with one of the footprint's main wall
+ * directions, so bent and L/T/H-shaped buildings get real ridges that run into each other. Wings that run into an
+ * earlier one stop at its ridge. cover = share of the footprint under a wing.
+ */
+export function wings(outer: XZ[], holes?: XZ[][]): { wings: Wing[]; cover: number } {
+  const area = Math.abs(signedArea(outer));
+  // main wall directions (mod 90 degrees), by wall length
+  const dirs: { a: number; w: number }[] = [];
+  let per = 0;
+  for (let i = 0; i < outer.length; i++) {
+    const p = outer[i], q = outer[(i + 1) % outer.length];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    per += l;
+    let a = Math.atan2(q[1] - p[1], q[0] - p[0]) % (Math.PI / 2);
+    if (a < 0) a += Math.PI / 2;
+    const d = dirs.find((o) => Math.abs(((a - o.a + Math.PI * 0.75) % (Math.PI / 2)) - Math.PI / 4) < 0.07);
+    if (d) {
+      let da = a - d.a;
+      if (da > Math.PI / 4) da -= Math.PI / 2;
+      if (da < -Math.PI / 4) da += Math.PI / 2;
+      d.a += (da * l) / (d.w + l);
+      d.w += l;
+    } else dirs.push({ a, w: l });
+  }
+  dirs.sort((p, q) => q.w - p.w);
+  const grids = dirs.filter((d, i) => i < 3 && d.w > per * 0.15).map((d) => {
+    const ux = Math.cos(d.a), uz = Math.sin(d.a);
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const q of outer) {
+      const a = q[0] * ux + q[1] * uz, b = -q[0] * uz + q[1] * ux;
+      a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b);
+    }
+    const cell = Math.max(0.6, Math.max(a1 - a0, b1 - b0) / 70);
+    const nu = Math.max(1, Math.round((a1 - a0) / cell)), nv = Math.max(1, Math.round((b1 - b0) / cell));
+    const cu = (a1 - a0) / nu, cv = (b1 - b0) / nv;
+    const inside = new Uint8Array(nu * nv);
+    for (let v = 0; v < nv; v++)
+      for (let u = 0; u < nu; u++) {
+        const a = a0 + (u + 0.5) * cu, b = b0 + (v + 0.5) * cv;
+        if (pointIn(outer, holes, a * ux - b * uz, a * uz + b * ux)) inside[v * nu + u] = 1;
+      }
+    return { ux, uz, a0, b0, cu, cv, nu, nv, inside, left: inside.slice() };
+  });
+  if (!grids.length) return { wings: [], cover: 0 };
+  const out: Wing[] = [];
+  const inRect = (w: OBB, x: number, z: number, pad = 0.05) => {
+    const c = Math.cos(w.yaw), s = Math.sin(w.yaw), dx = x - w.cx, dz = z - w.cz;
+    return Math.abs(dx * c - dz * s) <= w.L / 2 + pad && Math.abs(dx * s + dz * c) <= w.W / 2 + pad;
+  };
+  const minNew = Math.max(9, area * 0.035);
+  for (let it = 0; it < 8; it++) {
+    let best: { n: number; g: (typeof grids)[0]; u0: number; u1: number; v0: number; v1: number } | null = null;
+    for (const g of grids) {
+      const { nu, nv } = g, sum = new Int32Array((nu + 1) * (nv + 1)), hgt = new Int32Array(nu + 1);
+      for (let v = 0; v < nv; v++)
+        for (let u = 0, row = 0; u < nu; u++) {
+          row += g.left[v * nu + u];
+          sum[(v + 1) * (nu + 1) + u + 1] = sum[v * (nu + 1) + u + 1] + row;
+        }
+      const minU = 4.5 / g.cu, minV = 4.5 / g.cv;
+      for (let v = 0; v < nv; v++) {
+        for (let u = 0; u < nu; u++) hgt[u] = g.inside[v * nu + u] ? hgt[u] + 1 : 0;
+        const st: [number, number][] = [];
+        for (let u = 0; u <= nu; u++) {
+          const h = u < nu ? hgt[u] : 0;
+          let start = u;
+          while (st.length && st[st.length - 1][1] >= h) {
+            const [s0, hh] = st.pop()!;
+            start = s0;
+            if (hh < minV || u - s0 < minU) continue;
+            const v0 = v - hh + 1, A = v0 * (nu + 1), B = (v + 1) * (nu + 1);
+            const n = (sum[B + u] - sum[A + u] - sum[B + s0] + sum[A + s0]) * g.cu * g.cv;
+            if (!best || n > best.n + 0.01) best = { n, g, u0: s0, u1: u, v0, v1: v + 1 };
+          }
+          if (h) st.push([start, h]);
+        }
+      }
+    }
+    if (!best || best.n < minNew) break;
+    const g = best.g;
+    let L = (best.u1 - best.u0) * g.cu, W = (best.v1 - best.v0) * g.cv;
+    const am = g.a0 + ((best.u0 + best.u1) / 2) * g.cu, bm = g.b0 + ((best.v0 + best.v1) / 2) * g.cv;
+    let cx = am * g.ux - bm * g.uz, cz = am * g.uz + bm * g.ux, ax = g.ux, az = g.uz;
+    const full: OBB = { cx, cz, yaw: Math.atan2(-az, ax), L, W };
+    for (const h of grids)
+      for (let v = 0; v < h.nv; v++)
+        for (let u = 0; u < h.nu; u++) {
+          if (!h.left[v * h.nu + u]) continue;
+          const a = h.a0 + (u + 0.5) * h.cu, b = h.b0 + (v + 0.5) * h.cv;
+          if (inRect(full, a * h.ux - b * h.uz, a * h.uz + b * h.ux, 0.3)) h.left[v * h.nu + u] = 0;
+        }
+    // the part of the rectangle that earlier wings do not cover decides which way the ridge runs: a wing sticking
+    // out of a bar has its ridge pointing out of it
+    const cover = (x: number, z: number) => out.find((o) => inRect(o, x, z));
+    const run = (sx: number, horiz: boolean) => {
+      // metres from one end in which an earlier wing covers the whole width
+      const D = horiz ? L : W, S = horiz ? W : L;
+      let d = 0, by: Wing | undefined;
+      for (; d < D; d += 0.4) {
+        let w: Wing | undefined;
+        for (const t of [-0.35, 0, 0.35]) {
+          const along = sx * (D / 2 - d - 0.2), across = t * S;
+          const [la, lb] = horiz ? [along, across] : [across, along];
+          w = cover(cx + la * ax - lb * az, cz + la * az + lb * ax);
+          if (!w) break;
+        }
+        if (!w) break;
+        by = w;
+      }
+      return { d: Math.min(d, D), by };
+    };
+    const opts = [true, false].map((h) => ({ h, p: run(1, h), m: run(-1, h) }));
+    const free = opts.map((o) => Math.max(0, (o.h ? L : W) - o.p.d - o.m.d));
+    let horiz = L >= W;
+    if (opts[0].p.d + opts[0].m.d > 0.8 !== opts[1].p.d + opts[1].m.d > 0.8) horiz = opts[0].p.d + opts[0].m.d > 0.8;
+    const o = opts[horiz ? 0 : 1];
+    if (free[horiz ? 0 : 1] < 1) continue;
+    if (!horiz) {
+      [L, W] = [W, L];
+      [ax, az] = [-az, ax];
+    }
+    const trim = (r: { d: number; by?: Wing }) => (r.by && W <= r.by.W * 1.25 ? Math.max(0, r.d - Math.min(r.by.L, r.by.W) / 2) : 0);
+    const tp = trim(o.p), tm = trim(o.m);
+    cx -= (ax * (tp - tm)) / 2;
+    cz -= (az * (tp - tm)) / 2;
+    L -= tp + tm;
+    const wall = (s: number, cut: number) => {
+      if (cut) return false;
+      const x = cx + ax * s * (L / 2 + 2.2), z = cz + az * s * (L / 2 + 2.2);
+      return !pointIn(outer, holes, x, z);
+    };
+    out.push({ cx, cz, yaw: Math.atan2(-az, ax), L, W, wallA: wall(1, tp), wallB: wall(-1, tm) });
+  }
+  const g = grids[0];
+  let left = 0, tot = 0;
+  for (let i = 0; i < g.inside.length; i++) (tot += g.inside[i]), (left += g.left[i]);
+  return { wings: out, cover: tot ? 1 - left / tot : 0 };
+}
