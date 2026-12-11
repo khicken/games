@@ -53,16 +53,16 @@ export function hovorka(k: Kit, b: Building) {
   }
   flatTop(k, r, top, 0.35, "#e2e5e2");
   for (const c of polyColliders(r, undefined, lo - 1, top, 0.6)) k.colliders.push(c);
-  // the sandstone name block that stands in the walk before the Adelbert doors
+  // the sandstone name block on the Adelbert steps before the doors (the steps: build-campus.mjs)
   const d = doors[0];
   if (d) {
-    const F = new Frame(d[0] + Math.sin((d[2] * Math.PI) / 180) * 9.5, 0, d[1] - Math.cos((d[2] * Math.PI) / 180) * 9.5, (-d[2] * Math.PI) / 180);
-    const y = k.world.heightAt(F.ox, F.oz), A = k.g.ashlar;
-    F.box(A.setCol("#d3b992"), 0, y - 0.3, 0, 4.2, 1.5, 1.1);
-    F.box(A.setCol("#dcc5a1"), 0, y + 1.2, 0, 4.4, 0.14, 1.3);
-    for (const s of [-1, 1]) F.box(k.g.plain.setCol("#33302c"), 0, y + 0.35, s * 0.55, 2.6, 0.65, 0.06);
+    const F = new Frame(d[0] + Math.sin((d[2] * Math.PI) / 180) * 10.5, 0, d[1] - Math.cos((d[2] * Math.PI) / 180) * 10.5, (-d[2] * Math.PI) / 180);
+    const y = k.world.heightAt(F.ox, F.oz) + 0.25, A = k.g.ashlar;
+    F.box(A.setCol("#d3b992"), 0, y - 0.6, 0, 3.4, 1.8, 2.2);
+    F.box(A.setCol("#dcc5a1"), 0, y + 1.2, 0, 3.6, 0.14, 2.4);
+    for (const s of [-1, 1]) F.box(k.g.plain.setCol("#33302c"), 0, y + 0.35, s * 1.1, 2.6, 0.65, 0.06);
     const K = (lx: number, lz: number): XZ => { const v = F.p(lx, 0, lz); return [v[0], v[2]]; };
-    for (const c of polyColliders(positive([K(-2.1, -0.55), K(2.1, -0.55), K(2.1, 0.55), K(-2.1, 0.55)]), undefined, y - 0.3, y + 1.3, 0.3)) k.colliders.push(c);
+    for (const c of polyColliders(positive([K(-1.7, -1.1), K(1.7, -1.1), K(1.7, 1.1), K(-1.7, 1.1)]), undefined, y - 0.6, y + 1.3, 0.3)) k.colliders.push(c);
   }
 }
 
