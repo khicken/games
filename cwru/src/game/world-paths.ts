@@ -318,7 +318,8 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
         if (p.kind !== "service" && !(f & 8)) {
           for (const sg of [1, -1]) {
             const edge = p.sides ? p.pts.map((_, k) => p.sides![k * 2 + (sg > 0 ? 1 : 0)]) : null;
-            const line = edge ? offsetLine(p.pts, 1).map((q, k): XZ => [p.pts[k][0] + (q[0] - p.pts[k][0]) * sg * (edge[k] - 0.05), p.pts[k][1] + (q[1] - p.pts[k][1]) * sg * (edge[k] - 0.05)]) : offsetLine(p.pts, sg * (hw + 0.15));
+            // along a trimmed or blended edge
+            const line = edge ? offsetLine(p.pts, 1).map((q, k): XZ => [p.pts[k][0] + (q[0] - p.pts[k][0]) * sg * (edge[k] + 0.15), p.pts[k][1] + (q[1] - p.pts[k][1]) * sg * (edge[k] + 0.15)]) : offsetLine(p.pts, sg * (hw + 0.15));
             for (const run of cutCurb(i, line)) curbRB.add(run, 0.18, lift + 0.01, 0, ground === terrain);
           }
         }

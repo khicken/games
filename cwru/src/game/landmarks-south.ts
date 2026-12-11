@@ -10,7 +10,7 @@ import { centroid, obb, offset, polyColliders, positive } from "./buildings-shap
 import { facadeTex } from "./buildings-tex";
 import { buildGeneric } from "./buildings";
 import { landmarkDoor } from "./interiors-doors";
-import { clipRect, colBox, column, curvedCap, facing, fit, nearestOnPath, pediment, ringWindows, signAt, steps, type Fit } from "./landmarks-kit";
+import { clipRect, colBox, colStrip, column, curvedCap, facing, fit, nearestOnPath, pediment, ringWindows, signAt, steps, type Fit } from "./landmarks-kit";
 
 const xyz = (p: V3) => ({ x: p[0], y: p[1], z: p[2] });
 
@@ -284,57 +284,94 @@ export function cbg(k: Kit, b: Building) {
 // Severance Hall (1931): the hand-built model from landmarks.ts in its real colors. The walls are grey-white
 // Indiana limestone over a pink granite base, not the cream it was given.
 // ------------------------------------------------------------------------------------------------
-export function severanceSouth(k: Kit, b: Building, euclid: (k: Kit, f: Fit) => XZ) {
+// Placement (2026 county aerial + 2019 LiDAR): the temple front is the 15 m bay that already sticks out of the mapped
+// footprint at the Euclid / East Blvd corner, facing south-south-west. A terrace and one broad flight lead down from
+// it to the fore-court; nothing reaches the Euclid sidewalk. Behind it a ten-sided auditorium steps up in three tiers,
+// and the stage house (hipped metal roof) stands at the north.
+export function severanceSouth(k: Kit, b: Building) {
   const f = fit(k, b);
   const stone = "#ebe8e1", lo = f.lo;
   const H = 16;
   const g = k.g.ashlar;
-  // walls, roof, cornice and parapet
-  walls(g.setCol(stone), f.outer, lo - 0.4, lo + H, 0, null);
+  // the bay: its two outer corners in the footprint, left out of the wall ring (it is an open portico)
+  const A: XZ = [-126.8, -228.7], B: XZ = [-112.4, -224.2];
+  const near = (p: XZ, q: XZ) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5;
+  const body = f.outer.filter((p) => !near(p, A) && !near(p, B));
+  walls(g.setCol(stone), body, lo - 0.4, lo + H, 0, null);
   for (const h of f.holes) walls(g, h, lo - 0.4, lo + H, 0, null);
-  cap(k.g.roofFlat.setCol("#d9d6cf"), f.outer, f.holes, lo + H);
-  const o1 = offset(f.outer, 0.8);
+  cap(k.g.roofFlat.setCol("#d9d6cf"), body, f.holes, lo + H);
+  const o1 = offset(body, 0.6);
   walls(g.setCol(stone, 1.02), o1, lo + H - 1.1, lo + H - 0.3, 0, null);
-  band(g, f.outer, o1, lo + H - 1.1, false);
-  band(g, f.outer, o1, lo + H - 0.3, true);
-  const o2 = offset(f.outer, 0.15);
+  band(g, body, o1, lo + H - 1.1, false);
+  band(g, body, o1, lo + H - 0.3, true);
+  const o2 = offset(body, 0.15);
   walls(g.setCol(stone, 0.98), o2, lo + H - 0.3, lo + H + 1.2, 0, null);
-  band(g, f.outer, o2, lo + H + 1.2, true);
-  // pink granite base course
-  const ob = offset(f.outer, 0.25);
+  band(g, body, o2, lo + H + 1.2, true);
+  const ob = offset(body, 0.12); // pink granite base course
   walls(g.setCol("#c9a99c"), ob, lo - 0.4, lo + 1.4, 0, null);
-  band(g, f.outer, ob, lo + 1.4, true);
-  ringWindows(k, f.outer, lo + 2.6, 1, 0, 1.9, 5.0, 8, 0.95, { g: k.g.ashlar, col: "#dcd8cf" });
-  footprintColliders(k, f.outer, f.holes, lo - 0.5, lo + H + 1.2);
-  const { F, hx, hz } = facing(f, euclid(k, f), "any");
-  const ux = hx * 0.62, uz = hz * 0.5;
-  F.box(g.setCol(stone, 0.98), 0, lo + H, hz * 0.1, ux * 2, 6, uz * 2);
-  F.box(g.setCol(stone, 1.0), 0, lo + H + 5.8, hz * 0.1, ux * 2 + 1.2, 0.7, uz * 2 + 1.2);
-  F.box(g.setCol(stone, 0.96), 0, lo + H + 6.5, hz * 0.35, ux * 1.3, 5, uz * 1.1);
-  F.box(g.setCol(stone, 1.0), 0, lo + H + 11.3, hz * 0.35, ux * 1.3 + 1, 0.6, uz * 1.1 + 1);
-  const PW = Math.min(32, hx * 2 * 0.62), D = 8, colH = 12.8, plat = 2.2;
-  const zf = -hz - D;
-  F.box(g.setCol(stone, 1.02), 0, lo - 0.4, -hz - D / 2 + 2, PW, plat + 0.4, D + 4);
-  colBox(k, F, 0, -hz - D / 2 + 2, PW, D + 4, lo - 0.5, lo + plat);
-  F.box(g.setCol(stone), 0, lo, -hz + 3, PW - 2, colH + plat + 2.4, 8);
-  colBox(k, F, 0, -hz + 3, PW - 2, 8, lo, lo + H);
-  steps(k, F, 0, PW + 4, zf - 4.5, zf, lo, lo + plat, "#e2ded6");
-  for (let i = 0; i < 6; i++) {
-    const x = -PW / 2 + 1.8 + ((PW - 3.6) * i) / 5;
-    column(k, F, x, zf + 1.4, lo + plat, colH, 0.78, "#f1eee8", k.quality === "low" ? 8 : 16);
+  band(g, body, ob, lo + 1.4, true);
+  ringWindows(k, body, lo + 5.6, 1, 0, 1.9, 5.0, 8, 0.95, { g: k.g.ashlar, col: "#dcd8cf" });
+  footprintColliders(k, body, f.holes, lo - 0.5, lo + H + 1.2);
+
+  // auditorium: ten-sided tiers
+  const ten = (r: number): XZ[] => positive(Array.from({ length: 10 }, (_, i): XZ => {
+    const a = 0.09 + (i * Math.PI) / 5;
+    return [-111.2 + Math.cos(a) * r, -246.4 + Math.sin(a) * r];
+  }));
+  let y = lo + H;
+  for (const [r, top] of [[17.3, 19.2], [14.8, 22.6], [12.6, 25.4]]) {
+    const ring = ten(r), lip = ten(r + 0.35);
+    walls(g.setCol(stone, 0.98), ring, y - 0.2, lo + top, 0, null);
+    walls(g.setCol(stone, 1.03), lip, lo + top - 0.7, lo + top, 0, null);
+    band(g, ring, lip, lo + top - 0.7, false);
+    cap(k.g.roofFlat.setCol("#cfcac1"), lip, undefined, lo + top);
+    y = lo + top;
   }
-  for (const sx of [-1, 1]) F.box(g.setCol(stone, 0.98), sx * (PW / 2 - 0.6), lo + plat, -hz - D / 2 + 1, 1.4, colH, D - 1);
-  const ent = lo + plat + colH;
-  F.box(g.setCol(stone, 1.03), 0, ent, -hz - D / 2 + 1.5, PW + 0.8, 1.1, D + 3.5);
-  F.box(g.setCol(stone, 0.99), 0, ent + 1.1, -hz - D / 2 + 1.5, PW + 0.8, 1.3, D + 3.5);
-  F.box(g.setCol(stone, 1.04), 0, ent + 2.4, -hz - D / 2 + 1.5, PW + 1.6, 0.5, D + 4.3);
-  pediment(k, F, PW / 2 + 0.8, zf - 0.75, -hz + 1, ent + 2.9, 3.6, stone, "#9fa7a4");
-  signAt(k, F, 0, ent + 1.75, zf - 0.26, PW * 0.6, 1.0, [{ text: "SEVERANCE  HALL", size: 0.72, y: 0.52, family: "Georgia, 'Times New Roman', serif" }], "#55524b", "#e9e5dc");
-  for (const x of [-PW * 0.28, 0, PW * 0.28]) {
-    F.box(k.g.dark.setCol("#2a2320"), x, lo + plat, -hz - 0.2, 2.6, 5.2, 0.6);
-    F.box(g.setCol("#dedad0"), x, lo + plat + 5.2, -hz - 0.25, 3.4, 0.8, 0.7);
-    k.lights.push({ ...xyz(F.p(x, lo + plat + 3, -hz - 1.2)), r: 3, color: "#ffd8a0" });
+  const dome = ten(12.2), c: [number, number, number] = [-111.2, y + 2.2, -246.4];
+  dome.forEach((p, i) => {
+    const q = dome[(i + 1) % dome.length];
+    k.g.seam.setCol("#dcdcda").triOut([p[0], y, p[1]], [q[0], y, q[1]], c, (p[0] + q[0]) / 2 - c[0], 30, (p[1] + q[1]) / 2 - c[2]);
+  });
+  // stage house: stone walls, hipped metal roof round a flat middle
+  const stage = positive([[-108.6, -291.6], [-87.7, -286.5], [-95, -249.6], [-121, -259.5]] as XZ[]), inner = offset(stage, -4);
+  walls(g.setCol(stone, 0.96), stage, lo + H - 0.2, lo + 20.8, 0, null);
+  stage.forEach((p, i) => {
+    const q = stage[(i + 1) % 4], r = inner[(i + 1) % 4], t = inner[i];
+    k.g.seam.setCol("#8d8478").quadOut([p[0], lo + 20.8, p[1]], [q[0], lo + 20.8, q[1]], [r[0], lo + 24.6, r[1]], [t[0], lo + 24.6, t[1]], (p[0] + q[0] - r[0] - t[0]) / 2, 4, (p[1] + q[1] - r[1] - t[1]) / 2);
+  });
+  cap(k.g.roofFlat.setCol("#c9c6c0"), inner, undefined, lo + 24.6);
+
+  // temple front on the bay: local x along its face, -z out, 0 = the bay's outer line, WALL = the wall behind
+  const dx = B[0] - A[0], dz = B[1] - A[1], PW = Math.hypot(dx, dz), WALL = 4.5;
+  const F = new Frame((A[0] + B[0]) / 2, 0, (A[1] + B[1]) / 2, Math.atan2(dz / PW, -dx / PW));
+  const at = (x: number, z: number) => { const p = F.p(x, 0, z); return k.world.heightAt(p[0], p[2]); };
+  const P = at(0, 1) + 0.25, TW = 19, T = 4, SW = 16.5; // porch floor; terrace width and depth; stair width
+  const foot = Math.min(at(0, -T - 4), at(-SW / 2, -T - 4), at(SW / 2, -T - 4)) + 0.02;
+  const n = Math.max(1, Math.round((P - foot) / 0.155)), run = n * 0.4;
+  F.box(g.setCol("#e2ded6"), 0, foot - 1.5, -T / 2, TW, P - foot + 1.5, T);
+  colStrip(k, F, 0, -T / 2, TW, T, foot - 1.5, P);
+  F.box(g, 0, foot - 1.5, WALL / 2, PW, P - foot + 1.5, WALL + 0.6);
+  colStrip(k, F, 0, WALL / 2, PW, WALL + 0.6, foot - 1.5, P);
+  steps(k, F, 0, SW, -T - run, -T, foot, P, "#dcd7cd");
+  for (const sx of [-1, 1]) {
+    // balustrade at the terrace ends, cheek walls beside the stair
+    F.box(g.setCol(stone, 1.02), sx * (TW / 2 - 0.2), P, -T / 2, 0.4, 0.95, T);
+    colStrip(k, F, sx * (TW / 2 - 0.2), -T / 2, 0.4, T, foot - 1, P + 0.95);
+    F.box(g, sx * (TW / 2 - 0.65), foot - 1, -T - run / 2, 1.2, P - foot + 1.5, run);
+    colStrip(k, F, sx * (TW / 2 - 0.65), -T - run / 2, 1.2, run, foot - 1, P + 0.5);
   }
-  landmarkDoor(k, F, b, 0, -hz - 1, lo + plat);
-  for (const x of [-PW / 2 + 1, PW / 2 - 1]) k.lights.push({ ...xyz(F.p(x, lo + plat + 3, zf - 1)), r: 2.5, color: "#ffe2b0" });
+  const colH = lo + H - 2.4 - P;
+  for (let i = 0; i < 4; i++) column(k, F, -PW / 2 + 1.1 + ((PW - 2.2) * i) / 3, 1, P, colH, 0.72, "#f1eee8", k.quality === "low" ? 8 : 16);
+  const ent = P + colH;
+  F.box(g.setCol(stone, 1.03), 0, ent, WALL / 2 + 0.1, PW, 2.2, WALL + 0.2);
+  F.box(g.setCol(stone, 1.05), 0, ent + 2.2, WALL / 2, PW + 1, 0.45, WALL + 1);
+  pediment(k, F, PW / 2 + 0.4, 0, WALL + 3, ent + 2.65, 3.2, stone, "#9fa7a4");
+  signAt(k, F, 0, ent + 1.3, -0.06, PW * 0.8, 0.9, [{ text: "SEVERANCE  HALL", size: 0.72, y: 0.52, family: "Georgia, 'Times New Roman', serif" }], "#55524b", "#e9e5dc");
+  for (const x of [-4.2, 0, 4.2]) {
+    F.box(k.g.dark.setCol("#2a2320"), x, P, WALL - 0.1, 2.4, 4.6, 0.5);
+    F.box(g.setCol("#dedad0"), x, P + 4.6, WALL - 0.15, 3.1, 0.6, 0.6);
+    k.lights.push({ ...xyz(F.p(x, P + 3, WALL - 1.2)), r: 3, color: "#ffd8a0" });
+  }
+  landmarkDoor(k, F, b, 0, WALL - 0.4, P);
+  for (const x of [-6, 6]) k.lights.push({ ...xyz(F.p(x, P + 3, -0.5)), r: 2.5, color: "#ffe2b0" });
 }

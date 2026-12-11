@@ -260,7 +260,31 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
       stat.walls++;
     }
   }
-  return [`pavement fitted: ${stat.moved} walks moved outside a curb, ${stat.cutCurb} walk ends cut at a curb, ${stat.cutWall} pieces cut at walls, ${stat.walls} ways trimmed along walls (${stat.slid} points slid, ${stat.narrowed} narrowed)`];
+  // --- one street mapped as several ways of different widths: the widths blend over 14 m instead of jumping
+  const ends = new Map();
+  for (const p of paths) if (isStreet(p) && !bridge(p)) for (const e of [0, 1]) {
+    const q = e ? p.pts.at(-1) : p.pts[0], k = q[0].toFixed(1) + "," + q[1].toFixed(1);
+    (ends.get(k) || ends.set(k, []).get(k)).push(p);
+  }
+  let blended = 0;
+  for (const p of paths) {
+    if (!isStreet(p) || p.w || bridge(p)) continue;
+    const hw = p.width / 2, end = (q) => {
+      const l = ends.get(q[0].toFixed(1) + "," + q[1].toFixed(1)) || [];
+      return l.length === 2 && l[0] !== l[1] && l[0].name === l[1].name ? (l[0].width + l[1].width) / 4 : hw;
+    };
+    const e0 = end(p.pts[0]), e1 = end(p.pts.at(-1));
+    if (Math.abs(e0 - hw) < 0.1 && Math.abs(e1 - hw) < 0.1) continue;
+    const pts = dense(p.pts, 2), at = [0];
+    for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const len = at.at(-1), T = Math.min(14, len / 2), ease = (t) => (t >= 1 ? 1 : t * t * (3 - 2 * t)), w = [];
+    pts.forEach((_, i) => { const h = hw + (e0 - hw) * (1 - ease(at[i] / T)) + (e1 - hw) * (1 - ease((len - at[i]) / T)); w.push(h, h); });
+    const keep = thinW(pts, w, hw);
+    p.pts = keep.pts;
+    p.w = keep.w;
+    blended++;
+  }
+  return [`pavement: ${blended} street pieces blend into a neighbour of another width`, `pavement fitted: ${stat.moved} walks moved outside a curb, ${stat.cutCurb} walk ends cut at a curb, ${stat.cutWall} pieces cut at walls, ${stat.walls} ways trimmed along walls (${stat.slid} points slid, ${stat.narrowed} narrowed)`];
 }
 
 function dense(pts, step) {

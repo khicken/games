@@ -291,7 +291,7 @@ function buildingOf(tags, ring, holes, id) {
 
 // ---------------------------------------------------------------------------------------------
 // Collect features
-const buildings = [], areas = [], paths = [], trees = [], props = [];
+let buildings = [], areas = [], paths = [], trees = [], props = [];
 const tagged = []; // [tags, outerRings(xz), innerRings(xz), id]
 // OSM fixes checked against the Cuyahoga County 2025 spring orthophoto and 2023 building footprints (spatial-check.mjs).
 // undefined deletes a tag. See docs/map-audit2-spatial.md.
@@ -319,6 +319,9 @@ const OSM_FIX = {
   w1419440680: { building: "bridge" },
   w1419440458: { building: "bridge" },
   w1069390958: { building: "roof" },
+  // Severance: the walk and steps up to its porch are the model's own flight (landmarks-south.ts).
+  w981463056: { highway: undefined },
+  w981463057: { highway: undefined },
 };
 // Roads OSM marks as under construction that are still there, just closed (Stokes Blvd, Chester to Reserve Ct, 2026-28).
 const closedRoad = (t) => (t.highway === "construction" && /^Stokes Boulevard$/.test(t.name || "") ? { ...t, highway: "secondary", lanes: "4", lane_markings: "no", "turn:lanes": undefined, _closed: true } : t);
@@ -372,6 +375,10 @@ for (const [t, outers, inners, id] of tagged) {
     }
   }
 }
+// Nord's terrace is a model (landmarks-quad-nord.ts); the mapped polygon lay draped down the lawn behind it.
+areas = areas.filter((a) => !(a.kind === "plaza" && Math.abs(areaOf(a.poly)) < 250 && pip(17, 187, a.poly)));
+// Severance's fore-court, traced from the 2026 county aerial.
+areas.push({ poly: orient([[-132, -219.5], [-128, -225.3], [-109.4, -220.7], [-107.1, -216.6], [-115.2, -209.7], [-118.7, -205.6], [-124.5, -205], [-130.3, -209.1], [-133.4, -214.9]], true), kind: "plaza", _t: {} });
 console.log(`  ${buildings.length} buildings, ${areas.length} areas`);
 // Real heights, roof shapes, taller parts and courtyards from USGS 3DEP LiDAR (campus-lidar.mjs)
 for (const l of lidarMassing(buildings, { orient })) console.log("  " + l);
@@ -434,7 +441,7 @@ function laneSection(t, kind) {
 const BRICK =/^(brick|bricks|paving_stones|sett|cobblestone)$/;
 for (const w of ways.values()) {
   if (!w.tags) continue;
-  const t = closedRoad(w.tags);
+  const t = closedRoad(osmFix(w.tags, "w" + w.id));
   const hw = t.highway, rw = t.railway;
   if (!hw && !/^(rail|subway|light_rail|tram)$/.test(rw || "")) continue;
   if (t.area === "yes" || t.tunnel === "yes" || t.tunnel === "building_passage" && false || t.indoor === "yes" || (+t.layer || 0) < 0 && t.tunnel) continue;
