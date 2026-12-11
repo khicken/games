@@ -291,7 +291,7 @@ export function buildingDoors(k: Kit, b: Building, o: { look?: boolean; fk?: Fac
   let main: DoorSpot | undefined;
   for (const d of specs) {
     const s = buildDoor(k, b, d, o);
-    main ??= s;
+    if (d.kind !== "model") main ??= s; // a door the model draws brings its own sign
   }
   return main;
 }

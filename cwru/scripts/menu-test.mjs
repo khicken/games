@@ -142,7 +142,7 @@ if (parts.includes("menu")) {
   await p.context().close();
 }
 
-const STOPS = ["fountain", "adelbert", "strosacker", "amasa", "severance", "lagoon", "cma", "ksl", "tink", "pbl", "thinkbox", "elephant"];
+const STOPS = ["welcome", "fountain", "adelbert", "strosacker", "amasa", "severance", "lagoon", "cma", "ksl", "tink", "pbl", "thinkbox", "elephant"];
 if (parts.includes("travel")) {
   const p = await join(null);
   await p.addStyleTag({ content: ".pointer-events-none.absolute.inset-0.z-10{opacity:0}" });
@@ -158,7 +158,7 @@ if (parts.includes("travel")) {
     await p.screenshot({ path: `${OUT}/tour-${id}.png` });
   }
   const s = await S(p);
-  check("all 12 found", s.done.filter((d) => d.startsWith("tour:")).length >= 12, s.done.length);
+  check("all 13 found", s.done.filter((d) => d.startsWith("tour:")).length >= 13, s.done.length);
   check("graduation cap earned", await p.evaluate(() => window.__cwru.life.progress().unlocked.includes("hat-grad")));
   await open(p);
   await p.screenshot({ path: `${OUT}/tour-done.png` });
