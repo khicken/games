@@ -51,6 +51,8 @@ export interface Interiors {
   /** dev / tests */
   enter(bid?: string): boolean;
   exit(): void;
+  /** Build a room without going in, for scripts/interior-audit.mjs; dispose() it after. */
+  audit(bid: string): Interior | null;
   toWorld(lx: number, lz: number): [number, number] | null;
   stations(): { kind: string; label: string; x: number; z: number; y: number }[];
   doors(): { bid: string; name: string; landmark: string | null; x: number; z: number; y: number; nx: number; nz: number; w: number; kind: string; main: boolean; open: boolean }[];
@@ -618,6 +620,12 @@ export function createInteriors(o: {
     },
     exit() {
       doExit();
+    },
+    audit(bid) {
+      const p = places.get(bid);
+      if (!p) return null;
+      const theme = themeFor(p.b);
+      return buildInterior(p.b, theme, rectFor(p.b, p.ox, p.oz, p.yaw, theme), p.out);
     },
     toWorld(lx, lz) {
       return cur ? toWorld(cur, lx, lz) : null;

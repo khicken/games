@@ -19,6 +19,7 @@ import { createDetails } from "./details";
 import { createProps } from "./world-props";
 import { createStairs, stairPaths } from "./world-stairs";
 import { createTerrain, pointInPoly } from "./world-geom";
+import { type Brush, createBrush, resetHedges } from "./world-brush";
 import { createTrees } from "./world-trees";
 import { createWater } from "./world-water";
 
@@ -27,6 +28,8 @@ const STEP_UP = 0.45; // boxes whose top is within this of the feet are stepped 
 const EDGE = 12; // soft boundary inset from the data bounds (m)
 
 export interface WorldExtra {
+  /** Trunks, low branches and hedges: what bends and what stops you. */
+  brush: Brush;
   /** Water surface y at a point or NaN. */
   waterAt(x: number, z: number): number;
   /** Number of registered colliders (debug). */
@@ -50,6 +53,7 @@ export interface CollisionExt {
 export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Quality): Generator<THREE.Object3D | void, World & WorldExtra, void> {
   const group = new THREE.Group();
   group.name = "world";
+  resetHedges();
   if (data === CAMPUS) {
     data.trees = TREES; // the surveyed trees (scripts/build-trees.mjs), not campus.ts's
     data.buildings = data.buildings.filter((b) => !SPORT_STANDS.has(b.id)); // bleachers, dugouts: details-sports.ts
@@ -135,14 +139,9 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   if (details) addColliders(details.colliders);
   addColliders(rail.colliders);
   addColliders(bridges.colliders);
-  // tree trunks
-  addColliders(
-    data.trees.map((t) => {
-      const r = t.kind === "conifer" ? 0.35 : 0.3 + t.h * 0.012;
-      const y = terrain.at(t.x, t.z);
-      return { minX: t.x - r, minY: y - 0.5, minZ: t.z - r, maxX: t.x + r, maxY: y + Math.min(4, t.h * 0.45), maxZ: t.z + r };
-    }),
-  );
+  // trunks and hedges (round, and soft): world-brush.ts
+  const brush = createBrush(trees.bodies, (x, z) => terrain.at(x, z), quality);
+  group.add(brush.group);
   // soft world edge: tall thin walls just inside the mapped area
   {
     const b = data.bounds, Hh = 400;
@@ -257,6 +256,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
           }
         }
       }
+      if (brush.collide(pos, radius, height)) hit = true;
       if (ext && ext.collide(pos, radius, height)) hit = true;
       return hit;
     },
@@ -273,8 +273,12 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
       }
       return ext ? ext.floorAt(x, z, y, radius, f) : f;
     },
-    raycast(o, d, maxDist) {
+    raycast(o, d, maxDist, soft = false) {
       let best = maxDist + 1;
+      {
+        const t = brush.raycast(o, d, maxDist, soft);
+        if (t >= 0) best = t;
+      }
       // boxes: walk the ray through hash cells in CELL/2 steps, slab test each new box
       const steps = Math.ceil(maxDist / (CELL * 0.5));
       stamp++;
@@ -364,11 +368,14 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
       bridges.dispose();
       water.dispose();
       trees.dispose();
+      brush.dispose();
       props.dispose();
       details?.dispose();
       grass.dispose();
       horizon.dispose();
     },
+    brush,
+    brushAt: brush.density,
     waterAt: (x, z) => water.levelAt(x, z),
     onStairs: (x, z) => stairs.on(x, z),
     colliderCount: () => boxes.length,

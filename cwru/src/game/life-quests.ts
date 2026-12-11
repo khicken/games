@@ -19,20 +19,21 @@ export interface QuestDef {
   snowOnly?: boolean;
 }
 
-// The main line: a first tour of campus, near to far. Each one shows a real place or tradition, or teaches one control.
+// The main line: a first tour of campus, near to far from the club fair where everyone starts. Each one shows a real place or tradition, or teaches one control.
 export const CHAIN: QuestDef[] = [
-  { id: "welcome", title: "Say hi to Priya", detail: "Your orientation leader, on Case Quad", xp: 50, action: "ol" },
+  { id: "welcome", title: "Say hi to Priya", detail: "Your orientation leader, right by the fair", xp: 50, action: "ol" },
+  { id: "fair", title: "Join a club", detail: "Sign up at any booth", xp: 60, action: "club" },
+  { id: "spartie", title: "High-five Spartie", detail: "Our mascot, hanging out at the fair", xp: 80, action: "highfive" },
   { id: "squirrel", title: "Feed a squirrel", detail: "Walk up slowly and stand still", xp: 60, action: "feed" },
-  { id: "fountain", title: "Find the fountain", detail: "Light's speed was measured here in 1887", xp: 60, place: "michelson-morley", reach: 9 },
-  { id: "class", title: "Make it to class", detail: "Reach Strosacker before the bell", xp: 100, place: "strosacker", reach: 5, timed: true },
-  { id: "wheels", title: "Find some wheels", detail: "Take a bike or scooter from any rack", xp: 60, action: "ride" },
-  { id: "relays", title: "See the Hudson Relays rocks", detail: "Winning classes are carved behind Adelbert", xp: 60, place: "relays", reach: 6 },
-  { id: "spartie", title: "High-five Spartie", detail: "The Spartan mascot roams Case Quad", xp: 80, action: "highfive" },
-  { id: "lagoon", title: "Visit Wade Lagoon", detail: "The pond below the art museum", xp: 80, place: "wade-lagoon", reach: 14 },
-  { id: "thinker", title: "Photograph The Thinker", detail: "Bombed in 1970, never repaired", xp: 80, action: "use", place: "thinker" },
   { id: "coffee", title: "Get coffee at KSL", detail: "The cart outside the library", xp: 60, action: "coffee", place: "ksl" },
+  { id: "wheels", title: "Find some wheels", detail: "Take a bike or scooter from any rack", xp: 60, action: "ride" },
+  { id: "thinker", title: "Photograph The Thinker", detail: "Bombed in 1970, never repaired", xp: 80, action: "use", place: "thinker" },
+  { id: "lagoon", title: "Visit Wade Lagoon", detail: "The pond below the art museum", xp: 80, place: "wade-lagoon", reach: 14 },
   { id: "gehry", title: "See the Gehry building", detail: "Business school, steel ribbons", xp: 80, place: "pbl", reach: 12 },
   { id: "leutner", title: "Eat at Leutner", detail: "The north side dining hall", xp: 80, action: "use", place: "leutner" },
+  { id: "relays", title: "See the Hudson Relays rocks", detail: "Winning classes are carved behind Adelbert", xp: 60, place: "relays", reach: 6 },
+  { id: "fountain", title: "Find the fountain", detail: "Light's speed was measured here in 1887", xp: 60, place: "michelson-morley", reach: 9 },
+  { id: "class", title: "Make it to class", detail: "Reach Strosacker before the bell", xp: 100, place: "strosacker", reach: 5, timed: true },
   { id: "thinkbox", title: "Make something at think[box]", detail: "Seven floors of tools, open to all", xp: 80, action: "use", place: "sears" },
   { id: "srv", title: "Climb the Elephant Stairs", detail: "The big steps to the south side", xp: 120, place: "elephant-top", reach: 6 },
 ];
@@ -46,7 +47,7 @@ export const DAILIES: QuestDef[] = [
   { id: "d-snow", title: "Land 5 snowballs", detail: "Students or friends", xp: 80, action: "snowhit", count: 5, snowOnly: true },
   { id: "d-feed", title: "Feed 3 squirrels", detail: "They are always hungry", xp: 60, action: "feed", count: 3 },
   { id: "d-watch", title: "Watch the open mic", detail: "Take a seat by Thwing", xp: 60, action: "watch", place: "thwing" },
-  { id: "d-clubs", title: "Sign up for 3 clubs", detail: "The tables on Case Quad", xp: 70, action: "club", count: 3 },
+  { id: "d-clubs", title: "Sign up for 3 clubs", detail: "At the fair on Freiberger Field", xp: 70, action: "club", count: 3 },
 ];
 
 export interface QuestRunner {

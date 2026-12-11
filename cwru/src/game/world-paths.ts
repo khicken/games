@@ -1,14 +1,15 @@
 // Paths: streets and drives as ribbons, walks and plazas as one united surface per material (data/walks.ts, made by
 // scripts/campus-walks.mjs), all laid exactly on the terrain mesh (world-drape.ts). Roads get lane markings,
 // crossings get zebra stripes. Bridge ways follow their baked deck heights instead of the ground; railway track is
-// built by world-rail.ts. Draw order between overlapping ribbons comes from a small lift plus polygonOffset per
+// built by world-rail.ts. Draw order between overlapping ribbons comes from a small lift plus a depth offset per
 // layer, so sidewalks sit on roads and markings on both. Street paint (lanes, arrows, stop bars, parking stalls) is laid
 // out by world-markings.ts from the OSM lane tags baked by build-campus.mjs.
 
 import * as THREE from "three";
+import { groundLayer } from "./ground-layers";
 import type { CampusData, XZ } from "./contracts";
 import type { WalkSurface } from "./data/walks";
-import { addSnow, ENV } from "./render-env";
+import { addSnow, ENV, NOISE_GLSL } from "./render-env";
 import { createDrape, type Drape } from "./world-drape";
 import { asphaltTexture, brickPathTexture, pathTexture, plazaTexture } from "./textures";
 import type { Terrain } from "./world-geom";
@@ -197,6 +198,8 @@ class RibbonBuilder {
     }
     this.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
     this.clearCrests(base, idxStart, lift);
+    // (over a crest paint is up to 5 cm above the asphalt)
+    for (let k = idxStart; k < this.idx.length; k++) this.laid.push(this.idx[k]);
   }
   build(): THREE.BufferGeometry | null {
     if (!this.idx.length) return null;
@@ -425,12 +428,11 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   yield* parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
 
   yield;
-  const paving = createPaving([asphaltRB, curbRB, plazaRB, concreteRB, brickRB, stepsRB, cycleRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
-  yield;
-
   // laid patterns: cobbles round the Case Quad lawns, the bands of Toby's Plaza
   const paversRB = builder(0.9);
   for (const l of [...cobbleEdges(data), ...plazaBands(data)]) paversRB.add(l.pts, l.half, 0.049, l.offset);
+  yield;
+  const paving = createPaving([paversRB, asphaltRB, curbRB, plazaRB, concreteRB, brickRB, stepsRB, cycleRB, whiteRB, yellowRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
   yield;
 
   const mats: THREE.Material[] = [];
@@ -438,9 +440,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   const add = (rb: RibbonBuilder, mat: THREE.MeshStandardMaterial, layer: number, shadow = true) => {
     const g = rb.build();
     if (!g) return;
-    mat.polygonOffset = true;
-    mat.polygonOffsetFactor = -layer;
-    mat.polygonOffsetUnits = -layer * 2;
+    groundLayer(mat, layer);
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = shadow;
     m.renderOrder = layer;
@@ -455,8 +455,8 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       prev?.call(mat, sh, r);
       sh.uniforms.uWet = ENV.wet;
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uWet;")
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.25, uWet);\n  diffuseColor.rgb *= mix(1.0, 0.7, uWet);");
+        .replace("#include <common>", "#include <common>\nuniform float uWet;\n" + NOISE_GLSL)
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.25, uWet);\n  diffuseColor.rgb *= 0.82 + 0.22 * facNoise(vSnowWP.xz * 0.11) + 0.14 * facNoise(vSnowWP.xz * 0.55 + 7.0);\n  diffuseColor.rgb *= mix(1.0, 0.7, uWet);");
     };
     return mat;
   };
@@ -468,7 +468,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   add(asphaltRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: asphalt }), 0.35, "asphalt")), 1);
   add(curbRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xc9c4ba, roughness: 0.9 }), 0.8, "curb"), 2);
   yield;
-  add(cycleRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xd2bcb2, roughness: 0.9, map: asphalt }), 0.5, "cycle")), 2);
+  add(cycleRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xd0c6bd, roughness: 0.9, map: asphalt }), 0.5, "cycle")), 2);
   add(concreteRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: concrete }), 0.5, "concrete")), 3);
   yield;
   add(brickRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: brick }), 0.5, "brick")), 3);
@@ -482,9 +482,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   if (dg) {
     const dm = addSnow(decalMaterial(), 0.35, "decal");
     symbolTex = dm.map;
-    dm.polygonOffset = true;
-    dm.polygonOffsetFactor = -5;
-    dm.polygonOffsetUnits = -10;
+    groundLayer(dm, 5);
     const m = new THREE.Mesh(dg, dm);
     m.name = "street-symbols";
     m.receiveShadow = true;

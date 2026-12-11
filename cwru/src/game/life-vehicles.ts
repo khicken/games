@@ -202,9 +202,9 @@ export function createSkateMesh(): VehicleMesh {
   root.name = "skateboard";
   const leanG = new THREE.Group();
   const pitchG = new THREE.Group();
-  root.add(leanG);
-  leanG.add(pitchG);
-  pitchG.add(mk(s.geo.skate, s.mat));
+  root.add(pitchG);
+  pitchG.add(leanG);
+  leanG.add(mk(s.geo.skate, s.mat));
   const wheels: THREE.Mesh[] = [];
   for (const z of [-SK_TRUCK, SK_TRUCK]) {
     const w = mk(s.geo.skateWheels, s.mat);
@@ -219,7 +219,7 @@ export function createSkateMesh(): VehicleMesh {
     set(x, y, z, yaw, lean, _stand, pitch = 0, slope = 0) {
       root.position.set(x, y, z);
       root.rotation.set(slope, yaw, 0, "YXZ");
-      leanG.rotation.z = lean * 0.6; // the board tilts on its trucks less than the rider leans
+      leanG.rotation.z = lean * 0.6; // the deck tilts on its trucks, less than the rider leans; the wheels stay flat
       // pitch around the tail wheels (pop) or the nose wheels (landing nose-first), so the board never sinks
       // rotate about the ground contact o = (0, 0, oz): p' = R p + (o - R o)
       const oz = pitch >= 0 ? SK_TRUCK : -SK_TRUCK;

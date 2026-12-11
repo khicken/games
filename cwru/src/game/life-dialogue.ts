@@ -178,7 +178,7 @@ export const ZONE_LINES: Record<string, string[]> = {
   euclid: ["The HealthLine stops here and goes all the way downtown.", "Wait for the light. Trust me."],
   uptown: ["Mitchell's. One scoop. Fine, two.", "I came for a textbook and left with pizza."],
   cma: ["It's free. The whole museum. Just walk in.", "I have a favorite painting now. I'm that person."],
-  "case-quad": ["There's a black steel sculpture here called Spitball. Really.", "Club fair's right over there. They have candy.", "Catch! ...Sorry, I don't have anything. Practicing."],
+  "case-quad": ["There's a black steel sculpture here called Spitball. Really.", "Catch! ...Sorry, I don't have anything. Practicing."],
   "mather-quad": ["It's calmer on this side. I think it's the trees.", "Meet you at the sundial. It's been here since 1906."],
   adelbert: ["The relay winners get carved on that rock.", "The president's in there. Act like you read the syllabus."],
   amasa: ["Three angels up there, and one gargoyle. Find him."],
@@ -187,7 +187,7 @@ export const ZONE_LINES: Record<string, string[]> = {
   glennan: ["Our robot walked today! Into a wall, but it walked."],
   veale: ["I ran a mile. Please be impressed.", "Pickup game in ten minutes if you want in."],
   "wade-commons": ["Package! Finally! I've been refreshing that page for days."],
-  freiberger: ["Lie down on the grass. Just for one minute."],
+  freiberger: ["Lie down on the grass. Just for one minute.", "I signed up for nine clubs. I have time for one.", "Every booth has candy. I checked. Twice."],
 };
 
 // What each person tells you about their favorite spot. One per person, and it stays theirs. All true.
@@ -242,7 +242,7 @@ export const SPARTIE_LINES: string[] = [
 export const OL_LINES: string[] = [
   "Welcome to Case! I'm here all week if you get lost.",
   "Take these peanuts. The squirrels will love you.",
-  "Try it right here: walk up slow and feed one.",
+  "Club fair's right behind me. Go join something!",
 ];
 
 // Open-mic performer lines (original, sung).
@@ -255,15 +255,6 @@ export const OPEN_MIC: string[] = [
   "♪ Squirrel took my bagel, now it owns my soul ♪",
   "Thank you, Thwing! I'm here until somebody needs the room!",
   "This next one's about my roommate. Hi, Dave.",
-];
-
-export const CLUBS: { name: string; color: string; pitch: string }[] = [
-  { name: "Case Rocket Team", color: "#c0392b", pitch: "We build rockets. Big ones. New people always welcome." },
-  { name: "Hacker Society", color: "#1f2d3d", pitch: "Every week somebody shows how something really works." },
-  { name: "Film Society", color: "#6c3483", pitch: "We run the movies in Strosacker. Ask about the marathon." },
-  { name: "Salsa Club", color: "#b03a71", pitch: "No partner needed. Two left feet welcome!" },
-  { name: "A Cappella", color: "#1a5276", pitch: "Can you hum? Then you can audition!" },
-  { name: "CWRU Motorsports", color: "#0a304e", pitch: "We build a race car every year. Want to turn wrenches?" },
 ];
 
 export function pick<T>(arr: readonly T[], r = Math.random()): T {
