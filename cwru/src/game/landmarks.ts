@@ -8,12 +8,14 @@ import { facadeTex } from "./buildings-tex";
 import { buildGeneric } from "./buildings";
 import { landmarkDoor } from "./interiors-doors";
 import { isebBrick } from "./landmarks-north";
+import { buildQuadLandmark } from "./landmarks-quad";
 import { cbg, cmaSouth, cmnh, moca, severanceSouth } from "./landmarks-south";
 import { bandWall, colBox, column, curvedCap, facing, fit, nearestOnPath, pediment, pilasters, ringWindows, signAt, steps, windowQ, zoneOr, type Fit } from "./landmarks-kit";
 
-export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "tink", "adelbert", "cma", "iseb", "moca", "cmnh", "cbg"]);
+export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "tink", "adelbert", "cma", "iseb", "moca", "cmnh", "cbg", "strosacker", "nord"]);
 
 export function buildLandmark(k: Kit, b: Building) {
+  if (buildQuadLandmark(k, b)) return; // landmarks-quad.ts
   switch (b.landmark) {
     case "severance": return severanceSouth(k, b, euclid); // landmarks-south.ts (real stone color)
     case "amasa": return amasa(k, b);

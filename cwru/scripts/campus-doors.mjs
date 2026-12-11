@@ -30,8 +30,8 @@ export const HAND = {
   w108526425: { doors: [{ x: 13.9, z: 49.7, dir: [-0.69, 0.72], main: true, kind: "wood2" }, { x: 33.7, z: 35.3, dir: [0.7, -0.7], kind: "wood2", acc: true }], drop: [[13.9, 49.7], [33.7, 35.3]] },
   // think[box]: the canopied walk from Veale ends at its north end; a second door on the parking lot
   r13212834: { doors: [{ x: 196, z: 358, dir: [-0.6, -0.8], main: true, kind: "glass2", acc: true }, { x: 191, z: 378, dir: [-0.9, 0.4], kind: "glass1" }] },
-  // Susi ISEB (opens 2026-27): the quad front, and the MLK side
-  w1563671790: { doors: [{ x: -48.7, z: 50.6, dir: [0.8, -0.6], main: true, kind: "glass4", w: 4.2 }, { x: -96, z: 80, dir: [-0.8, 0.6], kind: "glass2" }] },
+  // Susi ISEB (opens 2026-27): no. 2049, two pairs of doors up four steps (news5cleveland photo), and the MLK side (guess)
+  w1563671790: { doors: [{ x: -60.6, z: 39.2, dir: [0.78, -0.63], main: true, free: true, kind: "model", w: 3.8 }, { x: -96, z: 80, dir: [-0.8, 0.6], kind: "glass2" }] },
   w1389656150: { skip: true }, // the pool hall is inside Veale: in through Veale
   // Art museum: 1916 bronze doors up the Wade Lagoon stairs, and the everyday north lobby
   // (north lobby is main: East Boulevard, where everybody goes in)

@@ -140,7 +140,7 @@ export const DOORS: Record<string, readonly DoorRow[]> = {
   "w108821912": [[299.6,-90.2,224,2.2,0,1],[346.5,-81.1,107,1.1,1,0],[294.4,-129.9,314,1.1,1,0]], // Richard F. Celeste Biomedical Research Building (osm+map+path, osm+path)
   "w108756516": [[350.9,-49.2,223,2.2,0,1]], // Robbins Building (map)
   "w108526425": [[13.9,49.7,223,2,2,0],[33.7,35.3,46,2,2,1]], // Rockefeller Building (hand)
-  "w1563671790": [[-50,51.6,51,4.2,6,0],[-96.4,80.3,229,2.2,0,0]], // Roger E. Susi Interdisciplinary Research Building (hand)
+  "w1563671790": [[-60.6,39.2,51,3.8,7,4],[-96.4,80.3,229,2.2,0,0]], // Roger E. Susi Interdisciplinary Research Building (hand)
   "w218396280": [[-651.1,-11.5,138,2.2,0,0]], // Ronald McDonald House of Cleveland (osm+path)
   "w108535175": [[94.7,30.9,133,2.2,0,0]], // Schmitt Auditorium (osm)
   "w108445966": [[10.8,130.7,51,2.2,0,1],[-33.1,149.4,321,2.2,0,1]], // Sears Library Building (hand+path, map)
