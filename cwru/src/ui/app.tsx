@@ -3,12 +3,15 @@
 // The whole CWRU Simulator UI: title screen -> loading -> game HUD and overlays.
 // page.tsx passes startGame (and an optional startBackdrop for the title fly-over) from @/game/game.
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AvatarLook, CampusData, EmoteId, Game, GameOptions, HudState, Quality } from "@/game/contracts";
 import type { Backdrop } from "@/game/game";
+import { loadFaces } from "@/game/type";
 import { playUi, setMasterVolume } from "@/game/audio";
 import { Activities } from "./activities";
 import { AUTH_ON, CaseAccount, CaseSignIn, LockedCard, fetchMe, gameNameFor, signOutServer, type CaseUser } from "./auth";
+import { onLoadProgress } from "@/game/loading";
 import { BigMap } from "./bigmap";
 import { Chat } from "./chat";
 import { ControlsSheet, HintBar } from "./hints";
@@ -21,9 +24,11 @@ import { FALLBACK_LOOK, cleanRoom, detectQuality, loadPrefs, randomName, savePre
 import { Title } from "./title";
 import { Toasts } from "./toasts";
 import { TouchControls } from "./touch";
-import { Wardrobe } from "./wardrobe";
 
 export type StartGame = (host: HTMLElement, opts: GameOptions) => Promise<Game>;
+// brings three.js with it, so it loads on demand: the menu must not wait for it
+const Wardrobe = dynamic(() => import("./wardrobe").then((m) => m.Wardrobe), { ssr: false });
+
 export type StartBackdrop = (host: HTMLElement) => Promise<Backdrop>;
 
 // Optional extras a game may implement beyond the contract (settings the contract has no setter for).
@@ -45,8 +50,8 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   const [ready, setReady] = useState(false);
   const [auto, setAuto] = useState<Quality>("medium");
   const [screen, setScreen] = useState<"title" | "loading" | "game">("title");
-  // One open world: production always joins the public campus. Dev builds keep ?room= so test scripts get their own shard.
-  const [room, setRoom] = useState<string | null>(null);
+  // One open world: everyone is on the same campus. Dev builds keep ?room= so test scripts stay away from real players.
+  const [testWorld, setTestWorld] = useState<string | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [titleWardrobe, setTitleWardrobe] = useState(false);
@@ -86,7 +91,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     setAuto(detectQuality());
     setMasterVolume(p.volume);
     const r = process.env.NODE_ENV !== "production" ? new URLSearchParams(window.location.search).get("room") : null;
-    if (r && cleanRoom(r).length >= 4) setRoom(cleanRoom(r));
+    if (r && cleanRoom(r).length >= 4) setTestWorld(cleanRoom(r));
     setReady(true);
     void loadCampus().then(setCampus);
     if (AUTH_ON) void fetchMe().then((u) => u && setUser(u));
@@ -122,7 +127,9 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     let alive = true;
     let b: Backdrop | null = null;
     let poll = 0;
-    backdrop(bgHost.current)
+    const bg = bgHost.current;
+    loadFaces()
+      .then(() => backdrop(bg))
       .then((x) => {
         if (!alive) return x.dispose();
         b = x;
@@ -172,9 +179,11 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     if (screen !== "loading" || !host.current) return;
     let alive = true;
     let g: Game | null = null;
-    const opts: GameOptions = { name: prefs.name, look, quality, room: room ?? undefined, ...caseOpts() };
+    const opts: GameOptions = { name: prefs.name, look, quality, testWorld: testWorld ?? undefined, ...caseOpts() };
     setError(null);
-    start(host.current, opts)
+    const el = host.current;
+    loadFaces()
+      .then(() => start(el, opts))
       .then((gm) => {
         if (!alive) return gm.dispose();
         g = gm;
@@ -330,7 +339,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   // Lab / test handle.
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
-    (window as unknown as { __ui?: unknown }).__ui = { open, play, setRoom, backdrop: bd };
+    (window as unknown as { __ui?: unknown }).__ui = { open, play, backdrop: bd };
   });
 
   const saveLook = (l: AvatarLook, name: string) => {
@@ -395,7 +404,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
         />
       )}
       {error && screen === "title" && (
-        <div className="glass lbl cwru-pop absolute top-[5rem] left-1/2 z-50 -translate-x-1/2 rounded-full px-[1.4rem] py-[.7rem] text-[.6rem] text-white">
+        <div className="glass lbl cwru-pop absolute top-[5rem] left-1/2 z-50 -translate-x-1/2 rounded-tr-[1.2rem] px-[1.4rem] py-[.7rem] text-[.83rem] text-white">
           <span className="text-orange">●</span> {error}
         </div>
       )}
@@ -420,7 +429,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
         />
       )}
 
-      {inGame && g && <Activities hud={hud} game={g} />}
+      {inGame && g && !overlay && <Activities hud={hud} game={g} />}
       {inGame && g && overlay === "pause" && (
         <PauseMenu
           hud={hud}
@@ -515,7 +524,7 @@ function Hud({
         )}
       </div>
       {/* Top-center: time + weather; toasts drop in under it */}
-      <div className={cx("absolute left-1/2 -translate-x-1/2", top)}>
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 pt-[env(safe-area-inset-top)]">
         <ClockWeather hud={h} />
       </div>
       <Toasts level={hud.progress.level} title={hud.progress.title} />
@@ -528,7 +537,7 @@ function Hud({
         <CaptureHint device={device} hidden={busy || chatOpen} />
       </div>
       {/* Bottom-center: one prompt, first-minute control hints */}
-      <div className={cx("absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-[1.1rem]", touch ? "bottom-[16rem]" : "bottom-[max(2rem,env(safe-area-inset-bottom))]")}>
+      <div className={cx("absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-[1.1rem]", touch ? "bottom-[4rem]" : "bottom-[max(2rem,env(safe-area-inset-bottom))]")}>
         <PromptChip hud={h} />
         <HintBar device={device} hidden={chatOpen} />
       </div>
@@ -544,23 +553,22 @@ function Hud({
 }
 
 function Loading({ tip }: { tip: string }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => onLoadProgress((l) => bar.current && (bar.current.style.transform = `scaleX(${Math.max(0.03, l.p)})`)), []);
   return (
-    <div className="cwru-fade absolute inset-0 z-30 grid place-items-center bg-navy/55 backdrop-blur-md">
-      <div className="flex flex-col items-center">
-        <div className="lbl text-[.6rem] text-sky/80">Walking to campus</div>
-        <div className="mt-[1rem] font-display font-normal text-white" style={{ fontSize: "min(2.6rem, 6vw)", letterSpacing: ".42em", marginRight: "-.42em" }}>
-          CWRU Simulator
-        </div>
-        <div className="relative mt-[1.6rem] h-px w-[14rem] overflow-hidden bg-white/15">
-          <div className="absolute inset-y-0 w-[40%] bg-[linear-gradient(90deg,transparent,#fff,transparent)]" style={{ animation: "cwru-shine 1.4s ease-in-out infinite" }} />
-        </div>
-        <div className="lbl mt-[2.4rem] max-w-[80vw] text-center text-[.56rem] text-white/50">{tip}</div>
+    <div className="dawn-sky cwru-fade absolute inset-0 z-30 flex flex-col justify-end p-[clamp(1.6rem,6vw,5rem)]">
+      <div className="font-display leading-[.95] text-white" style={{ fontSize: "min(6rem, 13vw)" }}>
+        Walking to campus
       </div>
+      <div className="mt-[2rem] h-[.35rem] w-full max-w-[34rem] overflow-hidden bg-white/25">
+        <div ref={bar} className="h-full w-full origin-left bg-white transition-transform duration-300 ease-out" style={{ transform: "scaleX(.03)" }} />
+      </div>
+      <div className="mt-[1.4rem] text-[1.2rem] font-medium text-white">{tip}</div>
     </div>
   );
 }
 
-/** Shown behind the title when the game module has no startBackdrop: a soft gradient night sky. */
+/** Shown behind the title when the game module has no startBackdrop: the sunrise gradient. */
 function FallbackBackdrop() {
-  return <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_30%,#1d3f8f_0%,#0f2462_45%,#09143a_100%)]" />;
+  return <div className="absolute inset-0 dawn-sky" />;
 }

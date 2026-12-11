@@ -1,11 +1,13 @@
 // Grass tufts and wildflowers near the camera: one instanced draw call placed entirely on the GPU.
 // A fixed N x N grid of instances is snapped to world cells around the view centre in the vertex shader
-// (gl_InstanceID -> cell), jittered by a cell hash, lifted onto the terrain from a height texture and culled by a
-// 1 m "lawn mask" (lawns minus paths, buildings and water). Nothing is rebuilt on the CPU as the player moves.
+// (gl_InstanceID -> cell within a tile of 20 x 20 cells), jittered by a cell hash, lifted onto the terrain from a height texture and culled by a
+// 1 m "lawn mask" (lawns minus paths, buildings and water). Every frame the CPU only lists the tiles that are in
+// view and have lawn in them (a few hundred numbers); everything else happens in the shader.
 // Blades sway in the wind, shrink into the ground with distance and under snow, and flowers bloom by season.
 
 import * as THREE from "three";
 import type { CampusData } from "./contracts";
+import type { CullView } from "./render-cull";
 import { currentSeason, ENV } from "./render-env";
 import { SURF, type Ground } from "./world-ground";
 import type { Terrain } from "./world-geom";
@@ -17,8 +19,20 @@ export interface Grass {
   dispose(): void;
 }
 
+const TILE = 20; // cells along a tile side
+const SPARSE = 4; // flowers: at most one per 4 x 4 cells
+
+function pack(pos: number[], tip: number[], fl: number[]): THREE.InstancedBufferGeometry {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("aTip", new THREE.Float32BufferAttribute(tip, 1));
+  g.setAttribute("aFlower", new THREE.Float32BufferAttribute(fl, 1));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  return g;
+}
+
 function tuftGeometry(): THREE.InstancedBufferGeometry {
-  // 9 thin blades fanned around the centre (one triangle each) + a small flower head of 2 crossed quads.
+  // 9 thin blades fanned around the centre (one triangle each)
   const pos: number[] = [], tip: number[] = [], fl: number[] = [];
   const B = 9;
   for (let i = 0; i < B; i++) {
@@ -34,6 +48,11 @@ function tuftGeometry(): THREE.InstancedBufferGeometry {
     tip.push(0, 0, 1);
     fl.push(0, 0, 0);
   }
+  return pack(pos, tip, fl);
+}
+
+function flowerGeometry(): THREE.InstancedBufferGeometry {
+  const pos: number[] = [], tip: number[] = [], fl: number[] = [];
   // flower: a flat 5-petal star facing up (5 triangles) on a thin stem triangle
   const fh = 0.11, fr = 0.028;
   for (let k = 0; k < 5; k++) {
@@ -47,12 +66,7 @@ function tuftGeometry(): THREE.InstancedBufferGeometry {
   pos.push(-0.006, 0, 0, 0.006, 0, 0, 0, fh, 0);
   tip.push(0, 0, 1);
   fl.push(0.5, 0.5, 0.5);
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("aTip", new THREE.Float32BufferAttribute(tip, 1));
-  g.setAttribute("aFlower", new THREE.Float32BufferAttribute(fl, 1));
-  g.setAttribute("normal", new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  return g;
+  return pack(pos, tip, fl);
 }
 
 export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, n: number, spacing: number): Grass {
@@ -91,6 +105,10 @@ export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, 
       const s = ground.surf(b.minX + i + 0.5, b.minZ + j + 0.5);
       mask[p] = s === SURF.grass ? 255 : s === SURF.dirt ? 150 : 0;
     }
+  // 4 m blocks with any lawn in them: tiles over none of these are never drawn
+  const bw = (W >> 2) + 1, bh = (H >> 2) + 1;
+  const lawn = new Uint8Array(bw * bh);
+  for (let j = 0, p = 0; j < H; j++) for (let i = 0; i < W; i++, p++) if (mask[p] > 100) lawn[(j >> 2) * bw + (i >> 2)] = 1;
   const maskTex = new THREE.DataTexture(mask, W, H, THREE.RedFormat, THREE.UnsignedByteType);
   maskTex.unpackAlignment = 1;
   maskTex.magFilter = THREE.LinearFilter;
@@ -111,13 +129,12 @@ export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, 
 
   const uniforms = {
     uCenter: { value: new THREE.Vector3() },
-    uN: { value: n },
     uSpacing: { value: spacing },
     uRadius: { value: (n * spacing) / 2 },
     uMaskB: { value: new THREE.Vector4(b.minX, b.minZ, W, H) },
     uHB: { value: new THREE.Vector4(terrain.minX, terrain.minZ, terrain.step, terrain.cols) },
     uRows: { value: terrain.rows },
-    uFlowers: { value: flowers },
+    uFlowers: { value: flowers * SPARSE * SPARSE },
     uTall: { value: tall },
     uBase: { value: base },
     uTipC: { value: tipC },
@@ -135,9 +152,10 @@ export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, 
         "#include <common>",
         `#include <common>
 uniform vec3 uCenter, uBase, uTipC;
-uniform float uN, uSpacing, uRadius, uRows, uFlowers, uTall, uTime, uSnow;
+uniform float uSpacing, uRadius, uRows, uFlowers, uTall, uTime, uSnow;
 uniform vec4 uMaskB, uHB;
 uniform sampler2D tMask, tHeight;
+attribute vec2 aTile; // first cell of the tile
 attribute float aTip;
 attribute float aFlower;
 varying vec3 vGrassCol;
@@ -155,17 +173,20 @@ float gTerrain(vec2 p) {
       .replace(
         "#include <begin_vertex>",
         `
-  int gN = int(uN);
-  vec2 cell = floor(uCenter.xz / uSpacing) + vec2(float(gl_InstanceID % gN), float(gl_InstanceID / gN)) - floor(uN * 0.5);
+  int gI = gl_InstanceID % (GRID * GRID);
+  vec2 cell = aTile + vec2(float(gI % GRID), float(gI / GRID)) * float(STRIDE);
   float h1 = gHash(cell), h2 = gHash(cell + 17.31), h3 = gHash(cell + 41.7), h4 = gHash(cell + 93.1);
-  vec2 wp = (cell + vec2(h1, h2)) * uSpacing;
+  vec2 wp = (cell + vec2(h1, h2) * float(STRIDE)) * uSpacing;
   float m = texture2D(tMask, (wp - uMaskB.xy) / uMaskB.zw).r;
   float d = length(wp - uCenter.xz);
   float s = (1.0 - smoothstep(uRadius * 0.55, uRadius, d)) * smoothstep(0.45, 0.6, m) * (0.65 + 0.7 * h3);
   s *= 1.0 - smoothstep(0.25, 0.6, uSnow);
   // sparse wildflowers on open lawn only
-  float isFl = step(h4, uFlowers) * step(0.9, m);
-  float keep = mix(1.0, isFl, step(0.25, aFlower));
+#if STRIDE > 1
+  float keep = step(h4, uFlowers) * step(0.9, m);
+#else
+  float keep = 1.0;
+#endif
   vec3 lp = position;
   lp.y *= uTall * (0.75 + 0.5 * h2);
   float a = h1 * 6.2832, ca = cos(a), sa = sin(a);
@@ -185,18 +206,68 @@ float gTerrain(vec2 p) {
       .replace("#include <common>", "#include <common>\nvarying vec3 vGrassCol;")
       .replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb = vGrassCol;");
   };
-  mat.customProgramCacheKey = () => "cwru-grass";
-
-  const geo = tuftGeometry();
-  geo.instanceCount = n * n;
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  mesh.castShadow = false;
-  mesh.matrixAutoUpdate = false;
-  mesh.name = "grass";
+  mat.customProgramCacheKey = () => "cwru-grass2";
+  mat.defines = { ...mat.defines, GRID: TILE, STRIDE: 1 };
 
   const R = (n * spacing) / 2;
+  const side = TILE * spacing, span = Math.ceil((2 * R) / side) + 1, maxTiles = span * span;
+  const tileAt = new Float32Array(maxTiles * 2);
+  const mk = (geo: THREE.InstancedBufferGeometry, m: THREE.Material, per: number, name: string) => {
+    const tiles = new THREE.InstancedBufferAttribute(tileAt, 2, false, per).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("aTile", tiles);
+    geo.instanceCount = 0;
+    const o = new THREE.Mesh(geo, m);
+    o.frustumCulled = false;
+    o.receiveShadow = true;
+    o.castShadow = false;
+    o.matrixAutoUpdate = false;
+    o.name = name;
+    return { o, geo, tiles, per };
+  };
+  const geo = tuftGeometry();
+  const layers = [mk(geo, mat, TILE * TILE, "grass")];
+  const mesh = layers[0].o;
+  let flMat: THREE.MeshStandardMaterial | null = null;
+  if (flowers > 0) {
+    const G = TILE / SPARSE;
+    flMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+    flMat.onBeforeCompile = mat.onBeforeCompile;
+    flMat.customProgramCacheKey = () => "cwru-grass-fl";
+    flMat.defines = { ...flMat.defines, GRID: G, STRIDE: SPARSE };
+    layers.push(mk(flowerGeometry(), flMat, G * G, "grass-flowers"));
+    mesh.add(layers[1].o);
+  }
+
+  // Tiles to draw this frame: inside the field, in view, with lawn under them.
+  mesh.userData.onView = (view: CullView) => {
+    const c = uniforms.uCenter.value;
+    let k = 0;
+    if (ENV.snow.value < 0.6) {
+      const ti = Math.floor((c.x - R) / side), tj = Math.floor((c.z - R) / side), half = side * 0.72;
+      for (let j = 0; j < span; j++)
+        for (let i = 0; i < span; i++) {
+          const x0 = (ti + i) * side, z0 = (tj + j) * side, mx = x0 + side / 2, mz = z0 + side / 2;
+          if ((mx - c.x) ** 2 + (mz - c.z) ** 2 > (R + half) ** 2 || !view.sees(mx, c.y, mz, half + 0.5)) continue;
+          const i0 = Math.max(0, Math.floor((x0 - b.minX) / 4)), i1 = Math.min(bw - 1, Math.floor((x0 + side - b.minX) / 4));
+          const j0 = Math.max(0, Math.floor((z0 - b.minZ) / 4)), j1 = Math.min(bh - 1, Math.floor((z0 + side - b.minZ) / 4));
+          let any = false;
+          for (let q = j0; q <= j1 && !any; q++) for (let p = i0; p <= i1 && !any; p++) any = lawn[q * bw + p] === 1;
+          if (!any) continue;
+          tileAt[k * 2] = (ti + i) * TILE;
+          tileAt[k * 2 + 1] = (tj + j) * TILE;
+          k++;
+        }
+    }
+    for (const l of layers) {
+      l.geo.instanceCount = k * l.per;
+      l.tiles.clearUpdateRanges();
+      if (k) {
+        l.tiles.addUpdateRange(0, k * 2);
+        l.tiles.needsUpdate = true;
+      }
+    }
+  };
+
   return {
     mesh,
     update(focus) {
@@ -211,8 +282,9 @@ float gTerrain(vec2 p) {
       uniforms.uCenter.value.set(focus.x + dx * R * 0.45, focus.y, focus.z + dz * R * 0.45);
     },
     dispose() {
-      geo.dispose();
+      for (const l of layers) l.geo.dispose();
       mat.dispose();
+      flMat?.dispose();
       maskTex.dispose();
       hTex.dispose();
     },

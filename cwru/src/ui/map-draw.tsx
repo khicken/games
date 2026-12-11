@@ -1,6 +1,7 @@
 // Campus map painting shared by the minimap, the big map and the title-screen location card.
-// Dark CWRU-navy cartography: sky-blue buildings, True Blue water, quiet paths.
+// Printed-campus-map colors: CWRU Blue buildings, Force Blue landmarks, white paths, pale lawns.
 
+import { face } from "@/game/type";
 import type { CampusData, Zone } from "@/game/contracts";
 
 export type CampusLoad = { data: CampusData } | null;
@@ -16,21 +17,21 @@ export function loadCampus(): Promise<CampusData | null> {
 }
 
 export const MAP = {
-  bg: "#0b1942",
-  grass: "#13285e",
-  wood: "#112554",
-  sports: "#173171",
-  garden: "#152c66",
-  plaza: "#1d3473",
-  parking: "#1a2c5e",
-  water: "#0a6aa8",
-  footway: "#3b5397",
-  road: "#4a64ab",
-  major: "#6a84c8",
-  rail: "#2a3a6a",
-  bldg: "#a6d2e6",
-  bldgEdge: "#d9eef7",
-  landmark: "#ffffff",
+  bg: "#e9eef6",
+  grass: "#d3e6cb",
+  wood: "#c1dab9",
+  sports: "#bfdcd4",
+  garden: "#cfe5c4",
+  plaza: "#f1ece2",
+  parking: "#dfe3ea",
+  water: "#a6d2e6",
+  footway: "#fbfcfe",
+  road: "#ffffff",
+  major: "#ffffff",
+  rail: "#9aa5bb",
+  bldg: "#003071",
+  bldgEdge: "#09143a",
+  landmark: "#2359ef",
 };
 
 export interface View {
@@ -53,7 +54,10 @@ function poly(g: CanvasRenderingContext2D, pts: [number, number][], v: View) {
 export function paintCampus(g: CanvasRenderingContext2D, d: CampusData, v: View, w: number, h: number, opts: { names?: boolean } = {}) {
   g.fillStyle = MAP.bg;
   g.fillRect(0, 0, w, h);
+  // Water last: the park around a pond covers it in the data.
+  for (const pass of [0, 1])
   for (const a of d.areas) {
+    if ((a.kind === "water") !== (pass === 1)) continue;
     g.fillStyle = (MAP as Record<string, string>)[a.kind] ?? MAP.grass;
     g.beginPath();
     poly(g, a.poly, v);
@@ -87,9 +91,9 @@ export function paintCampus(g: CanvasRenderingContext2D, d: CampusData, v: View,
   }
   g.globalAlpha = 1;
   if (opts.names) {
-    g.font = `600 ${Math.max(9, 11)}px "Open Sans", Arial`;
+    g.font = `600 12px ${face("ui")}`;
     g.textAlign = "center";
-    g.fillStyle = "rgba(255,255,255,.5)";
+    g.fillStyle = "rgba(0,48,113,.75)";
     for (const p of d.paths) {
       if (!p.name || (p.kind !== "major" && p.kind !== "road")) continue;
       const m = p.pts[Math.floor(p.pts.length / 2)];
@@ -136,7 +140,7 @@ export function fmtCoord(lat: number, lon: number) {
 
 export const ZONE_COLOR: Record<Zone["kind"], string> = {
   quad: "#61a530",
-  building: "#a6d2e6",
+  building: "#007ab8",
   dorm: "#ff9239",
   dining: "#d63d1f",
   park: "#377e72",

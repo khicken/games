@@ -204,7 +204,7 @@ function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: num
  * `solid`: steps paths drawn as 3D stairs by world-stairs.ts (skipped here). `pathY`: baked heights per path vertex;
  * bridge ways (flag 4) are laid on them instead of the ground, ways inside a skywalk (flag 64) are not drawn.
  */
-export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array, solid?: Set<number>, pathY?: (Float32Array | null)[], lanes?: (string | null)[]): Paths {
+export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array, solid?: Set<number>, pathY?: (Float32Array | null)[], lanes?: (string | null)[]): Generator<void, Paths, void> {
   const group = new THREE.Group();
   group.name = "paths";
 
@@ -221,10 +221,12 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
   const paint: LinePaint = { white: (a, b, c, d, l) => whiteRB.quad(a, b, c, d, l), yellow: (a, b, c, d, l) => yellowRB.quad(a, b, c, d, l) };
   const sections = data.paths.map((p, i) => (lanes?.[i] && (p.kind === "major" || p.kind === "road") ? parseSection(lanes[i]!, p.width / 2) : null));
 
-  data.paths.forEach((p, i) => {
+  for (let i = 0; i < data.paths.length; i++) {
+    const p = data.paths[i];
     const f = flags[i] || 0;
     const hw = p.width / 2;
-    if (f & 64 || p.kind === "rail") return;
+    if (f & 64 || p.kind === "rail") continue;
+    yield;
     const ys = f & 4 ? pathY?.[i] : null;
     const ground: Ground = ys && ys.length === p.pts.length ? { at: heightAlong(p.pts, ys) } : terrain;
     for (const rb of all) rb.terrain = ground;
@@ -294,11 +296,12 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
         cycleRB.add(p.pts, hw, 0.055);
         break;
     }
-  });
+  }
   for (const rb of all) rb.terrain = terrain;
   decals.ground = terrain;
   stopBars(data.paths, flags, sections, paint, (i) => !!((flags[i] || 0) & 4));
-  parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
+  yield;
+  yield* parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
 
   const mats: THREE.Material[] = [];
   const geos: THREE.BufferGeometry[] = [];
@@ -328,14 +331,19 @@ export function createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arra
     return mat;
   };
   const asphalt = asphaltTexture(), concrete = pathTexture(), brick = brickPathTexture();
+  yield;
   add(asphaltRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: asphalt }), 0.35, "asphalt")), 1);
   add(curbRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xc9c4ba, roughness: 0.9 }), 0.8, "curb"), 2);
+  yield;
   add(cycleRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xd2bcb2, roughness: 0.9, map: asphalt }), 0.5, "cycle")), 2);
   add(concreteRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: concrete }), 0.5, "concrete")), 3);
+  yield;
   add(brickRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: brick }), 0.5, "brick")), 3);
   add(stepsRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xb0aaa0, roughness: 0.9, map: concrete }), 0.6, "steps"), 4);
+  yield;
   add(yellowRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xd8a920, roughness: 0.6 }), 0.35, "yellow"), 5, true);
   add(whiteRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.6 }), 0.35, "white"), 5, true);
+  yield;
   const dg = decals.build();
   let symbolTex: THREE.Texture | null = null;
   if (dg) {

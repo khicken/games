@@ -167,7 +167,11 @@ export function resetSeen() {
 // ---------------------------------------------------------------------------------------------
 // Quality auto-detect: phones low, integrated GPUs medium, discrete high. Ultra is opt-in.
 
+let detected: Quality | null = null; // making a WebGL context is slow: ask once
 export function detectQuality(): Quality {
+  return (detected ??= detect());
+}
+function detect(): Quality {
   try {
     const coarse = matchMedia("(pointer: coarse)").matches;
     if (coarse && Math.min(screen.width, screen.height) < 600) return "low";
@@ -188,7 +192,7 @@ export function detectQuality(): Quality {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Names and rooms.
+// Names.
 
 const ADJ = ["Swift", "Snowy", "Lucky", "Sleepy", "Brave", "Cozy", "Frosty", "Clever", "Chill", "Bold"];
 const NOUN = ["Spartan", "Squirrel", "Engineer", "Scholar", "Owl", "Coder", "Medic", "Maker", "Chemist", "Poet"];
@@ -201,23 +205,9 @@ export function cleanNameLocal(s: string) {
   return s.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 18);
 }
 
-const ROOM_CH = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-export function newRoomCode() {
-  let s = "";
-  for (let i = 0; i < 5; i++) s += ROOM_CH[Math.floor(Math.random() * ROOM_CH.length)];
-  return s;
-}
 export function cleanRoom(s: string) {
   return s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
 }
-export function inviteLink(room: string) {
-  const u = new URL(window.location.href);
-  u.search = "";
-  u.hash = "";
-  u.searchParams.set("room", room);
-  return u.toString();
-}
-
 export async function copyText(s: string) {
   try {
     await navigator.clipboard.writeText(s);

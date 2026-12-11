@@ -12,7 +12,8 @@ import { playUi } from "@/game/audio";
 import { ILock, IShuffle } from "./icons";
 import { Btn, Lbl, cx, usePortrait } from "./kit";
 import { BOTTOMS, CLOTH, HAIR, HAIR_COLORS, HATS, PRINTS, SHOES, SKINS, TOPS, cleanNameLocal, randomLookLocal, randomName } from "./prefs";
-import { itemId, lockLevel, makeAvatar } from "./looks";
+import { itemId, lockLevel } from "./looks";
+import { makeAvatar } from "./looks-avatar";
 
 // ---------------------------------------------------------------------------------------------
 // 3D preview (own renderer). `bare`: transparent, no podium, just a soft contact shadow, for standing over the world.
@@ -289,8 +290,8 @@ export function Wardrobe({
             onMouseEnter={() => !lock && playUi("hover")}
             onClick={() => set(k, v as AvatarLook[typeof k])}
             className={cx(
-              "lbl relative flex h-[2.35rem] cursor-pointer items-center justify-center gap-[.35rem] rounded-full border px-[.4rem] text-[.58rem] tracking-[.16em] transition",
-              on ? "border-white/55 bg-white/16 text-white shadow-[inset_0_1px_0_rgb(255_255_255/.2)]" : "border-white/14 text-white/70 hover:border-white/30 hover:text-white",
+              "lbl relative flex h-[2.35rem] cursor-pointer items-center justify-center gap-[.35rem] rounded-[.2rem] rounded-tr-[.7rem] border px-[.4rem] text-[.80rem] transition",
+              on ? "border-sky bg-sky text-[#fff]" : "border-white/14 text-white/70 hover:border-white/30 hover:text-white",
               lock > 0 && "cursor-not-allowed border-dashed text-white/30 hover:border-white/14 hover:text-white/30",
             )}
           >
@@ -334,8 +335,8 @@ export function Wardrobe({
           type="button"
           onClick={() => set(k, v)}
           className={cx(
-            "lbl h-[2.35rem] cursor-pointer rounded-full border text-[.58rem] tracking-[.16em] transition",
-            look[k] === v ? "border-white/55 bg-white/16 text-white" : "border-white/14 text-white/70 hover:border-white/30 hover:text-white",
+            "lbl h-[2.35rem] cursor-pointer rounded-[.2rem] rounded-tr-[.7rem] border text-[.80rem] transition",
+            look[k] === v ? "border-sky bg-sky text-[#fff]" : "border-white/14 text-white/70 hover:border-white/30 hover:text-white",
           )}
         >
           {v ? label : "None"}
@@ -346,7 +347,7 @@ export function Wardrobe({
 
   const section = (label: string, body: React.ReactNode) => (
     <section className="flex flex-col gap-[.7rem]">
-      <Lbl className="text-[.62rem] text-white/50">{label}</Lbl>
+      <Lbl className="text-[.86rem] text-white/50">{label}</Lbl>
       {body}
     </section>
   );
@@ -382,24 +383,24 @@ export function Wardrobe({
         onPointerCancel={() => (drag.current = null)}
       >
         {!backdrop && <AvatarPreview look={look} bare className={cx("absolute", portrait ? "inset-0" : "inset-y-[6%] left-1/2 w-[min(30rem,80%)] -translate-x-1/2")} />}
-        <div className={cx("lbl on-world pointer-events-none absolute left-1/2 -translate-x-1/2 text-[.56rem] text-white/55", portrait ? "bottom-[.6rem]" : "bottom-[2rem]")}>Drag to turn</div>
+        <div className={cx("lbl on-world pointer-events-none absolute left-1/2 -translate-x-1/2 text-[.77rem] text-white/55", portrait ? "bottom-[.6rem]" : "bottom-[2rem]")}>Drag to turn</div>
       </div>
 
       {/* The panel */}
       <div
         className={cx(
-          "glass cwru-slide-r absolute flex flex-col overflow-hidden rounded-[1.3rem]",
+          "glass cwru-slide-r absolute flex flex-col overflow-hidden rounded-tr-[2.6rem]",
           portrait ? "inset-x-[.6rem] bottom-[max(.6rem,env(safe-area-inset-bottom))] h-[53%]" : "top-[1.6rem] bottom-[1.6rem] left-[1.6rem] w-[22rem]",
         )}
       >
         <div className="flex items-center justify-between px-[1.4rem] pt-[1.3rem]">
-          <Lbl className="text-[.68rem] text-white/80">Character</Lbl>
-          <span className="lbl text-[.56rem] text-sky/80">Level {level}</span>
+          <Lbl className="font-display text-[1.9rem] leading-none text-white">Character</Lbl>
+          <span className="lbl text-[.77rem] text-sky/80">Level {level}</span>
         </div>
 
         <div className="px-[1.4rem] pt-[1rem]">
-          <Lbl className="text-[.6rem] text-white/50">Name</Lbl>
-          <div className="mt-[.5rem] flex items-center gap-[.4rem] rounded-full border border-white/16 bg-white/[.05] pr-[.3rem] pl-[1rem] focus-within:border-sky/60">
+          <Lbl className="text-[.83rem] text-white/50">Name</Lbl>
+          <div className="mt-[.5rem] flex items-center gap-[.4rem] rounded-[.2rem] rounded-tr-[.9rem] border border-white/25 pr-[.3rem] pl-[1rem] focus-within:border-sky/60">
             <input
               value={name}
               maxLength={18}
@@ -409,7 +410,7 @@ export function Wardrobe({
                 e.stopPropagation();
                 if (e.key === "Enter") (e.target as HTMLInputElement).blur();
               }}
-              className="h-[2.4rem] min-w-0 flex-1 bg-transparent font-sans text-[.95rem] font-light text-white outline-none placeholder:text-white/35"
+              className="h-[2.4rem] min-w-0 flex-1 bg-transparent font-sans text-[.95rem] text-white outline-none placeholder:text-white/35"
             />
             <button
               type="button"
@@ -435,7 +436,7 @@ export function Wardrobe({
                 playUi("click");
                 setTab(t.id);
               }}
-              className={cx("lbl relative -mb-px cursor-pointer border-b pb-[.7rem] text-[.62rem] transition", tab === t.id ? "border-white text-white" : "border-transparent text-white/45 hover:text-white/80")}
+              className={cx("lbl relative -mb-px cursor-pointer border-b-[.2rem] pb-[.7rem] text-[.86rem] transition", tab === t.id ? "border-sky text-sky" : "border-transparent text-white/45 hover:text-white/80")}
             >
               {t.label}
             </button>

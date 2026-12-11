@@ -4,10 +4,11 @@ import * as THREE from "three";
 import type { Collider, Quality, World, XZ } from "./contracts";
 import { Geo, type V3 } from "./buildings-geo";
 import { NORTH_FACADES, NORTH_SOLID } from "./buildings-tex-north";
-import { ashlarTex, facadeTex, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
+import { ENV } from "./render-env";
+import { ashlarTex, FACADE_DEPTH, facadeTex, wallDetail, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
 
 export type MatKey = FacadeKind | "ashlar" | "plain" | "roofFlat" | "slate" | "seam" | "steel" | "window" | "dark";
-export const FACADES: FacadeKind[] = ["brick", "dorm", "stone", "modern", "glass", "concrete", "house", "garage", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick", ...NORTH_FACADES];
+export const FACADES: FacadeKind[] = ["brick", "dorm", "stone", "modern", "glass", "concrete", "house", "garage", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick", "greystone", ...NORTH_FACADES];
 export const MAT_KEYS: MatKey[] = [...FACADES, "ashlar", "plain", "roofFlat", "slate", "seam", "steel", "window", "dark"];
 
 export interface Kit {
@@ -50,18 +51,47 @@ export const snowUniform = { value: 0 };
 const SOLID: Record<FacadeKind, [number, number]> = {
   brick: [0.2, 0.62], dorm: [0.1, 0.72], stone: [0.08, 0.55], modern: [0.12, 0.85],
   glass: [0.1, 0.7], concrete: [0.12, 0.82], house: [0.05, 0.78], garage: [0.1, 1.0],
-  gothic: [0.08, 0.6], georgian: [0.08, 0.6], midcentury: [0.36, 0.52], buff: [0.32, 0.85], limestone: [0.05, 0.7], modbrick: [0.08, 0.5],
+  gothic: [0.08, 0.6], georgian: [0.08, 0.6], midcentury: [0.36, 0.52], buff: [0.32, 0.85], limestone: [0.05, 0.7], modbrick: [0.08, 0.5], greystone: [0.08, 0.45],
   ...NORTH_SOLID,
+};
+
+// Masonry of each family: coursing, mortar colour, how much tone varies brick to brick, and relief strength.
+type Masonry = { det: "brick" | "ashlar"; mortar: string; tone: number; bump: number };
+const brick = (mortar: string, tone = 0.8): Masonry => ({ det: "brick", mortar, tone, bump: 0.55 });
+const ashlar = (mortar: string, tone: number, bump: number): Masonry => ({ det: "ashlar", mortar, tone, bump });
+const MASONRY: Partial<Record<FacadeKind, Masonry>> = {
+  brick: brick("#b0a496"), dorm: brick("#b4a898"), gothic: brick("#958a7c", 1.0), georgian: brick("#b8ac9c"), midcentury: brick("#978a7e", 0.6),
+  buff: brick("#a89f92", 0.5), modbrick: brick("#80776d", 1.0), precast: brick("#988c80"), ribbed: brick("#8c8074"),
+  stone: ashlar("#6b6253", 1.1, 0.9), greystone: ashlar("#7d7a74", 0.6, 0.55), limestone: ashlar("#a39d92", 0.22, 0.25), punched: ashlar("#b3aa96", 0.2, 0.2), warehouse: ashlar("#b5ac98", 0.2, 0.2),
 };
 
 // Facade grade handling (walls only; aGround = NO_GROUND elsewhere): a plain plinth course from the ground up to
 // PLINTH m, and any floor whose windows would start less than WIN_CLEAR m above the local ground shows solid wall
 // instead (so a sloping site never cuts a window mid-pane; the uphill side reads as a wall at grade).
-const FACADE_VERT_HEAD = `attribute float aGround;\nvarying float vGround;\nvarying float vRawV;`;
-const FACADE_VERT = `vGround = aGround;\nvRawV = uv.y;`;
-const FACADE_FRAG_HEAD = `uniform float uFloorH;\nuniform float uRepY;\nuniform vec2 uSolid;\nvarying float vGround;\nvarying float vRawV;`;
-const FACADE_MAP = `
-  float facMask = 0.0;
+const FACADE_VERT_HEAD = `attribute float aGround;\nvarying float vGround;\nvarying float vRawV;\nvarying float vRawU;`;
+const FACADE_VERT = `vGround = aGround;\nvRawV = uv.y;\nvRawU = uv.x;`;
+const FACADE_FRAG_HEAD = /* glsl */ `uniform float uFloorH;
+uniform float uRepY;
+uniform float uRepX;
+uniform vec2 uSolid;
+uniform sampler2D uDet;
+uniform vec2 uDetM;
+uniform vec3 uMortar;
+uniform vec3 uDetK; // on/off, tone, bump
+uniform vec3 uSunDir;
+varying float vGround;
+varying float vRawV;
+varying float vRawU;
+float facHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float facNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(facHash(i), facHash(i + vec2(1.0, 0.0)), f.x), mix(facHash(i + vec2(0.0, 1.0)), facHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`;
+const FACADE_MAP = /* glsl */ `
+  float facMask = 0.0, facSun = 1.0, facAO = 1.0, facWall = 0.0;
+  vec3 facN = vec3( 0.0 ), facT = vec3( 0.0 );
+  vec4 facDet = vec4( 0.5 );
   vec2 facUv = vMapUv; // facade uv after the grade fix (the spec map follows it)
   {
     vec2 fuv = vMapUv;
@@ -77,10 +107,78 @@ const FACADE_MAP = `
         facMask = 1.0;
       }
     }
+    // Window reveals: march the view ray into the relief in the spec map's B channel, so frames and glass sit back
+    // behind the wall and stone trim stands out. Then look toward the sun for the shadow the wall throws on them.
+    vec2 gx = dFdx( vMapUv ), gy = dFdy( vMapUv );
+    vec3 px = dFdx( vWp ), py = dFdy( vWp );
+    vec2 ux = dFdx( vec2( vRawU, vRawV ) ), uy = dFdy( vec2( vRawU, vRawV ) );
+    facN = normalize( cross( px, py ) );
+    float ud = ux.x * uy.y - ux.y * uy.x;
+    vec3 tq = ( px * uy.y - py * ux.y ) * sign( ud );
+    float tl = length( tq );
+    vec3 toCam = cameraPosition - vWp;
+    float dist = length( toCam );
+    facT = tl > 1e-9 ? tq / tl : vec3( 0.0 );
+    float relief = facMask < 0.5 && abs( facN.y ) < 0.4 && tl > 1e-9 ? 1.0 - smoothstep( 45.0, 70.0, dist ) : 0.0;
+    vec2 rep = vec2( uRepX, uRepY );
+    if ( relief > 0.0 ) {
+      vec3 vd = toCam / dist;
+      float D = ${FACADE_DEPTH.toFixed(2)} * relief;
+      vec2 slope = -vec2( dot( vd, facT ), vd.y ) / max( dot( vd, facN ), 0.3 ) * D * rep;
+      float t = 0.0, h = textureGrad( roughnessMap, fuv, gx, gy ).b, pt = 0.0;
+      for ( int i = 0; i < 12; i++ ) {
+        if ( t >= h ) break;
+        pt = t;
+        t += 0.0834;
+        h = textureGrad( roughnessMap, fuv + slope * t, gx, gy ).b;
+      }
+      // close in on the crossing, or the edges of narrow mullions come out as stair steps
+      for ( int i = 0; i < 4; i++ ) {
+        float m = 0.5 * ( pt + t );
+        if ( m < textureGrad( roughnessMap, fuv + slope * m, gx, gy ).b ) pt = m;
+        else t = m;
+      }
+      fuv += slope * t;
+      vec3 lv = vec3( dot( uSunDir, facT ), uSunDir.y, dot( uSunDir, facN ) );
+      if ( t > 0.4 ) {
+        if ( lv.z > 0.02 ) {
+          vec2 ls = lv.xy / max( lv.z, 0.2 ) * D * rep;
+          float sh = 0.0;
+          for ( int i = 1; i <= 3; i++ ) {
+            float u = t * float( i ) * 0.3;
+            sh = max( sh, smoothstep( 0.03, 0.12, t - u - textureGrad( roughnessMap, fuv + ls * u, gx, gy ).b ) );
+          }
+          facSun = 1.0 - sh * relief;
+        }
+        // and the soft corner under the head of the opening
+        float up = textureGrad( roughnessMap, fuv + vec2( 0.0, 0.16 * uRepY ), gx, gy ).b;
+        facAO = 1.0 - 0.4 * relief * smoothstep( 0.1, 0.4, t - up );
+      }
+    }
     facUv = fuv;
-    vec4 sampledDiffuseColor = textureGrad( map, fuv, dFdx( vMapUv ), dFdy( vMapUv ) );
+    vec4 sampledDiffuseColor = textureGrad( map, fuv, gx, gy );
     diffuseColor *= sampledDiffuseColor;
-    if (vGround > -1e4 && vWp.y < vGround + 0.5) {
+    // Masonry: courses, joints and brick-to-brick colour at real size, on bare wall only (not trim, frame or glass).
+    vec4 fsp = textureGrad( roughnessMap, fuv, gx, gy );
+    // (tested a few cm to either side too: the blurred edge between trim and frame passes through the wall's depth)
+    vec2 e = vec2( 0.04 ) * rep;
+    vec3 fb = vec3( fsp.b, textureGrad( roughnessMap, fuv + e, gx, gy ).b, textureGrad( roughnessMap, fuv - e, gx, gy ).b );
+    vec3 fw = smoothstep( 0.06, 0.14, fb ) * ( 1.0 - smoothstep( 0.22, 0.34, fb ) );
+    facWall = min( fw.x, min( fw.y, fw.z ) );
+    if ( vGround > -1e4 && vGround < 9e3 && vWp.y < vGround + 0.5 ) facWall = 0.0;
+    facDet = texture2D( uDet, vec2( vRawU, vWp.y ) / uDetM );
+    float dk = uDetK.x * facWall;
+    diffuseColor.rgb *= 1.0 + ( facDet.b - 0.5 ) * uDetK.y * dk;
+    diffuseColor.rgb = mix( diffuseColor.rgb, uMortar, facDet.a * dk * 0.85 );
+    // Weathering on everything but glass: broad tone drift, rain streaks, soot and damp toward the ground.
+    vec2 wm = vec2( vRawU, vWp.y );
+    float wn = facNoise( wm * 0.22 ) * 0.6 + facNoise( wm * vec2( 1.7, 0.16 ) ) * 0.4;
+    float wk = ( 1.0 - fsp.r ) * ( uDetK.x > 0.5 ? 1.0 : 0.6 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.5, 0.2 ) ) ), 0.16 * wk );
+    diffuseColor.rgb *= 1.0 + ( wn - 0.5 ) * 0.3 * wk;
+    if ( vGround > -1e4 && vGround < 9e3 ) diffuseColor.rgb *= 1.0 - 0.22 * wk * ( 1.0 - smoothstep( 0.4, 2.6, vWp.y - vGround + wn * 1.2 ) );
+    diffuseColor.rgb *= facAO;
+    if (vGround > -1e4 && vGround < 9e3 && vWp.y < vGround + 0.5) {
       // plinth: smooth cast stone, a shadowed drip line on top
       float n = fract(sin(dot(floor(vWp.xz * 2.0 + vWp.y * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
       vec3 pc = vec3(0.34, 0.32, 0.29) * (0.93 + 0.07 * n);
@@ -101,9 +199,23 @@ const FACADE_SPEC = `
 `;
 // scene.environmentIntensity is tuned for diffuse fill (~0.5 by day); a window reflects the sky at full strength
 const FACADE_SPEC_LIGHT = `  radiance *= 1.0 + 1.2 * facGlass;`;
+const FACADE_NORMAL = /* glsl */ `
+  {
+    vec2 nd = ( facDet.rg * 2.0 - 1.0 ) * uDetK.x * uDetK.z * facWall;
+    normal = normalize( normal + ( viewMatrix * vec4( facT * nd.x + vec3( 0.0, nd.y, 0.0 ), 0.0 ) ).xyz );
+  }`;
+const FACADE_SUN = `  reflectedLight.directDiffuse *= facSun;
+  reflectedLight.directSpecular *= facSun;`;
 
 function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
-  const fu = fac ? { uFloorH: { value: fac.floorH }, uRepY: { value: 1 / (fac.floorH * fac.floors) }, uSolid: { value: new THREE.Vector2(...SOLID[fac.kind]) } } : null;
+  const ms = fac ? MASONRY[fac.kind] : undefined, det = fac ? wallDetail(ms?.det ?? "brick") : null;
+  const fu = fac && det
+    ? {
+        uFloorH: { value: fac.floorH }, uRepY: { value: 1 / (fac.floorH * fac.floors) }, uRepX: { value: 1 / (fac.bayW * fac.bays) }, uSolid: { value: new THREE.Vector2(...SOLID[fac.kind]) },
+        uDet: { value: det.tex }, uDetM: { value: new THREE.Vector2(...det.meters) }, uMortar: { value: new THREE.Color(ms?.mortar ?? "#888888") },
+        uDetK: { value: new THREE.Vector3(ms ? 1 : 0, ms?.tone ?? 0, ms?.bump ?? 0) }, uSunDir: ENV.sunDir,
+      }
+    : null;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uSnow = snowUniform;
     if (fu) Object.assign(sh.uniforms, fu);
@@ -114,7 +226,9 @@ function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + FACADE_FRAG_HEAD)
         .replace("#include <map_fragment>", FACADE_MAP)
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - facMask;")
+        .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance *= textureGrad( emissiveMap, facUv, dFdx( vMapUv ), dFdy( vMapUv ) ).rgb * ( 1.0 - facMask );")
+        .replace("#include <normal_fragment_maps>", FACADE_NORMAL)
+        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n" + FACADE_SUN)
         .replace("#include <roughnessmap_fragment>", FACADE_SPEC)
         .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n" + FACADE_SPEC_LIGHT);
     sh.fragmentShader = sh.fragmentShader
@@ -159,10 +273,10 @@ export function makeMats(): Mats {
   const at = windowAtlas();
   m.window = new THREE.MeshStandardMaterial({ map: at.map, emissiveMap: at.emissive, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughness: 0.3, metalness: 0.1 });
   glow.push(m.window);
-  m.ashlar = new THREE.MeshStandardMaterial({ map: ashlarTex(), vertexColors: true, roughness: 0.82 });
+  m.ashlar = new THREE.MeshStandardMaterial({ map: ashlarTex(), bumpMap: ashlarTex(), bumpScale: 1.5, vertexColors: true, roughness: 0.82 });
   m.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   m.roofFlat = new THREE.MeshStandardMaterial({ map: roofFlatTex(), vertexColors: true, roughness: 0.95 });
-  m.slate = new THREE.MeshStandardMaterial({ map: slateTex(), vertexColors: true, roughness: 0.75 });
+  m.slate = new THREE.MeshStandardMaterial({ map: slateTex(), bumpMap: slateTex(), bumpScale: 1.5, vertexColors: true, roughness: 0.75 });
   m.seam = new THREE.MeshStandardMaterial({ map: seamTex(), vertexColors: true, roughness: 0.55, metalness: 0.2 });
   // Stainless steel without an env map: the shine is baked into vertex colors (see steelColor), plus a tight highlight.
   m.steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.12, side: THREE.DoubleSide });

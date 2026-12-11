@@ -3,9 +3,9 @@
 import * as THREE from "three";
 import type { Building, BuildingStyle, Buildings, Collider, Quality, World, XZ } from "./contracts";
 import { buildFeatures, nameSign, type DoorSpot } from "./buildings-features";
-import { Geo } from "./buildings-geo";
-import { band, cap, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
-import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea } from "./buildings-shape";
+import { Frame, Geo } from "./buildings-geo";
+import { band, cap, FACADES, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
+import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea, wings, type OBB, type Wing } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
@@ -30,18 +30,19 @@ const TINTS: Record<FacadeKind, string[]> = {
   buff: ["#ffffff", "#f6ece0"],
   limestone: ["#ffffff", "#f4efe4"],
   modbrick: ["#ffffff", "#f0dccf", "#e6d0c4"],
+  greystone: ["#ffffff", "#f4f2ee"],
   ...NORTH_TINTS,
 };
 const TRIM: Partial<Record<FacadeKind, string>> = {
   brick: "#d9d0be", dorm: "#d4cbb9", stone: "#cdbd9c", modern: "#8e959c", glass: "#9aa3aa", concrete: "#b9b4aa", house: "#f2efe8", garage: "#a8a49b",
-  gothic: "#e2d6bc", georgian: "#ece6d8", midcentury: "#d8d0c0", buff: "#d9d2c4", limestone: "#d8cdb6", modbrick: "#5b6168",
+  gothic: "#e2d6bc", georgian: "#ece6d8", midcentury: "#d8d0c0", buff: "#d9d2c4", limestone: "#d8cdb6", modbrick: "#5b6168", greystone: "#c9c5bb",
   ...NORTH_TRIM,
 };
-const MASONRY = new Set<FacadeKind>(["brick", "stone", "dorm", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick", ...NORTH_FACADES]);
+const MASONRY = new Set<FacadeKind>(["brick", "stone", "dorm", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick", "greystone", ...NORTH_FACADES]);
 // Real-building style family (Building.style, from scripts/campus-buildings.mjs) -> facade texture.
 const STYLE_FACADE: Record<BuildingStyle, FacadeKind> = {
   gothic: "gothic", stone: "stone", limestone: "limestone", georgian: "georgian", midcentury: "midcentury", buff: "buff", modbrick: "modbrick", glass: "glass", modern: "modern", concrete: "concrete",
-  precast: "precast", ribbed: "ribbed", punched: "punched", warehouse: "warehouse",
+  precast: "precast", ribbed: "ribbed", punched: "punched", warehouse: "warehouse", greystone: "greystone",
 };
 
 // Facade overrides for named CWRU buildings the generic path renders (real materials).
@@ -136,12 +137,22 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   let roofTop = top;
   const pitched = (b.roof === "gable" || b.roof === "hip") && fk !== "glass" && fk !== "garage";
   const onObb = pitched && fill > 0.8 && outer.length <= 12;
+  // L/T/H-shaped and bent pitched buildings: one ridge per wing, all at the widest wing's slope
+  const split = pitched && !onObb ? wings(outer, holes) : null;
+  const ws = split && split.cover > 0.78 ? split.wings : [];
   if (onObb) {
     // Pitched roof on the oriented rectangle.
     const rh = b.roofHeight ?? Math.min(ob.W * 0.42, 9);
     roofTop = top + rh;
     pitchedRoof(k, ob, top, rh, b.roof === "hip", fk === "house" ? r() < 0.5 ? "#4b4f57" : "#5d4a3e" : b.style ? slateTint(fk) : "#3f434a", g.setCol(wallCol), fac, vBase, uOff, vs);
     cap(k.g.plain.setCol("#3a3a3a"), outer, holes, top - 0.05);
+  } else if (ws.length) {
+    const wMax = Math.max(...ws.map((w) => w.W));
+    const rh = b.roofHeight ?? Math.min(wMax * 0.42, 9);
+    roofTop = top + rh;
+    const col = fk === "house" ? (r() < 0.5 ? "#4b4f57" : "#5d4a3e") : b.style ? slateTint(fk) : "#3f434a";
+    for (const w of ws) pitchedRoof(k, w, top, (rh * w.W) / wMax, b.roof === "hip", col, g.setCol(wallCol), fac, vBase, uOff, vs, w, w.W > 6.5 && b.features?.includes("coping") ? trim : undefined);
+    cap(k.g.roofFlat.setCol("#8d8a86"), outer, holes, top - 0.05);
   } else if (pitched || b.roof === "hip") {
     // Complex footprint: mansard (sloped band up to an inset flat top).
     const d = Math.min(ob.W * 0.28, 3.5);
@@ -205,7 +216,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const door = H >= 6 && fk !== "garage" ? entrance(k, outer, lo, fk, r, b.name, b.id) : undefined;
   // Real campus buildings: towers, crenels, cupolas, porches... and a name sign over the door.
   if (b.style) {
-    roofTop = buildFeatures({ k, b, fk, wallCol, trim, outer, ob, lo, top, roofTop, pitched: onObb, r, door });
+    roofTop = buildFeatures({ k, b, vBase, vs, fk, wallCol, trim, outer, ob, lo, top, roofTop, pitched: onObb || ws.length > 0, ridge: ws[0] ?? ob, r, door });
     if (door) nameSign(k, b, door, top, fk);
   }
 
@@ -253,32 +264,60 @@ function flatRoof(k: Kit, outer: XZ[], holes: XZ[][], top: number, trim: string,
   }
 }
 
-// Gable or hip roof over an oriented rectangle, with overhang. Gable ends are wall-colored.
-function pitchedRoof(k: Kit, ob: ReturnType<typeof obb>, top: number, rh: number, hip: boolean, roofCol: string, wallG: Geo, fac: ReturnType<typeof facadeTex>, vBase: number, uOff: number, vs = 1) {
+// Gable or hip roof over an oriented rectangle, with overhang. Gable ends are wall-colored. A wing's buried end
+// (wing.wallA / wallB false) gets a plain gable inside the roof it runs into. coping: stone parapet on the gable ends.
+function pitchedRoof(k: Kit, ob: OBB, top: number, rh: number, hip: boolean, roofCol: string, wallG: Geo, fac: ReturnType<typeof facadeTex>, vBase: number, uOff: number, vs = 1, wing?: Wing, coping?: string) {
   const c = Math.cos(ob.yaw), s = Math.sin(ob.yaw);
   const P = (lx: number, ly: number, lz: number): [number, number, number] => [ob.cx + lx * c + lz * s, ly, ob.cz - lx * s + lz * c];
   const L = ob.L / 2, W = ob.W / 2, ov = 0.45;
   const sg = k.g.slate.setCol(roofCol === "#3f434a" ? "#ffffff" : roofCol);
   const yE = top - ov * (rh / W);
-  const ridge = hip ? Math.max(0, L - W) : L + ov;
+  // per end: how far the eave and the ridge reach
+  const end = (sx: number) => {
+    const wall = !wing || (sx > 0 ? wing.wallA : wing.wallB);
+    const h = hip && wall;
+    return { wall, hip: h, eave: sx * (wall && !(coping && !h) ? L + ov : L), ridge: sx * (h ? Math.max(0, L - W) : wall && !coping ? L + ov : L) };
+  };
+  const A = end(1), B = end(-1);
   const slope = Math.hypot(W + ov, rh);
   for (const sz of [1, -1]) {
-    const uv = [0, 0, 2 * (L + ov), 0, L + ov + ridge, slope, L + ov - ridge, slope];
-    sg.quadOut(P(-L - ov, yE, sz * (W + ov)), P(L + ov, yE, sz * (W + ov)), P(ridge, top + rh, 0), P(-ridge, top + rh, 0), sz * s, 1, sz * c, uv);
+    const uv = [0, 0, A.eave - B.eave, 0, A.ridge - B.eave, slope, B.ridge - B.eave, slope];
+    sg.quadOut(P(B.eave, yE, sz * (W + ov)), P(A.eave, yE, sz * (W + ov)), P(A.ridge, top + rh, 0), P(B.ridge, top + rh, 0), sz * s, 1, sz * c, uv);
     // soffit under the overhang
-    k.g.plain.setCol("#5b5550").quadOut(P(-L - ov, yE, sz * (W + ov)), P(L + ov, yE, sz * (W + ov)), P(L + ov, top, sz * W), P(-L - ov, top, sz * W), 0, -1, 0);
+    k.g.plain.setCol("#5b5550").quadOut(P(B.eave, yE, sz * (W + ov)), P(A.eave, yE, sz * (W + ov)), P(A.eave, top, sz * W), P(B.eave, top, sz * W), 0, -1, 0);
     sg.setCol(roofCol === "#3f434a" ? "#ffffff" : roofCol);
   }
-  for (const sx of [1, -1]) {
+  for (const [sx, e] of [[1, A], [-1, B]] as const) {
     const ox = sx * c, oz = -sx * s;
-    if (hip) {
-      sg.triOut(P(sx * (L + ov), yE, W + ov), P(sx * (L + ov), yE, -W - ov), P(sx * ridge, top + rh, 0), ox, 1, oz, [0, 0, 2 * (W + ov), 0, W + ov, slope]);
-    } else {
-      const u0 = uOff, u1 = uOff + Math.round(ob.W / fac.bayW) * fac.bayW;
-      wallG.triOut(P(sx * L, top, W), P(sx * L, top, -W), P(sx * L, top + rh, 0), ox, 0, oz, [u0, (top - vBase) * vs, u1, (top - vBase) * vs, (u0 + u1) / 2, (top + rh - vBase) * vs]);
+    if (e.hip) {
+      sg.triOut(P(sx * (L + ov), yE, W + ov), P(sx * (L + ov), yE, -W - ov), P(e.ridge, top + rh, 0), ox, 1, oz, [0, 0, 2 * (W + ov), 0, W + ov, slope]);
+      continue;
+    }
+    const u0 = uOff, u1 = uOff + ob.W;
+    wallG.groundFn = GABLE_SOLID; // plain masonry: no stretched window rows across the triangle
+    wallG.triOut(P(sx * L, top, W), P(sx * L, top, -W), P(sx * L, top + rh, 0), ox, 0, oz, [u0, (top - vBase) * vs, u1, (top - vBase) * vs, (u0 + u1) / 2, (top + rh - vBase) * vs]);
+    wallG.groundFn = null;
+    if (!e.wall) continue;
+    const F = new Frame(ob.cx, 0, ob.cz, ob.yaw);
+    if (ob.W > 8 && rh > 2.6) F.box(k.g.dark.setCol("#27303a"), sx * (L + 0.02), top + rh * 0.2, 0, 0.06, Math.min(1.7, rh * 0.36), Math.min(1.5, W * 0.22));
+    if (!coping) continue;
+    // a raised stone parapet up both rakes, a little proud of the wall and the slates
+    const g = k.g.ashlar.setCol(coping), t = 0.4;
+    const x0 = sx * (L + 0.14), x1 = sx * (L - 0.4);
+    for (const sz of [1, -1]) {
+      const lo0 = P(x0, top - t * 1.1, sz * (W + 0.5)), lo1 = P(x1, top - t * 1.1, sz * (W + 0.5));
+      const hi0 = P(x0, top + t * 0.9, sz * (W + 0.5)), hi1 = P(x1, top + t * 0.9, sz * (W + 0.5));
+      const rl0 = P(x0, top + rh - t * 0.9, 0);
+      const rh0 = P(x0, top + rh + t * 1.5, 0), rh1 = P(x1, top + rh + t * 1.5, 0), rb1 = P(x1, top + rh - t, 0);
+      g.quadOut(lo0, rl0, rh0, hi0, ox, 0, oz);
+      g.quadOut(lo1, rb1, rh1, hi1, -ox, 0, -oz);
+      g.quadOut(hi0, rh0, rh1, hi1, 0, 1, 0);
+      g.quadOut(lo0, hi0, hi1, lo1, sz * s, 0, sz * c);
+      g.quadOut(lo0, lo1, rb1, rl0, 0, -1, 0);
     }
   }
 }
+const GABLE_SOLID = () => 1e4;
 
 // A recessed dark door with a stone surround and a little canopy. The door goes on a long wall where the ground
 // right outside is low and level (and ideally a path passes), its sill just above that ground; where the ground
@@ -363,7 +402,8 @@ function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => numb
 
 // ------------------------------------------------------------------------------------------------
 
-export function createBuildings(scene: THREE.Scene, world: World, quality: Quality): Buildings {
+/** Builds in steps (drive it with runSteps / drain from loading.ts); yields the finished group at the end. */
+export function* createBuildings(scene: THREE.Scene, world: World, quality: Quality): Generator<THREE.Object3D | void, Buildings, void> {
   const group = new THREE.Group();
   group.name = "buildings";
   const kit = newKit(world, quality);
@@ -379,6 +419,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
   const heroIds = new Set([...heroFor.values()].map((b) => b.id));
   for (const b of world.data.buildings) {
     if (heroIds.has(b.id)) continue;
+    yield;
     try {
       buildGeneric(kit, b);
     } catch (e) {
@@ -386,6 +427,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
     }
   }
   for (const b of heroFor.values()) {
+    yield;
     try {
       if (MASSING_LANDMARKS.has(b.landmark!)) buildMassingLandmark(kit, b);
       else buildLandmark(kit, b);
@@ -394,6 +436,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
       buildGeneric(kit, b);
     }
   }
+  yield;
   try {
     buildStreetDetails(kit);
   } catch (e) {
@@ -401,11 +444,18 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
   }
 
   setWallGround(null);
+  yield;
+  for (const k of MAT_KEYS) {
+    if ((FACADES as string[]).includes(k)) facadeTex(k as FacadeKind); // paint each facade in its own step
+    yield;
+  }
   const mats = makeMats();
+  yield;
   const meshes: THREE.Mesh[] = [];
   for (const key of MAT_KEYS) {
     const geo = kit.g[key];
     if (!geo.count) continue;
+    yield;
     const mesh = new THREE.Mesh(geo.build(), mats.m[key]);
     mesh.name = "bld-" + key;
     mesh.castShadow = key !== "window";
@@ -441,6 +491,7 @@ export function createBuildings(scene: THREE.Scene, world: World, quality: Quali
 
   world.addColliders(kit.colliders);
   group.userData.doors = kit.doors; // dev audits read door sills from the scene graph
+  yield group;
   scene.add(group);
 
   let lastNight = -1;

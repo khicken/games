@@ -30,7 +30,7 @@ export function SettingsBody({ prefs, auto, onChange, device, keys }: { prefs: P
           { v: "ultra", label: "Ultra", hint: "Needs a strong desktop GPU" },
         ]}
       />
-      {q === "ultra" && <p className="lbl -mt-[1rem] text-[.54rem] text-orange">Ultra needs a strong desktop GPU</p>}
+      {q === "ultra" && <p className="lbl -mt-[1rem] text-[.76rem] text-orange">Ultra needs a strong desktop GPU</p>}
       <Slider label="Volume" value={prefs.volume} min={0} max={1} step={0.01} fmt={(v) => `${Math.round(v * 100)}%`} onChange={(v) => onChange({ volume: v })} />
       <Slider label="Look sensitivity" value={prefs.sens} min={0.2} max={3} step={0.05} fmt={(v) => `${v.toFixed(2)}×`} onChange={(v) => onChange({ sens: v })} />
       <Toggle label="Invert look" on={prefs.invertY} onChange={(v) => onChange({ invertY: v })} />
@@ -53,9 +53,9 @@ export function InviteBody() {
   const link = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "";
   return (
     <div className="flex flex-col gap-[1.1rem] px-[1.5rem] pt-[.8rem] pb-[1.5rem]">
-      <p className="text-[.88rem] leading-relaxed font-light text-white/75">Everyone plays on the same campus. Send friends the link and meet up anywhere on the map.</p>
+      <p className="text-[.88rem] leading-relaxed text-white/75">Everyone plays on the same campus. Send friends the link and meet up anywhere on the map.</p>
       <div className="flex items-center gap-[.6rem]">
-        <div className="min-w-0 flex-1 truncate rounded-full border border-white/10 px-[1rem] py-[.6rem] font-mono text-[.72rem] text-white/60">{link}</div>
+        <div className="min-w-0 flex-1 truncate rounded-full border border-white/10 px-[1rem] py-[.6rem] font-mono text-[.90rem] text-white/60">{link}</div>
         <Btn
           size="sm"
           variant="primary"
@@ -81,17 +81,17 @@ function ProgressBody({ hud }: { hud: HudState }) {
       <div>
         <div className="flex items-end justify-between gap-[1rem]">
           <div>
-            <div className="font-display text-[2.4rem] leading-none font-normal tracking-[.01em]">Level {p.level}</div>
-            <div className="lbl mt-[.5rem] text-[.6rem] text-sky/85">{p.title}</div>
+            <div className="font-display text-[2.4rem] leading-none ">Level {p.level}</div>
+            <div className="lbl mt-[.5rem] text-[.83rem] text-sky/85">{p.title}</div>
           </div>
-          <div className="lbl flex items-center gap-[.4rem] text-[.62rem] text-white/80" title="CaseCash">
+          <div className="lbl flex items-center gap-[.4rem] text-[.86rem] text-white/80" title="CaseCash">
             <ICoin className="text-[.9rem] text-orange" /> {p.coins} CaseCash
           </div>
         </div>
-        <div className="mt-[1rem] h-[2px] overflow-hidden rounded-full bg-white/12">
-          <div className="h-full rounded-full bg-sky transition-[width] duration-700" style={{ width: `${pct * 100}%` }} />
+        <div className="mt-[1rem] h-[.45rem] overflow-hidden bg-white/12">
+          <div className="dawn h-full transition-[width] duration-700" style={{ width: `${pct * 100}%` }} />
         </div>
-        <div className="lbl mt-[.5rem] flex justify-between text-[.52rem] text-white/45">
+        <div className="lbl mt-[.5rem] flex justify-between text-[.76rem] text-white/45">
           <span>
             {Math.floor(p.xp)} / {need} XP
           </span>
@@ -105,11 +105,11 @@ function ProgressBody({ hud }: { hud: HudState }) {
             <div className="flex items-start gap-[.6rem]">
               <span className="mt-[.5rem] h-[.4rem] w-[.4rem] shrink-0 rotate-45 bg-orange" />
               <div className="min-w-0 flex-1">
-                <div className="font-display text-[1.15rem] leading-snug font-normal tracking-[.04em]">{q.title}</div>
-                <div className="mt-[.3rem] text-[.84rem] leading-relaxed font-light text-white/65">{q.detail}</div>
+                <div className="font-display text-[1.15rem] leading-snug ">{q.title}</div>
+                <div className="mt-[.3rem] text-[.84rem] leading-relaxed text-white/65">{q.detail}</div>
               </div>
             </div>
-            <div className="lbl mt-[.8rem] flex gap-[1.2rem] pl-[1rem] text-[.54rem] text-white/50">
+            <div className="lbl mt-[.8rem] flex gap-[1.2rem] pl-[1rem] text-[.76rem] text-white/50">
               <span className="text-sky/85">+{q.xp} XP</span>
               {q.progress && (
                 <span>
@@ -120,10 +120,10 @@ function ProgressBody({ hud }: { hud: HudState }) {
             </div>
           </div>
         ) : (
-          <p className="mt-[.6rem] text-[.85rem] font-light text-white/55">No quest right now. Explore campus.</p>
+          <p className="mt-[.6rem] text-[.85rem] text-white/55">No quest right now. Explore campus.</p>
         )}
       </div>
-      {p.done.length > 0 && <div className="lbl text-[.52rem] text-white/40">{p.done.length} quests done</div>}
+      {p.done.length > 0 && <div className="lbl text-[.76rem] text-white/40">{p.done.length} quests done</div>}
     </div>
   );
 }
@@ -157,9 +157,9 @@ export function PauseMenu({
   const [page, setPage] = useState<Page>("you");
   return (
     <div className="cwru-fade absolute inset-0 z-40 grid place-items-center bg-navy/30 p-[1rem] backdrop-blur-[2px]" onPointerDown={(e) => e.target === e.currentTarget && onResume()}>
-      <div className="glass cwru-pop flex max-h-full w-full max-w-[50rem] overflow-hidden rounded-[1.4rem] max-sm:flex-col">
-        <nav className="flex w-[17rem] shrink-0 flex-col border-r border-white/10 p-[1.2rem] max-sm:w-full max-sm:border-r-0 max-sm:border-b max-sm:p-[.8rem]">
-          <div className="lbl px-[.9rem] pt-[.3rem] pb-[1rem] text-[.64rem] text-white/55 max-sm:hidden">Paused</div>
+      <div className="glass cwru-pop flex max-h-full w-full max-w-[52rem] overflow-hidden rounded-tr-[3rem] max-sm:flex-col">
+        <nav className="band flex w-[17rem] shrink-0 flex-col p-[1.2rem] max-sm:w-full max-sm:p-[.8rem]">
+          <div className="px-[1rem] pt-[.3rem] pb-[1rem] font-display text-[2rem] leading-none max-sm:hidden">Paused</div>
           <div className="flex flex-col gap-[.15rem] max-sm:grid max-sm:grid-cols-3 max-sm:gap-[.3rem]">
             <Row primary onClick={onResume}>
               Resume
@@ -183,9 +183,9 @@ export function PauseMenu({
         </nav>
         <div className="cwru-scroll min-h-0 min-w-0 flex-1 overflow-y-auto sm:max-h-[min(38rem,calc(100vh-2rem))]">
           <div className="flex items-center justify-between px-[1.5rem] pt-[1.4rem]">
-            <Lbl className="text-white/80">{page === "you" ? "Progress" : page === "settings" ? "Settings" : "Invite friends"}</Lbl>
+            <Lbl className="font-display text-[1.9rem] leading-none text-white">{page === "you" ? "Progress" : page === "settings" ? "Settings" : "Invite friends"}</Lbl>
             {page !== "you" && (
-              <button type="button" onClick={() => (click(), setPage("you"))} className="lbl cursor-pointer text-[.56rem] text-white/45 hover:text-white">
+              <button type="button" onClick={() => (click(), setPage("you"))} className="lbl cursor-pointer text-[.77rem] text-white/45 hover:text-white">
                 Back
               </button>
             )}
@@ -211,14 +211,14 @@ function Row({ children, onClick, primary, danger, active, hint }: { children: R
         onClick();
       }}
       className={cx(
-        "lbl flex h-[2.7rem] cursor-pointer items-center justify-between rounded-full border px-[1rem] text-left text-[.64rem] transition max-sm:h-[2.4rem] max-sm:justify-center max-sm:px-[.4rem] max-sm:text-[.54rem] max-sm:tracking-[.14em]",
+        "lbl flex h-[2.7rem] cursor-pointer items-center justify-between border-l-[.22rem] px-[1rem] text-left text-[1rem] transition max-sm:h-[2.4rem] max-sm:justify-center max-sm:px-[.4rem] max-sm:text-[.76rem] max-sm:",
         primary
-          ? "border-white/35 bg-[linear-gradient(180deg,rgb(255_255_255/.18),rgb(166_210_230/.08))] text-white shadow-[inset_0_1px_0_rgb(255_255_255/.2)] hover:border-white/55"
+          ? "border-[#ff9239] bg-white/14 text-white"
           : active
-            ? "border-white/25 bg-white/10 text-white"
+            ? "border-sky bg-white/10 text-white"
             : danger
-              ? "border-transparent text-white/60 hover:border-copper/40 hover:bg-copper/12 hover:text-white"
-              : "border-transparent text-white/72 hover:border-white/16 hover:bg-white/7 hover:text-white",
+              ? "border-transparent text-white/60 hover:border-copper hover:bg-white/8 hover:text-white"
+              : "border-transparent text-white/72 hover:border-sky hover:bg-white/8 hover:text-white",
       )}
     >
       <span>{children}</span>

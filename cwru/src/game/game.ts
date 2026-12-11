@@ -6,7 +6,6 @@ import * as THREE from "three";
 import { hudEvent } from "../ui/toasts";
 import { createAudio } from "./audio";
 import { createAvatar, type AvatarX } from "./avatar";
-import { createBuildings } from "./buildings";
 import { createCameraRig } from "./camera";
 import type {
   ActivityCmd,
@@ -38,9 +37,10 @@ import { createDash, fmtTime } from "./life-dash";
 import { createTag } from "./life-tag";
 import { cleanChat, createNet, type NetPlus } from "./net";
 import { createPlayer } from "./player";
-import { createRender } from "./render";
 import { ENV } from "./render-env";
-import { createWorld } from "./world";
+import { detectQuality, loadPrefs } from "../ui/prefs";
+import { pause, runSteps, setLoad } from "./loading";
+import { acquireStage, hide, stageReady, warm } from "./stage";
 
 const HUD_MS = 100;
 const BUBBLE_MS = 6000;
@@ -120,19 +120,12 @@ function skyOverrides(): { hours: number | null; weather: Weather | null } {
   return { hours, weather };
 }
 
-function makeCanvas(host: HTMLElement) {
-  const canvas = document.createElement("canvas");
-  canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none";
-  canvas.tabIndex = 0;
-  host.appendChild(canvas);
-  return canvas;
-}
-
+const lookKeys = new WeakMap<AvatarLook, string>();
 function lookKey(l: AvatarLook) {
-  return JSON.stringify(l);
+  let k = lookKeys.get(l);
+  if (!k) lookKeys.set(l, (k = JSON.stringify(l)));
+  return k;
 }
-
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------------------------------------
 // Title backdrop: the real campus, filmed. Slow orbits around hero landmarks with a caption for each, cuts through
@@ -181,12 +174,16 @@ const FADE = 0.75; // seconds each way
 const SHOWCASE_SPOT = { x: -6, z: -30 }; // Case Quad lawn, Adelbert Hall behind
 
 export async function startBackdrop(host: HTMLElement): Promise<Backdrop> {
-  const canvas = makeCanvas(host);
-  const quality: Quality = window.innerWidth < 900 ? "low" : "medium";
-  const render = createRender(canvas, quality);
-  await nextFrame();
-  const world = createWorld(render.scene, CAMPUS, quality);
-  const buildings = createBuildings(render.scene, world, quality) as ReturnType<typeof createBuildings> & { setSnow?(s: number): void };
+  // the same preset the game will use, so Play continues on this very campus
+  const quality: Quality = loadPrefs().quality ?? detectQuality();
+  const { stage, release } = await acquireStage(host, quality, false);
+  const { canvas, render, world, buildings } = stage;
+  const me = {};
+  stage.reset();
+  stage.moveTo(host);
+  stage.owner = me;
+  canvas.style.opacity = "0"; // the loop fades in
+  if (!starting) setLoad(1, "Ready", true);
   const o = skyOverrides();
   render.setTime(o.hours ?? clevelandHours());
   const sky = seasonalSky();
@@ -196,6 +193,7 @@ export async function startBackdrop(host: HTMLElement): Promise<Backdrop> {
   });
 
   const resize = () => {
+    if (stage.owner !== me) return;
     const w = host.clientWidth || window.innerWidth;
     const h = host.clientHeight || window.innerHeight;
     render.resize(w, h);
@@ -227,7 +225,10 @@ export async function startBackdrop(host: HTMLElement): Promise<Backdrop> {
   let raf = 0;
   let last = performance.now();
   const loop = () => {
+    if (stage.owner !== me) return; // the game has taken the stage
     raf = requestAnimationFrame(loop);
+    // behind the loading card: a few frames a second are plenty, the time goes to loading
+    if (starting && performance.now() - last < 250) return;
     const now = performance.now();
     const dt = Math.min(1 / 30, (now - last) / 1000);
     last = now;
@@ -320,10 +321,8 @@ export async function startBackdrop(host: HTMLElement): Promise<Backdrop> {
         render.scene.remove(av.root);
         av.dispose();
       }
-      buildings.dispose();
-      world.dispose();
-      render.dispose();
-      canvas.remove();
+      if (stage.owner === me) stage.owner = null;
+      release();
     },
   };
 }
@@ -334,31 +333,48 @@ export async function startBackdrop(host: HTMLElement): Promise<Backdrop> {
 
 type Remote = { avatar: AvatarX; key: string; bubble: string | null; bubbleAt: number; emote: EmoteId | null; emoteAt: number };
 
+let starting = 0; // games being started: their progress is the one to show
+
 export async function startGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
-  const canvas = makeCanvas(host);
-  let quality = opts.quality;
-  const render = createRender(canvas, quality);
-  await nextFrame();
-  const world = createWorld(render.scene, CAMPUS, quality);
-  await nextFrame();
-  const buildings = createBuildings(render.scene, world, quality) as ReturnType<typeof createBuildings> & { setSnow?(s: number): void };
-  await nextFrame();
+  starting++;
+  try {
+    return await openGame(host, opts);
+  } finally {
+    starting--;
+  }
+}
+
+async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
+  // usually the campus is already standing behind the menu: then only the player and campus life are left to add
+  if (stageReady(opts.quality)) setLoad(0.8, "Finding your spot", false, true);
+  const { stage, release } = await acquireStage(host, opts.quality, true);
+  setLoad(0.8, "Finding your spot");
+  const { canvas, render, world, buildings } = stage;
+  const me = {};
+  const standing = new Set(render.scene.children); // everything else in the scene is this session's
+  await pause();
 
   const labels = createLabels(host);
   const audio = createAudio();
   const input = createInput(canvas);
   const player = createPlayer(render.scene, world, opts.look);
   const cam = createCameraRig(render.camera, world);
-  const life = createLife(render.scene, world, player, (look) => createAvatar(look));
+  // what this session adds stays out of sight until it is compiled and uploaded (see the end of this function)
+  const hidden: ReturnType<typeof hide> = [];
+  const tuck = () => void hidden.push(...hide(render.scene.children.filter((c) => !standing.has(c))));
+  const life = await runSteps(createLife(render.scene, world, player, (look) => createAvatar(look)), tuck);
   render.scene.add(life.group);
+  tuck();
+  await pause();
 
   let name = opts.name;
   let look = opts.look;
   // Case sign-in: the badge flag goes on the wire (never the email); caseCard false = a guest, public buildings only
   let verified = !!opts.verified;
   let caseCard = opts.caseCard !== false;
-  const net: NetPlus | null = opts.offline ? null : createNet({ name, look, room: opts.room, verified });
+  const net: NetPlus | null = opts.offline ? null : createNet({ name, look, testWorld: opts.testWorld, verified });
   if (net) life.setSelfId(net.selfId);
+  await pause();
 
   // Activities: bike, Spartan Dash, tag, nearby chat
   const bikes = createBikes(render.scene, world, player);
@@ -371,6 +387,8 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
   } catch {
     rideTipDone = false;
   }
+  tuck();
+  await pause();
   const dash = createDash(render.scene, world, player);
   const tag = createTag(render.scene, () => net?.selfId ?? "", net ? (e) => net.send(e) : null, player);
   // Building interiors: walk in through a door (interiors.ts)
@@ -560,11 +578,11 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
 
   // Resize
   const resize = () => {
+    if (stage.owner !== me) return; // not on screen yet
     const w = host.clientWidth || window.innerWidth;
     const h = host.clientHeight || window.innerHeight;
     render.resize(w, h);
   };
-  resize();
   const ro = new ResizeObserver(resize);
   ro.observe(host);
 
@@ -640,7 +658,6 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       input.setEnabled(!on && !typing);
     },
     setQuality(q: Quality) {
-      quality = q;
       render.setQuality(q);
     },
     setVolume(v: number) {
@@ -717,10 +734,12 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       input.dispose();
       labels.dispose();
       audio.dispose();
-      buildings.dispose();
-      world.dispose();
-      render.dispose();
-      canvas.remove();
+      if (stage.owner === me) {
+        stage.owner = null;
+        stage.reset();
+      }
+      host.style.transition = host.style.opacity = "";
+      release();
       if (process.env.NODE_ENV !== "production") delete (window as unknown as { __cwru?: unknown }).__cwru;
     },
   };
@@ -738,6 +757,7 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
     if (disposed) return;
     raf = requestAnimationFrame(loop);
     const now = performance.now();
+    render.pace(now - last);
     const dt = Math.min(1 / 30, Math.max(0, (now - last) / 1000));
     last = now;
 
@@ -1002,7 +1022,6 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
         act,
         zone: interiors.title ?? zoneName,
         online: net ? net.online() : 1,
-        room: net ? net.room : "offline",
         status: net ? net.status : "offline",
         prompt: dp ? { key: k, label: dp } : player.riding ? null : ip ? { key: k, label: ip } : life.prompt(),
         quest,
@@ -1022,7 +1041,24 @@ export async function startGame(host: HTMLElement, opts: GameOptions): Promise<G
       });
     }
   };
+
+  // Compile and upload what this session added, out of sight, then take the stage over from the title fly-over.
+  {
+    const mine = render.scene.children.filter((c) => !standing.has(c));
+    tuck();
+    await warm(render, opts.quality, mine, (k) => setLoad(0.8 + 0.2 * k, "Finding your spot"), hidden);
+  }
+  stage.owner = me;
+  stage.moveTo(host);
+  canvas.style.opacity = "1";
+  // the scene is ready now: show it at once rather than cross-fading from an empty layer
+  host.style.transition = "none";
+  host.style.opacity = "1";
+  resize();
+  cam.snap(sp.yaw, 0.25);
+  last = performance.now();
   loop();
+  setLoad(1, "Ready", true);
 
   if (process.env.NODE_ENV !== "production") {
     (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, interiors, chatMode: () => chatMode, chatLines: () => chat };

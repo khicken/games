@@ -1,11 +1,13 @@
 // Building-attached street details: CWRU monument signs, Euclid Ave HealthLine BRT stations, and the one
 // atlas mesh that draws every text sign (landmark names included).
+import { campusFace } from "./type";
 import * as THREE from "three";
 import type { XZ } from "./contracts";
 import { Frame, type V3 } from "./buildings-geo";
 import type { Kit } from "./buildings-kit";
 import { pointIn } from "./buildings-shape";
 import { colBox, nearestOnPath, signAt } from "./landmarks-kit";
+import { ATLAS_W, freeCanvas, packSigns, signPx } from "./sign-pack";
 
 export function buildStreetDetails(k: Kit) {
   cwruSigns(k);
@@ -186,24 +188,25 @@ function pt(p: V3) {
 // ------------------------------------------------------------------------------------------------
 function buildSignAtlas(k: Kit) {
   if (!k.signs.length) return;
-  const RH = 128, AW = 2048, GAP = 4;
-  // shelf-pack: several signs per 128 px row (there is one per named building now)
-  const at: [number, number][] = [];
-  let cx = 0, rows = 1;
-  for (const s of k.signs) {
-    const w = Math.min(AW, Math.round(RH * s.aspect));
-    if (cx + w > AW) (cx = 0), rows++;
-    at.push([cx, (rows - 1) * RH]);
-    cx += w + GAP;
-  }
+  const AW = ATLAS_W;
+  // one cell per different sign (doors share theirs), its pixels by the sign's real height
+  const cellOf = new Map<string, number>(), size: { w: number; h: number }[] = [];
+  const cells = k.signs.map((s) => {
+    const h = signPx(Math.hypot(s.corners[3][0] - s.corners[0][0], s.corners[3][1] - s.corners[0][1], s.corners[3][2] - s.corners[0][2]));
+    const key = JSON.stringify([h, s.aspect, s.bg, s.color, s.lines]);
+    let i = cellOf.get(key);
+    if (i === undefined) cellOf.set(key, (i = size.push({ w: Math.min(AW, Math.round(h * s.aspect)), h }) - 1));
+    return i;
+  });
+  const { at, height } = packSigns(size);
   const c = document.createElement("canvas");
   c.width = AW;
-  c.height = RH * rows;
+  c.height = height;
   const g = c.getContext("2d")!;
   const pos: number[] = [], uv: number[] = [], nor: number[] = [];
   k.signs.forEach((s, i) => {
-    const w = Math.min(AW, Math.round(RH * s.aspect));
-    const [x0, y0] = at[i];
+    const { w, h: RH } = size[cells[i]];
+    const [x0, y0] = at[cells[i]];
     g.save();
     g.translate(x0, 0);
     g.beginPath();
@@ -216,7 +219,7 @@ function buildSignAtlas(k: Kit) {
     g.fillStyle = s.color;
     for (const l of s.lines) {
       let size = l.size * RH;
-      const fam = l.family ?? "Georgia, serif";
+      const fam = campusFace(l.family);
       g.font = `${l.weight ?? "500"} ${size}px ${fam}`;
       const mw = g.measureText(l.text).width;
       if (mw > w * 0.92) {
@@ -249,6 +252,7 @@ function buildSignAtlas(k: Kit) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  freeCanvas(t);
   const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const mesh = new THREE.Mesh(geo, m);
   mesh.name = "bld-signs";

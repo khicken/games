@@ -4,7 +4,7 @@
 import type { NetPlayerSnap } from "./contracts";
 import { newFrame, wrapAngle, type StateFrame } from "./net-wire";
 
-export const INTERP_DELAY = 120; // ms, the floor; grows with jitter and send gap
+export const INTERP_DELAY = 55; // ms, the floor; grows with jitter and send gap
 export const EXTRAP_MAX = 250; // ms past the newest frame before a player freezes in place
 const N = 32;
 
@@ -25,14 +25,15 @@ export function createInterp(): InterpBuffer {
   let count = 0;
   let base = NaN; // my clock minus the sender clock, at the fastest transit seen lately
   let jitter = 0;
-  let gap = 66;
+  let gap = 33;
   let delay = INTERP_DELAY;
   let lastSample = 0;
   const at = (k: number) => ring[(head - 1 - k + N * 2) % N]; // 0 = newest
 
   function push(f: StateFrame, arrival: number): boolean {
     if (count && f.t <= at(0).t) return false;
-    if (count) gap += (Math.min(1000, f.t - at(0).t) - gap) * 0.1;
+    // (a keepalive from a player standing still says nothing about how often poses come)
+    if (count && f.t - at(0).t < 300) gap += (f.t - at(0).t - gap) * 0.15;
     const d = ring[head];
     d.t = f.t; d.x = f.x; d.y = f.y; d.z = f.z; d.yaw = f.yaw; d.speed = f.speed; d.anim = f.anim; d.held = f.held; d.veh = f.veh;
     head = (head + 1) % N;
@@ -51,8 +52,8 @@ export function createInterp(): InterpBuffer {
     if (!count) return false;
     // Keepalives arrive 1 s apart while idle, so the gap term is capped: a stopped player needs no buffer.
     const want = direct
-      ? Math.min(400, Math.max(INTERP_DELAY, Math.min(gap, 140) * 1.3 + jitter * 2))
-      : Math.min(700, Math.max(220, Math.min(gap, 200) * 1.5 + jitter * 3));
+      ? Math.min(400, Math.max(INTERP_DELAY, Math.min(gap, 220) * 1.35 + jitter * 2))
+      : Math.min(700, Math.max(170, Math.min(gap, 200) * 1.4 + jitter * 2.5));
     // drift toward the target at 5% of real time, so nobody visibly speeds up or slows down
     const step = Math.min(100, Math.max(0, now - lastSample)) * 0.05;
     delay = lastSample ? delay + Math.max(-step, Math.min(step, want - delay)) : want;
@@ -100,7 +101,7 @@ export function createInterp(): InterpBuffer {
     get count() { return count; },
     get delay() { return delay; },
     get jitter() { return jitter; },
-    clear() { count = 0; base = NaN; jitter = 0; gap = 66; lastSample = 0; delay = INTERP_DELAY; },
+    clear() { count = 0; base = NaN; jitter = 0; gap = 33; lastSample = 0; delay = INTERP_DELAY; },
   };
 }
 

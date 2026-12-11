@@ -9,7 +9,8 @@ import { playUi } from "@/game/audio";
 import { IClose, IPin, IBolt } from "./icons";
 import { Btn, Key, Lbl, cx } from "./kit";
 import { xpToNext } from "@/game/life-progress";
-import { campusImage, ZONE_COLOR } from "./map-draw";
+import { face } from "@/game/type";
+import { campusImage, MAP, ZONE_COLOR } from "./map-draw";
 import { drawArrow, drawRide, RIDE_COLOR } from "./minimap";
 
 const KIND_LABEL: Record<Zone["kind"], string> = {
@@ -50,7 +51,7 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
     c.height = Math.round(size.h * dpr);
     const g = c.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = "#081236";
+    g.fillStyle = MAP.bg;
     g.fillRect(0, 0, size.w, size.h);
     const toX = (x: number) => (x - view.cx) * view.s + size.w / 2;
     const toY = (z: number) => (z - view.cz) * view.s + size.h / 2;
@@ -74,9 +75,9 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
         g.arc(x, y, 5, 0, Math.PI * 2);
         g.fill();
         g.stroke();
-        g.font = `700 11px "Open Sans", Arial`;
+        g.font = `700 13px ${face("ui")}`;
         g.textAlign = "center";
-        g.fillStyle = "rgba(255,255,255,.85)";
+        g.fillStyle = "#003071";
         g.fillText(d.name, x, y - 9);
       } else if (d.kind === "quest") {
         g.fillStyle = "rgba(255,146,57,.25)";
@@ -127,16 +128,36 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
     onClose();
   };
 
+  // Labels that fit: quads first, then landmarks, then the rest; a label that would cover another is left out.
+  const placed: typeof zones = [];
+  {
+    const em = typeof window === "undefined" ? 14 : parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const boxes: [number, number, number][] = [];
+    const rank = (z: (typeof zones)[number]) => (z.id === sel?.id ? 0 : z.kind === "quad" ? 1 : z.kind === "landmark" ? 2 : z.r >= 60 ? 3 : z.id.startsWith("b-") ? 5 : 4);
+    for (const z of [...zones].sort((p, q) => rank(p) - rank(q))) {
+      const k = rank(z);
+      const x = (z.x - view.cx) * view.s + size.w / 2;
+      const y = (z.z - view.cz) * view.s + size.h / 2;
+      if (x < -100 || y < -40 || x > size.w + 100 || y > size.h + 40) continue;
+      if (k === 4 && view.s < 0.7) continue;
+      if (k === 5 && view.s < 1.3) continue;
+      const half = (z.name.length * 0.23 + 1) * em;
+      if (k > 0 && boxes.some(([bx, by, bh]) => Math.abs(bx - x) < bh + half && Math.abs(by - y) < 1.9 * em)) continue;
+      boxes.push([x, y, half]);
+      placed.push(z);
+    }
+  }
+
   return (
-    <div className="cwru-fade absolute inset-0 z-40 flex bg-navy/70 backdrop-blur-[6px]">
-      <aside className="glass cwru-scroll m-[1rem] mr-0 hidden w-[19rem] shrink-0 flex-col overflow-y-auto rounded-[1.2rem] p-[1.3rem] md:flex">
+    <div className="cwru-fade absolute inset-0 z-40 flex bg-[#e9eef6]">
+      <aside className="glass cwru-scroll z-10 hidden w-[19rem] shrink-0 flex-col overflow-y-auto p-[1.5rem] md:flex">
         <Lbl className="text-white/55">Campus map</Lbl>
-        <div className="mt-[.6rem] font-display text-[1.5rem] leading-tight font-normal tracking-[.01em]">{hud.zone || "University Circle"}</div>
+        <div className="mt-[.6rem] font-display text-[1.5rem] leading-tight ">{hud.zone || "University Circle"}</div>
         <MapProgress hud={hud} />
-        <p className="lbl mt-[1.2rem] text-[.54rem] text-white/45">Pick a place to fast travel</p>
+        <p className="lbl mt-[1.2rem] text-[.76rem] text-white/45">Pick a place to fast travel</p>
         {groups.map(([kind, list]) => (
           <div key={kind} className="mt-[1.1rem]">
-            <div className="lbl mb-[.35rem] text-[.54rem] text-sky/70">{KIND_LABEL[kind]}</div>
+            <div className="lbl mb-[.35rem] text-[.76rem] text-sky/70">{KIND_LABEL[kind]}</div>
             {list.map((z) => (
               <button
                 key={z.id}
@@ -144,14 +165,14 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
                 onMouseEnter={() => playUi("hover")}
                 onClick={() => focus(z)}
                 className={cx(
-                  "flex w-full cursor-pointer items-center gap-[.6rem] rounded-full border px-[.7rem] py-[.36rem] text-left text-[.86rem] font-light transition",
-                  sel?.id === z.id ? "border-white/30 bg-white/12 text-white" : "border-transparent text-white/80 hover:bg-white/7",
+                  "flex w-full cursor-pointer items-center gap-[.6rem] border-l-[.2rem] px-[.8rem] py-[.36rem] text-left text-[.86rem] transition",
+                  sel?.id === z.id ? "border-sky bg-white/8 font-semibold text-white" : "border-transparent text-white/80 hover:bg-white/7",
                   hud.zone === z.name && sel?.id !== z.id && "text-sky",
                 )}
               >
                 <span className="h-[.42rem] w-[.42rem] shrink-0 rounded-full" style={{ background: ZONE_COLOR[z.kind] }} />
                 <span className="truncate">{z.name}</span>
-                {hud.zone === z.name && <span className="lbl ml-auto text-[.5rem] text-sky">You</span>}
+                {hud.zone === z.name && <span className="lbl ml-auto text-[.76rem] text-sky">You</span>}
               </button>
             ))}
           </div>
@@ -201,14 +222,9 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
       >
         <canvas ref={cv} className="absolute inset-0 h-full w-full" />
         {/* Zone labels */}
-        {zones.map((z) => {
+        {placed.map((z) => {
           const x = (z.x - view.cx) * view.s + size.w / 2;
           const y = (z.z - view.cz) * view.s + size.h / 2;
-          if (x < -100 || y < -40 || x > size.w + 100 || y > size.h + 40) return null;
-          const major = z.kind === "quad" || z.kind === "landmark" || z.r >= 60;
-          if (!major && view.s < 0.7) return null;
-          // one-building zones (every named hall and dorm) only once zoomed in, or they bury the map
-          if (z.id.startsWith("b-") && view.s < 1.3 && sel?.id !== z.id) return null;
           return (
             <button
               key={z.id}
@@ -216,8 +232,8 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => focus(z)}
               className={cx(
-                "absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-[.35rem] rounded-full px-[.55rem] py-[.2rem] font-display text-[.62rem] font-semibold tracking-[.16em] whitespace-nowrap uppercase transition hover:scale-105",
-                sel?.id === z.id ? "z-10 border border-white/40 bg-cwru/80 text-white backdrop-blur" : "bg-navy/55 text-white/90 backdrop-blur-[3px]",
+                "absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-[.35rem] rounded-[.15rem] rounded-tr-[.6rem] px-[.55rem] py-[.2rem] text-[.86rem] font-semibold whitespace-nowrap transition hover:scale-105",
+                sel?.id === z.id ? "z-10 bg-force text-white" : "bg-cwru/90 text-white",
               )}
               style={{ left: x, top: y }}
             >
@@ -228,7 +244,7 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
         })}
         {/* Header (phone + desktop) */}
         <div className="pointer-events-none absolute top-0 right-0 left-0 flex items-start justify-between p-[1rem]">
-          <div className="glass-soft lbl pointer-events-auto flex items-center gap-[.5rem] rounded-full px-[1rem] py-[.55rem] text-[.58rem] md:invisible">
+          <div className="glass-soft lbl pointer-events-auto flex items-center gap-[.5rem] rounded-full px-[1rem] py-[.55rem] text-[.80rem] md:invisible">
             <IPin className="text-[.85rem] text-sky" /> {hud.zone}
           </div>
           <div className="pointer-events-auto flex gap-[.5rem]">
@@ -247,7 +263,7 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
           </div>
         </div>
         {/* Legend: where to get a ride */}
-        <div className="glass-soft lbl pointer-events-none absolute top-[4rem] left-[1rem] flex flex-col gap-[.4rem] rounded-[.9rem] px-[.8rem] py-[.6rem] text-[.52rem] text-white/80" data-map-legend>
+        <div className="glass-soft lbl pointer-events-none absolute top-[4rem] left-[1rem] flex flex-col gap-[.4rem] rounded-tr-[1.2rem] px-[.8rem] py-[.6rem] text-[.76rem] text-white/80" data-map-legend>
           <span className="flex items-center gap-[.45rem]">
             <span className="h-[.7rem] w-[.7rem] rounded-full border-2 border-white" style={{ background: RIDE_COLOR.scooter }} /> Scooter dock
           </span>
@@ -268,9 +284,9 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
         {sel && (
           <div className="glass cwru-pop absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 flex w-[min(26rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-[1rem] rounded-[1.2rem] p-[.9rem] pl-[1.3rem]" onPointerDown={(e) => e.stopPropagation()}>
             <div className="min-w-0 flex-1">
-              <div className="lbl text-[.52rem] text-sky/80">{KIND_LABEL[sel.kind].replace(/s$/, "")}</div>
-              <div className="mt-[.2rem] truncate font-display text-[1.2rem] font-normal tracking-[.06em]">{sel.name}</div>
-              <div className="lbl mt-[.2rem] text-[.5rem] text-white/50">{Math.round(Math.hypot(sel.x - hud.me.x, sel.z - hud.me.z))} m away</div>
+              <div className="lbl text-[.76rem] text-sky/80">{KIND_LABEL[sel.kind].replace(/s$/, "")}</div>
+              <div className="mt-[.2rem] truncate font-display text-[1.2rem] ">{sel.name}</div>
+              <div className="lbl mt-[.2rem] text-[.76rem] text-white/50">{Math.round(Math.hypot(sel.x - hud.me.x, sel.z - hud.me.z))} m away</div>
             </div>
             <Btn variant="primary" onClick={() => travel(sel)}>
               <IBolt /> Fast travel
@@ -278,7 +294,7 @@ export function BigMap({ hud, data, onClose, onTravel }: { hud: HudState; data: 
           </div>
         )}
         {!sel && (
-          <div className="lbl on-world pointer-events-none absolute bottom-[max(1.4rem,env(safe-area-inset-bottom))] left-1/2 flex -translate-x-1/2 items-center gap-[.6rem] text-[.56rem] whitespace-nowrap text-white/80">
+          <div className="lbl pointer-events-none absolute bottom-[max(1.4rem,env(safe-area-inset-bottom))] left-1/2 flex -translate-x-1/2 items-center gap-[.6rem] text-[.77rem] whitespace-nowrap band px-[1.2rem] py-[.5rem] text-white">
             Tap a place to fast travel{hud.device === "keyboard" && <> · <Key k="M" device={hud.device} /> close</>}
           </div>
         )}
@@ -298,7 +314,7 @@ function MapBtn({ label, onClick, children }: { label: string; onClick: () => vo
         playUi("click");
         onClick();
       }}
-      className="glass grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full font-display text-[1.2rem] leading-none font-normal text-white/85 transition hover:bg-white/15 hover:text-white"
+      className="glass grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full font-display text-[1.2rem] leading-none text-white/85 transition hover:bg-white/15 hover:text-white"
     >
       {children}
     </button>
@@ -312,20 +328,20 @@ function MapProgress({ hud }: { hud: HudState }) {
   const q = hud.quest;
   return (
     <div className="mt-[1.1rem] border-t border-white/10 pt-[1rem]">
-      <div className="lbl flex justify-between text-[.54rem] text-white/70">
+      <div className="lbl flex justify-between text-[.76rem] text-white/70">
         <span>Level {p.level} · {p.title}</span>
         <span className="text-white/45">{Math.floor(p.xp)}/{need}</span>
       </div>
-      <div className="mt-[.5rem] h-[2px] overflow-hidden rounded-full bg-white/12">
-        <div className="h-full rounded-full bg-sky" style={{ width: `${pct * 100}%` }} />
+      <div className="mt-[.5rem] h-[.4rem] overflow-hidden bg-white/12">
+        <div className="dawn h-full" style={{ width: `${pct * 100}%` }} />
       </div>
       {q && (
         <div className="mt-[1rem] flex items-start gap-[.55rem]">
           <span className="mt-[.45rem] h-[.36rem] w-[.36rem] shrink-0 rotate-45 bg-orange" />
           <div className="min-w-0">
-            <div className="font-display text-[.95rem] leading-snug font-normal tracking-[.04em]">{q.title}</div>
-            <div className="mt-[.2rem] text-[.78rem] leading-relaxed font-light text-white/60">{q.detail}</div>
-            <div className="lbl mt-[.4rem] flex gap-[.9rem] text-[.5rem] text-white/45">
+            <div className="font-display text-[.95rem] leading-snug ">{q.title}</div>
+            <div className="mt-[.2rem] text-[.90rem] leading-relaxed text-white/60">{q.detail}</div>
+            <div className="lbl mt-[.4rem] flex gap-[.9rem] text-[.76rem] text-white/45">
               <span className="text-sky/85">+{q.xp} XP</span>
               {q.progress && <span>{q.progress.n} / {q.progress.of}</span>}
               {q.dist != null && <span>{Math.round(q.dist)} m</span>}

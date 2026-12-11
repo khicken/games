@@ -1,8 +1,8 @@
 "use client";
 
-// In-game HUD in the calm style: almost nothing on screen. Round minimap top-left with the zone name, an XP ring and a
-// one-line quest under it; time + weather small at the top center; people, mic and a gear top-right; one contextual
-// prompt bottom-center. Everything else lives in the pause menu and the map.
+// In-game HUD. Top-left: one white campus card (map, place name, quest, XP along the map edge). Top center: a Spartan-slanted
+// scoreboard with the time and weather. Top-right: who is here, mic, menu. Bottom center: one contextual prompt.
+// Everything else lives in the pause menu and the map.
 
 import { useEffect, useRef, useState } from "react";
 import type { CampusData, HudState, Weather } from "@/game/contracts";
@@ -13,7 +13,7 @@ import { Minimap } from "./minimap";
 import { CaseBadge } from "./auth";
 
 export function Wordmark({ className }: { className?: string }) {
-  return <span className={cx("font-display font-normal tracking-[.01em]", className)}>CWRU Simulator</span>;
+  return <span className={cx("font-display ", className)}>CWRU Simulator</span>;
 }
 
 const fmtDist = (d: number) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`);
@@ -43,35 +43,38 @@ export function MapCluster({ hud, data, onMap, small }: { hud: HudState; data: C
 
   const timer = q?.timer;
   return (
-    <div className="flex flex-col items-center" style={{ width: small ? "7rem" : "10rem" }}>
-      <div className="relative">
-        <Minimap hud={hud} data={data} onOpen={onMap} size={small ? "6.4rem" : "9rem"} xp={pct} />
-        {gain && (
-          <span key={gain.k} className="lbl on-world pointer-events-none absolute top-[38%] left-[105%] text-[.6rem] whitespace-nowrap text-sky" style={{ animation: "cwru-glow 2.2s ease-out both" }}>
-            +{gain.n} XP
-          </span>
-        )}
-      </div>
-      <div key={hud.zone} className="lbl on-world cwru-fade mt-[.7rem] max-w-[14rem] text-center text-[.64rem] text-white/92">
-        {hud.zone || "University Circle"}
-      </div>
-      {q && !small && (
-        <div key={q.id} className="cwru-fade on-world mt-[.45rem] flex max-w-[15rem] items-center gap-[.45rem] text-center font-display text-[.72rem] leading-snug font-normal tracking-[.06em] text-white/70">
-          <span className="h-[.36rem] w-[.36rem] shrink-0 rotate-45 bg-orange/90" />
-          <span className="truncate">{q.title}</span>
-          {q.progress && (
-            <span className="shrink-0 text-white/50 tabular-nums">
-              {q.progress.n}/{q.progress.of}
-            </span>
-          )}
-          {timer != null ? (
-            <span className={cx("shrink-0 tabular-nums", timer < 15 ? "animate-pulse text-orange" : "text-white/50")}>
-              {Math.floor(timer / 60)}:{String(Math.floor(timer % 60)).padStart(2, "0")}
-            </span>
-          ) : (
-            q.dist != null && <span className="shrink-0 text-white/45 tabular-nums">{fmtDist(q.dist)}</span>
+    <div className="relative" style={{ width: small ? "7rem" : "11.5rem" }}>
+      <div className="glass overflow-hidden rounded-tr-[2.1rem] p-[.22rem]">
+        <Minimap hud={hud} data={data} onOpen={onMap} size={small ? "6.56rem" : "11.06rem"} xp={pct} />
+        <div className={small ? "px-[.35rem] py-[.3rem]" : "px-[.6rem] pt-[.5rem] pb-[.55rem]"}>
+          <div key={hud.zone} className={cx("cwru-fade leading-[1.15] font-bold text-white", small ? "truncate text-[.85rem]" : "text-[1.12rem]")}>
+            {hud.zone || "University Circle"}
+          </div>
+          {q && !small && (
+            <div key={q.id} className="cwru-fade mt-[.45rem] border-t border-white/15 pt-[.45rem]">
+              <div className="text-[.95rem] leading-[1.2] font-medium text-white/85">{q.title}</div>
+              <div className="mt-[.15rem] flex gap-[.7rem] text-[.88rem] font-semibold text-sky tabular-nums">
+                {q.progress && (
+                  <span>
+                    {q.progress.n} of {q.progress.of}
+                  </span>
+                )}
+                {timer != null ? (
+                  <span className={timer < 15 ? "animate-pulse text-orange" : undefined}>
+                    {Math.floor(timer / 60)}:{String(Math.floor(timer % 60)).padStart(2, "0")}
+                  </span>
+                ) : (
+                  q.dist != null && <span>{fmtDist(q.dist)}</span>
+                )}
+              </div>
+            </div>
           )}
         </div>
+      </div>
+      {gain && (
+        <span key={gain.k} className="on-world pointer-events-none absolute top-[4rem] left-[calc(100%+.6rem)] text-[1.15rem] font-bold whitespace-nowrap text-white" style={{ animation: "cwru-glow 2.2s ease-out both" }}>
+          +{gain.n} XP
+        </span>
       )}
     </div>
   );
@@ -93,11 +96,15 @@ function isNight(clock: string) {
 export function ClockWeather({ hud }: { hud: HudState }) {
   const Ic = hud.weather === "clear" && isNight(hud.clock) ? IMoon : WICON[hud.weather];
   return (
-    <div className="on-world pointer-events-none flex flex-col items-center">
-      <div className="font-display text-[1.2rem] leading-none font-normal tracking-[.01em] text-white tabular-nums">{hud.clock}</div>
-      <div className="lbl mt-[.4rem] flex items-center gap-[.4rem] text-[.56rem] text-white/70">
-        <Ic className="text-[.8rem]" />
-        {WNAME[hud.weather]} · {Math.round(hud.temp)}°F
+    <div className="slant pointer-events-none">
+      <div className="bg-[#c9ced8] px-[.4rem] pb-[.2rem]">
+        <div className="band flex items-center gap-[.8rem] px-[2rem] py-[.5rem] whitespace-nowrap" style={{ clipPath: "polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 1rem 100%)" }}>
+          <span className="text-[1.15rem] leading-none font-bold text-white tabular-nums">{hud.clock}</span>
+          <span className="flex items-center gap-[.35rem] text-[.95rem] leading-none text-white/90">
+            <Ic className="text-[1.05rem]" />
+            <span className="max-sm:hidden">{WNAME[hud.weather]}</span> {Math.round(hud.temp)}°F
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -107,7 +114,6 @@ export function ClockWeather({ hud }: { hud: HudState }) {
 // Top-right: people on campus, mic, settings (pause). Who is talking below.
 
 export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMic: () => void; onPause: () => void; compact?: boolean }) {
-  const priv = hud.room && !/^campus-\d+$/.test(hud.room);
   const dot = hud.status === "online" ? "bg-[#7fd34a] shadow-[0_0_.5rem_#61a530]" : hud.status === "connecting" ? "bg-orange" : "bg-gray-dark";
   const lvl = hud.mic.on ? Math.min(1, hud.mic.level * 1.4) : 0;
   const [people, setPeople] = useState(false);
@@ -120,12 +126,11 @@ export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMi
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setPeople((v) => !v)}
           aria-expanded={people}
-          className="lbl on-world flex cursor-pointer items-center gap-[.5rem] pr-[.3rem] text-[.6rem] text-white/80 transition hover:text-white"
-          title={hud.status === "online" ? `Room ${hud.room} · who is here` : hud.status}
+          className="glass-soft lbl flex h-[2.4rem] cursor-pointer items-center gap-[.5rem] rounded-full px-[1rem] text-[.95rem] text-white"
+          title={hud.status === "online" ? "Who is on campus" : hud.status}
         >
           <span className={cx("h-[.4rem] w-[.4rem] rounded-full", dot)} />
           {hud.status === "offline" ? "Offline" : hud.status === "connecting" ? "Connecting" : `${hud.online}${compact ? "" : hud.online === 1 ? " person" : " people"}`}
-          {priv && <span className="text-sky">· {hud.room}</span>}
         </button>
         <button
           type="button"
@@ -133,7 +138,7 @@ export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMi
           onClick={onMic}
           aria-label={hud.mic.on ? "Mute mic" : "Turn on mic"}
           title={hud.mic.on ? "Mic on · click to mute" : "Mic off · talk to people nearby"}
-          className={cx("grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full text-[1rem] transition", hud.mic.on ? "border border-[#7fd34a]/70 bg-[#61a530]/25 text-white" : "glass-soft text-white/60 hover:text-white")}
+          className={cx("grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full text-[1rem] transition", hud.mic.on ? "bg-[#61a530] text-[#fff]" : "glass-soft text-white/60 hover:text-white")}
           style={hud.mic.on ? { boxShadow: `0 0 0 ${(lvl * 0.3).toFixed(2)}rem rgb(127 211 74 / ${(0.2 + lvl * 0.35).toFixed(2)})` } : undefined}
         >
           {hud.mic.on ? <IMic /> : <IMicOff />}
@@ -143,13 +148,13 @@ export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMi
         </IconBtn>
       </div>
       {people && hud.people && (
-        <div data-people-list className="glass cwru-pop flex max-h-[50vh] w-[15rem] flex-col gap-[.1rem] overflow-y-auto rounded-[1rem] p-[.6rem]">
-          <div className="lbl px-[.5rem] pt-[.2rem] pb-[.4rem] text-[.52rem] text-white/45">On campus</div>
+        <div data-people-list className="glass cwru-pop flex max-h-[50vh] w-[16rem] flex-col gap-[.1rem] overflow-y-auto rounded-tr-[1.6rem] p-[.8rem]">
+          <div className="px-[.5rem] pb-[.3rem] font-display text-[1.25rem] leading-none">On campus</div>
           {hud.people.map((p, i) => (
             <div key={i} className="flex items-center gap-[.5rem] rounded-full px-[.5rem] py-[.3rem] text-[.8rem] text-white/85">
               <span className="min-w-0 truncate">{p.name}</span>
               {p.verified && <CaseBadge />}
-              {p.me && <span className="lbl ml-auto text-[.5rem] text-white/40">You</span>}
+              {p.me && <span className="lbl ml-auto text-[.76rem] text-white/40">You</span>}
             </div>
           ))}
         </div>
@@ -157,7 +162,7 @@ export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMi
       {hud.talking.length > 0 && (
         <div className="flex flex-col items-end gap-[.4rem]">
           {hud.talking.slice(0, 4).map((n) => (
-            <div key={n} className="lbl on-world cwru-fade flex items-center gap-[.45rem] text-[.56rem] text-white/85">
+            <div key={n} className="lbl on-world cwru-fade flex items-center gap-[.45rem] text-[.77rem] text-white/85">
               <span className="h-[.4rem] w-[.4rem] rounded-full bg-[#7fd34a]" style={{ animation: "cwru-pulse 1s infinite" }} />
               {n}
             </div>
@@ -190,13 +195,13 @@ export function PromptChip({ hud }: { hud: HudState }) {
   return (
     <div className="pointer-events-none flex flex-col items-center gap-[.7rem]">
       {p && (
-        <div key={p.key + p.label} className="lbl on-world cwru-fade flex items-center gap-[.8rem] text-[.78rem] text-white">
+        <div key={p.key + p.label} className="glass cwru-pop flex items-center gap-[.75rem] rounded-tr-[1.1rem] py-[.5rem] pr-[1.3rem] pl-[.6rem] text-[1.12rem] font-semibold text-white">
           <Key k={p.key} device={hud.device} className="text-[.95rem]" />
           {p.label}
         </div>
       )}
       {held && !p && (
-        <div className="lbl on-world flex items-center gap-[1.4rem] text-[.62rem] text-white/80">
+        <div className="lbl on-world flex items-center gap-[1.4rem] text-[.86rem] text-white/80">
           {held.map((h) => (
             <span key={h.k} className="flex items-center gap-[.55rem]">
               <Key k={h.k} device={hud.device} className="text-[.85rem]" />
@@ -205,8 +210,8 @@ export function PromptChip({ hud }: { hud: HudState }) {
           ))}
         </div>
       )}
-      <div className={cx("h-[2px] w-[6rem] overflow-hidden rounded-full bg-white/15 transition-opacity duration-500", hud.stamina < 0.98 ? "opacity-100" : "opacity-0")} title="Stamina">
-        <div className={cx("h-full rounded-full", hud.stamina < 0.25 ? "bg-orange" : "bg-white/85")} style={{ width: `${hud.stamina * 100}%` }} />
+      <div className={cx("h-[.35rem] w-[8rem] overflow-hidden bg-navy/50 transition-opacity duration-500", hud.stamina < 0.98 ? "opacity-100" : "opacity-0")} title="Stamina">
+        <div className={cx("h-full rounded-full", hud.stamina < 0.25 ? "bg-orange" : "bg-white")} style={{ width: `${hud.stamina * 100}%` }} />
       </div>
     </div>
   );
@@ -241,5 +246,5 @@ export function CaptureHint({ device, hidden }: { device: Device; hidden: boolea
     };
   }, []);
   if (!show || hidden || device !== "keyboard") return null;
-  return <div className="lbl on-world cwru-fade pointer-events-none text-[.62rem] text-white/80">Click to look around</div>;
+  return <div className="glass lbl cwru-fade pointer-events-none rounded-tr-[1rem] px-[1.1rem] py-[.5rem] text-[1rem] text-white">Click to look around</div>;
 }

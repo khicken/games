@@ -40,7 +40,8 @@ const KEYS = {
   touch: { E: "Use", R: "Grab", F: "Throw" },
 } as const;
 
-export function createLife(scene: THREE.Scene, world: World, player: Player, mkAvatar: (look: AvatarLook) => Avatar): LifeExt {
+/** Built in steps (drive it with runSteps from loading.ts). */
+export function* createLife(scene: THREE.Scene, world: World, player: Player, mkAvatar: (look: AvatarLook) => Avatar): Generator<void, LifeExt, void> {
   const group = new THREE.Group();
   group.name = "life";
   scene.add(group);
@@ -81,10 +82,11 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
   };
 
   // Orientation leader right next to spawn.
-  const npcs = createNpcs(group, world, mkAvatar, winter);
+  const npcs = yield* createNpcs(group, world, mkAvatar, winter);
   const olSpot = findOpen(world, spawn.x + fwdX * 5 + rightX * 1.5, spawn.z + fwdZ * 5 + rightZ * 1.5, 0.5, 12);
   const ol = npcs.addStation("ol", olSpot.x, olSpot.z, Math.atan2(-(spawn.x - olSpot.x), -(spawn.z - olSpot.z)), { name: "Priya", major: "Orientation Leader", held: "book", seed: 77 });
 
+  yield;
   // Spartie roams the Case Quad.
   const sp = npcs.spartie;
   const spHome = findOpen(world, quad.x, quad.z, 0.6, 30);
@@ -101,6 +103,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     const rx = Math.cos(faceYaw), rz = -Math.sin(faceYaw);
     const nClubs = Math.min(5, D.CLUBS.length);
     for (let i = 0; i < nClubs; i++) {
+      yield;
       const c = D.CLUBS[i];
       const off = (i - (nClubs - 1) / 2) * 2.7;
       // slight arc
@@ -115,6 +118,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     }
   }
 
+  yield;
   // Frisbee pair on the quad + loose frisbees.
   let pairDisc: Proj | null = null;
   const fr = createThrowables(group, world);
@@ -159,6 +163,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     }
   }
 
+  yield;
   // Chat pairs (quad, KSL, Tink).
   const addPair = (x: number, z: number, seed: number) => {
     const p = findOpen(world, x, z, 1.4, 20);
@@ -174,6 +179,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     if (t) addPair(t.x - 3, t.z + 4, 520);
   }
 
+  yield;
   // Bench sitters near a few zones.
   {
     const benches = world.data.props.filter((p) => p.kind === "bench");
@@ -196,6 +202,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     }
   }
 
+  yield;
   // KSL coffee cart + barista.
   let cart: { x: number; z: number; fx: number; fz: number } | null = null;
   {
@@ -212,6 +219,7 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     }
   }
 
+  yield;
   // Open mic stage near Thwing (fallback Tink, then the quad).
   let stage: (Built & { seats: { x: number; z: number; yaw: number }[]; mic: { x: number; z: number } }) | null = null;
   let performer: Npc | null = null;
@@ -241,8 +249,11 @@ export function createLife(scene: THREE.Scene, world: World, player: Player, mkA
     return false;
   };
 
+  yield;
   const sq = createSquirrels(group, world);
+  yield;
   const wild = createWildlife(group, world);
+  yield;
   const beacon = createBeacon();
   group.add(beacon.group);
 

@@ -1,10 +1,10 @@
 "use client";
 
-// Round minimap, top-left, with a thin XP progress ring around its rim. Rotates with the camera (heading up), smoothed every frame between 10 Hz HUD pushes.
+// Minimap, top-left: a square of campus map with CWRU's one rounded corner and an XP bar along the bottom edge. Rotates with the camera (heading up), smoothed every frame between 10 Hz HUD pushes.
 
 import { useEffect, useRef } from "react";
 import type { CampusData, HudState } from "@/game/contracts";
-import { campusImage } from "./map-draw";
+import { campusImage, MAP } from "./map-draw";
 
 const RANGE = 110; // meters from center to edge
 
@@ -115,9 +115,9 @@ export function Minimap({ hud, data, onOpen, size = "9rem", xp }: { hud: HudStat
       g.clearRect(0, 0, W, W);
       g.save();
       g.beginPath();
-      g.arc(R, R, R, 0, Math.PI * 2);
+      g.rect(0, 0, W, W);
       g.clip();
-      g.fillStyle = "#13244f";
+      g.fillStyle = MAP.bg;
       g.fillRect(0, 0, W, W);
       // World, rotated so the camera's forward points up.
       g.translate(R, R);
@@ -132,7 +132,7 @@ export function Minimap({ hud, data, onOpen, size = "9rem", xp }: { hud: HudStat
         if (d.kind !== "bike" && d.kind !== "scooter") continue;
         const dx = (d.x - s.x) * px,
           dz = (d.z - s.z) * px;
-        if (Math.hypot(dx, dz) > R - 4 * dpr) continue;
+        if (Math.hypot(dx, dz) > R * 1.42) continue;
         g.save();
         g.translate(dx, dz);
         g.rotate(-s.cam);
@@ -175,7 +175,7 @@ export function Minimap({ hud, data, onOpen, size = "9rem", xp }: { hud: HudStat
           g.fill();
           g.stroke();
           g.restore();
-        } else if (dist < R) {
+        } else if (dist < R * 1.42) {
           g.fillStyle = "#ffffff";
           g.strokeStyle = "#2359ef";
           g.lineWidth = 2 * dpr;
@@ -187,19 +187,11 @@ export function Minimap({ hud, data, onOpen, size = "9rem", xp }: { hud: HudStat
       }
       g.restore();
       // Me, at the center, pointing where the player faces relative to the camera.
-      drawArrow(g, R, R, s.cam - s.yaw, 7 * dpr, "#ffffff");
-      // Inner vignette ring
-      const grad = g.createRadialGradient(R, R, R * 0.75, R, R, R);
-      grad.addColorStop(0, "rgba(9,20,58,0)");
-      grad.addColorStop(1, "rgba(9,20,58,.35)");
-      g.fillStyle = grad;
-      g.beginPath();
-      g.arc(R, R, R, 0, Math.PI * 2);
-      g.fill();
+      drawArrow(g, R, R, s.cam - s.yaw, 8 * dpr, "#2359ef");
       // North marker around the rim.
       if (north.current) {
         const a = s.cam - Math.PI / 2; // screen angle of world north (-z)
-        const rr = size / 2 - 1;
+        const rr = (size / 2 - 10) / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
         north.current.style.transform = `translate(${(Math.cos(a) * rr).toFixed(1)}px,${(Math.sin(a) * rr).toFixed(1)}px)`;
       }
     };
@@ -215,19 +207,17 @@ export function Minimap({ hud, data, onOpen, size = "9rem", xp }: { hud: HudStat
       title="Map (M)"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={onOpen}
-      className="group relative block cursor-pointer rounded-full transition duration-300 hover:scale-[1.03]"
+      className="group relative block cursor-pointer overflow-hidden rounded-tr-[1.9rem]"
       style={{ width: size, height: size }}
     >
-      <canvas ref={ref} className="h-full w-full rounded-full opacity-90 shadow-[0_.6rem_2rem_rgb(9_20_58/.35)]" />
-      {/* Rim + XP ring */}
-      <svg className="pointer-events-none absolute -inset-[.32rem] h-[calc(100%+.64rem)] w-[calc(100%+.64rem)] -rotate-90" viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r="46.6" fill="none" stroke="rgb(255 255 255 / .35)" strokeWidth=".7" />
-        {ring != null && (
-          <circle cx="50" cy="50" r="49" fill="none" stroke="#a6d2e6" strokeWidth="1.1" strokeLinecap="round" pathLength={100} strokeDasharray={`${(ring * 100).toFixed(2)} 100`} style={{ transition: "stroke-dasharray .8s cubic-bezier(.2,.8,.2,1)" }} />
-        )}
-      </svg>
+      <canvas ref={ref} className="h-full w-full" />
+      {ring != null && (
+        <span className="absolute inset-x-0 bottom-0 h-[.3rem] bg-[#fff]/80">
+          <span className="dawn block h-full transition-[width] duration-700" style={{ width: `${ring * 100}%` }} />
+        </span>
+      )}
       <div className="pointer-events-none absolute top-1/2 left-1/2 -mt-[.5rem] -ml-[.5rem]">
-        <div ref={north} className="grid h-[1rem] w-[1rem] place-items-center rounded-full bg-navy/80 font-display text-[.55rem] leading-none font-semibold text-white">
+        <div ref={north} className="grid h-[1rem] w-[1rem] place-items-center rounded-full bg-cwru text-[.7rem] leading-none font-semibold text-white">
           N
         </div>
       </div>

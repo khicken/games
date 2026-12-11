@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Open_Sans, Source_Serif_4 } from "next/font/google";
+import { Cabin, Newsreader, Rokkitt } from "next/font/google";
 import "./globals.css";
 
-// CWRU brand type (2023 identity) is ABC Arizona: Arizona Text (serif, regular weight) for headlines and Arizona Sans
-// for body and labels. Both are licensed, so we use free look-alikes: Source Serif 4 for Arizona Text, and Open Sans,
-// which the brand guide itself names as the digital fallback for Arizona Sans (case.edu/brand/visual-identity/fonts).
-const sans = Open_Sans({ weight: ["300", "400", "500", "600", "700", "800"], subsets: ["latin"], variable: "--font-sans" });
-const display = Source_Serif_4({ weight: ["300", "400", "500", "600", "700"], subsets: ["latin"], variable: "--font-display" });
+// CWRU's brand type is ABC Arizona (case.edu/brand/visual-identity/fonts): Arizona Sans on screen, Arizona Text for
+// headlines. Both are licensed, so these are the closest free matches, compared side by side with the brand page:
+// Cabin for Arizona Sans and Newsreader for Arizona Text. Rokkitt is the slab on the banners in Veale.
+const ui = Cabin({ subsets: ["latin"], variable: "--f-ui" });
+const head = Newsreader({ subsets: ["latin"], axes: ["opsz"], variable: "--f-head" });
+const block = Rokkitt({ subsets: ["latin"], variable: "--f-block" });
 
 const title = "CWRU Simulator";
 const description = "Walk Case Western Reserve's campus with friends: Case Quad, KSL, Tink, Wade Lagoon and more.";
@@ -31,7 +32,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${display.variable}`}>
+    <html lang="en" className={`${ui.variable} ${head.variable} ${block.variable}`}>
       <body className="bg-navy text-white antialiased font-sans">{children}</body>
     </html>
   );

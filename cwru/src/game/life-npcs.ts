@@ -2,6 +2,7 @@
 // stations stand at fixed spots (club tables, chat pairs, benches, open mic, coffee cart), and Spartie roams the quad.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AnimState, Avatar, AvatarLook, Held, HairStyle, TopStyle, BottomStyle, HatStyle, World } from "./contracts";
 import { FIRST_NAMES, MAJORS } from "./life-dialogue";
 import type { Proj } from "./life-throwables";
@@ -162,11 +163,20 @@ function buildHelmet(headY: number): THREE.Group {
   const stem = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.3), gold);
   stem.position.set(0, 0.17, 0);
   g.add(stem);
-  g.position.y = headY;
-  g.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = true;
-  });
-  return g;
+  // one mesh per material: 19 little parts cost 38 draw calls a frame
+  const out = new THREE.Group();
+  for (const mat of [gold, blue]) {
+    const parts = g.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).material === mat).map((o) => {
+      o.updateMatrix();
+      return o.geometry.applyMatrix4(o.matrix);
+    });
+    const mesh = new THREE.Mesh(mergeGeometries(parts)!, mat);
+    for (const p of parts) p.dispose();
+    mesh.castShadow = true;
+    out.add(mesh);
+  }
+  out.position.y = headY;
+  return out;
 }
 
 export interface NpcSystem {
@@ -188,7 +198,7 @@ const VIS = 115; // avatar visible within this distance
 const RECYCLE = 165;
 const MAX_WALKERS = 22;
 
-export function createNpcs(group: THREE.Group, world: World, mkAvatar: (look: AvatarLook) => Avatar, winter: boolean): NpcSystem {
+export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: AvatarLook) => Avatar, winter: boolean): Generator<void, NpcSystem, void> {
   // ---------------- footpath graph ----------------
   const nx: number[] = [], nz: number[] = [];
   const adj: number[][] = [];
@@ -302,6 +312,7 @@ export function createNpcs(group: THREE.Group, world: World, mkAvatar: (look: Av
   // Walkers.
   const walkers: Npc[] = [];
   for (let i = 0; i < MAX_WALKERS; i++) {
+    yield;
     const n = make("walk", npcLook(1000 + i * 31, winter));
     newIdentity(n);
     n.off = (Math.random() - 0.5) * 1.6;

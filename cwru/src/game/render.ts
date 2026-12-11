@@ -7,23 +7,31 @@
 import * as THREE from "three";
 import type { Quality, Render, Weather } from "./contracts";
 import { ENV } from "./render-env";
+import { createCuller } from "./render-cull";
 import { createPost, type Post } from "./render-post";
 import { createPrecip } from "./render-weather";
 import { createSkyDome, skyPalette, sunDirection, type SkyPalette } from "./render-sky";
 
 // One table for every heavy setting. post = HDR target + grade pass, msaa = samples on that target,
 // bloom = soft glow on lamps/windows/sun, ao = SSAO taps (0 = off), reflect = planar lagoon mirror, grass = instanced tuft grid side (0 = none), grassSpacing in m.
+// shadowEvery = redraw the shadow map every n-th frame, lean = cheaper post (packed HDR target, bloom from a smaller copy).
 export const QUALITY: Record<
   Quality,
-  { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean; post: boolean; msaa: number; bloom: boolean; ao: number; reflect: boolean; grass: number; grassSpacing: number }
+  { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean; post: boolean; msaa: number; bloom: boolean; ao: number; reflect: boolean; grass: number; grassSpacing: number; shadowEvery: number; lean: boolean }
 > = {
-  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 70, fogFar: 420, particles: 1500, shadows: true, post: false, msaa: 0, bloom: false, ao: 0, reflect: false, grass: 0, grassSpacing: 0.6 },
-  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 110, fogFar: 700, particles: 4000, shadows: true, post: true, msaa: 4, bloom: true, ao: 8, reflect: false, grass: 150, grassSpacing: 0.4 },
-  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 140, fogFar: 950, particles: 8000, shadows: true, post: true, msaa: 4, bloom: true, ao: 12, reflect: true, grass: 200, grassSpacing: 0.34 },
-  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 180, fogFar: 1250, particles: 14000, shadows: true, post: true, msaa: 4, bloom: true, ao: 16, reflect: true, grass: 260, grassSpacing: 0.3 },
+  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 70, fogFar: 420, particles: 1500, shadows: true, post: false, msaa: 0, bloom: false, ao: 0, reflect: false, grass: 0, grassSpacing: 0.6, shadowEvery: 2, lean: true },
+  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 110, fogFar: 700, particles: 4000, shadows: true, post: true, msaa: 2, bloom: true, ao: 8, reflect: false, grass: 150, grassSpacing: 0.4, shadowEvery: 2, lean: true },
+  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 140, fogFar: 950, particles: 8000, shadows: true, post: true, msaa: 4, bloom: true, ao: 12, reflect: true, grass: 200, grassSpacing: 0.34, shadowEvery: 1, lean: false },
+  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 180, fogFar: 1250, particles: 14000, shadows: true, post: true, msaa: 4, bloom: true, ao: 16, reflect: true, grass: 260, grassSpacing: 0.3, shadowEvery: 1, lean: false },
 };
 
 const MAX_PARTICLES = 14000;
+
+// Adaptive resolution: when frames stay slow, the picture is drawn smaller and scaled up, a step at a time
+// (plus half-rate shadows, and no AO at the last step); when there is room again it steps back up.
+const SCALES = [1, 0.85, 0.72, 0.6];
+const SLOW_MS = 21; // slower than this (48 fps) steps down
+const FAST_MS = 17.6; // a locked 60 steps back up
 
 export interface RenderExtra {
   /** Current hours (0..24) and weather, for HUD/debug. */
@@ -33,10 +41,14 @@ export interface RenderExtra {
   setDate(d: Date): void;
   /** Snow cover target override (0..1) independent of weather, or null to follow weather. */
   setSnowCover(v: number | null): void;
+  /** Feed the real time between two frames (ms); keeps the frame rate up by lowering the resolution. */
+  pace(ms: number): void;
+  /** Adaptive resolution step in use (0 = full). */
+  readonly paceLevel: number;
 }
 
 export function createRender(canvas: HTMLCanvasElement, quality: Quality): Render & RenderExtra {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", stencil: false });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !QUALITY[quality].post /* post has its own MSAA target */, powerPreference: "high-performance", stencil: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -74,6 +86,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   let envRT: THREE.WebGLRenderTarget | null = null;
   let envSunY = -9, envWeather = "", envTimer = 0;
 
+  const culler = createCuller(renderer, scene, camera);
+
   let q = QUALITY[quality];
   let hours = 15.5;
   let weather: Weather = "clear";
@@ -85,10 +99,14 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   let fogNear0 = 100, fogFar0 = 800;
   let post: Post | null = null;
   let vw = 4, vh = 4;
+  let level = 0; // index into SCALES
+  let frame = 0;
+  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, q.pixelRatio) * SCALES[level];
 
   const applyQuality = () => {
-    const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatio);
+    const pr = pixelRatio();
     renderer.setPixelRatio(pr);
+    frame = 0; // a new shadow map is drawn on the next frame
     sun.shadow.mapSize.set(q.shadow, q.shadow);
     if (sun.shadow.map) {
       sun.shadow.map.dispose();
@@ -105,7 +123,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     cam.updateProjectionMatrix();
     precip.setCount(weather === "snow" || weather === "rain" ? q.particles : 0);
     post?.dispose();
-    post = q.post ? createPost(renderer, scene, camera, { msaa: q.msaa, bloom: q.bloom, ao: q.ao }) : null;
+    post = q.post ? createPost(renderer, scene, camera, { msaa: q.msaa, bloom: q.bloom, ao: q.ao, lean: q.lean }) : null;
     post?.setSize(vw, vh, pr);
   };
 
@@ -128,6 +146,66 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   applyQuality();
   recompute();
 
+  // ---- adaptive resolution ----
+  // Works on the median of ~2 s of frames. A step down that buys nothing means the processor, not the picture size,
+  // is the limit: it is undone and not retried for a while. A step up that has to be taken back doubles the wait.
+  const fixed = typeof location !== "undefined" && new URLSearchParams(location.search).get("dpr") === "fixed";
+  const ring = new Float32Array(90), sorted = new Float32Array(90);
+  let ringN = 0, ringMs = 0, skip = 3000, good = 0, downFrom = 0, hold = 0, upWait = 4, justUp = 0;
+  const setLevel = (l: number) => {
+    level = l;
+    const pr = pixelRatio();
+    renderer.setPixelRatio(pr);
+    post?.setSize(vw, vh, pr);
+    skip = 400; // ms: ignore the frames around the change
+  };
+  const pace = (ms: number) => {
+    if (fixed || ms > 1000 || document.hidden) return;
+    if (skip > 0) {
+      skip -= ms;
+      return;
+    }
+    ring[ringN++] = ms;
+    ringMs += ms;
+    if (ringN < 90 && (ringMs < 2000 || ringN < 10)) return;
+    const n = ringN;
+    sorted.set(ring);
+    const med = sorted.subarray(0, n).sort()[n >> 1];
+    const sec = ringMs / 1000;
+    ringN = ringMs = 0;
+    hold = Math.max(0, hold - sec);
+    if (justUp > 0) {
+      justUp--;
+      if (med > SLOW_MS) {
+        upWait = Math.min(64, upWait * 2);
+        justUp = good = 0;
+        setLevel(level + 1);
+        return;
+      }
+    }
+    if (downFrom > 0) {
+      // did the last step down help?
+      const helped = med < downFrom * 0.94;
+      downFrom = 0;
+      if (!helped) {
+        setLevel(level - 1);
+        hold = 45;
+        return;
+      }
+    }
+    if (med > SLOW_MS && level < SCALES.length - 1 && hold === 0) {
+      downFrom = med;
+      good = 0;
+      setLevel(level + 1);
+    } else if (med < FAST_MS && level > 0) {
+      if (++good >= upWait) {
+        good = 0;
+        justUp = 2;
+        setLevel(level - 1);
+      }
+    } else good = 0;
+  };
+
   const _snap = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3(), _fwd = new THREE.Vector3();
   const _rainCol = new THREE.Color(0.75, 0.8, 0.9);
 
@@ -144,8 +222,14 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     get weather() {
       return weather;
     },
+    pace,
+    get paceLevel() {
+      return level;
+    },
     setQuality(nq) {
       q = QUALITY[nq];
+      level = 0;
+      hold = downFrom = justUp = good = 0;
       applyQuality();
       recompute();
     },
@@ -213,7 +297,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
         u.uContrast.value = 1.08 - grey * 0.04 - n * 0.02;
         u.uVignette.value = 0.16 + n * 0.16;
         // contact shadows: full by day and under overcast (where they are most of the shading), softer at night
-        post.setAO(1 - n * 0.35);
+        post.setAO(level === SCALES.length - 1 ? 0 : 1 - n * 0.35);
         if (post.bloom) {
           // Threshold sits above sunlit snow / white stone (HDR ~1.3 at noon) so daylight never haloes; at night
           // only real light sources (lamp glass, lit windows) bloom, and softly, like a camera lens, not a fog.
@@ -234,6 +318,12 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       sun.target.position.copy(_snap);
       sun.position.copy(_snap).addScaledVector(lightDir, 300);
       sun.target.updateMatrixWorld();
+      const sv2 = culler.shadow;
+      sv2.right.copy(_right);
+      sv2.up.copy(_up);
+      sv2.at.copy(focus);
+      sv2.range = r;
+      sv2.light.copy(lightDir);
 
       // sky uniforms
       const u = sky.uniforms;
@@ -273,7 +363,13 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     render() {
       sky.mesh.position.copy(camera.position);
       renderer.info.reset();
-      if (post) post.render(1 / 60);
+      const every = level > 0 ? 2 : q.shadowEvery;
+      renderer.shadowMap.autoUpdate = false;
+      if (frame++ % every === 0 || !sun.shadow.map) renderer.shadowMap.needsUpdate = true;
+      // build every shader in the world early (the driver links them in the background), not when its first user comes into view
+      const warm = frame === 4 || frame === 300;
+      if (warm && !post) renderer.compile(scene, camera);
+      if (post) post.render(1 / 60, warm);
       else renderer.render(scene, camera);
     },
     resize(w, h) {
@@ -285,6 +381,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       post?.setSize(vw, vh, renderer.getPixelRatio());
     },
     dispose() {
+      culler.dispose();
       post?.dispose();
       envRT?.dispose();
       pmrem.dispose();

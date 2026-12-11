@@ -6,7 +6,7 @@ import * as THREE from "three";
 import type { Building, XZ } from "./contracts";
 import { Frame, type Geo } from "./buildings-geo";
 import { band, cap, rev, walls, type Kit } from "./buildings-kit";
-import { offset, polyColliders, positive, type OBB } from "./buildings-shape";
+import { offset, pointIn, polyColliders, positive, type OBB } from "./buildings-shape";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 import { nearestOnPath, signAt } from "./landmarks-kit";
 
@@ -23,7 +23,10 @@ interface Ctx {
   lo: number;
   top: number; // wall top
   roofTop: number; // ridge / dome top
-  pitched: boolean; // a real gable/hip roof on the OBB (not a mansard / flat)
+  pitched: boolean; // a real gable/hip roof (not a mansard / flat)
+  ridge: OBB; // the rectangle under the main ridge (the OBB, or the largest wing)
+  vBase: number; // facade texture floor line (m) and v scale, so modelled windows land on the painted ones
+  vs: number;
   r: () => number;
   door?: DoorSpot;
 }
@@ -169,6 +172,7 @@ export function buildFeatures(c: Ctx): number {
 
   if (c.pitched) {
     const rh = c.roofTop - top;
+    const ob = c.ridge, F = new Frame(ob.cx, 0, ob.cz, ob.yaw);
     const W = ob.W / 2, L = ob.L / 2;
     if (feats.has("gables") && ob.L > 14) {
       // a cross gable at the middle of each long side
@@ -195,6 +199,13 @@ export function buildFeatures(c: Ctx): number {
       for (const sz of [1, -1])
         for (let i = 0; i < n; i++) {
           const x = -L + 2 + ((ob.L - 4) * (i + 0.5)) / n;
+          if (feats.has("bays")) {
+            // Village at 115: wide shed dormers in weathered copper, low on the slope
+            const p = F.p(x, 0, sz * W * 0.6), w = F.p(x, 0, sz * (W * 0.6 + 1.2));
+            k.g.seam.setCol("#9db8a8").box(p[0], top + rh * 0.12, p[2], 2.6, rh * 0.46, 2.4, ob.yaw);
+            k.g.dark.setCol("#26303a").box(w[0], top + rh * 0.12 + 0.5, w[2], 2.0, rh * 0.46 - 0.8, 0.06, ob.yaw);
+            continue;
+          }
           const zf = sz * W * 0.55, yb = top + rh * 0.42;
           const p = F.p(x, 0, zf);
           k.g.plain.setCol("#ece8df").box(p[0], yb - 0.6, p[2], 1.6, 2.0, 1.4, ob.yaw);
@@ -243,6 +254,9 @@ export function buildFeatures(c: Ctx): number {
     if (c.door) sz = (c.door.mx - ob.cx) * F.s + (c.door.mz - ob.cz) * F.c >= 0 ? 1 : -1;
     const tw = Math.max(5, Math.min(7.5, ob.L * 0.16));
     const y1 = Math.max(top + Math.min(8, tw * 1.2), c.roofTop + 3);
+    // not into the building next door (Mather Memorial's stood against Harkness Chapel): then the other side
+    const hits = square(F, 0, sz * (ob.W / 2 + tw * 0.15), tw + 8, tw + 8).some((p) => k.world.data.buildings.some((o) => o.id !== b.id && pointIn(o.poly, undefined, p[0], p[1])));
+    if (hits) sz = -sz;
     hiY = Math.max(hiY, tower(c, F, 0, sz * (ob.W / 2 + tw * 0.15), tw, y1, { crenel: false, pinnacles: true }));
   }
   if (feats.has("quoins") && detail) {
@@ -301,11 +315,14 @@ export function buildFeatures(c: Ctx): number {
   if (feats.has("porch") && c.door) {
     // a deep entrance porch on slim dark columns (the 2024 SRV halls' front porches)
     const d = c.door, pw = 9, pd = 3.2, py = d.y + 3.9;
+    if (c.fk === "modbrick") timberCanopy(c, d);
+    else {
     const cx = d.mx + d.nx * (pd / 2), cz = d.mz + d.nz * (pd / 2);
     k.g.plain.setCol("#3c4248").box(cx, py, cz, pw, 0.35, pd, d.yaw);
     for (const s of [-1, 1]) {
       const px = d.mx + d.dx * s * (pw / 2 - 0.3) + d.nx * (pd - 0.3), pz = d.mz + d.dz * s * (pw / 2 - 0.3) + d.nz * (pd - 0.3);
       k.g.plain.setCol("#3c4248").box(px, d.y - 0.2, pz, 0.3, py - d.y + 0.2, 0.3, d.yaw);
+    }
     }
   }
   hiY = Math.max(hiY, northFeatures(c, feats as Set<string>, F));
@@ -392,7 +409,7 @@ export function nameSign(k: Kit, b: Building, d: DoorSpot, top: number, fk: Faca
   const br: [number, number, number] = [cx + rx * w / 2, y - h / 2, cz + rz * w / 2];
   const tr: [number, number, number] = [br[0], y + h / 2, br[2]];
   const tl: [number, number, number] = [bl[0], y + h / 2, bl[2]];
-  const stone = fk === "gothic" || fk === "stone" || fk === "limestone" || fk === "georgian";
+  const stone = fk === "gothic" || fk === "stone" || fk === "greystone" || fk === "limestone" || fk === "georgian";
   k.signs.push({
     lines: [{ text: stone ? name.toUpperCase() : name, size: 0.56, y: 0.53, weight: stone ? "600" : "700", family: stone ? "Georgia, serif" : "Helvetica, Arial, sans-serif" }],
     color: stone ? "#3a3428" : "#ffffff",
@@ -416,11 +433,14 @@ function northFeatures(c: Ctx, feats: Set<string>, F: Frame): number {
   if (feats.has("masts") && !c.pitched) {
     // Glennan: a mechanical penthouse and tall lattice antenna masts on the roof (Flickr 9348228786)
     const y = top + 1.0;
-    const pg = k.g.plain.setCol("#d6cfbf");
-    F.box(pg, -ob.L * 0.1, y - 1, 0, Math.min(ob.L * 0.45, 16), 3.2, Math.min(ob.W * 0.5, 9));
+    // the plant box and the masts where the 2019 LiDAR has them; the taller block along the White Building side is
+    // a measured part (campus-lidar.json), which a penthouse in the middle used to hide
+    const pg = k.g.plain.setCol("#cfc8b8");
+    pg.box(68, y - 1, 286, 9, 3.6, 5, ob.yaw);
     const st = k.g.steel.setCol("#a7adb2");
-    const masts: [number, number, number][] = [[-ob.L * 0.32, -ob.W * 0.2, 11], [ob.L * 0.28, ob.W * 0.18, 8], [ob.L * 0.05, -ob.W * 0.28, 6]];
-    for (const [x, z, h] of masts) {
+    const masts: [number, number, number][] = [[76, 275, 19.5], [71.5, 279, 19.5]];
+    for (const [wx, wz, h] of masts) {
+      const x = (wx - ob.cx) * F.c - (wz - ob.cz) * F.s, z = (wx - ob.cx) * F.s + (wz - ob.cz) * F.c;
       F.box(st, x, y, z, 0.35, h, 0.35);
       for (let q = 2; q < h; q += 2.5) F.box(st, x, y + q, z, 1.6, 0.08, 0.08); // cross arms
       F.box(k.g.plain.setCol("#c2302a"), x, y + h, z, 0.25, 0.3, 0.25); // aviation light cap
@@ -483,6 +503,13 @@ function northFeatures(c: Ctx, feats: Set<string>, F: Frame): number {
     signAt(k, DF, 0, d.y + 5.45, z0 - 0.2, 6.4, 0.75, [{ text: "VEALE CENTER", size: 0.62, y: 0.55, weight: "600", family: "Helvetica, Arial, sans-serif" }], "#3b3631", "#dcd2bd");
     hiY = Math.max(hiY, y1 + 4.1);
   }
+  if (feats.has("stairtower")) hiY = Math.max(hiY, thinkbox(c, F));
+  if (feats.has("glasspav")) hiY = Math.max(hiY, glassPavilion(c));
+  if (feats.has("whitewin") && detail) {
+    whiteWindows(c, c.outer, lo, top);
+    for (const p of b.parts ?? []) whiteWindows(c, positive(p.poly), top + 0.9, lo + p.height);
+  }
+  if (feats.has("blockbase")) blockBase(c);
   if (feats.has("glassstair")) {
     // Fayette / Noyes: full-height glazed stair towers at the ends of the brick bars (case.edu housing rendering)
     for (const sx of [-1, 1]) {
@@ -515,6 +542,157 @@ function northFeatures(c: Ctx, feats: Set<string>, F: Frame): number {
     }
   }
   return hiY;
+}
+
+// The 2024 halls' entrance: a wedge roof rising outward, warm timber underneath, a dark edge, two slim columns
+// (cleveland.com photos of Fayette and Noyes; case.edu Noyes House rendering).
+function timberCanopy(c: Ctx, d: DoorSpot) {
+  const g = c.k.g.plain, w = 5.2, pd = 4.8, y0 = d.y + 3.7, y1 = d.y + 4.35;
+  const P = (s: number, o: number, y: number): [number, number, number] => [d.mx + d.dx * s + d.nx * o, y, d.mz + d.dz * s + d.nz * o];
+  const A = (y: number, o: number, s: number) => P(s * (o > 1 ? w : w * 0.72), o, y);
+  const t = 0.4;
+  g.setCol("#b5793f").quadOut(A(y0, 0, -1), A(y0, 0, 1), A(y1, pd, 1), A(y1, pd, -1), 0, -1, 0);
+  g.setCol("#8f5c2e"); // board joints
+  for (let i = 1; i < 10; i++) {
+    const s = -1 + i / 5, e = 0.012;
+    g.quadOut(A(y0 - 0.01, 0, s - e), A(y0 - 0.01, 0, s + e), A(y1 - 0.01, pd, s + e), A(y1 - 0.01, pd, s - e), 0, -1, 0);
+  }
+  g.setCol("#33383d");
+  g.quadOut(A(y0 + t, 0, -1), A(y0 + t, 0, 1), A(y1 + t, pd, 1), A(y1 + t, pd, -1), 0, 1, 0);
+  g.quadOut(A(y1, pd, -1), A(y1, pd, 1), A(y1 + t, pd, 1), A(y1 + t, pd, -1), d.nx, 0, d.nz);
+  for (const s of [-1, 1]) {
+    g.quadOut(A(y0, 0, s), A(y1, pd, s), A(y1 + t, pd, s), A(y0 + t, 0, s), d.dx * s, 0, d.dz * s);
+    const [px, , pz] = P(s * (w - 0.5), pd - 0.5, 0), gy = c.k.world.heightAt(px, pz);
+    g.box(px, gy - 0.2, pz, 0.22, y1 - 0.06 - gy + 0.2, 0.22, d.yaw);
+  }
+}
+
+// Sears think[box] (photos, 2019 LiDAR): one blue-green glass stair tower on the Veale side, a grey corrugated metal
+// block beside it carrying a box above the roof, a white truss bridge to Veale, and wall piers that rise past the
+// parapet to little finials. World positions are the surveyed footprint's.
+function thinkbox(c: Ctx, F: Frame): number {
+  const { k, lo, top } = c;
+  const shell = (pts: XZ[], mat: "glass" | "seam", col: string, off: number, y1: number) => {
+    const ring = offset(positive(pts), off);
+    walls(k.g[mat].setCol(col, mat === "glass" ? 1.9 : 1), ring, lo - 0.4, y1, lo, mat === "glass" ? facadeTex("glass") : null, 0);
+    cap(k.g.roofFlat.setCol("#cfcbc2"), ring, undefined, y1);
+  };
+  shell([[202.8, 359.5], [197.6, 357.1], [196.1, 360.5], [194, 363.4], [199.6, 366.9]], "glass", "#8fd0d8", 0.2, top + 1.1);
+  shell([[213.8, 361.7], [204.2, 357.1], [200.9, 364], [210.5, 368.6]], "seam", "#9aa0a4", 0.2, top + 1.3);
+  shell([[215.4, 363], [211, 360.8], [207.4, 367.9], [211.8, 370.2]], "seam", "#b9bec1", 0.2, lo + 29.4);
+  // bridge: glass box between white trusses, second floor to second floor
+  const ax = 186.5, az = 344, bx = 200.8, bz = 358.6, L = Math.hypot(bx - ax, bz - az);
+  const B = new Frame((ax + bx) / 2, lo + 4.3, (az + bz) / 2, Math.atan2(az - bz, bx - ax));
+  const white = k.g.plain.setCol("#eef0f0");
+  B.box(white, 0, 0, 0, L, 0.45, 4);
+  B.box(white, 0, 3.4, 0, L, 0.4, 4.2);
+  B.box(k.g.dark.setCol("#4d6873"), 0, 0.45, 0, L, 2.95, 3.5);
+  k.g.plain.quadOut(B.p(-L / 2, 0, -2), B.p(L / 2, 0, -2), B.p(L / 2, 0, 2), B.p(-L / 2, 0, 2), 0, -1, 0);
+  const n = 5;
+  for (const s of [-1, 1])
+    for (let i = 0; i <= n; i++) {
+      const x = -L / 2 + (L * i) / n;
+      B.box(white, x, 0.4, s * 1.9, 0.2, 3.1, 0.2);
+      if (i === n) break;
+      // diagonals, alternating
+      const x1 = x + L / n, [p, q] = i % 2 ? [x1, x] : [x, x1], w = 0.12, z = s * 1.97;
+      white.quadOut(B.p(p - w, 0.4, z), B.p(p + w, 0.4, z), B.p(q + w, 3.4, z), B.p(q - w, 3.4, z), s * B.s, 0, s * B.c);
+    }
+  // piers with finials on the long and end walls
+  const pg = k.g.ashlar.setCol("#ddd3bd");
+  for (let i = 0; i < c.outer.length; i++) {
+    const a = c.outer[i], q = c.outer[(i + 1) % c.outer.length], l = Math.hypot(q[0] - a[0], q[1] - a[1]);
+    if (l < 18) continue;
+    const dx = (q[0] - a[0]) / l, dz = (q[1] - a[1]) / l, m = Math.round(l / 6.2), yaw = Math.atan2(-dz, dx);
+    for (let j = 0; j <= m; j++) {
+      const t = Math.min(l - 0.6, Math.max(0.6, (l * j) / m));
+      const x = a[0] + dx * t + dz * 0.2, z = a[1] + dz * t - dx * 0.2;
+      // the footprint's low NE wing has no tall wall behind it
+      pg.box(x, lo - 0.4, z, 0.9, top - lo + 1.9, 0.5, yaw);
+      pg.box(x, top + 1.5, z, 0.5, 0.9, 0.5, yaw);
+    }
+  }
+  return lo + 29.4;
+}
+
+// Noyes' commons: glass on two floors under a dark folded roof with a timber soffit (case.edu rendering).
+function glassPavilion(c: Ctx): number {
+  const { k, ob, top } = c;
+  const F = new Frame(ob.cx, 0, ob.cz, ob.yaw), L = ob.L / 2 + 1.6, W = ob.W / 2 + 1.6, n = 4;
+  const Y = (i: number) => top + (i % 2 ? 2.3 : 0.5);
+  for (let i = 0; i < n; i++) {
+    const x0 = -L + (2 * L * i) / n, x1 = -L + (2 * L * (i + 1)) / n, t = 0.35;
+    const q = (dy: number) => [F.p(x0, Y(i) + dy, -W), F.p(x1, Y(i + 1) + dy, -W), F.p(x1, Y(i + 1) + dy, W), F.p(x0, Y(i) + dy, W)] as const;
+    const u = q(t), d = q(0);
+    k.g.seam.setCol("#4a5056").quadOut(u[0], u[1], u[2], u[3], 0, 1, 0);
+    k.g.plain.setCol("#b5793f").quadOut(d[0], d[1], d[2], d[3], 0, -1, 0);
+    const e = k.g.plain.setCol("#33383d");
+    e.quadOut(d[0], d[1], u[1], u[0], -F.s, 0, -F.c);
+    e.quadOut(d[3], d[2], u[2], u[3], F.s, 0, F.c);
+    if (i === 0) e.quadOut(d[0], d[3], u[3], u[0], -F.c, 0, F.s);
+    if (i === n - 1) e.quadOut(d[1], d[2], u[2], u[1], F.c, 0, -F.s);
+  }
+  // clerestory glass from the wall head up to the folds
+  F.box(k.g.dark.setCol("#4a5f6b"), 0, top - 0.1, 0, ob.L - 0.6, 1.1, ob.W - 0.6);
+  return top + 2.7;
+}
+
+// Bingham: wide white multi-pane steel windows in red brick, one per bay and storey (Flickr 9348228786). They sit
+// over the facade's painted windows, so they use its bay and floor spacing.
+function whiteWindows(c: Ctx, ring: XZ[], y0: number, y1: number) {
+  const fac = facadeTex(c.fk), fh = fac.floorH / c.vs, dg = c.k.g.dark, pg = c.k.g.plain;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - a[0], q[1] - a[1]);
+    if (l < fac.bayW * 0.6) continue;
+    const dx = (q[0] - a[0]) / l, dz = (q[1] - a[1]) / l, nx = dz, nz = -dx, bays = Math.max(1, Math.round(l / fac.bayW));
+    const w = Math.min(2.9, (l / bays) * 0.86);
+    for (let j = 0; j < bays; j++) {
+      const t = (l * (j + 0.5)) / bays, gy = c.k.world.heightAt(a[0] + dx * t, a[1] + dz * t);
+      if (c.door && Math.hypot(a[0] + dx * t - c.door.mx, a[1] + dz * t - c.door.mz) < 3.4) continue;
+      for (let f = Math.floor((y0 - c.vBase) / fh); ; f++) {
+        const y = c.vBase + f * fh + 0.75, ye = y + Math.min(2.6, fh - 1.1), ys = Math.max(y, gy + 0.6, y0 + 0.2);
+        if (ye > y1 + 0.2) break;
+        if (ye - ys < 1) continue;
+        const R = (g: Geo, s0: number, s1: number, v0: number, v1: number, o: number) => {
+          const P = (s: number, v: number): [number, number, number] => [a[0] + dx * (t + s) + nx * o, v, a[1] + dz * (t + s) + nz * o];
+          g.quadOut(P(s0, v0), P(s1, v0), P(s1, v1), P(s0, v1), nx, 0, nz);
+        };
+        dg.setCol("#34424c");
+        R(dg, -w / 2, w / 2, ys, ye, 0.06);
+        pg.setCol("#efece4");
+        for (let m = 0; m <= 4; m++) R(pg, -w / 2 + (w * m) / 4 - 0.05, -w / 2 + (w * m) / 4 + 0.05, ys, ye, 0.09);
+        for (let m = 0; m <= 3; m++) R(pg, -w / 2, w / 2, ys + ((ye - ys) * m) / 3 - 0.05, ys + ((ye - ys) * m) / 3 + 0.05, 0.1);
+        pg.setCol("#d9d0c0");
+        R(pg, -w / 2 - 0.15, w / 2 + 0.15, ys - 0.32, ys - 0.05, 0.11);
+      }
+    }
+  }
+}
+
+// The Murray Hill and Carlton Road halls: a ground floor of buff split-face block between pale concrete piers, with
+// dark windows set high (case.edu Howe House photo).
+function blockBase(c: Ctx) {
+  const { k, lo, outer } = c, h = 3.3, out = offset(outer, 0.14);
+  walls(k.g.ashlar.setCol("#cdb68c"), out, lo - 0.4, lo + h, lo, null);
+  walls(k.g.plain.setCol("#d8d2c4"), offset(outer, 0.2), lo + h, lo + h + 0.4, lo, null);
+  band(k.g.plain, outer, offset(outer, 0.2), lo + h + 0.4, true);
+  band(k.g.plain, outer, offset(outer, 0.2), lo + h, false);
+  if (k.quality === "low") return;
+  for (let i = 0; i < outer.length; i++) {
+    const a = outer[i], q = outer[(i + 1) % outer.length], l = Math.hypot(q[0] - a[0], q[1] - a[1]);
+    if (l < 5) continue;
+    const dx = (q[0] - a[0]) / l, dz = (q[1] - a[1]) / l, n = Math.max(1, Math.round(l / 4.2)), yaw = Math.atan2(-dz, dx);
+    for (let j = 0; j <= n; j++) {
+      const at = (t: number, o: number): XZ => [a[0] + dx * t + dz * o, a[1] + dz * t - dx * o];
+      const clear = (x: number, z: number, d: number) => !c.door || Math.hypot(x - c.door.mx, z - c.door.mz) > d;
+      const [px, pz] = at(Math.min(l - 0.35, Math.max(0.35, (l * j) / n)), 0.18);
+      if (clear(px, pz, 2)) k.g.plain.setCol("#d8d2c4").box(px, lo - 0.4, pz, 0.6, h + 0.4, 0.2, yaw);
+      if (j === n) break;
+      const [wx, wz] = at((l * (j + 0.5)) / n, 0.14);
+      if (k.world.heightAt(wx, wz) > lo + 1.3 || !clear(wx, wz, 3.4)) continue;
+      k.g.dark.setCol("#2b343b").box(wx, lo + 1.7, wz, (l / n) * 0.55, 1.2, 0.08, yaw);
+    }
+  }
 }
 
 /** A door-like spot at the middle of the footprint's longest wall (16 m or more). */
