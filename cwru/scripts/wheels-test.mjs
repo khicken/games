@@ -1,9 +1,11 @@
-// Bikes, scooters and skateboards on the ground: every docked vehicle's two wheels, every dock's posts, and a ridden and
-// then parked vehicle's wheels while it crosses slopes, kerbs and lawns, all measured against the surface you can see.
-// Fails if a wheel sinks or hangs by more than a few centimeters. Screenshots of the worst: shots/wheels/ (not committed).
+// Bikes, scooters and skateboards on the ground: every docked vehicle's two wheels, both wheels of a ride standing on
+// every spot of the map, and your own and another player's ride crossing slopes, kerbs and lawns. All measured against
+// the surface that is really drawn (drawn-surface.mjs), not world.heightAt(). Fails when a wheel is more than 2 cm in
+// the ground or 4 cm over it. Screenshots: shots/wheels/ (not committed).
 // usage: node scripts/wheels-test.mjs [baseUrl]
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
+import { DRAWN } from "./drawn-surface.mjs";
 
 const BASE = process.argv[2] || "http://localhost:3204/cwru";
 const OUT = "shots/wheels";
@@ -29,30 +31,46 @@ await page.getByRole("button", { name: /play/i }).first().click();
 await page.waitForFunction(() => !!window.__cwru, null, { timeout: 90000 });
 await page.waitForTimeout(2000);
 const W = (f, arg) => page.evaluate(f, arg);
-const BASES = { bike: [0.76, 0.3], scooter: [0.58, 0.36], skate: [0.24, 0.24] };
+const BASES = { bike: [0.76, 0.3, 0.34], scooter: [0.58, 0.36, 0.1], skate: [0.24, 0.24, 0.028] };
+const LOW = -0.02, HIGH = 0.04;
+await W(DRAWN);
+
+// ---- the models ----
+// (the bottom of the tires is the model's y = 0; it was 1.2 cm under it)
+const models = await W(() => {
+  const out = [];
+  window.__cwru.world.group.parent.traverse((o) => {
+    if (!o.name.startsWith("parked-") || o.name.length > 14 || !/bike|scooter/.test(o.name)) return;
+    const p = o.geometry.getAttribute("position");
+    let lo = 9;
+    if (p.array?.length) for (let i = 0; i < p.count; i++) lo = Math.min(lo, p.getY(i));
+    else { o.geometry.boundingBox ?? o.geometry.computeBoundingBox(); lo = o.geometry.boundingBox.min.y; }
+    out.push([o.name, lo]);
+  });
+  return out;
+});
+check("the tires end at the model's ground line", models.length === 2 && models.every((m) => Math.abs(m[1]) < 0.006), JSON.stringify(models));
 
 // ---- docks ----
 const docks = await W((BASES) => {
   const { world, bikes } = window.__cwru;
   const out = [];
   const meshes = {};
-  world.group.parent.traverse((o) => o.name.startsWith("parked-") && (meshes[o.name.slice(7)] = o));
+  world.group.parent.traverse((o) => /^parked-(bike|scooter)$/.test(o.name) && (meshes[o.name.slice(7)] = o));
   const n = { bike: 0, scooter: 0 };
   for (const r of bikes.racks.list) {
-    const src = meshes[r.kind].userData.cullSource.src;
+    const src = meshes[r.kind].userData.cullSource.src, at = window.drawn(r.x, r.z, 16, 1024);
     let lo = 9, hi = -9, pitch = 0;
     r.slots.forEach((s, i) => {
       const id = n[r.kind]++ * 16;
       if (!r.full[i]) return;
-      const [f, b] = BASES[r.kind];
+      const [f, b, R] = BASES[r.kind];
       for (const lz of [-f, b]) {
-        // row-major point = M * (0,0,lz)
-        const x = src[id + 8] * lz + src[id + 12], y = src[id + 9] * lz + src[id + 13], z = src[id + 10] * lz + src[id + 14];
-        const d = y - world.heightAt(x, z);
-        lo = Math.min(lo, d);
-        // (a scooter's front wheel stands on the dock's base plate, above the ground at its low end)
-        if (r.kind === "bike" || lz > 0) hi = Math.max(hi, d);
-        else if (d > 0.12) hi = d;
+        // row-major point = M * (0, R, lz), then straight down to the rim
+        const p = [0, 1, 2].map((a) => src[id + 4 + a] * R + src[id + 8 + a] * lz + src[id + 12 + a]);
+        const d = window.wheelGap(at, p[0], p[1] - R, p[2], -Math.sin(r.yaw), -Math.cos(r.yaw), R);
+        if (!(d >= lo)) lo = d;
+        if (!(d <= hi)) hi = d;
       }
       pitch = Math.max(pitch, Math.abs(s.pitch));
     });
@@ -61,9 +79,9 @@ const docks = await W((BASES) => {
   return out;
 }, BASES);
 docks.sort((a, b) => Math.max(b.hi, -b.lo) - Math.max(a.hi, -a.lo));
-const bad = docks.filter((d) => d.lo < -0.025 || d.hi > 0.025);
+const bad = docks.filter((d) => !(d.lo >= LOW && d.hi <= HIGH));
 console.log(docks.slice(0, 6).map((d) => `      ${d.kind} ${d.name} (${d.x.toFixed(0)}, ${d.z.toFixed(0)}): wheels ${(d.lo * 100).toFixed(1)} to ${(d.hi * 100).toFixed(1)} cm, pitch ${((d.pitch * 180) / Math.PI).toFixed(1)} deg`).join("\n"));
-check(`all ${docks.length} docks: wheels within 2.5 cm under / 2.5 cm over the ground`, docks.length >= 30 && bad.length === 0, bad.map((d) => d.name).join(", "));
+check(`all ${docks.length} docks: wheels at most 2 cm in or 4 cm over what is drawn`, docks.length >= 30 && bad.length === 0, bad.map((d) => d.name).join(", "));
 const steep = [...docks].sort((a, b) => b.pitch - a.pitch);
 let k = 0;
 for (const d of [docks[0], steep[0], docks.find((d) => d.kind === "bike"), docks.find((d) => d.kind === "scooter")]) {
@@ -82,6 +100,42 @@ for (const d of [docks[0], steep[0], docks.find((d) => d.kind === "bike"), docks
   await page.screenshot({ path: `${OUT}/dock-${k++}-${d.kind}.png` });
 }
 await W(() => (window.__cwru.cam.update = window.__cwru.__up));
+
+// ---- everywhere ----
+// a bike and a scooter put down every few meters all over the map, pointing two ways
+const map = await W(([BASES, LOW, HIGH]) => {
+  const c = window.__cwru, w = c.world, B = w.data.bounds, S = 32, p = { x: 0, y: 0, z: 0 };
+  let n = 0, far = 0;
+  const bad = [];
+  const tile = (x, z) => {
+    const at = window.drawn(x, z, S, 1024);
+    for (let i = 2; i < S; i += 3) for (let j = 2; j < S; j += 3) {
+      const px = x - S / 2 + i, pz = z - S / 2 + j, h = w.heightAt(px, pz);
+      p.x = px; p.y = h + 0.05; p.z = pz;
+      if (w.surfaceAt(px, pz) === "water" || w.collide(p, 0.36, 1.8)) continue;
+      const d0 = at(px, pz);
+      if (Number.isNaN(d0)) continue;
+      if (Math.abs(d0 - h) > 0.6) { far++; continue; } // under a bridge, in a tunnel
+      for (const yaw of [(px * 7.3 + pz) % 6.28, (px + pz * 5.1) % 6.28]) for (const kind of ["bike", "scooter"]) {
+        const [f, b, R] = BASES[kind], s = c.wheelStance(w, kind, px, h, pz, yaw);
+        const y = h + s.dy, sp = Math.sin(s.pitch), cp = Math.cos(s.pitch), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        for (const lz of [-f, b]) {
+          const u = -(lz * cp + R * sp), wx = px + fx * u, wz = pz + fz * u;
+          if (Math.abs(wx - x) > S / 2 - 0.4 || Math.abs(wz - z) > S / 2 - 0.4 || Math.abs(w.heightAt(wx, wz) - h) > 0.3 || Math.abs(w.floorAt(wx, wz, h - 0.15, 0.04) - w.heightAt(wx, wz)) > 0.01 || w.surfaceAt(wx, wz) === "water") continue;
+          const g = window.wheelGap(at, wx, y + R * cp - lz * sp - R, wz, fx, fz, R);
+          if (Number.isNaN(g)) continue;
+          n++;
+          if (g < LOW || g > HIGH) bad.push([+wx.toFixed(1), +wz.toFixed(1), +(g * 100).toFixed(1), kind, w.surfaceAt(wx, wz)]);
+        }
+      }
+    }
+  };
+  for (let x = B.minX + S / 2; x < B.maxX; x += S) for (let z = B.minZ + S / 2; z < B.maxZ; z += S) tile(x, z);
+  bad.sort((a, b) => Math.abs(b[2]) - Math.abs(a[2]));
+  return { n, far, nb: bad.length, low: bad.filter((b) => b[2] < 0).length, worst: bad.slice(0, 8), some: bad.filter((_, i) => i % Math.ceil(bad.length / 12) === 0) };
+}, [BASES, LOW, HIGH]);
+console.log("      worst " + JSON.stringify(map.worst) + "\n      some  " + JSON.stringify(map.some));
+check("both wheels on the drawn ground everywhere (99.8 %)", map.n > 100000 && map.nb / map.n < 0.002, `${map.n} wheels, ${map.nb} off (${map.low} of them in the ground), ${map.far} spots under bridges left out`);
 
 // ---- riding ----
 // the steepest open ground in reach, downhill
@@ -132,7 +186,7 @@ for (const kind of ["bike", "scooter", "skate"]) {
     await sleep(kind === "bike" ? 1800 : 500);
     await W((base) => {
       const c = window.__cwru;
-      const rec = (c.rec = { n: 0, off: 0, stop: false, x0: c.player.state.x, z0: c.player.state.z, d: [] });
+      const rec = (c.rec = { n: 0, off: 0, stop: false, x0: c.player.state.x, z0: c.player.state.z, w: [] });
       let g = null;
       let top = c.world.group;
       while (top.parent) top = top.parent;
@@ -145,9 +199,8 @@ for (const kind of ["bike", "scooter", "skate"]) {
           m.updateWorldMatrix(true, false);
           const e = m.matrixWorld.elements;
           for (const lz of [-base[0], base[1]]) {
-            const x = e[8] * lz + e[12], y = e[9] * lz + e[13], z = e[10] * lz + e[14];
-            const d = y - c.world.heightAt(x, z);
-            rec.d.push(d);
+            const R = base[2];
+            rec.w.push([e[4] * R + e[8] * lz + e[12], e[5] * R + e[9] * lz + e[13] - R, e[6] * R + e[10] * lz + e[14], -e[8], -e[10], R]);
           }
           rec.off = Math.max(rec.off, Math.hypot(A.x - e[12], A.y - e[13], A.z - e[14]));
           rec.n++;
@@ -164,19 +217,48 @@ for (const kind of ["bike", "scooter", "skate"]) {
       await page.screenshot({ path: `${OUT}/ride-${kind}.png` });
     }
     await sleep(700);
+    if (!s.g) await page.keyboard.down("d"), await sleep(900), await page.keyboard.up("d"); // and a turn
     await page.keyboard.up("w");
+    await sleep(500); // (and it stops)
     const r = await W(() => {
       const r = window.__cwru.rec, s = window.__cwru.player.state;
       r.stop = true;
+      const at = window.drawn((r.x0 + s.x) / 2, (r.z0 + s.z) / 2, Math.max(8, Math.hypot(s.x - r.x0, s.z - r.z0) + 8), 2048);
+      r.d = r.w.map((p) => window.wheelGap(at, ...p)).filter((d) => !Number.isNaN(d));
       r.d.sort((a, b) => a - b);
       const q = (p) => r.d[Math.min(r.d.length - 1, Math.floor(r.d.length * p))];
       return { n: r.n, lo: q(0.02), hi: q(0.98), off: r.off, far: Math.hypot(s.x - r.x0, s.z - r.z0), kind: window.__cwru.player.vehicle };
     });
-    check(`${kind} on ${s.g ? `a ${(s.g * 100).toFixed(0)}% ${up ? "climb" : "descent"}` : "the flat"}`, r.n > 60 && (r.far > 2 || (up && kind === "skate")) && r.lo > -0.05 && r.hi < 0.1 && r.off < 0.02, `${r.far.toFixed(1)} m, ${r.n} frames, wheels ${(r.lo * 100).toFixed(1)} to ${(r.hi * 100).toFixed(1)} cm over the ground, mesh ${(r.off * 100).toFixed(1)} cm off the rider`);
+    check(`${kind} on ${s.g ? `a ${(s.g * 100).toFixed(0)}% ${up ? "climb" : "descent"}` : "the flat"}`, r.n > 60 && (r.far > 2 || (up && kind === "skate")) && r.lo > LOW && r.hi < HIGH && r.off < 0.02, `${r.far.toFixed(1)} m, ${r.n} frames, wheels ${(r.lo * 100).toFixed(1)} to ${(r.hi * 100).toFixed(1)} cm over the ground, mesh ${(r.off * 100).toFixed(1)} cm off the rider`);
     if (await W(() => window.__cwru.player.riding)) await page.keyboard.press("e"); // off again
     await sleep(500);
   }
 }
+// another player's bike, its position in steps ten times a second as the net sends it
+const remote = await W(([BASES, slopes]) => {
+  const c = window.__cwru, out = [];
+  const g = c.bikes.group ?? c.world.group.parent.getObjectByName("bikes");
+  for (const s of slopes) for (const dir of [-1, 1]) {
+    const p = { id: "wheels-test", veh: "bike", speed: 6, yaw: s.yaw + (dir > 0 ? 0 : Math.PI), x: s.x, y: 0, z: s.z }, m = new Map([[p.id, p]]);
+    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), x0 = dir > 0 ? s.x : s.x + Math.sin(s.yaw) * -14, z0 = dir > 0 ? s.z : s.z + Math.cos(s.yaw) * -14;
+    const before = new Set(g.children), at = window.drawn(s.x, s.z, 48, 2048);
+    const key = (t) => { const x = x0 + fx * 6 * t, z = z0 + fz * 6 * t; return [x, c.world.heightAt(x, z), z]; };
+    for (let t = 0; t < 2.2; t += 1 / 60) {
+      const a = Math.floor(t * 10) / 10, A = key(a), Bq = key(a + 0.1), k = (t - a) * 10;
+      p.x = A[0] + (Bq[0] - A[0]) * k; p.y = A[1] + (Bq[1] - A[1]) * k; p.z = A[2] + (Bq[2] - A[2]) * k;
+      c.bikes.syncRemotes(1 / 60, m, () => {});
+      const o = g.children.find((q) => !before.has(q));
+      if (!o || t < 0.3) continue;
+      o.updateWorldMatrix(true, false);
+      const e = o.matrixWorld.elements, [f, b, R] = BASES.bike;
+      for (const lz of [-f, b]) out.push(window.wheelGap(at, e[4] * R + e[8] * lz + e[12], e[5] * R + e[9] * lz + e[13] - R, e[6] * R + e[10] * lz + e[14], fx, fz, R));
+    }
+    c.bikes.syncRemotes(1 / 60, new Map(), () => {});
+  }
+  const d = out.filter((v) => !Number.isNaN(v)).sort((a, b) => a - b);
+  return { n: d.length, lo: d[Math.floor(d.length * 0.02)], hi: d[Math.floor(d.length * 0.98)] };
+}, [BASES, slopes]);
+check("another player's bike on the same slopes", remote.n > 200 && remote.lo > LOW && remote.hi < HIGH, `${remote.n} wheels, ${(remote.lo * 100).toFixed(1)} to ${(remote.hi * 100).toFixed(1)} cm`);
 check("page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

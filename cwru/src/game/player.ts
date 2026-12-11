@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { AnimState, AvatarLook, EmoteId, GameEvent, Held, InputState, Player, PlayerState, Surface, Vehicle, World } from "./contracts";
-import { wheelStance } from "./life-wheels";
+import { settle, wheelStance } from "./life-wheels";
 import { createAvatar, stepLength } from "./avatar";
 import { SKATE_PUSH } from "./avatar-anim";
 import type { AvatarX } from "./avatar";
@@ -501,6 +501,11 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
             rideY += (y - rideY) * e;
           }
           slope += ((w ? w.pitch : 0) - slope) * e;
+          if (w && veh !== "none" && Math.abs(y - rideY) < 0.6) {
+            const s = settle(veh, rideY - pos.y, slope, w);
+            rideY = pos.y + s.dy;
+            slope = s.pitch;
+          }
           visOff = rideY - pos.y; // (walking on from here eases the rest out)
         }
         avatar.root.position.set(pos.x, rideY, pos.z);

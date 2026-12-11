@@ -162,8 +162,8 @@ export function brickPathTexture(): THREE.CanvasTexture {
  * campus drives photograph near (125,125,120) in sun. Light aggregate, darker tar-sealed cracks and patches.
  */
 export function asphaltTexture(): THREE.CanvasTexture {
-  return make("asphalt2", 512, 6, (g, n, r) => {
-    g.fillStyle = "#6e6d6a";
+  return make("asphalt3", 512, 6, (g, n, r) => {
+    g.fillStyle = "#73706a";
     g.fillRect(0, 0, n, n);
     blotch(g, n, r, 10, 110, "rgba(78,77,76,1)", 0.35); // darker, newer patches
     blotch(g, n, r, 8, 90, "rgba(140,138,132,1)", 0.18); // sun-bleached wear

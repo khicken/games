@@ -3,6 +3,7 @@
 // close up, sign faces, ground decals). Inventory and sources: memory/cwru-details.md.
 
 import * as THREE from "three";
+import { groundLayer } from "./ground-layers";
 import type { Building, CampusData, Collider, XZ } from "./contracts";
 import { buildAuto, decalCanvas } from "./details-auto";
 import { B_PATH, Boards, clearPavement, Decals, doorsAt, SiteMap, Stamps, type Site } from "./details-kit";
@@ -76,7 +77,8 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   freeCanvas(tex);
-  const ground = addSnow(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -14 }), 0.9, "details-ground");
+  const ground = addSnow(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95 }), 0.9, "details-ground");
+  groundLayer(ground, 7);
   mesh("details-ground", s.decals.build(), ground, false);
   junk.push(mat, tex, ground);
   return {
