@@ -128,3 +128,4 @@ spot is now blocked: 1.85 m walking and sprinting alike); ground 13/14 (Adelbert
   steel waves), the lagoon (-212,-224), Tink (closer, -82,-450). Still right: Adelbert, Strosacker, the chapel, Art Museum, KSL,
   think[box], Elephant Stairs, the fountain.
 - A new stop needs an icon in pause-campus.tsx `GLYPHS`; without one the menu crashed, so now it falls back to a flag.
+- Last run (merged with cwru4-int f69a6af): menu-test ALL PASS, 52 checks.
