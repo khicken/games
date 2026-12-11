@@ -8,7 +8,8 @@
 import * as THREE from "three";
 import type { CampusData } from "./contracts";
 import type { CullView } from "./render-cull";
-import { currentSeason, ENV } from "./render-env";
+import { ENV } from "./render-env";
+import { seasonAt } from "./season";
 import { SURF, type Ground } from "./world-ground";
 import type { Terrain } from "./world-geom";
 
@@ -121,11 +122,8 @@ export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, 
   hTex.unpackAlignment = 1;
   hTex.needsUpdate = true;
 
-  const season = currentSeason();
-  const flowers = season === "spring" ? 0.09 : season === "summer" ? 0.06 : season === "fall" ? 0.015 : 0;
-  const tall = season === "winter" ? 0.7 : season === "fall" ? 0.9 : 1.05;
-  // base and tip colour of the blades (linear), tuned to sit on the lawn texture
-  const base = new THREE.Color(season === "winter" ? 0x4e6c38 : 0x4a6a2c), tipC = new THREE.Color(season === "winter" ? 0x6a8c4c : season === "fall" ? 0x8e9a52 : 0x8aa456);
+  // blades and wildflowers for today's date (dandelions in late April and May, clover in summer, none in winter)
+  const { flowers, tall, base, tip: tipC, yellow } = seasonAt().blade;
 
   const uniforms = {
     uCenter: { value: new THREE.Vector3() },
@@ -135,6 +133,7 @@ export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, 
     uHB: { value: new THREE.Vector4(terrain.minX, terrain.minZ, terrain.step, terrain.cols) },
     uRows: { value: terrain.rows },
     uFlowers: { value: flowers * SPARSE * SPARSE },
+    uYellow: { value: yellow },
     uTall: { value: tall },
     uBase: { value: base },
     uTipC: { value: tipC },
@@ -152,7 +151,7 @@ export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, 
         "#include <common>",
         `#include <common>
 uniform vec3 uCenter, uBase, uTipC;
-uniform float uSpacing, uRadius, uRows, uFlowers, uTall, uTime, uSnow;
+uniform float uSpacing, uRadius, uRows, uYellow, uFlowers, uTall, uTime, uSnow;
 uniform vec4 uMaskB, uHB;
 uniform sampler2D tMask, tHeight;
 attribute vec2 aTile; // first cell of the tile
@@ -198,7 +197,7 @@ float gTerrain(vec2 p) {
   lp.xz += vec2(0.05, 0.03) * w * aTip * s;
   vec3 transformed = vec3(wp.x, gTerrain(wp) - 0.02, wp.y) + lp;
   // colour: dark at the root, sunlit at the tip; shade grass under trees is deeper
-  vec3 fc = h4 < uFlowers * 0.4 ? vec3(0.95, 0.93, 0.85) : h4 < uFlowers * 0.75 ? vec3(0.98, 0.78, 0.18) : vec3(0.72, 0.5, 0.92);
+  vec3 fc = h4 < uFlowers * uYellow ? vec3(0.98, 0.78, 0.18) : h4 < uFlowers * (1.0 - (1.0 - uYellow) * 0.3) ? vec3(0.95, 0.93, 0.85) : vec3(0.72, 0.5, 0.92);
   vGrassCol = mix(mix(uBase, uTipC * (0.88 + 0.24 * h3), aTip * 0.85) * mix(0.78, 1.0, smoothstep(0.6, 0.95, m)), fc, step(0.75, aFlower));
 `,
       );
@@ -206,7 +205,7 @@ float gTerrain(vec2 p) {
       .replace("#include <common>", "#include <common>\nvarying vec3 vGrassCol;")
       .replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb = vGrassCol;");
   };
-  mat.customProgramCacheKey = () => "cwru-grass2";
+  mat.customProgramCacheKey = () => "cwru-grass3";
   mat.defines = { ...mat.defines, GRID: TILE, STRIDE: 1 };
 
   const R = (n * spacing) / 2;
