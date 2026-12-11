@@ -4,13 +4,16 @@ import * as THREE from "three";
 import type { Building, BuildingStyle, Buildings, Collider, LandmarkId, Quality, World, XZ } from "./contracts";
 import { buildFeatures, nameSign } from "./buildings-features";
 import { Frame, Geo } from "./buildings-geo";
+import { glassTick, RoomBook } from "./buildings-glass";
 import { band, cap, FACADES, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea, wings, type OBB, type Wing } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
+import { buildSouth2 } from "./landmarks-south2";
 import { NORTH2 } from "./landmarks-north2";
+import { QUAD_HALLS } from "./landmarks-quad-list";
 import { finishQuadGlass } from "./landmarks-quad-kit";
 import { buildingDoors, landmarkDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
@@ -96,7 +99,7 @@ function hash(s: string) {
 interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
 
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean; part?: PartRef }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean; part?: PartRef; exactTop?: boolean }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -110,7 +113,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const H = Math.max(3, b.height || 10);
   const base = lo - 0.4;
   // on a steep site keep at least one storey above the highest ground (the uphill side reads as a building)
-  const top = part ? Math.max(part.lo + H, part.top + 1) : Math.max(lo + H, hi + Math.min(H, 4.5));
+  const top = part ? Math.max(part.lo + H, part.top + 1) : opts?.exactTop ? lo + H : Math.max(lo + H, hi + Math.min(H, 4.5));
   const y0 = part ? part.top - 0.05 : b.minHeight ? lo + b.minHeight : base;
   const fk = facOverride ?? facadeFor(b, r);
   const fac = facadeTex(fk);
@@ -329,6 +332,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   const group = new THREE.Group();
   group.name = "buildings";
   const kit = newKit(world, quality);
+  const rooms = new RoomBook(Geo); // which building each window belongs to (buildings-glass.ts)
   setWallGround((x, z) => world.heightAt(x, z));
 
   // Landmarks: the largest footprint tagged with a hero id gets the hand-built model.
@@ -340,12 +344,14 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   }
   const heroIds = new Set([...heroFor.values()].map((b) => b.id));
   for (const b of world.data.buildings) {
-    const hand = NORTH2[b.id]; // hand-built halls north of Euclid
+    const hand = NORTH2[b.id] ?? QUAD_HALLS[b.id]; // hand-built halls north of Euclid, and on the Case Quad
     if (heroIds.has(b.id) && !hand) continue;
     yield;
+    rooms.begin(b, world);
     const i0 = kit.doors.length;
     try {
-      (hand ?? buildGeneric)(kit, b);
+      if (hand) hand(kit, b);
+      else if (!buildSouth2(kit, b)) buildGeneric(kit, b);
       if (hand) landmarkDoors(kit, b, i0);
     } catch (e) {
       console.warn("building failed", b.id, e);
@@ -354,6 +360,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   for (const b of heroFor.values()) {
     if (NORTH2[b.id]) continue;
     yield;
+    rooms.begin(b, world);
     const i0 = kit.doors.length;
     try {
       if (MASSING_LANDMARKS.has(b.landmark!)) buildMassingLandmark(kit, b);
@@ -364,6 +371,8 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
       buildGeneric(kit, b);
     }
   }
+  rooms.end();
+  rooms.doors(kit.doors);
   yield;
   try {
     buildStreetDetails(kit);
@@ -386,7 +395,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     const geo = kit.g[key];
     if (!geo.count) continue;
     yield;
-    const mesh = new THREE.Mesh(geo.build(), mats.m[key]);
+    const mesh = new THREE.Mesh(geo.build(key === "dark" || key === "window" || (FACADES as string[]).includes(key) ? rooms.at : undefined), mats.m[key]);
     mesh.name = "bld-" + key;
     mesh.castShadow = key !== "window";
     mesh.receiveShadow = true;
@@ -428,6 +437,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   return {
     group,
     update(_dt: number, _camPos: THREE.Vector3, night: number) {
+      glassTick(night);
       if (Math.abs(night - lastNight) < 0.002) return;
       lastNight = night;
       const n = THREE.MathUtils.smoothstep(night, 0.15, 0.85);

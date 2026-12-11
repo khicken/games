@@ -14,7 +14,7 @@ import { rot } from "./world-art";
 import { rng } from "./world-geom";
 
 /** Cells of the ground decal atlas. */
-export const D = { manhole: 0, grate: 1, cap: 2, pad: 3, mulch: 4, mulch2: 5, leaves: 6, leaves2: 7, oil: 8, crack: 9, patch: 10, chalk: 11, chalk2: 12, box: 13, mat: 14, bare: 15, treegrate: 16, gum: 17, crack2: 18, salt: 19, cobble: 20 };
+export const D = { manhole: 0, grate: 1, cap: 2, pad: 3, mulch: 4, mulch2: 5, leaves: 6, leaves2: 7, oil: 8, crack: 9, patch: 10, chalk: 11, chalk2: 12, box: 13, mat: 14, bare: 15, treegrate: 16, gum: 17, crack2: 18, salt: 19, cobble: 20, dismount: 21 };
 
 /** Paint the 1024 px decal atlas (8 x 8 cells). */
 export function decalCanvas(): HTMLCanvasElement {
@@ -166,6 +166,19 @@ export function decalCanvas(): HTMLCanvasElement {
   };
   cell(D.chalk, () => chalk([["GOOD LUCK", "rgba(255,255,255,0.8)", -22], ["ON FINALS", "rgba(150,205,255,0.8)", 8], ["* * *", "rgba(255,205,120,0.8)", 42]]));
   cell(D.chalk2, () => chalk([["COME TO", "rgba(255,190,215,0.8)", -22], ["TRIVIA", "rgba(255,255,255,0.8)", 8], ["FRI 8 PM", "rgba(180,240,170,0.8)", 40]]));
+  cell(D.dismount, () => {
+    disc(60, "rgba(240,240,236,0.92)");
+    disc(54, "rgba(0,48,113,0.95)");
+    g.strokeStyle = "#f4f4f0";
+    g.lineWidth = 4;
+    for (const x of [-17, 17]) g.beginPath(), g.arc(x, -6, 12, 0, 7), g.stroke();
+    g.beginPath(), g.moveTo(-17, -6), g.lineTo(-6, -24), g.lineTo(10, -24), g.lineTo(0, -6), g.lineTo(-17, -6), g.moveTo(17, -6), g.lineTo(9, -30), g.lineTo(16, -32), g.stroke();
+    g.fillStyle = "#f4f4f0";
+    g.textAlign = "center";
+    g.font = "800 13px Arial, sans-serif";
+    g.fillText("WALK YOUR", 0, 26);
+    g.fillText("BIKE", 0, 41);
+  });
   cell(D.box, () => {
     g.fillStyle = "#31472f";
     g.fillRect(-60, -42, 120, 84);
@@ -436,11 +449,12 @@ function streets(s: Site, P: Protos) {
         if (t < 0 || t > 1 || u < 0 || u > 1) continue;
         const x = ax + ex * t, z = az + ez * t, sin = Math.abs(den) / (L * Math.hypot(dx, dz));
         if (sin < 0.6) continue;
-        const ux = ex / L, uz = ez / L, r = (q.p.width / 2 + 0.42) / sin;
+        const ux = ex / L, uz = ez / L, r = (q.p.width / 2 + 0.95) / sin;
         for (const sd of [-1, 1]) {
           const X = x + ux * sd * r, Z = z + uz * sd * r;
           // a divided street's other half is right there: no pad in the traffic
           if (pads.some((k) => Math.hypot(k.x - X, k.z - Z) < 1.2) || segs.some((o) => o !== q && o.p !== q.p && segDist(X, Z, o.a, o.b) < o.p.width / 2 + 0.3)) continue;
+          if ([0, 0.8, 1.6, 2.6].some((e) => s.map.at(X + ux * sd * e, Z + uz * sd * e) & B_ROAD)) continue;
           pads.push({ x: X, z: Z });
           s.decals.put(D.pad, X, Z, Math.atan2(-uz, ux) + Math.PI / 2, 1.35, 0.62, 0.09);
         }
@@ -472,7 +486,7 @@ function segDist(x: number, z: number, a: XZ, b: XZ) {
   return Math.hypot(a[0] + ex * t - x, a[1] + ez * t - z);
 }
 
-function wires(s: Site) {
+function wires(s: Site, P: Protos) {
   for (const { a, b } of wirePairs(s.data.props.filter((p) => p.kind === "lamp"))) {
     const ya = s.terrain.at(a.x, a.z), yb = s.terrain.at(b.x, b.z), L = Math.hypot(a.x - b.x, a.z - b.z);
     // the two crossarms may face each other's way round: keep each wire on one side of the line
@@ -487,6 +501,10 @@ function wires(s: Site) {
         prev = q;
       }
     }
+    if (hash(a.x, a.z) < 0.3) {
+      const [cx, cz] = rot(0.42, 0.1, a.yaw);
+      thing(s, P, "polecan", a.x + cx, a.z + cz, a.yaw, { y: ya + 8.3, mark: false });
+    }
     s.counts.wires = (s.counts.wires ?? 0) + 1;
   }
 }
@@ -500,7 +518,9 @@ function trees(s: Site) {
     const h = hash(t.x, t.z);
     // only trees somebody looks after: within reach of a walk
     if (s.map.near(t.x, t.z, 11, B_PATH | B_ROAD) === Infinity) continue;
-    if (at & B_PATH) s.decals.put(D.treegrate, t.x, t.z, 0, 1.3, 1.3, 0.08);
+    const paved = [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].every(([a, b]) => s.map.at(t.x + a, t.z + b) & B_PATH);
+    if (at & B_PATH && !paved) continue;
+    if (paved) s.decals.put(D.treegrate, t.x, t.z, 0, 1.3, 1.3, 0.08);
     else {
       const w = 1.7 + Math.min(1.3, t.h * 0.07) + h * 0.5;
       s.decals.put(h < 0.5 ? D.mulch : D.mulch2, t.x, t.z, h * 6, w, w, 0.07, 0.85 + h * 0.3);
@@ -535,8 +555,31 @@ function yards(s: Site, P: Protos) {
         if (d > score) (score = d), (best = { x, z, nx, nz });
       }
     }
-    if (best) thing(s, P, "transformer", best.x, best.z, yawTo(best.nx, best.nz));
+    if (!best) continue;
+    thing(s, P, "transformer", best.x, best.z, yawTo(best.nx, best.nz));
+    // gas meter on the wall behind it
+    thing(s, P, "gasmeter", best.x - best.nx * 3.17, best.z - best.nz * 3.17, yawTo(best.nx, best.nz), { mark: false });
   }
+}
+
+/** Clumps of ornamental grass down the Euclid median in Uptown, and the in-street crossing paddle on Adelbert. */
+function median(s: Site, P: Protos) {
+  for (const p of s.data.paths) {
+    if (p.name !== "Euclid Avenue" || p.kind !== "major") continue;
+    along(p, 2.6, (x, z, tx, tz, i) => {
+      if (x < 60 || x > 470 || i % 9 === 8) return;
+      for (const sd of [-1, 1]) {
+        const X = x - tz * sd * (p.width / 2 + 1.1), Z = z + tx * sd * (p.width / 2 + 1.1);
+        if (!s.map.free(X, Z, 0.5, B_ROAD | B_BUILD | B_PATH | B_THING)) continue;
+        const o = nearPath(s.data, X, Z, (q) => q !== p && q.name === "Euclid Avenue");
+        // between the two halves of the street, not on the outer lawns
+        if (!o || o.d > 6 || (o.x - X) * -tz * sd + (o.z - Z) * tx * sd < 0) continue;
+        thing(s, P, "grassclump", X, Z, hash(X, Z) * 6, { sy: 0.8 + hash(Z, X) * 0.5 });
+      }
+    });
+  }
+  const r = nearRoad(170, 30);
+  if (r) thing(s, P, "yieldpaddle", r.x, r.z, yawTo(r.tx, r.tz), { mark: false });
 }
 
 /** Blue barrels and worn gum along Euclid in Uptown. */
@@ -571,12 +614,97 @@ function doorItems(s: Site, P: Protos) {
     if (d.main) hang("knox", off + 0.25, y);
     if (!d.exitOnly && d.rise < 0.05) s.decals.put(D.mat, d.x + d.nx * 0.75, d.z + d.nz * 0.75, yaw, Math.min(2.2, d.w + 0.2), 1.1, 0.1);
     if (!d.main) continue;
+    // paper notices taped up beside the door
+    if (YARDS.test(d.b.name) && d.rise < 0.2) {
+      const i = Math.floor(hash(d.z, d.x) * POSTERS.length);
+      for (let q = 0; q < 2; q++) {
+        const [x, z] = wall(-off - 0.45 - q * 0.36, 0.035), [head, line, bg, ink] = POSTERS[(i + q) % POSTERS.length];
+        if (!d.b.poly.some((p, j) => segDist(x, z, p, d.b.poly[(j + 1) % d.b.poly.length]) < 0.08)) break;
+        s.boards.face(poster(s, head, line, bg, ink), x, y, z, yaw, 0, 1.52 - q * 0.09, 0);
+        s.counts.posters = (s.counts.posters ?? 0) + 1;
+      }
+    }
+    // fire hose connection further along the same wall, where the wall goes on that far
+    const n = d.b.poly.length;
+    for (const sd of [1, -1]) {
+      const [x, z] = wall(sd * (d.w / 2 + 3.4), 0);
+      if (!d.b.poly.some((p, j) => segDist(x, z, p, d.b.poly[(j + 1) % n]) < 0.06)) continue;
+      if (s.map.near(d.x, d.z, 2, B_BUILD) < 2 && YARDS.test(d.b.name)) thing(s, P, "siamese", x + d.nx * 0.03, z + d.nz * 0.03, yaw, { mark: false });
+      break;
+    }
     for (const sd of [1, -1]) {
       const k = sd * (d.w / 2 + 2.6), x = d.x + tx * k + d.nx * 2.4, z = d.z + tz * k + d.nz * 2.4;
       if (!s.map.free(x, z, 0.5, M_LAWN) || s.data.props.some((p) => p.kind === "bin" && Math.hypot(p.x - x, p.z - z) < 12)) continue;
       thing(s, P, "domebin", x, z, yaw);
       break;
     }
+  }
+}
+
+const POSTERS: [string, string, string, string][] = [
+  ["FINALS", "Late night|study, KSL|all week", "#ffffff", "#003071"],
+  ["WINTER", "Orchestra|concert Fri|Maltz PAC", "#f3e3c2", "#7a1f1f"],
+  ["LOST CAT", "Orange, shy|Hessler Rd", "#ffffff", "#1a1a1a"],
+  ["HACKATHON", "think[box]|Sat 10 am|free food", "#dff0ff", "#0b3d66"],
+  ["IMPROV", "Show tonight|8 pm, free", "#ffe98a", "#5a1f6b"],
+  ["BLOOD DRIVE", "Thwing|Tue 10 to 4", "#ffffff", "#b3140f"],
+  ["SKI TRIP", "Sign up by|Friday", "#cfeeff", "#17375e"],
+];
+function poster(s: Site, head: string, line: string, bg: string, ink: string) {
+  return s.boards.board("post" + head, 0.28, 0.4, (g, w, h) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = ink;
+    g.fillRect(0, 0, w, 11);
+    g.fillRect(w * 0.2, 14, w * 0.6, 9);
+    g.textAlign = "center";
+    g.fillStyle = bg;
+    g.font = "800 4.4px Arial, sans-serif";
+    g.fillText(head, w / 2, 7.4, w - 2);
+    g.fillStyle = ink;
+    g.font = "600 3.6px Arial, sans-serif";
+    line.split("|").forEach((l, i) => g.fillText(l, w / 2, 28 + i * 4.6, w - 2));
+  }, 260);
+}
+
+/** Corners people cut: a worn muddy patch on the inside of a sharp turn between two walks. */
+function shortcuts(s: Site) {
+  const ends = new Map<string, XZ[]>();
+  for (const p of s.data.paths) {
+    if (p.kind !== "footway") continue;
+    for (let i = 0; i < p.pts.length; i++) {
+      const a = p.pts[i];
+      if (!CAMPUS_BOX(a[0], a[1])) continue;
+      const key = a[0].toFixed(1) + "," + a[1].toFixed(1);
+      let list = ends.get(key);
+      if (!list) ends.set(key, (list = []));
+      for (const j of [i - 1, i + 1]) {
+        const b = p.pts[j];
+        if (!b) continue;
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l > 2) list.push([(b[0] - a[0]) / l, (b[1] - a[1]) / l]);
+      }
+    }
+  }
+  for (const [key, dirs] of ends) {
+    if (dirs.length < 3) continue;
+    const [x, z] = key.split(",").map(Number);
+    for (let i = 0; i < dirs.length; i++)
+      for (let j = i + 1; j < dirs.length; j++) {
+        const c = dirs[i][0] * dirs[j][0] + dirs[i][1] * dirs[j][1];
+        if (c < -0.2 || c > 0.75 || hash(x + i, z + j) > 0.45) continue;
+        let bx = dirs[i][0] + dirs[j][0], bz = dirs[i][1] + dirs[j][1];
+        const l = Math.hypot(bx, bz);
+        bx /= l;
+        bz /= l;
+        // first lawn along the line between the two walks
+        for (let r = 1.2; r < 6; r += 0.3) {
+          if (!s.map.free(x + bx * r, z + bz * r, 0.35, M_LAWN)) continue;
+          s.decals.put(D.bare, x + bx * (r + 0.1), z + bz * (r + 0.1), yawTo(bx, bz), 2.3, 1.5, 0.05);
+          s.counts.shortcuts = (s.counts.shortcuts ?? 0) + 1;
+          break;
+        }
+      }
   }
 }
 
@@ -597,7 +725,7 @@ function winter(s: Site, P: Protos) {
 
 /** Chalk on the Binary Walkway and the quad paths. */
 function chalk(s: Site) {
-  for (const [x, z, i, yaw] of [[-78, -300, D.chalk, 0.2], [-76, -330, D.chalk2, 0], [-70, -240, D.chalk2, 0.4], [4, 30, D.chalk, 0.8], [-58, -408, D.chalk, 0], [26, -530, D.chalk2, 0.9]]) {
+  for (const [x, z, i, yaw] of [[8, 6, D.dismount, 0], [70, 108, D.dismount, 0], [-24, 60, D.dismount, 0], [96, 150, D.dismount, 0], [-78, -300, D.chalk, 0.2], [-76, -330, D.chalk2, 0], [-70, -240, D.chalk2, 0.4], [4, 30, D.chalk, 0.8], [-58, -408, D.chalk, 0], [26, -530, D.chalk2, 0.9]]) {
     const n = nearPath(s.data, x, z, (p) => p.kind === "footway" && p.width >= 1.8);
     if (n && n.d < 14) s.decals.put(i, n.x, n.z, Math.atan2(-n.tz, n.tx) + yaw * 0.2, 1.7, 1.7, 0.075);
   }
@@ -606,12 +734,14 @@ function chalk(s: Site) {
 export function* buildAuto(s: Site, P: Protos): Generator<void, void, void> {
   streets(s, P);
   yield;
-  wires(s);
+  wires(s, P);
   yards(s, P);
   uptown(s, P);
+  median(s, P);
   doorItems(s, P);
   winter(s, P);
   chalk(s);
+  shortcuts(s);
   yield;
   trees(s);
 }

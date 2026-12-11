@@ -11,6 +11,7 @@ import type { PlayerX } from "./player";
 import type { AvatarX } from "./avatar";
 import { pointIn } from "./buildings-shape";
 import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type OutDoor, type RoomExit, type Station } from "./interiors-build";
+import type { OutsideView } from "./interiors-view";
 import { npcLook } from "./life-npcs";
 
 export { POCKET_Y } from "./interiors-build";
@@ -63,6 +64,7 @@ export function createInteriors(o: {
   ui?(kind: "open" | "close"): void;
   award?(xp: number, stat: string): GameEvent[];
   mkAvatar(look: AvatarLook): AvatarX;
+  outside?: OutsideView; // what the rooms' windows show
 }): Interiors {
   const { scene, world, player } = o;
 
@@ -279,8 +281,15 @@ export function createInteriors(o: {
   // ---- NPCs inside (made on entry, freed on exit) ----
   let npcs: { av: AvatarX; sit: boolean; name: string; bubble: string | null; bubbleT: number; pos: THREE.Vector3 }[] = [];
   const tags: InteriorTag[] = [];
+  // one a frame: an avatar takes ~10 ms to build, and a dozen at once froze the fade
+  let coming: Built | null = null;
   const spawnNpcs = (B: Built) => {
-    for (const sp of B.it.npcs.slice(0, MAX_NPCS)) {
+    coming = B;
+  };
+  const spawnNext = (B: Built) => {
+    const sp = B.it.npcs[npcs.length];
+    if (!sp || npcs.length >= MAX_NPCS) coming = null;
+    else {
       const av = o.mkAvatar(npcLook(sp.seed, false));
       av.root.position.set(sp.x, sp.y, sp.z);
       av.root.rotation.y = sp.yaw;
@@ -297,6 +306,7 @@ export function createInteriors(o: {
       n.av.dispose();
     }
     npcs = [];
+    coming = null;
   };
 
   // ---- enter / exit ----
@@ -307,10 +317,16 @@ export function createInteriors(o: {
   let autoT = 0;
   const evq: GameEvent[] = [];
 
+  /** Pictures of the campus for the room's windows (interiors-view.ts). */
+  const lookOut = (B: Built) => {
+    const p = B.door;
+    o.outside?.shoot({ poly: p.b.poly, door: p.doors[0].d, yaw: p.yaw, room: B.it.group.localToWorld(new THREE.Vector3((B.it.x0 + B.it.x1) / 2, 0, B.it.d / 2)), depth: B.it.d, hide: [player.avatar.root, glow, B.it.group] });
+  };
   const doEnter = (D: Door) => {
     const B = getBuilt(D.place);
     cur = B;
     lastDoor = D;
+    lookOut(B);
     scene.add(B.it.group);
     world.setCollisionExt(ext);
     hideOutdoors(B.it.group);
@@ -344,6 +360,7 @@ export function createInteriors(o: {
     if (!B) return;
     freeNpcs();
     scene.remove(B.it.group);
+    o.outside?.drop();
     cur = null;
     const D = doorOut(B, e);
     lastDoor = D;
@@ -391,6 +408,11 @@ export function createInteriors(o: {
     },
     update(dt, I) {
       const out = evq.splice(0);
+      if (cur && o.outside?.stale()) {
+        showOutdoors();
+        lookOut(cur);
+        hideOutdoors(cur.it.group);
+      }
       // fade
       if (fadeT > 0) {
         fadeT -= dt;
@@ -518,6 +540,7 @@ export function createInteriors(o: {
         }
       }
       // NPCs: idle animation + bubbles
+      if (coming) spawnNext(coming);
       for (const n of npcs) {
         n.av.update(dt, n.sit ? "sit" : "idle", 0);
         if (n.bubbleT > 0 && (n.bubbleT -= dt) <= 0) n.bubble = null;
@@ -612,6 +635,7 @@ export function createInteriors(o: {
         freeNpcs();
         scene.remove(cur.it.group);
         showOutdoors();
+        o.outside?.drop();
         world.setCollisionExt(null);
         cur = null;
       }
