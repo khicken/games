@@ -33,6 +33,7 @@ export interface PoseCtx {
   seed: number; // per-avatar variation 0..1
   armOut: number; // extra arm abduction for bulky tops
   crank: number; // bike crank angle (radians)
+  air: number; // 0 on the ground, 1 going up, 2 coming down (jabbing in mid-air keeps jump legs)
 }
 
 /** Distance covered per footstep at a given speed (player.ts uses it for footstep events). */
@@ -1053,6 +1054,26 @@ function flex(p: Pose, c: PoseCtx) {
   p[C.MOUTH] = 0.15;
 }
 
+// Punching, throwing and getting hit are upper-body moves: the legs keep doing what the body is doing (walk, run, jump).
+// Full-body versions of these froze the legs in a planted stance while the player kept walking, which read as sliding.
+const LEGS: readonly number[] = [C.HY, C.HZ, C.HXP, C.HX, C.HYAW, C.HROLL, C.LTX, C.LTA, C.LK, C.LF, C.RTX, C.RTA, C.RK, C.RF, C.GROUND, C.LC, C.RC, C.LL, C.RL];
+const _legs = newPose();
+function overLegs(p: Pose, c: PoseCtx) {
+  const air = c.air > 0;
+  const w = air ? 1 : smooth(c.speed / 0.6);
+  if (w < 0.01) return;
+  const turn = p[C.SY] + p[C.HYAW]; // how far the punch twists the chest, whatever the hips do
+  if (c.air === 1) jump(_legs, c);
+  else if (air) fall(_legs, c);
+  else locomotion(_legs, c);
+  for (const i of LEGS) p[i] += (_legs[i] - p[i]) * w;
+  p[C.SY] = turn - p[C.HYAW];
+  if (!air) p[C.SX] += _legs[C.SX] * w; // keep leaning into a run
+  p[C.NY] = -turn * 0.8;
+  p[C.NX] -= (_legs[C.HX] + _legs[C.SX]) * 0.75 * w;
+  p[C.TAIL] = _legs[C.TAIL];
+}
+
 /** Compute the target pose for an anim state. Locomotion states share one continuous function. */
 export function computePose(anim: AnimState, p: Pose, c: PoseCtx) {
   switch (anim) {
@@ -1070,15 +1091,18 @@ export function computePose(anim: AnimState, p: Pose, c: PoseCtx) {
       break;
     case "jab":
       jab(p, c);
+      overLegs(p, c);
       break;
     case "guard":
       guard(p, c);
       break;
     case "throw":
       throwPose(p, c);
+      overLegs(p, c);
       break;
     case "hit":
       hit(p, c);
+      overLegs(p, c);
       break;
     case "knocked":
       knocked(p, c);

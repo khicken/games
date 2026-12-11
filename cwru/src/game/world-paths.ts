@@ -9,6 +9,7 @@ import type { CampusData, Path, XZ } from "./contracts";
 import { addSnow, ENV } from "./render-env";
 import { asphaltTexture, brickPathTexture, pathTexture } from "./textures";
 import type { Terrain } from "./world-geom";
+import { createPaving, type Paving } from "./world-paving";
 import { heightAlong } from "./world-struct";
 import { DecalBuilder, decalMaterial, type LinePaint, paintSection, parkingStalls, parseSection, stopBars } from "./world-markings";
 
@@ -17,6 +18,8 @@ type Ground = Pick<Terrain, "at">;
 
 export interface Paths {
   group: THREE.Group;
+  /** The top of the paving as drawn (roads, walks, curbs; not bridge decks, which are colliders). */
+  paving: Paving;
   dispose(): void;
 }
 
@@ -67,8 +70,10 @@ class RibbonBuilder {
   uv: number[] = [];
   along: number[] = [];
   idx: number[] = [];
+  /** The triangles (a subset of idx) that lie on the ground: what paving.at() reads. */
+  laid: number[] = [];
   constructor(public terrain: Ground, private meters: number) {}
-  add(pts0: XZ[], halfW: number, lift: number, offset = 0) {
+  add(pts0: XZ[], halfW: number, lift: number, offset = 0, onGround = true) {
     if (pts0.length < 2) return;
     const pts = resampleDraped(pts0, this.terrain, halfW, offset);
     const n = pts.length, base = this.pos.length / 3, idxStart = this.idx.length;
@@ -107,6 +112,7 @@ class RibbonBuilder {
       }
     }
     this.clearCrests(base, idxStart, lift);
+    if (onGround) for (let k = idxStart; k < this.idx.length; k++) this.laid.push(this.idx[k]);
   }
   /**
    * Vertices sit on the ground, but a triangle spanning a terrain crease (a crest between its vertices) would let
@@ -236,11 +242,11 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       case "road":
       case "service": {
         const lift = p.kind === "service" ? 0.03 : 0.04;
-        asphaltRB.add(p.pts, hw, lift);
+        asphaltRB.add(p.pts, hw, lift, 0, ground === terrain);
         // concrete curb strip on the edges of real streets
         if (p.kind !== "service" && !(f & 8)) {
-          curbRB.add(offsetLine(p.pts, hw + 0.15), 0.18, lift + 0.01);
-          curbRB.add(offsetLine(p.pts, -hw - 0.15), 0.18, lift + 0.01);
+          curbRB.add(offsetLine(p.pts, hw + 0.15), 0.18, lift + 0.01, 0, ground === terrain);
+          curbRB.add(offsetLine(p.pts, -hw - 0.15), 0.18, lift + 0.01, 0, ground === terrain);
         }
         if (lanes?.[i]) {
           // real cross-section from OSM (unmarked streets: "|", no paint)
@@ -271,7 +277,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       case "footway": {
         if (f & 2) {
           // crossing: asphalt underlay + zebra bars across the walking direction
-          asphaltRB.add(p.pts, hw, 0.045);
+          asphaltRB.add(p.pts, hw, 0.045, 0, ground === terrain);
           const pts = resample(p.pts);
           let acc = 0.3;
           for (let k = 1; k < pts.length; k++) {
@@ -285,15 +291,15 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
             }
             if (acc < 0) acc = 0;
           }
-        } else if (f & 1) brickRB.add(p.pts, hw, 0.06); // brick / pavers only where OSM says so: the Case Quad walks are concrete
-        else concreteRB.add(p.pts, hw, 0.065);
+        } else if (f & 1) brickRB.add(p.pts, hw, 0.06, 0, ground === terrain); // brick / pavers only where OSM says so: the Case Quad walks are concrete
+        else concreteRB.add(p.pts, hw, 0.065, 0, ground === terrain);
         break;
       }
       case "steps":
-        if (!solid?.has(i)) stepsRB.add(p.pts, hw, 0.07);
+        if (!solid?.has(i)) stepsRB.add(p.pts, hw, 0.07, 0, ground === terrain);
         break;
       case "cycleway":
-        cycleRB.add(p.pts, hw, 0.055);
+        cycleRB.add(p.pts, hw, 0.055, 0, ground === terrain);
         break;
     }
   }
@@ -302,6 +308,10 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   stopBars(data.paths, flags, sections, paint, (i) => !!((flags[i] || 0) & 4));
   yield;
   yield* parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
+
+  yield;
+  const paving = createPaving([asphaltRB, curbRB, concreteRB, brickRB, stepsRB, cycleRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
+  yield;
 
   const mats: THREE.Material[] = [];
   const geos: THREE.BufferGeometry[] = [];
@@ -365,6 +375,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
 
   return {
     group,
+    paving,
     dispose() {
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();

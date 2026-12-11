@@ -45,7 +45,7 @@ if (which === "all" || which === "scoot") {
 }
 if (which === "all" || which === "skate") {
   await at();
-  await page.keyboard.press("k");
+  await W(() => window.__cwru.game.act({ t: "board" }));
   await sleep(300);
   await pose("skate", () => {});
   // push: hold w a moment
