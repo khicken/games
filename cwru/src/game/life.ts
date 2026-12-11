@@ -6,9 +6,11 @@
 
 import * as THREE from "three";
 import type { Avatar, AvatarLook, GameEvent, Life, LifeContext, NetEvent, Player, Progress, Quest, RemotePlayer, World } from "./contracts";
+import { buildFair, fairBooths } from "./club-fair";
+import { FAIR, type Club } from "./club-list";
 import * as D from "./life-dialogue";
-import { createNpcs, type Npc, type NpcTag } from "./life-npcs";
-import { anchorNear, blocked, buildCart, buildClubTable, buildStage, createBeacon, findOpen, findZone, type Built } from "./life-places";
+import { createNpcs, npcLook, type Npc, type NpcTag } from "./life-npcs";
+import { anchorNear, blocked, buildCart, buildStage, createBeacon, findOpen, findZone, type Built } from "./life-places";
 import { createProgressStore } from "./life-progress";
 import { createQuestRunner, type QuestAction, type QuestDef } from "./life-quests";
 import { createTour, SPOTS, TOUR } from "./life-tour";
@@ -121,36 +123,25 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
   const ol = npcs.addStation("ol", olSpot.x, olSpot.z, Math.atan2(-(spawn.x - olSpot.x), -(spawn.z - olSpot.z)), { name: "Priya", held: "book", seed: 77 });
 
   yield;
-  // Spartie roams the Case Quad.
+  // Spartie is at the club fair, on the open grass beside it.
   const sp = npcs.spartie;
-  const spHome = findOpen(world, quad.x, quad.z, 0.6, 30);
+  const spHome = findOpen(world, FAIR.x - 24, FAIR.z + 15, 0.6, 30);
   sp.homeX = sp.x = spHome.x;
   sp.homeZ = sp.z = spHome.z;
   sp.y = world.heightAt(sp.x, sp.z);
   sp.active = true;
 
-  // Club fair: a row of tables on the Case Quad, facing the spawn area.
-  const clubCenter = findOpen(world, spawn.x + fwdX * 16 - rightX * 10, spawn.z + fwdZ * 16 - rightZ * 10, 2, 30, true);
-  const clubs: { npc: Npc; x: number; z: number; name: string; pitch: string; pitched: boolean }[] = [];
-  {
-    const faceYaw = Math.atan2(-(spawn.x - clubCenter.x), -(spawn.z - clubCenter.z));
-    const rx = Math.cos(faceYaw), rz = -Math.sin(faceYaw);
-    const nClubs = Math.min(5, D.CLUBS.length);
-    for (let i = 0; i < nClubs; i++) {
-      yield;
-      const c = D.CLUBS[i];
-      const off = (i - (nClubs - 1) / 2) * 2.7;
-      // slight arc
-      const back = Math.abs(i - (nClubs - 1) / 2) * 0.6;
-      const tx = clubCenter.x + rx * off - Math.sin(faceYaw) * -back, tz = clubCenter.z + rz * off - Math.cos(faceYaw) * -back;
-      const t = buildClubTable(world, tx, tz, faceYaw, c.name, c.color);
-      addBuilt(t);
-      // staffer stands behind the table (+z local)
-      const bx = tx + Math.sin(faceYaw) * 0.9, bz = tz + Math.cos(faceYaw) * 0.9;
-      const n = npcs.addStation("club", bx, bz, faceYaw, { meta: c.name, held: i % 2 ? "none" : "phone", seed: 300 + i });
-      clubs.push({ npc: n, x: tx, z: tz, name: c.name, pitch: c.pitch, pitched: false });
-    }
+  // Club fair on Freiberger Field (club-list.ts). The students there only come alive close by.
+  const clubs: { npc: Npc; x: number; z: number; club: Club; pitched: boolean }[] = [];
+  const booths = fairBooths();
+  for (const b of booths) {
+    const npc = npcs.addStation("club", b.staff.x, b.staff.z, b.yaw, { meta: b.club.id, seed: 300 + clubs.length, near: 8 });
+    clubs.push({ npc, x: b.table.x, z: b.table.z, club: b.club, pitched: false });
+    if (clubs.length % 4 === 0) yield;
   }
+  const fair = yield* buildFair(world, booths, clubs.map((c) => c.npc.avatar), (seed) => mkAvatar(npcLook(seed, winter)));
+  addBuilt(fair);
+  const liveBooth = (i: number) => clubs[i].npc.visible;
 
   yield;
   // Frisbee pair on the quad + loose frisbees.
@@ -369,10 +360,19 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
         out.z = p.z;
         return true;
       }
-      case "d-clubs":
-        out.x = clubCenter.x;
-        out.z = clubCenter.z;
-        return true;
+      case "fair":
+      case "d-clubs": {
+        // the closest booth you have not signed up at
+        let best = Infinity;
+        for (const c of clubs) {
+          const d2 = (c.x - P.x) ** 2 + (c.z - P.z) ** 2;
+          if (d2 >= best || sessionClubs.has(c.club.id)) continue;
+          best = d2;
+          out.x = c.x;
+          out.z = c.z;
+        }
+        return best < Infinity;
+      }
     }
     if (d.place) {
       // "go see it" quests end where the tour says the view is best
@@ -703,6 +703,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       performCd -= dt;
 
       npcs.update(dt, px, pz, P.yaw, ctx.hours);
+      fair.update(px, pz, liveBooth);
       sq.update(dt, px, pz, P.speed, true);
       if (wild.update(dt, px, pz, P.speed, ctx.hours, snowing) > 0) add({ t: "flutter", x: px, z: pz });
       fr.update(dt, px, pz);
@@ -924,15 +925,16 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
             if (actNpc) {
               const c = clubs.find((cc) => cc.npc === actNpc)!;
               actNpc.talkT = 3;
-              const first = !store.isDone("club:" + c.name);
-              sayNpc(actNpc, first ? `Welcome to ${c.name}! ${c.pitch}` : "You're already on our list. See you Thursday!", 4);
+              const first = !store.isDone("club:" + c.club.id);
+              c.pitched = true;
+              sayNpc(actNpc, first ? c.club.join : "You're already on our list. See you Thursday!", 4);
               if (first) {
-                store.markDone("club:" + c.name);
+                store.markDone("club:" + c.club.id);
                 store.stat("clubsJoined", 1);
                 xp(15);
               }
-              if (!sessionClubs.has(c.name)) {
-                sessionClubs.add(c.name);
+              if (!sessionClubs.has(c.club.id)) {
+                sessionClubs.add(c.club.id);
                 qr.notify("club", null, ev);
               }
             }
@@ -1037,7 +1039,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
           const c = clubs.find((cc) => cc.npc === n);
           if (c && !c.pitched) {
             c.pitched = true;
-            sayNpc(n, `Hey! Want to join ${c.name}?`, 3);
+            sayNpc(n, c.club.hi, 3.5);
           }
         }
       }
@@ -1132,7 +1134,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
       actHook = fn;
     },
     spots() {
-      const o: Record<string, { x: number; z: number }> = { ol: { x: ol.x, z: ol.z }, spartie: { x: sp.x, z: sp.z }, clubs: clubCenter };
+      const o: Record<string, { x: number; z: number }> = { ol: { x: ol.x, z: ol.z }, spartie: { x: sp.x, z: sp.z }, clubs: { x: FAIR.x, z: FAIR.z } };
       if (cart) o.cart = { x: cart.fx, z: cart.fz };
       if (stage) o.stage = { x: stage.seats[5].x, z: stage.seats[5].z };
       const f = npcs.list.find((n) => n.role === "frisbee");

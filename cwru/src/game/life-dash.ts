@@ -218,7 +218,7 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
   const ev: GameEvent[] = [];
 
   // places
-  const sp = world.data.spawn;
+  const sp = { x: 0, z: 12, yaw: 0.134 }; // the middle of Case Quad, looking at Adelbert
   const rx = Math.cos(sp.yaw), rz = -Math.sin(sp.yaw);
   const pad = anchorNear(world, sp.x + rx * 9, sp.z + rz * 9 + 4, 25);
   const checkpoints = ROUTE.map(([id, name, fx, fz]) => {

@@ -10,7 +10,7 @@ const head = Newsreader({ subsets: ["latin"], axes: ["opsz"], variable: "--f-hea
 const block = Rokkitt({ subsets: ["latin"], variable: "--f-block" });
 
 const title = "CWRU Simulator";
-const description = "Walk Case Western Reserve's campus with friends: Case Quad, KSL, Tink, Wade Lagoon and more.";
+const description = "Walk Case Western Reserve's campus with friends: Freiberger Field, KSL, Tink, Case Quad, Wade Lagoon and more.";
 
 export const metadata: Metadata = {
   title,
