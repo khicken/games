@@ -13,6 +13,8 @@ export const ENV = {
   fogColor: { value: new THREE.Color(0xb0c4d8) },
   camPos: { value: new THREE.Vector3() }, // camera position (grass fade, snow glints)
   reflect: { value: 0 }, // 1 = planar water reflections (high/ultra quality), 0 = sky-only env reflections
+  low: false, // quality low: plain window glass
+  hours: 12, // 0..24, the sky's clock (which windows are lit)
   haze: { value: 0 }, // 0 clear .. 1 thick weather haze (eases with weather): distant skyline visibility
 };
 

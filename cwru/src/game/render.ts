@@ -261,6 +261,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       const wetT = weather === "rain" ? 1 : 0;
       ENV.wet.value += (wetT - ENV.wet.value) * Math.min(1, dt * 0.4);
       ENV.night.value = pal.night;
+      ENV.hours = hours;
+      ENV.low = q === QUALITY.low;
       // Inside a building (the rooms sit far above campus) the hour outside changes nothing: rooms carry their own
       // baked light, so people get the same soft ceiling light and the picture keeps a neutral daytime grade.
       const inside = Math.abs(focus.y - POCKET_Y - 10) < 70;

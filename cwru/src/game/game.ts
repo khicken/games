@@ -29,6 +29,7 @@ import { CAMPUS } from "./data/campus";
 import { createInput } from "./input";
 import { createInteract, createRideMenu } from "./interact";
 import { createInteriors } from "./interiors";
+import { createOutsideView } from "./interiors-view";
 import type { KitDoor } from "./buildings-kit";
 import { createLabels } from "./labels";
 import { createLife, type LifeOffer } from "./life";
@@ -401,6 +402,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     ui: (k) => audio.ui(k),
     award: (n, s) => life.award(n, s),
     mkAvatar: (l) => createAvatar(l),
+    outside: createOutsideView({ renderer: render.renderer, scene: render.scene, camera: render.camera, heightAt: world.heightAt }),
   });
   life.setActHook(() => interiors.actHook());
   life.setSpots((id, x, z) => {
