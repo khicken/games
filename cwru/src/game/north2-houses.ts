@@ -281,6 +281,6 @@ export const HOUSES: Record<string, (k: Kit, b: Building) => void> = {
   w109394544: house({ eave: 7.4, rise: 0.6, mat: "brick", col: "#d8a698", roof: "#b0a9a0", trim: "#e6e0d2", chimneys: 2, porch: true }),
   w152411126: house({ eave: 6, rise: 0.85, mat: "brick", col: "#c79a8e", upper: ["shingle", "#9d958a"], roof: "#85706c", trim: "#ddd6c8", dormers: 5, chimneys: 2, porch: true }),
   // the Coffee House: white stucco Tudor with steep gables
-  w109733147: house({ eave: 5.4, rise: 1.1, mat: "plain", col: "#e4dfd2", roof: "#a3a19d", trim: "#5a4a3e", timber: true, dormers: 5, chimneys: 2, gables: [[70, -827.5, 4.6, 0.6]] }),
+  w109733147: house({ eave: 5.4, rise: 1.1, mat: "plain", col: "#e4dfd2", roof: "#a3a19d", trim: "#5a4a3e", timber: true, dormers: 5, chimneys: 2 }),
   w109766612: house({ eave: 4.2, rise: 0.8, mat: "brick", col: "#c79a8e", roof: "#8790a0", trim: "#e6e0d2", dormers: 5, chimneys: 2, hip: true }),
 };
