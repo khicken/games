@@ -8,7 +8,7 @@ import type { Frame, V3 } from "./buildings-geo";
 import { landmarkDoor } from "./interiors-doors";
 import { colStrip, fit } from "./landmarks-kit";
 import { nord } from "./landmarks-quad-nord";
-import { bare, doorLight, edgeNear, flatTop, glassFront, letters, pane, paneSide, panel, profile, sameEdge, wallAt, win, type Hole } from "./landmarks-quad-kit";
+import { bare, doorLight, edgeNear, flatTop, glassFront, letters, pane, paneSide, panel, profile, sameEdge, wallAt, wallRing, win, type Hole } from "./landmarks-quad-kit";
 
 /** Builds b if it is one of the hand-built quad exteriors. */
 export function buildQuadLandmark(k: Kit, b: Building): boolean {
@@ -25,7 +25,7 @@ function strosacker(k: Kit, b: Building) {
   const gAt = (F: Frame, x: number, z: number) => { const p = F.p(x, 0, z); return W.heightAt(p[0], p[2]); };
   const solid = (ring: XZ[], y0: number, y1: number) => { for (const c of polyColliders(ring, undefined, y0, y1, 0.6)) k.colliders.push(c); };
   const base = f.lo - 0.5, topB = f.lo + 11.7, topA = f.lo + 15.4;
-  const BR = "#cfa488", g = k.g.buff; // golden-brown brick
+  const BR = "#d2aa8e", g = k.g.buff; // golden-brown brick
   const brick = { g, col: BR };
   const front = edgeNear(f.outer, [58.2, 94.9], [42.6, 80]); // the quad side
   const wing = edgeNear(f.outer, [44.7, 77.7], [28.7, 62.2]); // three-storey lobby wing toward Rockefeller
@@ -42,8 +42,7 @@ function strosacker(k: Kit, b: Building) {
 
   // --- the high stage/balcony block behind the quad front
   const hi = positive((b.parts?.[0]?.poly ?? f.outer) as XZ[]);
-  g.setCol(BR);
-  bare(g, () => walls(g, hi, topB - 0.1, topA, 0, null));
+  wallRing(g.setCol(BR), hi, topB - 0.1, topA);
   flatTop(k, hi, topA, 0.45, "#8f8b84", brick, "#dfdcd4");
   solid(hi, topB, topA);
   // --- ribbed-metal mechanical penthouse over the wing side
@@ -57,7 +56,7 @@ function strosacker(k: Kit, b: Building) {
   // --- quad front: flat brick flanks, ribbed bay standing 45 cm proud
   const { F, L } = front;
   const c0 = 4.4, c1 = L - 4.4, cx = (c0 + c1) / 2, proud = 0.45;
-  const fl = gAt(F, cx, -1.4) + 0.05; // lobby floor, flush with the pavement
+  const fl = Math.max(...[-2.6, 0, 2.6].flatMap((x) => [-1.2, 0.5, 2.5].map((z) => gAt(F, cx + x, z)))) + 0.04; // lobby floor, flush with the pavement
   const gTop = fl + 3.85, bayTop = topA + 0.45; // top of the granite, top of the brick bay
   panel(g.setCol(BR), F, 0, c0, base, topA, 0, [], 0);
   panel(g.setCol(BR), F, c1, L, base, topA, 0, [], 0);

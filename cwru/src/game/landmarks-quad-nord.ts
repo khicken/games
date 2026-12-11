@@ -11,7 +11,7 @@ import { landmarkDoor } from "./interiors-doors";
 import { colStrip, fit } from "./landmarks-kit";
 import { bare, doorLight, edgeNear, glassFront, letters, pane, paneSide, panel, profile, quadGlass, railing, sameEdge, wallAt, win, type Hole } from "./landmarks-quad-kit";
 
-const RED = "#e0907c", BUFF = "#e8dccb", STONE = "#e9ddc6", GROOVE = "#8d6656", WHITE = "#eceeea", MAROON = "#7d2b27";
+const RED = "#f2b09c", BUFF = "#e8dccb", STONE = "#e9ddc6", GROOVE = "#8d6656", WHITE = "#eceeea", MAROON = "#7d2b27";
 
 /** The walkable terrace on the Olin side (world x/z), level with the quad. */
 export const NORD_DECK = 2.94;
@@ -147,7 +147,7 @@ export function nord(k: Kit, b: Building) {
     const way = (st: number) => { const o: XZ[] = []; for (let i = iH, c = 0; c <= n; c++, i = (i + st + n) % n) { o.push(ring[i]); if (i === iA) break; } return o; };
     const w1 = way(1), w2 = way(-1), along = w1.length < w2.length ? w1 : w2; // the building side, Olin corner -> MLK corner
     const poly = positive([...along, B, C, D, E, G]);
-    cap(k.g.roofFlat.setCol("#d8cdbb"), poly, undefined, deck);
+    cap(k.g.plain.setCol("#aaa294"), poly, undefined, deck);
     solid(poly, f.lo - 1, deck, 0.4);
     let cx = 0, cz = 0;
     for (const p of poly) (cx += p[0] / poly.length), (cz += p[1] / poly.length);
@@ -155,7 +155,7 @@ export function nord(k: Kit, b: Building) {
     // paving joints
     for (let t = 1; t < 7; t++) {
       const p0: XZ = [A[0] + ((B[0] - A[0]) * t) / 7, A[1] + ((B[1] - A[1]) * t) / 7], w = wallAt(p0, [p0[0] + 0.756, p0[1] - 0.655]);
-      w.F.box(k.g.plain.setCol("#a89f90"), 3.2, deck - 0.02, 0, 5.4, 0.026, 0.03);
+      w.F.box(k.g.plain.setCol("#8e877b"), 3.2, deck - 0.02, 0, 5.4, 0.026, 0.03);
     }
     // retaining wall: buff block with the same bands, stone coping, railing, small dark windows toward MLK
     for (const [p, r] of [[A, B], [B, C], [C, D], [D, E]] as [XZ, XZ][]) {

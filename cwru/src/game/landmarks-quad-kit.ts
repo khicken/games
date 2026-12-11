@@ -71,6 +71,14 @@ export function panel(g: Geo, F: Frame, x0: number, x1: number, y0: number, y1: 
   });
 }
 
+/** Blank masonry walls round a positive ring. */
+export function wallRing(g: Geo, ring: XZ[], y0: number, y1: number) {
+  for (let i = 0; i < ring.length; i++) {
+    const w = wallAt(ring[i], ring[(i + 1) % ring.length]);
+    if (w.L > 0.02) panel(g, w.F, 0, w.L, y0, y1, 0, [], 0);
+  }
+}
+
 /** A framed window set back in an opening: cols x rows lights, each column on the lit-window atlas. */
 export function win(k: Kit, F: Frame, h: Hole, lz: number, opt: { cols?: number; rows?: number; frame?: string; depth?: number; t?: number; sill?: string } = {}) {
   const { cols = 1, rows = 1, frame = "#3b4046", depth = 0.2, t = 0.07 } = opt;
@@ -108,7 +116,7 @@ export function flatTop(k: Kit, ring: XZ[], top: number, ph: number, coping: str
   const inn = offset(ring, -0.3);
   if (wall) {
     wall.g.setCol(wall.col);
-    bare(wall.g, () => walls(wall.g, ring, top - 0.05, top + ph, 0, null));
+    wallRing(wall.g, ring, top - 0.05, top + ph);
   }
   const g = k.g.plain.setCol(coping);
   walls(g, rev(inn), top, top + ph, 0, null);
