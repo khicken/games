@@ -75,7 +75,7 @@ export function colBox(k: Kit, F: Frame, lx: number, lz: number, w: number, d: n
     const n = Math.ceil(w / 1.2), m = Math.ceil(d / 1.2);
     for (let i = 0; i < n; i++)
       for (let j = 0; j < m; j++) {
-        if (y1 - y0 > 3.5 && i > 1 && j > 1 && i < n - 2 && j < m - 2) continue; // inside a solid mass
+        if (y1 - y0 > 7 && i > 1 && j > 1 && i < n - 2 && j < m - 2) continue; // inside a solid mass (a lower one is a porch or terrace people stand on)
         colBox(k, F, lx + ((i + 0.5) / n - 0.5) * w, lz + ((j + 0.5) / m - 0.5) * d, w / n, d / m, y0, y1);
       }
     return;
@@ -110,9 +110,11 @@ let cell = 0;
 export function windowQ(k: Kit, F: Frame, x0: number, x1: number, y0: number, y1: number, lz: number, faceSign = -1, arch = 0) {
   const g = k.g.window;
   g.setCol("#ffffff");
-  const c = cell++ * 7;
+  const n = cell >> 4, c = cell++ * 7;
   const i = c % 4, j = ((c / 4) | 0) % 4;
-  const u0 = i / 4 + 0.01, u1 = (i + 1) / 4 - 0.01, v0 = j / 4 + 0.01, v1 = (j + 1) / 4 - 0.01;
+  // whole-number UV offsets look the same but give buildings-glass.ts a room of its own per window, not 16 a building
+  const du = n % 8, dv = (n >> 3) % 8;
+  const u0 = du + i / 4 + 0.01, u1 = du + (i + 1) / 4 - 0.01, v0 = dv + j / 4 + 0.01, v1 = dv + (j + 1) / 4 - 0.01;
   const a = F.p(x0, y0, lz), b = F.p(x1, y0, lz), cc = F.p(x1, y1, lz), d = F.p(x0, y1, lz);
   const out = F.p(0, 0, faceSign);
   const ox = out[0] - F.ox, oz = out[2] - F.oz;

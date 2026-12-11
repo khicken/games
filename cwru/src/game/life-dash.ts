@@ -10,6 +10,7 @@ import { face } from "./type";
 import * as THREE from "three";
 import type { DashCheck, DashMode, GameEvent, InputState, Vehicle, World } from "./contracts";
 import { anchorNear, findZone } from "./life-places";
+import { pavementOf } from "./pavement";
 import type { PlayerX } from "./player";
 
 // [zone id, short name shown in the checklist, fallback x, z]
@@ -61,6 +62,7 @@ export function fmtTime(s: number): string {
 // Beam + ring marker in CWRU colors. One per checkpoint slot (next and after-next) plus the start pad.
 function createMarker(color: string, height: number, radius: number) {
   const g = new THREE.Group();
+  g.name = "marker"; // light, not a thing that stands there
   const beamGeo = new THREE.CylinderGeometry(radius * 0.32, radius * 0.32, height, 18, 1, true);
   beamGeo.translate(0, height / 2, 0);
   const pos = beamGeo.attributes.position;
@@ -216,7 +218,7 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
   const ev: GameEvent[] = [];
 
   // places
-  const sp = world.data.spawn;
+  const sp = { x: 0, z: 12, yaw: 0.134 }; // the middle of Case Quad, looking at Adelbert
   const rx = Math.cos(sp.yaw), rz = -Math.sin(sp.yaw);
   const pad = anchorNear(world, sp.x + rx * 9, sp.z + rz * 9 + 4, 25);
   const checkpoints = ROUTE.map(([id, name, fx, fz]) => {
@@ -236,7 +238,15 @@ export function createDash(scene: THREE.Scene, world: World, player: PlayerX): D
   {
     // sign stands behind the pad, facing spawn
     const toSpawn = Math.atan2(sp.x - pad.x, sp.z - pad.z);
-    const sx = pad.x - Math.sin(toSpawn) * (PAD_R + 0.8), sz = pad.z - Math.cos(toSpawn) * (PAD_R + 0.8);
+    // (on the grass beside the pad: the nearest spot to straight behind it that is off the walk)
+    const pave = pavementOf(world.data);
+    let sx = 0, sz = 0;
+    find: for (let r = PAD_R + 0.8; r < 9; r += 0.4)
+      for (let k = 0; k < 24; k++) {
+        const a = toSpawn + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12);
+        (sx = pad.x - Math.sin(a) * r), (sz = pad.z - Math.cos(a) * r);
+        if (pave.clear(sx, sz, 1.45)) break find;
+      }
     sign.group.position.set(sx, world.heightAt(sx, sz), sz);
     sign.group.rotation.y = toSpawn;
   }

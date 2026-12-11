@@ -7,7 +7,7 @@ import { positive } from "./buildings-shape";
 import { Frame, type V3 } from "./buildings-geo";
 import { colBox, column, pediment, steps } from "./landmarks-kit";
 import { landmarkDoor } from "./interiors-doors";
-import { course, face, flat, glassDoors, mass, massCol, nameAt, roofAB, slab, wallAt, win } from "./north2-kit";
+import { course, face, flat, glassDoors, mass, massCol, nameAt, roofAB, slab, wallAt, win, woodDoors } from "./north2-kit";
 import { realDoor } from "./north2-mather";
 
 const edges = (ring: XZ[], fn: (F: Frame, L: number, a: XZ, b: XZ) => void) => {
@@ -35,11 +35,13 @@ export function cmaHall(k: Kit, b: Building) {
   const MARBLE = "#f5f2ea", ROOF = "#9dbfbf", GREY = "#d3d3ce", lo = groundRange(k.world, O).lo;
   const gy = k.world.heightAt(...P(0, -8)), wing = lo + 19.5, top = Math.max(lo + 23.8, gy + 13.5);
   const R = [-44.2, 46.4, -0.3, 34], box = (s0: number, s1: number, t0: number, t1: number): XZ[] => [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)];
+  // the mapped outline bulges round the south portico; left in, its wall stands in front of the bronze doors
+  const O1 = O.filter((q) => { const [a, t] = st(q); return Math.abs(a) > 14 || t > -0.4; });
   // the striped wings of 1971 and 2009-13
-  mass(k, O, lo - 0.6, wing, "ashlar", GREY);
-  massCol(k, O, lo - 1, wing);
-  flat(k, O, wing - 0.5, 0.5, "#8b8d8e", "#a0968c", "plain");
-  edges(O, (F, L, a, c) => {
+  mass(k, O1, lo - 0.6, wing, "ashlar", GREY);
+  massCol(k, O1, lo - 1, wing);
+  flat(k, O1, wing - 0.5, 0.5, "#8b8d8e", "#a0968c", "plain");
+  edges(O1, (F, L, a, c) => {
     const m = st([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]);
     if (L < 0.6 || (m[1] < 12 && m[0] > -47 && m[0] < 48)) return;
     const g = k.g.plain.setCol("#7b7e81");
@@ -71,12 +73,13 @@ export function cmaHall(k: Kit, b: Building) {
   }
   // portico: four Ionic columns and a pediment over the steps
   const X = at(0.6), D = 5, py = Math.max(gy, lo), plat = 2.6, cH = top - 3 - py - plat;
-  F.box(k.g.ashlar.setCol(MARBLE), X, py - 2, -D / 2, 19, plat + 2, D);
-  colBox(k, F, X, -D / 2, 19, D, py - 2, py + plat);
-  steps(k, F, X, 15, -D - 7.5, -D, Math.min(py, k.world.heightAt(...P(0.6, -13))) - 0.2, py + plat, "#ece8df");
+  F.box(k.g.ashlar.setCol(MARBLE), X, py - 2, -D / 2, 17, plat + 2, D);
+  // kept under 3.5 m tall: colBox leaves the middle of taller turned boxes hollow, and people fell through the floor
+  colBox(k, F, X, -D / 2, 17, D, py - 0.4, py + plat);
+  steps(k, F, X, 13.2, -D - 6, -D, /* the aerial's steps: 17 m over the cheeks, 6 m deep, clear of the walks beside them */ Math.min(py, k.world.heightAt(...P(0.6, -13))) - 0.2, py + plat, "#ece8df");
   for (const sx of [-1, 1]) {
-    F.box(k.g.ashlar.setCol(MARBLE), X + sx * 8.6, py - 2, -D - 3.5, 1.8, plat + 1.6, 7.5);
-    colBox(k, F, X + sx * 8.6, -D - 3.5, 1.8, 7.5, py - 2, py + plat - 0.4);
+    F.box(k.g.ashlar.setCol(MARBLE), X + sx * 7.5, py - 2, -D - 3, 1.8, plat + 1.6, 6);
+    colBox(k, F, X + sx * 7.5, -D - 3, 1.8, 6, py - 2, py + plat - 0.4);
   }
   for (const x of [-7.2, -2.5, 2.5, 7.2]) {
     column(k, F, X + x, -D + 1, py + plat, cH, 0.62, "#fbf9f3", k.quality === "low" ? 8 : 16);
@@ -91,10 +94,9 @@ export function cmaHall(k: Kit, b: Building) {
   nameAt(k, F, "THE CLEVELAND MUSEUM OF ART", X, ent + 0.95, -D - 0.06, 13, 0.9, "#6f6a5e", "#f3efe6");
   for (const x of [-4.8, 0, 4.8]) {
     slab(k.g.ashlar.setCol("#e8e3d8"), F, X + x - 1.5, X + x + 1.5, py + plat, py + plat + 5.2, 0.12);
-    if (x) slab(k.g.plain.setCol("#4a3a2c"), F, X + x - 1.1, X + x + 1.1, py + plat, py + plat + 4.6, 0.16);
+    woodDoors(k, F, X + x, py + plat, 2.2, 4.6, { col: "#5a4632", z: -0.16 });
   }
   landmarkDoor(k, F, b, X, -0.35, py + plat);
-  slab(k.g.plain.setCol("#4a3a2c"), F, X - 1.1, X + 1.1, py + plat + 2.6, py + plat + 4.6, 0.16);
   const lp = F.p(X, py + plat + 4, -2.5);
   k.lights.push({ x: lp[0], y: lp[1], z: lp[2], r: 6, color: "#ffe2b8" });
   // ---- atrium: a long glass vault with white ribs and black-mullioned ends

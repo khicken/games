@@ -99,7 +99,17 @@ export function groundStructures(ctx) {
       RS.add(o);
     }
   }
-  for (const o of samples) { let m = -Infinity; RS.each(o.x, o.z, 30, (q) => { if (q.line === o.line && (q.x - o.x) ** 2 + (q.z - o.z) ** 2 < 900) m = Math.max(m, q.g); }); o.m = m; }
+  // The bed level: the upper quartile of the ground within 30 m along the line (a street under an unmapped bridge
+  // stays under a quarter of it), leaving out the rail's own bridges (the ground under
+  // them is the street or valley). The highest ground there, as before, caught the decks of road bridges over a cut
+  // that the 2019 lidar keeps in part: the bed under Cornell Road sat 2.2 m high and its approaches got a 1.4 m fill.
+  for (const o of samples) {
+    let m = -Infinity;
+    const g = [];
+    RS.each(o.x, o.z, 30, (q) => { if (q.line === o.line && (q.x - o.x) ** 2 + (q.z - o.z) ** 2 < 900) { m = Math.max(m, q.g); if (!q.br) g.push(q.g); } });
+    g.sort((a, b) => a - b);
+    o.m = g.length >= 5 ? g[Math.floor(g.length * 0.75)] : m;
+  }
   const RAIL_UP = 0.55; // rail top above the DEM ground along the bed (ballast + tie + rail)
   const railY = (x, z, line) => {
     let w = 0, s = 0;
@@ -153,16 +163,28 @@ export function groundStructures(ctx) {
   }
 
   // ---- 3. rail bed: embankments and cuts (not under bridges) ----
+  const onWay = (x, z) => {
+    let on = false;
+    segs.each(x, z, 60, (o) => {
+      const P = o.p, a = P.pts[o.i - 1], b = P.pts[o.i];
+      if (on || P.kind === "rail" || P.kind === "steps" || isBridge(P)) return;
+      const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < P.width / 2 + 1.5) on = true;
+    });
+    return on;
+  };
   let bedCells = 0;
   {
     const [x0, z0, x1, z1] = samples.reduce((b, o) => [Math.min(b[0], o.x), Math.min(b[1], o.z), Math.max(b[2], o.x), Math.max(b[3], o.z)], [Infinity, Infinity, -Infinity, -Infinity]);
-    const HW = 3.4, SH_MAX = 12;
+    const HW = 3.4, SH_MAX = 12, SIDE = 1; // side slopes 1:1: the 2019 lidar has steep banks and walls here (1:1.8 put the ground up to 2.5 m high beside the bed)
     forCells(x0 - 16, z0 - 16, x1 + 16, z1 + 16, (k, x, z) => {
       let best = null, bd = Infinity;
       RS.each(x, z, HW + SH_MAX, (q) => { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; best = q; } });
       if (!best || best.br) return;
-      const bed = best.y - RAIL_UP, sh = Math.min(SH_MAX, Math.max(3, 1.8 * Math.abs(H0[k] - bed)));
+      const bed = best.y - RAIL_UP, sh = Math.min(SH_MAX, Math.max(2, SIDE * Math.abs(H0[k] - bed)));
       if (bd > HW + sh) return;
+      // (the side slope stops at a street or walk beside the line: there the bank is a wall, as the lidar shows)
+      if (bd > 2 && onWay(x, z)) return;
       const v = bd <= HW ? bed : bed + (H0[k] - bed) * smooth01((bd - HW) / sh);
       H[k] = v;
       bedCells++;
@@ -262,7 +284,7 @@ export function groundStructures(ctx) {
     if (B.kind !== "rail") continue;
     // a deck only where it spans something (some OSM rail "bridges" sit on level ground over an old spur)
     const gap = B.pts.some(([x, z], i) => B._y[i] - 1.75 - gridH(x, z) > 1.2);
-    if (!gap) { B._f &= ~4; plain++; } else built++;
+    if (!gap) { B._f &= ~4; B._plain = true; plain++; } else built++;
   }
   for (const c of chains) {
     const e0 = gridH(...c.pts[0]), e1 = gridH(...c.pts.at(-1));
@@ -270,7 +292,7 @@ export function groundStructures(ctx) {
     const stream = c.mem.some((m) => bridgeInfo.get(m.B).crossesStream), road = c.mem.some((m) => bridgeInfo.get(m.B).crossesRoad);
     const keep = lift >= 2.0 || (stream && !road) || c.needs.some((n) => n.hard);
     for (const m of c.mem) {
-      if (!keep) { m.B._f &= ~4; plain++; continue; }
+      if (!keep) { m.B._f &= ~4; m.B._plain = true; plain++; continue; }
       const sq = cumLen(m.B.pts);
       m.B._y = m.B.pts.map((_, i) => deckAt(c, m.s0 + (m.rev ? m.L - sq[i] : sq[i]), e0, e1));
       built++;

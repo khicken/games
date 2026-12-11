@@ -9,10 +9,18 @@ import { moca, uptown } from "./north2-uptown";
 import { dively, gund } from "./north2-bell";
 import { allen, cmaHall } from "./north2-civic";
 import { natural } from "./north2-nature";
+import { denison, leutner, sprung, tubbsJones, wadeCommons, wyant } from "./north2-nrv";
+import { ciaMain, ciaNew, ciaTheatre, mandelSchool } from "./north2-mandel";
+import { botanical } from "./north2-garden";
+import { glidden, HOUSES, linsalata, mandelCenter, wolstein } from "./north2-houses";
+import { frontPorch, history, instituteOfMusic } from "./north2-museum";
 import { greyHouse, tanHouse } from "./north2-dorms";
 import { clark, guilford, harkness, haydn, matherHouse, memorial } from "./north2-mather";
 
+import { den } from "./north2-den";
+
 export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined> = {
+  w108349142: den,
   w108358309: thwing,
   w409566395: covenant,
   r13244243: tinkham,
@@ -31,6 +39,25 @@ export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined>
   w108358035: dively,
   w109114109: cmaHall,
   w108445641: allen,
+  w108335021: leutner,
+  w108334914: wadeCommons,
+  w108334918: denison,
+  w981454311: sprung,
+  w463523483: wyant,
+  w463523417: tubbsJones,
+  w108349153: mandelSchool,
+  w408883602: ciaMain,
+  w408883603: ciaNew,
+  w408883604: ciaTheatre,
+  r14277162: botanical,
+  w109733156: glidden,
+  w109733154: linsalata,
+  w108358036: wolstein,
+  w108349158: mandelCenter,
+  ...HOUSES,
+  r6346803: history,
+  w109339732: instituteOfMusic,
+  w992585398: frontPorch,
   r1548581: natural,
   w108349150: tanHouse,
   w108349156: tanHouse,
@@ -46,3 +73,5 @@ export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined>
   w108334919: greyHouse,
 };
 export type { XZ };
+/** Open porches mapped as buildings of their own: no entrance is made up for them. */
+export const OPEN = new Set(["w992585398"]);

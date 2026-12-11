@@ -7,6 +7,7 @@ import type { Collider, Prop } from "./contracts";
 import { addSnow, ENV } from "./render-env";
 import { addLampLight, lampsOn } from "./render-lamps";
 import { lampGeos, lampSpec, type LampSpec } from "./details-lamps";
+import { RACK_SITES } from "./life-rack-sites";
 import { Kit } from "./world-kit";
 import type { Terrain } from "./world-geom";
 import { CAMPUS } from "./data/campus";
@@ -147,10 +148,10 @@ function glowTexture() {
   return t;
 }
 
-export function* createProps(props: Prop[], terrain: Terrain, quality: string): Generator<void, Props, void> {
+export function* createProps(props: Prop[], terrain: Terrain, quality: string, paved: (x: number, z: number) => number = () => NaN): Generator<void, Props, void> {
   const group = new THREE.Group();
   group.name = "props";
-  const R = quality === "low" ? 160 : quality === "medium" ? 240 : quality === "high" ? 340 : 450;
+  const R = (globalThis as { __cwruKeepGeo?: boolean }).__cwruKeepGeo ? 1e9 : quality === "low" ? 160 : quality === "medium" ? 240 : quality === "high" ? 340 : 450;
   const geos: Partial<Record<Prop["kind"], THREE.BufferGeometry>> = {
     bench: benchGeo(),
     bikerack: bikerackGeo(),
@@ -181,7 +182,11 @@ export function* createProps(props: Prop[], terrain: Terrain, quality: string): 
   yield;
   for (const p of props) {
     if (art && (p.kind === "statue" || p.kind === "busstop")) continue; // art has statues, details.ts the bus shelters
-    const y = terrain.at(p.x, p.z);
+    if (real && p.kind === "fountain" && Math.hypot(p.x + 51.7, p.z - 21.3) < 1) continue; // the Michelson-Morley pillar: landmarks-quad-more.ts
+    // (racks with bikes to ride in them: life-racks.ts)
+    if (real && p.kind === "bikerack" && RACK_SITES.some((s) => s.kind === "bike" && Math.hypot(s.x - p.x, s.z - p.z) < 6)) continue;
+    let y = terrain.at(p.x, p.z);
+    if (p.kind === "bikerack" && paved(p.x, p.z) > y) y = paved(p.x, p.z);
     const yaw = p.yaw ?? 0;
     (lists.get(p.kind) || lists.set(p.kind, []).get(p.kind)!).push({ x: p.x, y, z: p.z, yaw });
     const [hx, hz, h] = FOOT[p.kind];

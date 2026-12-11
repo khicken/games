@@ -148,6 +148,33 @@ function fill(b: Builder, kind: RoomKind, xa: number, xb: number, za: number, zb
   else b.lights.push({ x: cx, z: mz, y: 3, r: 4, k: 0.2 });
 }
 
+/** The room across the back where the corridor comes out: windows on the far wall, somewhere to sit at both ends. */
+function commons(b: Builder, z0: number, k: Look) {
+  const { x0, x1, d } = b, zm = (z0 + d) / 2;
+  for (let x = x0 + 2.4; x < x1; x += 4.2) b.light(x, zm, 4, 0.34);
+  b.late.push(() => {
+    const n = Math.max(1, Math.floor((x1 - x0 - 2) / 3)), st = (x1 - x0 - 2) / n;
+    for (let i = 0; i < n; i++) {
+      const x = x0 + 1 + (i + 0.5) * st;
+      if (!b.doorNear(x, d, 1, 2.3)) b.windows(x - 1, x + 1, d, 1, 0.8, Math.min(2.2, b.H - 1.4), 2, 2);
+    }
+  });
+  b.rectH("carpet", k.accent, x1 - 4.4, z0 + 0.5, x1 - 0.5, d - 0.5, 0.008);
+  b.sofa(x1 - 0.6, zm, 2.6, 3, k.accent);
+  b.easy(x1 - 3.4, zm, 2, "#c8742f");
+  b.rtable(x1 - 2, zm, 0.5, 0.42, "#c99a62");
+  b.sofa(x0 + 4.6, z0 + 0.7, 2.2, 0, k.accent);
+  b.cafe(x0 + 1.9, zm, k.chair, "#f2f0ea", 4);
+  b.box("metal", "#2c3e63", x0 + 7, 0, z0 + 0.55, 1, 1.9, 0.8);
+  b.rectV("light", "#cfe6ff", x0 + 7, 0.75, z0 + 0.96, 0.66, 1, 0);
+  b.stations.push({ kind: "toast", x: x0 + 7, z: z0 + 1.5, y: 0, r: 1.1, label: "Use the vending machine", text: "B4. It dropped two. Nobody saw.", icon: "🥨" });
+  b.potted(x1 - 5.2, z0 + 0.7, 1.2);
+  b.potted(x0 + 0.8, z0 + 0.7, 1.2);
+  if (x1 > 10) b.cafe(4.6, zm, k.chair, "#f2f0ea", 4, true);
+  b.art(6, x1 - 6.8, 1.2, z0 + 0.1, 2, 1.4, 0, k.trim);
+  if (b.r() < 0.7) b.npc(x0 + 1.9 - 0.55, zm, 2, student(b), true, 0, ["Quietest spot in the building.", "I've got an hour between classes.", "Good light back here."]);
+}
+
 export interface HallSpec {
   look: Look;
   sub: string;
@@ -164,10 +191,11 @@ export interface HallSpec {
 
 /** A classroom building: lobby across the front, corridor straight ahead, rooms either side. */
 export function classHall(spec: HallSpec): Plan {
-  const x0 = spec.x0 ?? -11, x1 = spec.x1 ?? 11, d = spec.d ?? 23, H = spec.H ?? 4;
+  const x0 = spec.x0 ?? -11, x1 = spec.x1 ?? 11, d = spec.d ?? 26, H = spec.H ?? 4;
   const build = (b: Builder, name: string) => {
     const { x0, x1, d } = b; // (the spare set is used at other sizes)
-    const k = spec.look, L = 5.4, C = 1.5, M = L + (d - L) / 2;
+    // deep enough: the corridor opens into a commons across the back. Otherwise it ends at a window with a bench.
+    const k = spec.look, L = 5.4, C = 1.5, Q = d >= 22 ? 3.6 : 0, E = d - Q, M = L + (E - L) / 2;
     b.base = 0.5;
     if (k.wain) b.wain = k.wain;
     b.shell(k.hall[0], k.hall[1], "plaster", k.wall, k.ceil?.[0] ?? "ceiling", k.ceil?.[1] ?? "#ffffff");
@@ -177,26 +205,29 @@ export function classHall(spec: HallSpec): Plan {
     for (let z = L + 1.6; z < d; z += 3.6) b.light(0, z, 3, 0.36);
     b.partX(L, x0, x1, [[0, 2.8]], k.wall);
     for (const s of [1, -1]) {
-      b.partZ(s * C, L, d, [[L + 1.5, 1.2], [M + 1.5, 1.2]], k.wall);
+      b.partZ(s * C, L, E, [[L + 1.5, 1.2], [M + 1.5, 1.2]], k.wall);
       b.partX(M, s > 0 ? C : x0, s > 0 ? x1 : -C, [], k.wall);
+      if (Q) b.partX(E, s > 0 ? C - 0.1 : x0, s > 0 ? x1 : 0.1 - C, [], k.wall);
       for (const z of [L + 1.5, M + 1.5]) if (!k.wain) {
         b.m("furn", k.trim).box(s * C, 0, z - 0.6, 0.26, 2.4, 0.08);
         b.m("furn", k.trim).box(s * C, 0, z + 0.6, 0.26, 2.4, 0.08);
       }
     }
     spec.rooms.forEach(([kind, num], i) => {
-      const left = i % 2 === 0, za = i < 2 ? L + 0.1 : M + 0.1, zb = i < 2 ? M : d;
+      const left = i % 2 === 0, za = i < 2 ? L + 0.1 : M + 0.1, zb = i < 2 ? M : E;
       fill(b, kind, left ? C + 0.1 : x0, left ? x1 : -C - 0.1, za, zb, k, left);
       if (num) b.sign(num, "", "#ffffff", "#0a304e", za + 2.6, 1.65, left ? C - 0.12 : -C + 0.12, 0.5, left ? 3 : 2);
     });
     // corridor: notice boards between the doors
-    for (const z of [L + 5.6, M + 5.6]) if (z < d - 1.4) {
+    for (const z of [L + 5.6, M + 5.6]) if (z < E - 1.2) {
       b.panel(14, z, 1.15, C - 0.12, 1.8, 1.1, 3, k.trim);
       b.art(6, z, 1.15, -C + 0.1, 1.5, 1.1, 2, k.trim);
     }
+    if (Q) commons(b, E, k);
+    else b.corridorEnd(0, d, 1, C * 2);
     // lobby: directory, bench, notice board; stairs and lift doors on the back wall
     b.lift(-C - 1.6, L - 0.1, 1);
-    b.woodDoor(C + 1.5, L - 0.1, 1, 1.1, 2.2);
+    b.woodDoor(C + 1.5, L - 0.1, 1, 1.1, 2.2, 0, "The stairwell is locked. Upstairs is offices and labs.");
     b.sign("Stairs", "", "#ffffff", "#0a304e", C + 1.5, 2.3, L - 0.13, 0.7, 1);
     if (spec.board) b.sign(spec.board, "", k.trim, "#f4f1e8", -5.6, 1.6, L - 0.13, 3.2, 1);
     b.box("wood", k.trim, x1 - 0.5, 0, 2.8, 0.5, 0.45, 2.4);
@@ -219,7 +250,7 @@ const trophies = (b: Builder, x: number) => {
 };
 
 export const NORD = classHall({
-  look: { ...MID, floor: ["stripe", "#a89f97"], chair: "#24335c" }, sub: "Case School of Engineering", x0: -13, x1: 11, d: 27, H: 4.4, board: "211  400  356  310",
+  look: { ...MID, floor: ["stripe", "#a89f97"], chair: "#24335c" }, sub: "Case School of Engineering", x0: -13, x1: 11, d: 30, H: 4.4, board: "211  400  356  310",
   rooms: [["tablet", "211"], ["tiered", "400"], ["cad", "356"], ["lounge", ""]],
   about: "Nord Hall houses the Case School of Engineering's offices and many of its classrooms.",
   lobby: (b) => {
@@ -248,7 +279,7 @@ export const WHITE = classHall({
   about: "The White Building is home to materials science: metals, ceramics, and the electron microscopes that look at them.", lobby: (b) => trophies(b, -7.4),
 });
 export const OLIN = classHall({
-  look: { ...NEW, accent: "#7a2531" }, sub: "Engineering and computing", d: 25, rooms: [["cad", "404"], ["tablet", "314"], ["lounge", "803"], ["office", "508"]],
+  look: { ...NEW, accent: "#7a2531" }, sub: "Engineering and computing", d: 28, rooms: [["cad", "404"], ["tablet", "314"], ["lounge", "803"], ["office", "508"]],
   about: "The Olin Building is the tall one on the engineering quad, with computer science and systems labs inside.",
 });
 export const GLENNAN = classHall({ look: MID, sub: "Mechanical and aerospace engineering", rooms: [["cad", "421"], ["scopes", "Controls Lab"], ["office", "411"], ["tablet", "313"]], about: "The Glennan Space Engineering Building is named for T. Keith Glennan, president of Case and the first administrator of NASA.", lobby: (b) => trophies(b, -7.4) });
@@ -271,26 +302,11 @@ export const HAYDN = classHall({ look: OLD, sub: "Music", rooms: [["chalk", "201
     b.m("plaster", "#f4f2ee").box(-6.78, 0.72, 2.6, 0.16, 0.05, 1.3);
     b.stations.push({ kind: "toast", x: -6.2, z: 2.6, y: 0, r: 1.4, label: "Play the piano", text: "Chopsticks. The whole hall heard.", icon: "🎹" });
   } });
-export const GUND = classHall({ look: { ...MID, floor: ["stripe", "#8f8a94"] }, sub: "School of Law", x0: -13, x1: 13, d: 25, H: 4.4, rooms: [["tiered", "159"], ["seminar", "A59"], ["tiered", "157"], ["office", "Dean"]], about: "Gund Hall is home to the School of Law. Its tiered rooms are made for cold calls.", lobby: (b) => { b.shelfX(-8, 0.6, 5, 2.2, false); b.shelfX(8.6, 0.6, 3, 2.2, false); } });
+export const GUND = classHall({ look: { ...MID, floor: ["stripe", "#8f8a94"] }, sub: "School of Law", x0: -13, x1: 13, d: 28, H: 4.4, rooms: [["tiered", "159"], ["seminar", "A59"], ["tiered", "157"], ["office", "Dean"]], about: "Gund Hall is home to the School of Law. Its tiered rooms are made for cold calls.", lobby: (b) => { b.shelfX(-8, 0.6, 5, 2.2, false); b.shelfX(8.6, 0.6, 3, 2.2, false); } });
 export const MANDEL = classHall({ look: NEW, sub: "School of Applied Social Sciences", rooms: [["tablet", "108"], ["seminar", "115"], ["lounge", ""], ["office", "234"]], about: "The Mandel School trains social workers." });
 export const WOLSTEIN = classHall({ look: NEW, sub: "Medical research", rooms: [["chem", "Research Lab"], ["seminar", "1413"], ["chem", "Genomics"], ["lounge", ""]], about: "The Wolstein Research Building holds medical school labs." });
 export const DIVELY = classHall({ look: NEW, sub: "Executive education", rooms: [["tiered", "101"], ["seminar", "203"], ["tiered", "102"], ["lounge", ""]], about: "The George S. Dively Building hosts Weatherhead's executive education." });
 export const ELDRED = classHall({ look: OLD, sub: "Theater", x0: -10, x1: 10, rooms: [["lounge", ""], ["office", "Costume Shop"], ["chalk", "Acting Studio"], ["lounge", ""]], about: "Eldred Hall opened as a student center and became the university's theater." });
-export const ISEB = classHall({
-  look: { ...NEW, ceil: ["plaster", "#fbfbfa"] }, sub: "Interdisciplinary research", x0: -14, x1: 14, d: 28, H: 4.8, rooms: [["chem", "Research Lab"], ["cad", "Data Lab"], ["lounge", ""], ["chem", "Materials Lab"]],
-  about: "The newest building on the engineering quad, home to research teams from across the university.",
-  lobby: (b) => {
-    // the blond-wood framed nook
-    b.box("wood", "#e0bc86", 9, 0, 4.9, 5.4, 0.45, 0.8);
-    for (const x of [6.2, 11.8]) b.box("wood", "#e0bc86", x, 0, 4.8, 0.2, 3.2, 1, false);
-    b.box("wood", "#e0bc86", 9, 3.1, 4.8, 5.8, 0.2, 1, false);
-    b.sign("First Year Engineering Experience", "Roger E. Susi CIT '77", "#0a304e", "#f4efe4", 9, 1.5, 5.26, 4, 1);
-    for (const x of [7.5, 9, 10.5]) b.stations.push({ kind: "sit", x, z: 4.2, y: 0, r: 0.8, label: "Sit", yaw: 0 });
-    b.curtain(2, 13.6, 0, 0, 0.2, 4.4, 1.6, "#8f969c", 2.2);
-    b.curtain(-13.6, -2, 0, 0, 0.2, 4.4, 1.6, "#8f969c", 2.2);
-  },
-});
-
 /** For every other academic building: one of several sets, picked by the building. */
 const ERAS = [OLD, MID, NEW, { ...MID, wain: { k: "tile" as IMat, col: "#8fa79a", h: 1.25 }, accent: "#2f6b4a" }, { ...OLD, floor: ["stripe", "#9c948a"] as [IMat, string], chair: "#7a2531" }];
 const SETS: RoomKind[][] = [["tablet", "seminar", "office", "lounge"], ["chalk", "chem", "cad", "office"], ["tablet", "cad", "lounge", "office"], ["chem", "tablet", "office", "seminar"], ["tiered", "chalk", "lounge", "office"], ["scopes", "tablet", "seminar", "lounge"]];
@@ -522,6 +538,7 @@ function cma(b: Builder) {
     }
     for (const zz of [12, 20]) b.stations.push({ kind: "sit", x: s * 7.6, z: zz, y: 0, r: 1, label: "Sit", yaw: s > 0 ? -Math.PI / 2 : Math.PI / 2 });
     b.collide(s * 8, s * 12, 0, 3, 9.5, 22.5);
+    b.offLimits(s * 10, 16, 3, 2);
   }
   for (const [x, zz] of [[15.5, 8], [18, 11], [15.5, 14], [18.5, 17]]) b.cafe(x, zz, "#3a3f45", "#f2f0ea", 4);
   b.box("wood", "#5c4130", -4.6, 0, 5, 4, 1.05, 0.9);

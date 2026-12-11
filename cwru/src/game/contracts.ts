@@ -145,7 +145,7 @@ export interface CampusData {
   trees: Tree[];
   props: Prop[];
   zones: Zone[];
-  spawn: { x: number; z: number; yaw: number }; // Case Quad, facing KSL / Adelbert
+  spawn: { x: number; z: number; yaw: number }; // Freiberger Field, facing the club fair and Tink
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -175,7 +175,10 @@ export interface World {
   // On a flight of outdoor stairs (bikes, scooters and boards cannot ride them). Optional for mocks.
   onStairs?(x: number, z: number): boolean;
   // Ray vs colliders + ground. Returns distance or -1. For camera occlusion and throws.
-  raycast(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number): number;
+  // soft (the camera): passes trees unless the far end would be inside a trunk.
+  raycast(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number, soft?: boolean): number;
+  // Greenery round a body: 0 none .. 1 low boughs and twigs, 2 a hedge. Slows walkers and riders. Optional for mocks.
+  brushAt?(x: number, y: number, z: number): number;
   zoneAt(x: number, z: number): Zone | null; // nearest zone whose radius contains the point
   zone(id: string): Zone | undefined;
   update(dt: number, focus: THREE.Vector3): void; // e.g. water animation, LOD
@@ -504,6 +507,7 @@ export type Surface = "grass" | "path" | "road" | "water" | "snow" | "stone" | "
 
 export type GameEvent =
   | { t: "step"; x: number; z: number; surface: Surface; run: boolean }
+  | { t: "rustle"; x: number; z: number; k: number; me: boolean } // pushing through branches or a hedge, k 0..1
   | { t: "jump" }
   | { t: "land"; speed: number }
   | { t: "primary" } // player pressed primary with nothing to throw: jab swing
@@ -595,7 +599,7 @@ export interface ActivityHud {
     speed: number; // m/s
     kind?: Vehicle; // what is ridden
     /** Nearest stocked rack / dock within ~45 m while on foot (bearing: radians, 0 = straight ahead on screen). */
-    near?: { kind: "bike" | "scooter"; name: string; dist: number; free: number; bearing: number } | null;
+    near?: { kind: "bike" | "scooter"; name: string; dist: number; free: number; other: number; bearing: number } | null; // other: the other kind parked beside it
   };
   chatMode: "campus" | "near";
   // Spartan Dash. null = not running and not near the start pad.

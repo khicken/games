@@ -115,6 +115,50 @@ export function smoothTerrain(H, cols, rows, step, { sigma = 1, s0 = 0.18, s1 = 
   return out;
 }
 
+/**
+ * Node heights for a grid mesh (cells split on the (i,j)-(i+1,j+1) diagonal, as world-geom.ts draws it) that follow a
+ * fine height field as closely as that mesh can: least squares over samples every step/n, with a light pull towards
+ * the neighbours (lambda) and the start heights (mu) so a node no sample touches stays put. Gauss-Seidel from H.
+ * sample(x, z) -> height or NaN; extra: more samples [x, z, weight] (where it matters most). Returns a new array.
+ */
+export function fitTerrain(H, cols, rows, step, x0, z0, sample, { n = 4, lambda = 0.05, mu = 0.01, iters = 300, extra = [] } = {}) {
+  const N = cols * rows, D = new Float64Array(N), R = new Float64Array(N);
+  // off-diagonal couplings: E (i+1), S (j+1), SE (i+1, j+1); the others are their mirrors
+  const E = new Float64Array(N), S = new Float64Array(N), SE = new Float64Array(N);
+  const add = (p, q, v) => { if (p === q) D[p] += v; else { const a = Math.min(p, q), d = Math.max(p, q) - a; (d === 1 ? E : d === cols ? S : SE)[a] += v; } };
+  const put = (x, z, w) => {
+    const fx = (x - x0) / step, fz = (z - z0) / step, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, y = sample(x, z);
+    if (i < 0 || j < 0 || i >= cols - 1 || j >= rows - 1 || Number.isNaN(y)) return;
+    const k = j * cols + i;
+      // u >= v: h00 + (h10 - h00) u + (h11 - h10) v; else h00 + (h11 - h01) u + (h01 - h00) v
+      const nodes = u >= v ? [[k, 1 - u], [k + 1, u - v], [k + cols + 1, v]] : [[k, 1 - v], [k + cols, v - u], [k + cols + 1, u]];
+    for (const [p, wp] of nodes) { R[p] += w * wp * y; for (const [q, wq] of nodes) if (p <= q) add(p, q, w * wp * wq); }
+  };
+  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) put(x0 + (i + (a + 0.5) / n) * step, z0 + (j + (b + 0.5) / n) * step, 1);
+  for (const [x, z, w] of extra) put(x, z, w);
+  const touched = new Uint8Array(N);
+  for (let k = 0; k < N; k++) touched[k] = D[k] > 0 ? 1 : 0;
+  // membrane between neighbours along the mesh edges, and the pull to the start
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const k = j * cols + i;
+    for (const q of [i + 1 < cols ? k + 1 : -1, j + 1 < rows ? k + cols : -1, i + 1 < cols && j + 1 < rows ? k + cols + 1 : -1]) if (q >= 0) { add(k, k, lambda); add(q, q, lambda); add(k, q, -lambda); }
+    D[k] += mu; R[k] += mu * H[k];
+  }
+  const h = Float64Array.from(H);
+  for (let it = 0; it < iters; it++) for (let k = 0; k < N; k++) {
+    if (!touched[k]) continue;
+    let s = R[k];
+    if (k + 1 < N) s -= E[k] * h[k + 1];
+    if (k >= 1) s -= E[k - 1] * h[k - 1];
+    if (k + cols < N) s -= S[k] * h[k + cols];
+    if (k >= cols) s -= S[k - cols] * h[k - cols];
+    if (k + cols + 1 < N) s -= SE[k] * h[k + cols + 1];
+    if (k >= cols + 1) s -= SE[k - cols - 1] * h[k - cols - 1];
+    h[k] = (h[k] + 1.5 * (s / D[k] - h[k])); // over-relaxed
+  }
+  return h;
+}
+
 export function areaOf(pts) { // signed, in x,z. Negative = counterclockwise seen from above (north up).
   let a = 0;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];

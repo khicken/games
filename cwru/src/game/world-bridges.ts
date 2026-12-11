@@ -205,15 +205,15 @@ export function createBridges(data: CampusData, extra: Pick<CampusExtra, "pathFl
   // Skywalks: enclosed bridges between buildings: floor slab, glazed sides between spandrel bands, roof.
   for (const sk of extra.ground.skywalks) {
     const tri = triangulate(sk.poly);
-    const fl = sk.y0 - 0.5, top = sk.y1;
+    const fl = sk.y0 - 0.5, top = sk.y1, skin = sk.y0 === 6.5 ? 0x3f5f60 : 0xc9c4b8; // the one over Cornell Road is dark teal steel
     struct.poly(tri.pts, tri.idx, fl, 0x8f8a82, 0.7);
     struct.poly(tri.pts, tri.idx, top + 0.25, 0x7d8085);
     for (let i = 0; i < sk.poly.length; i++) {
       const a = sk.poly[i], b = sk.poly[(i + 1) % sk.poly.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (L < 0.05) continue;
       const band = (y0: number, y1: number, col: number) => struct.quad([a[0], y1, a[1]], [b[0], y1, b[1]], [b[0], y0, b[1]], [a[0], y0, a[1]], col);
-      band(fl, sk.y0 + 0.9, 0xc9c4b8);
-      band(top - 0.35, top + 0.25, 0xc9c4b8);
+      band(fl, sk.y0 + 0.9, skin);
+      band(top - 0.35, top + 0.25, skin);
       glass.quad([a[0], top - 0.35, a[1]], [b[0], top - 0.35, b[1]], [b[0], sk.y0 + 0.9, b[1]], [a[0], sk.y0 + 0.9, a[1]], 0x9fc0cf);
       // mullions
       const m = Math.floor(L / 1.8);

@@ -8,6 +8,8 @@ import { cap, walls, type Kit } from "./buildings-kit";
 import { polyColliders } from "./buildings-shape";
 import { landmarkDoor } from "./interiors-doors";
 import { colStrip, fit } from "./landmarks-kit";
+import { michelsonMorley } from "./landmarks-quad-more";
+import { susiRamp } from "./landmarks-quad-ramp";
 import { doorLight, flatTop, glassFront, letters, pane, paneSide, panel, railing, textSign, wallAt, type Wall } from "./landmarks-quad-kit";
 
 const STONE = "#fbf4f6", BRONZE = "#4d4440", BRONZE2 = "#3b3430", ROOF = "#eceae4";
@@ -194,8 +196,8 @@ export function susi(k: Kit, b: Building) {
     const sw = wallAt(P(-1.4, tv), P(4.6, tv)), n = 4, rise = (y - h(1.4, 4.8)) / n;
     for (let i = 1; i < n; i++) {
       const dep = (n - i) * 0.34;
-      sw.F.box(k.g.plain.setCol("#d3cfc6"), sw.L / 2, y - 1.4, -dep / 2, sw.L, 1.4 - rise * i, dep);
-      colStrip(k, sw.F, sw.L / 2, -dep + 0.17, sw.L, 0.34, y - 1.4, y - rise * i);
+      sw.F.box(k.g.plain.setCol("#d3cfc6"), sw.L / 2, y - 1.4, -dep / 2, sw.L, 1.4 - rise * (n - i), dep); // the deepest is the lowest tread
+      colStrip(k, sw.F, sw.L / 2, -dep + 0.17, sw.L, 0.34, y - 1.4, y - rise * (n - i));
     }
     const rail = (p: XZ, r: XZ) => {
       railing(k, p, r, slabTop, BRONZE2, 1.05, 0);
@@ -227,5 +229,7 @@ export function susi(k: Kit, b: Building) {
     };
     wr([-81.4, 13.6], [-60.9, 35.2]);
     landmarkDoor(k, F, b, 2.9, 0, y);
+    susiRamp(k);
+    michelsonMorley(k);
   }
 }

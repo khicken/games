@@ -3,15 +3,18 @@
 // close up, sign faces, ground decals). Inventory and sources: memory/cwru-details.md.
 
 import * as THREE from "three";
+import { groundLayer } from "./ground-layers";
 import type { Building, CampusData, Collider, XZ } from "./contracts";
 import { buildAuto, decalCanvas } from "./details-auto";
-import { B_PATH, Boards, Decals, doorsAt, SiteMap, Stamps, type Site } from "./details-kit";
+import { B_PATH, Boards, clearPavement, Decals, doorsAt, SiteMap, Stamps, type Site } from "./details-kit";
 import { buildMapped } from "./details-mapped";
 import { buildBusStops, buildPlaces, makeProtos } from "./details-props";
 import { buildGarden } from "./details-garden";
 import { buildSigns } from "./details-signs";
+import { buildSports, paintSportCells } from "./details-sports";
 import { addSnow, ENV } from "./render-env";
 import { freeCanvas } from "./sign-pack";
+import { bendMarked } from "./world-brush";
 import type { Terrain } from "./world-geom";
 
 export interface Details {
@@ -23,10 +26,11 @@ export interface Details {
 }
 
 export function* createDetails(data: CampusData, terrain: Terrain): Generator<void, Details, void> {
-  const s: Site = { data, terrain, map: new SiteMap(data), solid: new Stamps(), near: new Stamps(), boards: new Boards(), decals: new Decals(terrain), colliders: [], doors: doorsAt(data), counts: {} };
+  const s: Site = { data, terrain, map: new SiteMap(data), solid: new Stamps(), near: new Stamps(), boards: new Boards(), decals: new Decals(terrain), colliders: [], doors: doorsAt(data), keep: [], counts: {} };
   // the way in to every door stays clear
   for (const d of s.doors) s.map.line([[d.x, d.z], [d.x + d.nx * 5, d.z + d.nz * 5]], d.w / 2 + 0.6, B_PATH);
   yield;
+  yield* buildSports(s); // first: its paint lies under every other ground decal
   const protos = makeProtos();
   buildSigns(s, (b: Building): XZ | null => {
     const d = s.doors.find((q) => q.b === b);
@@ -39,6 +43,8 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
   yield;
   yield* buildAuto(s, protos);
   yield* buildGarden(s);
+  yield;
+  clearPavement(s);
   for (const p of Object.values(protos)) p.g.dispose();
   yield;
 
@@ -55,7 +61,7 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
     group.add(o);
     junk.push(g);
   };
-  const mat = addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 }), 0.6, "details");
+  const mat = bendMarked(addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 }), 0.6, "details"), true);
   mesh("details-solid", s.solid.build(), mat, true);
   mesh("details-near", s.near.build(), mat, false);
   yield;
@@ -67,11 +73,12 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
     junk.push(b.tex, signMat);
   }
   yield;
-  const tex = new THREE.CanvasTexture(decalCanvas());
+  const tex = new THREE.CanvasTexture(paintSportCells(decalCanvas()));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   freeCanvas(tex);
-  const ground = addSnow(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -14 }), 0.9, "details-ground");
+  const ground = addSnow(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95 }), 0.9, "details-ground");
+  groundLayer(ground, 7);
   mesh("details-ground", s.decals.build(), ground, false);
   junk.push(mat, tex, ground);
   return {

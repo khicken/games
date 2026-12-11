@@ -8,7 +8,24 @@ live in `data/doors.ts`. Newest buildings: `cwru-newest.md`.
 "3D" below means Google Earth web at the building's own position:
 `https://earth.google.com/web/@LAT,LON,...` with LAT = 41.50402 - z/111063.63, LON = -81.60813 + x/83490.97.
 
+## What works
+- Google Earth 3D from four sides at the building's own spot, then one street photo of the front. Roof shape and wall colour
+  carry the likeness.
+- Comparing at eye height (2 m) by day and at night: `scripts/building-shots.mjs` with a SPOTS_FILE.
+- doors-test after any lobby glass; trees-built, build-trees and tree-audit after a model grows past its outline.
+
+## What failed
+- Map outlines that bulge round porticos put a wall in front of the real doors (Art Museum). Leave the bulge out.
+- `colBox` is hollow when turned and taller than 3.5 m: people fall through a landing made of it.
+- Doors or panels drawn on blank walls: people try to walk in. Only draw a door where `doors.ts` has one.
+
 ## Built by hand
+
+### The Den by Denny's (w108349142), 11419 Bellflower
+- The old Silver Spartan Diner: chrome dining car, red neon line, sunburst panels over the windows, taller porch with bulb
+  letters DEN on a white board, white double doors. Photos: universitycircle.org listing. Open in fall 2026: Mon to Wed
+  4 pm to midnight, Thu to Sun 4 pm to 2 am (case.edu/dining hours sheet, 8 August 2026). Code: `north2-den.ts`.
+  Guess: the back wall, the two pink posters' positions.
 
 ### Thwing Center (w108358309) and Hitchcock House
 - Two older red-brick clubhouses with a glass atrium between them, not one roof. South-east part: striped red brick and
@@ -86,17 +103,44 @@ All from 3D; photo unless said. Order: what it is made of, then what stands out.
 - Four storeys, tan brick, ribbon windows, white roof edge, flat roofs. Source: 3D. Photo. The game had dark red brick.
   Still missing: the little stacked balconies, blank end walls.
 
-## Seen but not built by hand yet (what to fix next)
-- Leutner Commons (w108335021): cream roof, striped white wall, tall glass on the corner. Game: plain brick box.
-- Wade Commons (w108334914): low, dark brown roofs. Game: plain brick box.
-- Stephanie Tubbs Jones Hall (w463523417): orange brick with strip windows, first floor on columns over a glass lobby.
-- Wyant (w463523483): pale curved barrel roof. Game: slate hip roof.
-- CIM (w109339732): flat slab roof with a tall blank stage block and a glass colonnade. Game: plain box.
-- Mandel School (w108349153): brick and glass, solar panels all over the roof.
-- Western Reserve Historical Society: mansion with a green-domed car museum wing.
-- Glidden House, Linsalata, Wolstein and the Bellflower houses use the general house builder.
-- CIA (w408883602/3/4) and the Botanical Garden: older models, not checked closely.
+## Built by hand in the last round (Google Earth 3D, 2023 imagery; window counts are guesses unless noted)
+Source for all: Google Earth's 3D view (earth.google.com) looked at from several sides, plus the 2019 LiDAR heights and
+OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level fronts under trees are mostly guesses.
+
+- **Leutner Commons** (w108335021): pale gravel roof with a deep cream overhang, white wall with ribs, tall corner
+  glass, tan brick behind. Photo. Window spacing: guess.
+- **Wade Commons** (w108334914) and Denison (w108334918): low tan brick, dark brown roofs stepping up. Photo.
+- **Wyant Field House** (w463523483): long hall with a pale curved roof, brick and glass block at the east end. Photo.
+  The east block's roof should be a little whiter.
+- **Stephanie Tubbs Jones Hall** (w463523417): orange-buff brick, strip windows, upper floors on columns over a glass
+  ground floor. Photo.
+- **Mandel School** (w108349153): red brick, white frame, angled glass corner over the plaza, white stone wall with the
+  school's name, solar panels on the roof. Photo; storefront layout guess.
+- **Cleveland Institute of Art**: old Ford factory (w408883602) with red brick, white-tile arches and gable on Euclid;
+  2015 Gund building (w408883603) with white panels, black slots, the big screen, solar roof; theatre (w408883604). Photo.
+- **Botanical Garden** (r14277162): faceted crystal glasshouse, black-roofed hall, white-roofed hall. Photo.
+- **Glidden House** (w109733156): French-style house with a steep tan-slate roof plus the flat brick hotel wing. Photo.
+- **Alumni House / Linsalata** (w109733154), **Wolstein** (w108358036), **Mandel Center** (w108349158), the **Bellflower
+  houses** (w109394543-47), [U]Tech (w152411126), Coffee House (w109733147), L'Albatros (w109766612): real roof shapes,
+  brick or stucco colours and dormers from above (photo); porches, window counts and timbering are guesses.
+  Bellflower House's flat front porch is mapped as its own building (w992585398): it is now an open porch on posts
+  (guess). Open porches go in OPEN in landmarks-north2.ts so no door is invented for them.
+- **Western Reserve Historical Society** (r6346803): cream stone halls, green copper dome, round glass carousel hall,
+  Hay mansion with brown hip roof, brick car museum with a teal curved roof and round towers, white Hay-McKinney house,
+  garden court. Photo. The mansion fronts are plainer than the real ones.
+- **Cleveland Institute of Music** (w109339732): wide white slab roof, two storeys of glass between white columns, blank
+  stage tower, Mixon Hall's curved white wall and glass front. Photo; the name on the roof edge is a guess.
+- **think[box]** (r13212834, outside only): north stair tower in black and white upright panels, nearly blank wall on
+  the railway side, two black banners on the south end ("Richey Mixon Building", "Sears think[box]"). Photo.
+  The exact panel pattern is made up.
+
+## What is still wrong
+- Village, Greek houses, Uptown, Magnolia and East 115th-117th are rows now (cwru-buildings-system.md); most of the
+  Heights and Little Italy are still the general model.
+- Still open in December 2026 as far as found: Music Settlement (Mandel Music House building from May 2026, opens fall
+  2027), 1609 Hazel (CIM, facade repair May 2026). Wolf Pack Chorus closed February 2025; its space is drawn plain.
 - Maltz Performing Arts Center (about -980,-856) is outside the map.
+- East wings of the Historical Society and the CIM north wing have guessed windows.
 
 ## Speed
 All north-side buildings share the campus's merged meshes, so they add no draw calls. The one expensive thing near

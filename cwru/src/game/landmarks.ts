@@ -9,9 +9,11 @@ import { facadeTex } from "./buildings-tex";
 import { buildGeneric } from "./buildings";
 import { landmarkDoor } from "./interiors-doors";
 import { isebBrick } from "./landmarks-north";
+import { CAMPUS } from "./data/campus";
+import { pavementOf } from "./pavement";
 import { buildQuadLandmark } from "./landmarks-quad";
 import { cbg, cmaSouth, cmnh, moca, severanceSouth } from "./landmarks-south";
-import { bandWall, colBox, column, curvedCap, facing, fit, nearestOnPath, pediment, pilasters, ringWindows, signAt, steps, windowQ, zoneOr, type Fit } from "./landmarks-kit";
+import { bandWall, colBox, column, curvedCap, facing, fit, nearestOnPath, pediment, pilasters, ringWindows, signAt, steps, zoneOr, type Fit } from "./landmarks-kit";
 
 export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "tink", "adelbert", "cma", "iseb", "moca", "cmnh", "cbg", "strosacker", "nord"]);
 
@@ -19,10 +21,8 @@ export function buildLandmark(k: Kit, b: Building) {
   if (buildQuadLandmark(k, b)) return; // landmarks-quad.ts
   switch (b.landmark) {
     case "severance": return severanceSouth(k, b); // landmarks-south.ts (real stone color)
-    case "amasa": return amasa(k, b);
     case "ksl": return ksl(k, b);
     case "tink": return tink(k, b);
-    case "adelbert": return adelbert(k, b);
     case "cma": return cmaSouth(k, b); // landmarks-south.ts
     case "moca": return moca(k, b);
     case "cmnh": return cmnh(k, b);
@@ -115,106 +115,6 @@ function xyz(p: V3) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Amasa Stone Chapel (1911): pale Indiana limestone Gothic chapel, steep slate roof, buttresses, and a square
-// crenellated tower with four pinnacles (121 ft, about 37 m).
-// ------------------------------------------------------------------------------------------------
-function amasa(k: Kit, b: Building) {
-  const f = fit(k, b);
-  const lo = f.lo;
-  const { F, hx, hz } = facing(f, euclid(k, f), "short");
-  const stone = "#e9dfc8";
-  const wallH = 11, rh = Math.min(hx * 1.15, 12);
-  const g = k.g.ashlar.setCol(stone);
-  // nave as the OBB rectangle (local x across, z along, front = -z)
-  const rect = (x0: number, x1: number, z0: number, z1: number): XZ[] => [F.p(x0, 0, z0), F.p(x1, 0, z0), F.p(x1, 0, z1), F.p(x0, 0, z1)].map((p) => [p[0], p[2]] as XZ);
-  const nave = rect(-hx, hx, -hz, hz);
-  const ring = signedArea(nave) > 0 ? nave : rev(nave);
-  walls(g, ring, lo - 0.4, lo + wallH, 0, null);
-  // windows: lancets on the long sides
-  const nW = Math.max(3, Math.floor((hz * 2 - 4) / 4.5));
-  for (const sx of [-1, 1]) {
-    const Fs = new Frame(...(F.p(sx * hx, 0, 0) as [number, number, number]), F.yaw + (sx > 0 ? -Math.PI / 2 : Math.PI / 2));
-    for (let i = 0; i < nW; i++) {
-      const zc = -hz + 4 + ((hz * 2 - 6) * (i + 0.5)) / nW;
-      const lx = sx > 0 ? zc : -zc; // Fs local x runs along the wall
-      windowQ(k, Fs, lx - 0.8, lx + 0.8, lo + 3, lo + 8.2, -0.08, -1, 1.3);
-      // buttress between windows
-      if (i < nW) {
-        const bz = -hz + 4 + ((hz * 2 - 6) * i) / nW;
-        F.box(g.setCol(stone, 0.95), sx * (hx + 0.5), lo - 0.4, bz, 1.0, wallH - 1.5, 1.1);
-        F.box(g.setCol(stone, 0.95), sx * (hx + 0.3), lo + wallH - 1.9, bz, 0.6, 1.6, 0.9);
-      }
-    }
-  }
-  // steep gable roof along z
-  const sl = k.g.slate.setCol("#c8c8cc");
-  const top = lo + wallH;
-  for (const sx of [-1, 1]) {
-    const o = F.p(sx, 0, 0);
-    sl.quadOut(F.p(sx * (hx + 0.5), top - 0.4, -hz - 0.3), F.p(sx * (hx + 0.5), top - 0.4, hz + 0.3), F.p(0, top + rh, hz + 0.3), F.p(0, top + rh, -hz - 0.3), o[0] - F.ox, 1, o[2] - F.oz, [0, 0, 2 * hz, 0, 2 * hz, rh * 1.2, 0, rh * 1.2]);
-  }
-  // gable ends (stone, with coping) and great west window
-  for (const sz of [-1, 1]) {
-    const o = F.p(0, 0, sz);
-    g.setCol(stone).triOut(F.p(-hx - 0.2, top, sz * (hz + 0.35)), F.p(hx + 0.2, top, sz * (hz + 0.35)), F.p(0, top + rh + 0.6, sz * (hz + 0.35)), o[0] - F.ox, 0, o[2] - F.oz);
-  }
-  const Fb = new Frame(...(F.p(0, 0, hz + 0.4) as [number, number, number]), F.yaw + Math.PI);
-  windowQ(k, Fb, -2.4, 2.4, lo + 3.2, lo + 10.2, -0.05, -1, 3.0);
-  for (const x of [-0.8, 0.8]) Fb.box(g.setCol(stone, 1.04), x, lo + 3.2, -0.12, 0.18, 7.2, 0.12); // tracery mullions
-  for (const sz of [-1, 1]) for (const sx of [-1, 1]) F.box(g.setCol(stone, 0.93), sx * (hx + 0.2), lo - 0.4, sz * (hz + 0.2), 1.4, wallH + 1.2, 1.4); // corner buttresses
-  // Tower at the front corner.
-  const s = Math.min(9, Math.max(6, hx * 1.1));
-  const tx = hx - s / 2 + 1.2, tz = -hz + s / 2 - 1.5;
-  const TH = 32, d = TH - 30;
-  F.box(g.setCol(stone, 0.97), tx, lo - 0.4, tz, s, TH + 0.4, s);
-  // corner buttresses, stepped
-  for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    F.box(g.setCol(stone, 0.92), tx + cx * (s / 2), lo - 0.4, tz + cz * (s / 2), 1.5, 18 + d, 1.5);
-    F.box(g.setCol(stone, 0.92), tx + cx * (s / 2), lo + 17.6 + d, tz + cz * (s / 2), 1.1, 8, 1.1);
-  }
-  // string courses
-  for (const y of [lo + 12, lo + 21 + d]) F.box(g.setCol(stone, 1.03), tx, y, tz, s + 0.4, 0.45, s + 0.4);
-  // belfry lancets and door on all faces
-  for (let side = 0; side < 4; side++) {
-    const yaw = F.yaw + (side * Math.PI) / 2;
-    const c = F.p(tx, 0, tz);
-    const Fs = new Frame(c[0], 0, c[2], yaw);
-    for (const x of [-1.2, 1.2]) {
-      k.g.dark.setCol("#1d1b19");
-      const p = (xx: number, y: number): V3 => Fs.p(xx, y, -s / 2 - 0.05);
-      const o = Fs.p(0, 0, -1);
-      k.g.dark.quadOut(p(x - 0.65, lo + d + 22.5), p(x + 0.65, lo + d + 22.5), p(x + 0.65, lo + d + 27), p(x - 0.65, lo + d + 27), o[0] - Fs.ox, 0, o[2] - Fs.oz);
-      k.g.dark.triOut(p(x - 0.65, lo + d + 27), p(x + 0.65, lo + d + 27), p(x, lo + d + 28.2), o[0] - Fs.ox, 0, o[2] - Fs.oz);
-    }
-    windowQ(k, Fs, -0.7, 0.7, lo + 13.5, lo + 18, -s / 2 - 0.06, -1, 1.0);
-    if (side === 0) {
-      { const d = F.p(tx, 0, tz - s / 2 - 1); heroDoor(k, F, tx, Math.max(lo, k.world.heightAt(d[0], d[2])), tz - s / 2, "wood2", 2.2, "#c9c3b4"); }
-      k.lights.push({ ...xyz(F.p(tx, lo + 3.2, tz - s / 2 - 0.9)), r: 2.5, color: "#ffd8a0" });
-      landmarkDoor(k, F, b, tx, tz - s / 2 - 0.75, lo);
-    }
-    // crenellations
-    const n = 4;
-    for (let m = 0; m < n; m++) {
-      const x = -s / 2 + 0.7 + ((s - 1.4) * m) / (n - 1);
-      Fs.box(g.setCol(stone, 1.02), x, lo + TH, -s / 2 + 0.35, 1.0, 1.3, 0.7);
-    }
-  }
-  F.box(g.setCol(stone, 1.0), tx, lo + TH - 0.4, tz, s + 0.5, 0.5, s + 0.5);
-  // pinnacles
-  for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const px = tx + cx * (s / 2 - 0.1), pz = tz + cz * (s / 2 - 0.1);
-    F.box(g.setCol(stone, 0.98), px, lo + TH - 0.5, pz, 1.2, 3.2, 1.2);
-    const cone = new THREE.ConeGeometry(0.75, 3.2, 4);
-    g.add(cone, F.m(px, lo + TH + 2.7 + 1.6, pz, Math.PI / 4), "world");
-    cone.dispose();
-  }
-  cap(k.g.roofFlat.setCol("#9a958c"), [F.p(tx - s / 2, 0, tz - s / 2), F.p(tx + s / 2, 0, tz - s / 2), F.p(tx + s / 2, 0, tz + s / 2), F.p(tx - s / 2, 0, tz + s / 2)].map((p) => [p[0], p[2]] as XZ), undefined, lo + TH + 0.12);
-  colBox(k, F, tx, tz, s + 1.5, s + 1.5, lo - 0.5, lo + TH + 3);
-  colBox(k, F, 0, 0, hx * 2 + 1, hz * 2, lo - 0.5, top + rh * 0.6);
-  footprintColliders(k, f, top);
-}
-
-// ------------------------------------------------------------------------------------------------
 // Kelvin Smith Library (Hartman-Cox, 1996): cream Indiana limestone, three storeys and an attic under a deep
 // cornice. The quad front bows inward around a two-storey colonnade, the name cut in its frieze.
 // ------------------------------------------------------------------------------------------------
@@ -285,10 +185,14 @@ function ksl(k: Kit, b: Building) {
   k.lights.push({ ...xyz(F.p(ex, lo + 3.6, -hz - 1.5)), r: 3, color: "#fff0d0" });
   for (const x of [xs[2], xs[N - 3]]) k.lights.push({ ...xyz(F.p(x, lo + 3.2, zc(x) - 1)), r: 2.4, color: "#ffe6b8" });
   // limestone monument sign out on the lawn
-  const zs = -hz - D - 12;
-  F.box(g.setCol("#e6dece"), 0, lo - 0.2, zs, 7.5, 1.4, 0.8);
-  colBox(k, F, 0, zs, 7.5, 0.8, lo - 0.5, lo + 1.2);
-  signAt(k, F, 0, lo + 0.75, zs - 0.41, 6.6, 0.85, [
+  // (beside the walk that crosses it, not on it: the nearest clear spot)
+  const pave = pavementOf(CAMPUS), z0 = -hz - D - 12;
+  const on = (sx: number, sz: number) => [-3.6, -1.8, 0, 1.8, 3.6].every((o) => { const q = F.p(sx + o, 0, sz); return pave.clear(q[0], q[2], 0.7); });
+  let xs0 = 0, zs = z0;
+  find: for (let d = 0; d < 14; d += 0.5) for (let a = 0; a < 16; a++) if (on(Math.cos((a * Math.PI) / 8) * d, z0 + Math.sin((a * Math.PI) / 8) * d)) { xs0 = Math.cos((a * Math.PI) / 8) * d; zs = z0 + Math.sin((a * Math.PI) / 8) * d; break find; }
+  F.box(g.setCol("#e6dece"), xs0, lo - 0.2, zs, 7.5, 1.4, 0.8);
+  colBox(k, F, xs0, zs, 7.5, 0.8, lo - 0.5, lo + 1.2);
+  signAt(k, F, xs0, lo + 0.75, zs - 0.41, 6.6, 0.85, [
     { text: "KELVIN SMITH LIBRARY", size: 0.42, y: 0.4, weight: "600", family: "Georgia, serif" },
     { text: "CASE WESTERN RESERVE UNIVERSITY", size: 0.2, y: 0.78, family: "Georgia, serif" },
   ], "#0a2f5c", "#e6dece");
@@ -340,74 +244,6 @@ function tink(k: Kit, b: Building) {
   let maxY = lo;
   for (const p of f.outer) maxY = Math.max(maxY, fy(p[0], p[1]));
   footprintColliders(k, f, maxY + 0.7);
-}
-
-// ------------------------------------------------------------------------------------------------
-// Adelbert Hall (1881): buff sandstone with darker red sandstone belt courses, four storeys under a steep slate
-// hip roof with dormers, and a tall central tower with a pyramid roof on the quad front.
-// ------------------------------------------------------------------------------------------------
-function adelbert(k: Kit, b: Building) {
-  const f = fit(k, b);
-  const H = 17, sand = "#ecd6b2", red = "#a46a52";
-  buildGeneric(k, { ...b, kind: "stone", roof: "hip", height: H, levels: 4, roofHeight: 6.5, color: undefined, tint: sand, trim: "#c9b08a" }, "stone");
-  const lo = f.lo;
-  // red sandstone belt courses at the floor lines
-  for (const y of [lo + 0.9, lo + 4.6, lo + 8.6, lo + 12.6]) {
-    const out = offset(f.outer, 0.12);
-    walls(k.g.ashlar.setCol(red), out, y, y + 0.4, 0, null);
-    band(k.g.ashlar, f.outer, out, y + 0.4, true);
-    band(k.g.ashlar, f.outer, out, y, false);
-  }
-  const { F, hx, hz } = facing(f, quad(k), "long");
-  // dormers along the front and back slopes
-  const nd = Math.max(2, Math.min(6, Math.floor((hx * 2 - 16) / 7)));
-  for (const sz of [-1, 1])
-    for (let i = 0; i < nd; i++) {
-      let x = -hx + 5 + ((hx * 2 - 10) * (i + 0.5)) / nd;
-      if (sz < 0 && Math.abs(x) < 6) x += x < 0 ? -4 : 4; // clear the tower
-      const z = sz * (hz - 2.2), y = lo + H + 0.4;
-      F.box(k.g.ashlar.setCol(sand, 0.97), x, y, z, 2.4, 2.6, 2.2);
-      F.box(k.g.dark.setCol("#26303a"), x, y + 0.5, z + sz * 1.12, 1.2, 1.6, 0.06);
-      const roofP = k.g.slate.setCol("#ffffff");
-      const a = F.p(x - 1.45, y + 2.6, z + sz * 1.25), c2 = F.p(x + 1.45, y + 2.6, z + sz * 1.25), ap = F.p(x, y + 4.0, z + sz * 1.25);
-      const o = F.p(0, 0, sz);
-      k.g.ashlar.setCol(sand, 0.97).triOut(a, c2, ap, o[0] - F.ox, 0, o[2] - F.oz);
-      for (const sx of [-1, 1]) { const od = F.p(sx, 0, 0); roofP.quadOut(F.p(x + sx * 1.45, y + 2.6, z + sz * 1.25), F.p(x, y + 4.0, z + sz * 1.25), F.p(x, y + 4.0, z - sz * 1.4), F.p(x + sx * 1.45, y + 2.6, z - sz * 1.4), od[0] - F.ox, 1, od[2] - F.oz); }
-    }
-  // central tower, standing a little proud of the quad front
-  const s = 7.2, TH = 27, tz = -hz + s / 2 - 2.2;
-  const ring: XZ[] = [F.p(-s / 2, 0, tz - s / 2), F.p(s / 2, 0, tz - s / 2), F.p(s / 2, 0, tz + s / 2), F.p(-s / 2, 0, tz + s / 2)].map((p) => [p[0], p[2]] as XZ);
-  const fac = facadeTex("stone");
-  const tr = signedArea(ring) > 0 ? ring : rev(ring);
-  walls(k.g.stone.setCol(sand), tr, lo - 0.4, lo + TH, lo, fac);
-  for (const y of [lo + 4.6, lo + 8.6, lo + 12.6, lo + 17.4]) F.box(k.g.ashlar.setCol(red), 0, y, tz, s + 0.3, 0.4, s + 0.3);
-  F.box(k.g.ashlar.setCol("#c9b08a"), 0, lo + TH - 0.2, tz, s + 0.9, 0.8, s + 0.9);
-  // belfry: paired round-arched openings under the cornice
-  for (let side = 0; side < 4; side++) {
-    const c = F.p(0, 0, tz);
-    const Fs = new Frame(c[0], 0, c[2], F.yaw + (side * Math.PI) / 2);
-    for (const x of [-1.3, 1.3]) Fs.box(k.g.dark.setCol("#1d1b19"), x, lo + TH - 6.2, -s / 2 - 0.05, 1.3, 4.2, 0.1);
-  }
-  // steep pyramid roof
-  const sp = k.g.slate.setCol("#d0d0d4");
-  const RH = 9;
-  const apex = F.p(0, lo + TH + RH, tz);
-  const cs: V3[] = [F.p(-s / 2 - 0.5, lo + TH + 0.6, tz - s / 2 - 0.5), F.p(s / 2 + 0.5, lo + TH + 0.6, tz - s / 2 - 0.5), F.p(s / 2 + 0.5, lo + TH + 0.6, tz + s / 2 + 0.5), F.p(-s / 2 - 0.5, lo + TH + 0.6, tz + s / 2 + 0.5)];
-  const ctr = F.p(0, lo + TH, tz);
-  for (let i = 0; i < 4; i++) {
-    const a = cs[i], bb = cs[(i + 1) % 4];
-    sp.triOut(a, bb, apex, (a[0] + bb[0]) / 2 - ctr[0], 0.5, (a[2] + bb[2]) / 2 - ctr[2], [0, 0, s + 1, 0, (s + 1) / 2, RH]);
-  }
-  F.box(k.g.plain.setCol("#3b3b3b"), 0, lo + TH + RH - 0.4, tz, 0.15, 2.2, 0.15); // finial
-  // arched entrance in the tower
-  F.box(k.g.ashlar.setCol(red), 0, lo - 0.3, tz - s / 2 - 0.4, 3.8, 4.8, 0.8);
-  { const d = F.p(0, 0, tz - s / 2 - 1.6); heroDoor(k, F, 0, Math.max(lo, k.world.heightAt(d[0], d[2])), tz - s / 2 - 0.8, "wood2", 2.2, red); }
-  k.lights.push({ ...xyz(F.p(0, lo + 3.4, tz - s / 2 - 1.5)), r: 2.6, color: "#ffd8a0" });
-  landmarkDoor(k, F, b, 0, tz - s / 2 - 0.8, lo);
-  colBox(k, F, 0, tz, s + 1, s + 1, lo - 0.5, lo + TH + 2);
-  // chimneys through the roof
-  for (const x of [-f.ob.L * 0.32, f.ob.L * 0.32]) F.box(k.g.ashlar.setCol("#8e5a48"), x, lo + H, hz * 0.1, 1.2, 7.5, 1.6);
-  signAt(k, F, 0, lo + 5.4, tz - s / 2 - 0.82, 3.4, 0.45, [{ text: "ADELBERT HALL", size: 0.7, y: 0.55, family: "Georgia, serif" }], "#3a2418", "#e2c8a8");
 }
 
 // ------------------------------------------------------------------------------------------------

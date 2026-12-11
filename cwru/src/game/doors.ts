@@ -231,8 +231,11 @@ export function drawDoor(k: Kit, F: Frame, d: { kind: DoorKind; w: number; main?
   }
 }
 
+/** landing: a porch floor instead of the plain 1.3 m landing (w wide, d deep). */
+export interface DoorLook { look?: boolean; fk?: FacadeKind; canopy?: boolean; steps?: boolean; landing?: { w: number; d: number } }
+
 /** One entrance: landing and steps, door, light, and the KitDoor. Returns the spot other features hang off. */
-export function buildDoor(k: Kit, b: Building, d: DoorSpec, o: { look?: boolean; fk?: FacadeKind; canopy?: boolean; steps?: boolean } = {}): DoorSpot {
+export function buildDoor(k: Kit, b: Building, d: DoorSpec, o: DoorLook = {}): DoorSpot {
   const W = k.world;
   const { nx, nz, x: mx, z: mz } = d;
   const dx = -nz, dz = nx; // along the wall
@@ -257,9 +260,10 @@ export function buildDoor(k: Kit, b: Building, d: DoorSpec, o: { look?: boolean;
       }
       return gl;
     };
-    let t = 1.3;
-    const w = Math.max(1.8, d.w + 1);
-    let gl = slab(0, t, w, y);
+    let t = o.landing?.d ?? 1.3;
+    let w = Math.max(1.8, d.w + 1);
+    let gl = slab(0, t, o.landing?.w ?? w, y);
+    if (o.landing) w = Math.max(w, Math.min(o.landing.w, 2.4));
     let stepTop = y;
     for (; steps < 14 && stepTop - gl > 0.3; steps++) {
       stepTop -= Math.min(0.17, (stepTop - gl) / 2);
@@ -280,7 +284,7 @@ export function buildDoor(k: Kit, b: Building, d: DoorSpec, o: { look?: boolean;
 }
 
 /** All of a building's entrances. Returns the main door's spot (none: a building you can't go into). */
-export function buildingDoors(k: Kit, b: Building, o: { look?: boolean; fk?: FacadeKind; steps?: boolean } = {}): DoorSpot | undefined {
+export function buildingDoors(k: Kit, b: Building, o: DoorLook & { main?: DoorLook } = {}): DoorSpot | undefined {
   if (!hasInside(b)) return;
   let specs = doorsOf(k.world, b);
   if (!specs.length) {
@@ -290,8 +294,8 @@ export function buildingDoors(k: Kit, b: Building, o: { look?: boolean; fk?: Fac
   }
   let main: DoorSpot | undefined;
   for (const d of specs) {
-    const s = buildDoor(k, b, d, o);
-    main ??= s;
+    const s = buildDoor(k, b, d, d.main ? { ...o, ...o.main } : o);
+    if (d.kind !== "model") main ??= s; // a door the model draws brings its own sign
   }
   return main;
 }

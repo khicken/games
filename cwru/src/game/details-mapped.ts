@@ -26,7 +26,7 @@ const REST: [string, number, number][] = [
   ["library", 462.7, -765.5], ["library", -222.1, -814.4], ["locker", 466.7, 322.3], ["locker", 224.6, -569],
 ];
 /** The big blue "CWRU" boxes at two ways in: [x, z, compass direction it faces]. */
-const BLUE: [number, number, number][] = [[77.6, 338.6, 270], [-70.5, -152.4, 330]];
+const BLUE: [number, number, number][] = [[89, 344.5, 225], [-70.5, -152.4, 330]];
 
 function protos(P: Protos) {
   const add = (name: string, hx: number, hz: number, h: number, f: (k: Kit) => void, near = false) => {
@@ -105,6 +105,7 @@ export function buildMapped(s: Site, P: Protos) {
     // local +x must point back over the road
     const px = Math.cos(yaw), pz = -Math.sin(yaw), turn = px * (r.x - X) + pz * (r.z - Z) > 0 ? yaw : yaw + Math.PI;
     thing(s, P, "gatearm", X, Z, turn, { y: s.terrain.at(X, Z) });
+    s.keep.push([X, Z]); // the arm lies across the lane
     thing(s, P, "gatepost", X - r.tx * 2.6, Z - r.tz * 2.6, turn);
   }
   const deg = (d: number) => {

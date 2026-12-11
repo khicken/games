@@ -35,7 +35,15 @@ export const HAND = {
   w1389656150: { skip: true }, // the pool hall is inside Veale: in through Veale
   // Art museum: 1916 bronze doors up the Wade Lagoon stairs, and the everyday north lobby
   // (north lobby is main: East Boulevard, where everybody goes in)
-  w109114109: { doors: [{ x: -298, z: -612.4, dir: [0, -1], main: true, free: true, kind: "glass4", w: 4.4, acc: true }] },
+  w109114109: { doors: [{ x: -298, z: -612.4, dir: [0, -1], main: true, free: true, kind: "glass4", w: 4.4, acc: true }], drop: [[-287.6, -489.2]] },
+  // Natural history: the 2024 front on the Oval (the model draws its doors)
+  r1548581: { doors: [{ x: -398.3, z: -805.5, dir: [0.73, 0.68], main: true, free: true, kind: "model", w: 4, acc: true }] },
+  // University Hospitals: Rainbow Babies & Children's, under the mast canopy on Adelbert Road
+  r1544595: { doors: [{ x: 67.8, z: -146.9, dir: [0.743, 0.669], main: true, kind: "glass2" }, { x: 177.2, z: -10.4, dir: [-0.71, 0.7], free: true, kind: "glass4", w: 4.2, acc: true }] },
+  // Visitor Information Center: the staffed booth at the gate of the visitor lot, 10940 Euclid (OSM; hours on case.edu/parking). Which side its door is on: guess
+  // Celeste (BRB): the glass drum on Cornell that the model builds out over OSM's door
+  w108821912: { doors: [{ x: 292.5, z: -131.8, dir: [-0.72, -0.69], free: true, kind: "glass2" }, { x: 299.6, z: -90.2, dir: [-0.695, 0.719], main: true, kind: "glass2", acc: true }], drop: [[294.4, -129.9]] },
+  w978151364: { doors: [{ x: -117.1, z: -111.3, dir: [0.6, 0.8], main: true, kind: "glass1", w: 1 }] },
   w981454862: { drop: [[286.5, -805.4]] }, // Bon Appetit: a full parking row stands against that door
   w546926990: { skip: true }, // back yard at the map edge, fenced in
   w546926991: { skip: true }, // back yard at the map edge, fenced in
@@ -46,7 +54,7 @@ export const HAND = {
   w546927005: { skip: true }, // back yard at the map edge, fenced in
   w546926994: { skip: true },
   // seen in 2026 Street View by the south agent
-  w1287485113: { doors: [{ x: 488.3, z: 212.2, dir: [-0.71, -0.71], kind: "glass1" }, { x: 479.3, z: 225.5, dir: [-0.71, -0.71], kind: "glass1" }, { x: 463, z: 280, dir: [0, 1], kind: "glass2" }] }, // Noyes
+  w1287485113: { doors: [{ x: 503.3, z: 204.2, dir: [0.42, -0.91], main: true, kind: "glass2" }, { x: 488.3, z: 212.2, dir: [-0.71, -0.71], kind: "glass1" }, { x: 479.3, z: 225.5, dir: [-0.71, -0.71], kind: "glass1" }, { x: 463, z: 280, dir: [0, 1], kind: "glass2" }] }, // Noyes
   w979435563: { doors: [{ x: 426, z: 312, dir: [-1, 0], kind: "glass2" }] }, // Fribley: the 2315 doors
   w531468207: { doors: [{ x: 782.5, z: -526.2, dir: [0, 1], main: true, kind: "wood2", w: 2.4 }] }, // Holy Rosary: twin arch on Mayfield
   // the quad fronts the quad agent modelled from Street View
@@ -62,13 +70,21 @@ export const HAND = {
   w110310888: { drop: [[577.8, 156.3]] }, // Sigma Nu: behind a planter
   w109766616: { drop: [[548.3, 187.2]] }, // Delta Gamma: in a light well
   w108626616: { drop: [[491.2, 345.8]] }, // Howe: in a notch facing its own wall
+  w108626617: { drop: [[457.4, 438.1]], doors: [{ x: 457.4, z: 437.2, dir: [-1, 0], kind: "glass1" }] }, // Staley: 0.9 m up its wall, clear of the corner that stood 1.2 m in front of it
   // Olin: the mapped door (27.1,189.8) is in the slot between Olin and Nord's terrace rail; used from round the corner
   r20976248: { doors: [{ x: 31.9, z: 189.6, dir: [0.78, -0.63], main: true, kind: "glass2", acc: true }], drop: [[27.1, 189.8]] },
   // Amasa Stone: two side doors that the model's buttresses cover
-  w108445644: { drop: [[-70.9, -83.6], [-88.8, -101]] },
+  // Amasa Stone Chapel: the tower's oak doors are the way in (the tower model draws them); [-57.2, -100] is behind a buttress
+  w108445644: { doors: [{ x: -99.5, z: -112.1, dir: [-0.71, -0.7], main: true, kind: "wood2" }, { x: -60, z: -102.7, dir: [0.69, -0.72], kind: "wood2", acc: true }], drop: [[-70.9, -83.6], [-88.8, -101], [-57.2, -100]] },
+  // Fayette: under the canopy lettered FAYETTE (south's Street View); OSM's door 9 m along stays as a side door. Guess
+  w1287485114: { doors: [{ x: 502, z: 291.4, dir: [-0.98, -0.19], main: true, kind: "glass2" }] },
   w409566391: { skip: true }, // a garden gate
   w1415891991: { skip: true }, // shed
   w1364855444: { skip: true }, // garage
+  // unnamed house deep in the Murray Hill Rd / Paul Ave block, no walk mapped to it: the guessed door chose its side by a
+  // few cm of slope, flipped to the back when the ground was refitted to the lidar, and stood on the way to the next house's
+  // door. Kept on the side toward Murray Hill Rd (not checked on a photo).
+  w999727072: { doors: [{ x: 781.3, z: -288, dir: [0.55, -0.84], main: true, kind: "wood1", w: 1.1 }] },
 };
 
 // CWRU campus map (map.case.edu), layer "Accessible Building Entrances", read 2026-12-10.

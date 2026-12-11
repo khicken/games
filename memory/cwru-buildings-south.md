@@ -1,7 +1,7 @@
 # South campus buildings: what they really look like, and what the game has (as of Dec 2026)
 
 Sources: Google Street View (2026 watermark), Google Earth 3D (flown fall 2023), county 2025/2026 aerials. Nothing seen in person.
-Code: `cwru/src/game/landmarks-south2.ts`. `SKINS` maps a building id to a builder; `buildings.ts` calls `buildSouth2` before `buildGeneric`.
+Code: `cwru/src/game/landmarks-south2.ts` and `landmarks-south3.ts` (garages, commons, stations). `SKINS` maps a building id to a builder; `buildings.ts` calls `buildSouth2` before `buildGeneric`.
 Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -81.60813 + x/83490.97).
 
 ## How a skin works
@@ -15,7 +15,7 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 - **Fayette (2024)**: dark stone ground, four storeys of brick, rust sixth storey; four-storey blue glass bay on the plaza (z 299-308).
 - **Fribley**: red-brown brick on pale granite, folded white metal roof with four ridges, timber soffits; north side all glass with dark fins.
 - **Tippit, Alumni**: four storeys, low metal gables, blank brick ends beside narrow buff window strips. **Howe, Staley**: nine-storey crosses, buff ribbon-window ends. **Michelson, Glaser, Kusch**: X plans, blank brick ends with name letters between buff ribbon faces.
-- **Greek houses on Carlton and Murray Hill** (`greek`): three-storey red brick boxes, flat pale oversailing eave, strip windows under it, gold Greek letters.
+- **Greek houses on Carlton and Murray Hill** (`greek`): three-storey red brick boxes, flat pale oversailing eave, strip windows under it. Greek letters only where Street View shows them: ΚΑΘ (gold) at (676.7,257.1), ΣΧ at (646.1,303.9), ΦΔΘ in the recess at (560.1,116.4). Phi Delta Theta has no ribbon glass.
 
 ## Hospital and medical school
 - **Seidman**: the tower runs to the Euclid end of the UH outline. White-fritted glass slab; the Euclid end is bent inward with a dark hourglass in the middle. (LiDAR part stops 17 m short; extended by hand.)
@@ -29,7 +29,16 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 ## Little Italy
 - **Holy Rosary** (w531468207): brown-red brick, stone base and round arches, taller domed tower on the Coltman corner (east), shorter one west. Tower heights guessed.
 - **Presti's Bakery** (w202864696): grey clapboard house above a glass shopfront.
-- Murray Hill Road there is red brick. Mayfield shops get a glass front, awning and name board (`shop`); tints are invented. Houses are generic.
+- Murray Hill Road there is red brick. Mayfield shops get a glass front, awning and name board (`shop`); tints are invented. The map calls every house "brick"; `littleItaly` in landmarks-south3.ts turns about two thirds of the small ones into painted clapboard gables (which house gets which is invented). No porches yet.
+
+## Garages, stations, the rest (landmarks-south3.ts)
+- **Garages**: `decks()` = painted garage facade plus real spandrels and columns. Veale: grey concrete on the rail side, tan brick and white louvers on the field, glass stair tower at Adelbert (Street View). UH visitor (w108756519): white precast, round stair turret. UH employee (w95234103): tan brick spandrels, white frames, dark glass tower. Cornell pair: cream. Random Road (w984700209): old steel frame on a brick wall.
+- **Carlton Commons**: white roof overhanging the south-west half, clerestory of dark fins, cream concrete (3D photo only; ground floor guessed). **Overlook House**: one storey, brown-tan brick, dark flat roofs, shingled mansards.
+- **UH Emergency** (w945069965): white and grey metal panel, hardly any windows. **Rainbow entrance** at (177,-3): white mast canopy; it is inside the OSM hospital outline, so `hospital()` cuts it out. **MacDonald** is part of r1544595; its mosaic mother and child ("Mort and Iris" in OSM, (157,-7)) is in world-art.ts.
+- **Little Italy station** (w753095253): concrete street lobby with the name, drum of pale glass, white RTA headhouse on the platform. Headhouse length and spot read off 3D photos. **Cedar** bus canopy (w1069390958): white, on posts.
+- **Fayne Building**: gables on the street wall. **Mayfield Station Apartments** (w737611228): white, dark ground floor, rust end bay. Cornell north garage has a dark glass stair at (471,-217).
+- Skybridge over Cornell Road (world-bridges.ts): dark teal.
+- **Hearing & Speech Center** left University Circle for 6001 Euclid (chsc.org); off the map, nothing to build.
 
 ## Still generic or wrong
-Carlton Commons, Overlook, parking garages, rapid stations, Hearing and Speech, MacDonald, Emergency Medicine, UH skybridges.
+Porches on the Little Italy houses, the hospital's east side, Cedar station house.

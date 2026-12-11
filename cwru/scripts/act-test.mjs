@@ -109,6 +109,7 @@ const open = await W(A, () => {
   return best;
 });
 console.log("open heading", open);
+check("the spot where players arrive is open", open.d > 10, `${open.d} m`);
 await tp(A, sp.x, sp.z, open.yaw);
 await tp(B, sp.x - 4, sp.z + 6, 0);
 await sleep(800);
@@ -127,12 +128,16 @@ await tp(A, sp.x, sp.z, open.yaw);
 await sleep(400);
 
 // E with nothing in front: a tap does nothing, a hold opens the bike-or-skateboard pick; B is retired
-await W(A, ([x, z, yaw]) => {
-  // a clear spot: step along the open heading until E has no target
-  window.__cwru.player.teleport(x - Math.sin(yaw) * 12, z - Math.cos(yaw) * 12, yaw);
-  window.__cwru.cam.snap(yaw, 0.25);
-}, [sp.x, sp.z, open.yaw]);
-await sleep(500);
+// A clear spot: step along the open heading until E has no target. People and Spartie roam, so one fixed spot is not enough.
+for (const d of [12, 8, 16, 20, 24, 5, 28]) {
+  if (d > open.d - 3) continue;
+  await W(A, ([x, z, yaw, d]) => {
+    window.__cwru.player.teleport(x - Math.sin(yaw) * d, z - Math.cos(yaw) * d, yaw);
+    window.__cwru.cam.snap(yaw, 0.25);
+  }, [sp.x, sp.z, open.yaw, d]);
+  await sleep(500);
+  if (!(await W(A, () => window.__cwru.ix.now))) break;
+}
 await key(A, "b");
 await key(A, "k");
 await key(A, "e");
@@ -308,7 +313,7 @@ console.log("scooter dock", sr);
   await tp(A, ox, oz, Math.atan2(-(sr.cx - ox), -(sr.cz - oz)));
   await sleep(900);
   const pill = (await A.page.locator("[data-ride-near]").textContent().catch(() => "")) ?? "";
-  check("HUD shows the nearby scooter dock with distance", /scooter dock/i.test(pill) && /\d+ m/.test(pill), pill);
+  check("HUD shows the nearby scooters with distance and count", /\d+ scooters?\b/i.test(pill) && /\d+ m/.test(pill), pill);
   await rshot(A, "rack-0-scooters-from-18m");
   const nRacks = await W(A, () => window.__cwru.bikes.racks.list.length);
   check("there are plenty of docks and racks around campus", nRacks >= 24, `${nRacks}`);

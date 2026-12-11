@@ -35,11 +35,17 @@ export interface Station {
   yaw?: number; // sit: local facing yaw
   npc?: number; // say: index into npcs
   lines?: string[];
+  door?: boolean; // it is a locked door's note
 }
 
 export interface NpcSpec { x: number; z: number; y: number; yaw: number; sit: boolean; seed: number; name: string }
 
+/** What was drawn where, for scripts/interior-audit.mjs: doors and lifts, doorways, and things worth walking to. */
+export interface Mark { k: "door" | "lift" | "glass" | "gap" | "see" | "off"; x: number; z: number; y: number; w: number; dir: Dir }
+
 export interface Interior {
+  marks: Mark[];
+  own: boolean; // has a plan of its own
   group: THREE.Group; // local geometry (interiors.ts positions and rotates it)
   boxes: LBox[];
   stations: Station[];
@@ -89,12 +95,27 @@ export function hashStr(s: string) {
   return h >>> 0;
 }
 
+/** Boxes above your head need their undersides: door headers, beams, shelves. */
+class RoomGeo extends Geo {
+  box(x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0, bottom = y > 1.3) {
+    super.box(x, y, z, w, h, d, yaw, bottom);
+  }
+}
+
 export class Builder {
   g = {} as Record<IMat, Geo>;
   sg = new Geo();
   boxes: LBox[] = [];
   stations: Station[] = [];
   npcs: NpcSpec[] = [];
+  marks: Mark[] = [];
+  mark(k: Mark["k"], a: number, c: number, dir: Dir, w: number, y = 0) {
+    this.marks.push(dir < 2 ? { k, x: a, z: c, y, w, dir } : { k, x: c, z: a, y, w, dir });
+  }
+  /** A place people look at and never go, for the audit (r metres round it). */
+  offLimits(x: number, z: number, y: number, r: number) {
+    this.marks.push({ k: "off", x, z, y, w: r, dir: 0 });
+  }
   exits: RoomExit[] = [{ door: 0, x: 0, z: 0, nx: 0, nz: 1, y: 0, w: 2.6 }];
   signs: SignSpec[] = [];
   signQ: { i: number; cx: number; y: number; cz: number; w: number; dir: Dir }[] = [];
@@ -104,7 +125,7 @@ export class Builder {
   wain: { k: IMat; col: string; h: number } | null = null;
   r: () => number;
   constructor(public x0: number, public x1: number, public d: number, public H: number, seed: number) {
-    for (const k of IMATS) this.g[k] = new Geo();
+    for (const k of IMATS) this.g[k] = new RoomGeo();
     this.r = rnd(seed);
   }
   get W() {
@@ -133,6 +154,7 @@ export class Builder {
   rectV(k: IMat, col: string, a: number, y: number, c: number, w: number, h: number, dir: Dir, uv?: [number, number, number, number]) {
     const g = this.m(k, col);
     const A = a - w / 2, B = a + w / 2;
+    if (k === "window" || k === "view" || k === "panel" || k === "art") this.mark("see", a, c, dir, w, y);
     const t = uv ?? (dir === 0 ? [A, y, B, y + h] : dir === 1 ? [-B, y, -A, y + h] : dir === 2 ? [-B, y, -A, y + h] : [A, y, B, y + h]);
     const q = [t[0], t[1], t[2], t[1], t[2], t[3], t[0], t[3]];
     if (dir === 0) g.quad([A, y, c], [B, y, c], [B, y + h, c], [A, y + h, c], q);
@@ -236,6 +258,7 @@ export class Builder {
     const y = Math.min(this.H - 0.9, 3.4);
     this.sign(title, sub, fg, bg, 0, y, z, w, 1);
     this.sign(title, sub, fg, bg, 0, y, z + 0.06, w, 0);
+    this.m("metal", bg).box(0, y, z + 0.03, w, w / 8, 0.12);
     this.box("metal", "#2a2a2a", -w * 0.4, y + w / 8, z + 0.03, 0.03, this.H - y - w / 8, 0.03, false);
     this.box("metal", "#2a2a2a", w * 0.4, y + w / 8, z + 0.03, 0.03, this.H - y - w / 8, 0.03, false);
   }
@@ -327,6 +350,7 @@ export class Builder {
       this.m(k, col).box(a, 0, z, 0.02, h, 0.2);
       this.m(k, col).box(b, 0, z, 0.02, h, 0.2);
     }
+    for (const [c, w] of gaps) this.mark("gap", c, z, 0, w);
     for (const [c, w] of gaps) if (h > 2.5) this.m(k, col).box(c, 2.4, z, w, h - 2.4, 0.2); // header over the doorway
     for (const [c, w] of gaps) if (h > 2.5) this.collide(c - w / 2, c + w / 2, 2.4, h, z - 0.1, z + 0.1);
     if (this.wain) for (const [c, w] of gaps) if (h > 2.5 && w < 3.2) this.frame(c, w, z, true);
@@ -348,6 +372,7 @@ export class Builder {
       this.m(k, col).box(x, 0, a, 0.2, h, 0.02);
       this.m(k, col).box(x, 0, b, 0.2, h, 0.02);
     }
+    for (const [c, w] of gaps) this.mark("gap", c, x, 2, w);
     for (const [c, w] of gaps) if (h > 2.5) this.m(k, col).box(x, 2.4, c, 0.2, h - 2.4, w);
     for (const [c, w] of gaps) if (h > 2.5) this.collide(x - 0.1, x + 0.1, 2.4, h, c - w / 2, c + w / 2);
     if (this.wain) for (const [c, w] of gaps) if (h > 2.5 && w < 3.2) this.frame(c, w, x, false);
@@ -502,17 +527,17 @@ export class Builder {
     else this.collide(c - 0.06, c + 0.06, y, y + h + 0.2, a0, a1);
   }
   /** Straight stairs in the rectangle, climbing toward dir (0 +z, 1 -z, 2 +x, 3 -x). Walkable (a ramp collider). */
-  stairs(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, dir: Dir, k: IMat = "tile", col = "#d9d6d0", sides: "" | "wall" | "bars" | "glass" = "bars", sideCol = "#c8ccd0") {
+  stairs(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, dir: Dir, k: IMat = "tile", col = "#d9d6d0", sides: "" | "wall" | "bars" | "glass" = "bars", sideCol = "#c8ccd0", thin = false) {
     const n = Math.max(2, Math.round((y1 - y0) / 0.17)), rise = (y1 - y0) / n;
     const alongX = dir >= 2;
     const L0 = alongX ? x0 : z0, L1 = alongX ? x1 : z1, run = (L1 - L0) / n;
     const up = dir === 0 || dir === 2;
     for (let i = 0; i < n; i++) {
       const a = up ? L0 + i * run : L1 - (i + 1) * run; // low edge of tread i
-      const h = (i + 1) * rise;
+      const h = (i + 1) * rise, t = thin ? Math.min(h, 0.45) : h; // thin: open underneath
       const m = a + run / 2;
-      if (alongX) this.m(k, col).box(m, y0, (z0 + z1) / 2, run, h, z1 - z0);
-      else this.m(k, col).box((x0 + x1) / 2, y0, m, x1 - x0, h, run);
+      if (alongX) this.m(k, col).box(m, y0 + h - t, (z0 + z1) / 2, run, t, z1 - z0);
+      else this.m(k, col).box((x0 + x1) / 2, y0 + h - t, m, x1 - x0, t, run);
       // nosing
       const e = up ? a : a + run;
       if (alongX) this.m("furn", "#77716a").box(e, y0 + h - 0.03, (z0 + z1) / 2, 0.05, 0.035, z1 - z0);
@@ -553,6 +578,7 @@ export class Builder {
     this.sign(text, sub, fg, bg, a, y, c, w, axis === "x" ? 0 : 2);
     this.reSign(a, y, c, w, axis === "x" ? 1 : 3);
     const h = y + w / 8;
+    this.m("metal", bg).box(x, y, z, axis === "x" ? w : 0.06, w / 8, axis === "x" ? 0.06 : w);
     for (const o of [-w * 0.42, w * 0.42]) this.m("metal", "#3a3d40").box(axis === "x" ? x + o : x, h, axis === "x" ? z : z + o, 0.025, Math.max(0.05, top - h), 0.025);
   }
   /** Put the sign made by the last sign() call up again somewhere else (one texture row). */
@@ -589,6 +615,7 @@ export class Builder {
     const s = dir === 0 || dir === 2 ? 1 : -1;
     const put = (k: IMat, col: string, at: number, y: number, off: number, ww: number, hh: number, t: number) => (dir < 2 ? this.m(k, col).box(at, y, c + s * off, ww, hh, t) : this.m(k, col).box(c + s * off, y, at, t, hh, ww));
     const n = Math.max(2, Math.round(w / 1.2)), lw = w / n;
+    this.mark("glass", a, c, dir, w);
     this.rectV("view", "#ffffff", a, 0, c + s * 0.05, w, h, dir, [a / 22, 0.004, (a + w) / 22, (h * 0.3) / 1.75]);
     for (let i = 0; i <= n; i++) put("metal", frame, a - w / 2 + i * lw, 0, 0.09, i === 0 || i === n ? 0.14 : 0.09, h, 0.12);
     put("metal", frame, a, h - 0.02, 0.09, w + 0.14, 0.16, 0.14);
@@ -603,11 +630,53 @@ export class Builder {
     else this.m("carpet", matCol).box(c + s * 1.1, 0, a, 1.8, 0.012, w);
   }
   exitSign = -1;
+  /** Drawn once the room's other doors are known, so that nothing lands on top of one. */
+  late: (() => void)[] = [];
+  finishWalls() {
+    for (const f of this.late) f();
+    this.late = [];
+  }
+  /** Where a corridor stops: a window with a bench under it, unless the building has a real door there. */
+  corridorEnd(a: number, c: number, dir: Dir, w: number) {
+    this.late.push(() => {
+      if (this.doorNear(a, c, dir, Math.min(w - 0.5, 2.2) / 2 + 1.25)) return;
+      const s = dir === 0 || dir === 2 ? 1 : -1, v = dir < 2, ww = Math.min(w - 0.5, 2.2);
+      this.rectV("window", "#ffffff", a, 0.95, c + s * 0.02, ww, Math.min(1.9, this.H - 1.5), dir, [0, 0, 0.498, 1]);
+      const put = (k: IMat, col: string, y: number, off: number, len: number, h: number, t: number, solid = false) => this.box(k, col, v ? a : c + s * off, y, v ? c + s * off : a, v ? len : t, h, v ? t : len, solid);
+      put("plaster", "#e4e0d8", 0.87, 0.1, ww + 0.2, 0.08, 0.2);
+      put("wood", "#a5713f", 0.39, 0.4, Math.min(w - 0.7, 1.8), 0.06, 0.45);
+      put("furn", "#4a3a2c", 0, 0.4, Math.min(w - 0.9, 1.5), 0.39, 0.36);
+      const bw = Math.min(w - 0.7, 1.8) / 2;
+      if (v) this.collide(a - bw, a + bw, 0, 0.45, c + s * 0.15, c + s * 0.62);
+      else this.collide(c + s * 0.15, c + s * 0.62, 0, 0.45, a - bw, a + bw);
+      this.stations.push({ kind: "sit", x: v ? a : c + s * 0.8, z: v ? c + s * 0.8 : a, y: 0, r: 0.9, label: "Sit", yaw: FACE_YAW[dir] });
+      this.lights.push({ x: v ? a : c + s * 1.4, z: v ? c + s * 1.4 : a, y: 2.6, r: 3.4, k: 0.35 });
+    });
+  }
+  /** Is there a real way out on this wall within `r` of a? */
+  doorNear(a: number, c: number, dir: Dir, r: number) {
+    return this.exits.some((e) => Math.abs((dir < 2 ? e.z : e.x) - c) < 0.5 && Math.abs((dir < 2 ? e.x : e.z) - a) < r);
+  }
   /** Doors (and exits) for the building's other real entrances, on the wall each one faces. */
   otherExits(out: OutDoor[]) {
     const { x0, x1, d } = this;
     const free = (ax: number, bx: number, az: number, bz: number) => !this.boxes.some((o) => !o.ramp && o.y1 > 0.3 && o.y0 < 2.2 && o.x1 > ax && o.x0 < bx && o.z1 > az && o.z0 < bz);
     const near = (x: number, z: number) => this.exits.some((e) => Math.hypot(e.x - x, e.z - z) < 4.2);
+    // a side door only goes where you can walk to from the front door, never into a closed-off back room
+    const C = 0.4, nx = Math.ceil((x1 - x0) / C), nz = Math.ceil(d / C), seen = new Uint8Array(nx * nz);
+    const solid = (i: number, j: number) => { const ax = x0 + i * C - 0.2, az = j * C - 0.2; return this.boxes.some((o) => !o.ramp && o.y1 > 0.45 && o.y0 < 1.7 && o.x1 > ax && o.x0 < ax + C + 0.4 && o.z1 > az && o.z0 < az + C + 0.4); };
+    const q = [Math.floor(-x0 / C) + 3 * nx];
+    seen[q[0]] = 1;
+    for (let n = 0; n < q.length; n++) {
+      const i = q[n] % nx, j = (q[n] - i) / nx;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const I = i + a, J = j + b, k = I + J * nx;
+        if (I < 0 || J < 0 || I >= nx || J >= nz || seen[k]) continue;
+        seen[k] = 1;
+        if (!solid(I, J)) q.push(k); else seen[k] = 2;
+      }
+    }
+    const reach = (x: number, z: number) => { const i = Math.floor((x - x0) / C), j = Math.floor(z / C); return i >= 0 && j >= 0 && i < nx && j < nz && seen[i + j * nx] === 1; };
     for (let i = 1; i < out.length && this.exits.length < 8; i++) {
       const o = out[i];
       const alongX = Math.abs(o.nz) >= Math.abs(o.nx);
@@ -621,18 +690,33 @@ export class Builder {
         const x = alongX ? a : c, z = alongX ? c : a;
         const s = dir === 0 || dir === 2 ? 1 : -1;
         const ok = alongX ? free(a - 1.2, a + 1.2, Math.min(c + s * 0.1, c + s * 2.2), Math.max(c + s * 0.1, c + s * 2.2)) : free(Math.min(c + s * 0.1, c + s * 2.2), Math.max(c + s * 0.1, c + s * 2.2), a - 1.2, a + 1.2);
-        if (!ok || near(x, z)) continue;
+        if (!ok || near(x, z) || !reach(x + (dir === 2 ? 1.2 : dir === 3 ? -1.2 : 0), z + (dir === 0 ? 1.2 : dir === 1 ? -1.2 : 0))) continue;
         this.doors(a, c, dir, 2.2);
         this.exits.push({ door: i, x, z, nx: dir === 2 ? 1 : dir === 3 ? -1 : 0, nz: dir === 0 ? 1 : dir === 1 ? -1 : 0, y: 0, w: 2.2 });
         break;
       }
     }
   }
-  /** Wooden door with a lite, or lift doors, on a wall. */
-  woodDoor(a: number, c: number, dir: Dir, w = 1, h = 2.15, y = 0) {
-    this.art(9, a, y, c, w, h, dir);
+  /** A shut door has a card reader by it and says why it won't open, so it is never a door that just does nothing. */
+  private shut(a: number, c: number, dir: Dir, w: number, y: number, label: string, text: string, icon: string) {
+    const s = dir === 0 || dir === 2 ? 1 : -1, v = dir < 2;
+    const x = v ? a : c + s * 0.8, z = v ? c + s * 0.8 : a;
+    if (this.stations.some((q) => q.door && Math.abs(q.y - y) < 1 && Math.hypot(q.x - x, q.z - z) < 1.3)) return;
+    const at = a + w / 2 + 0.22;
+    if (v) this.m("metal", "#22262b").box(at, y + 1.1, c + s * 0.03, 0.1, 0.16, 0.05);
+    else this.m("metal", "#22262b").box(c + s * 0.03, y + 1.1, at, 0.05, 0.16, 0.1);
+    this.rectV("light", "#e8503a", at, y + 1.2, c + s * 0.06, 0.04, 0.03, dir);
+    this.stations.push({ kind: "toast", x, z, y, r: 1, label, text, icon, door: true });
   }
-  lift(a: number, c: number, dir: Dir, y = 0) {
+  /** Wooden door with a lite, or lift doors, on a wall. It is locked; `why` is what trying it tells you. */
+  woodDoor(a: number, c: number, dir: Dir, w = 1, h = 2.15, y = 0, why = "Locked. You need a key card for this one.") {
+    this.shut(a, c, dir, w, y, "Try the door", why, "🔒");
+    this.art(9, a, y, c, w, h, dir);
+    this.mark("door", a, c, dir, w, y);
+  }
+  lift(a: number, c: number, dir: Dir, y = 0, why = "Card access only. The floor you're on is the one for visitors.") {
+    this.shut(a, c, dir, 1.3, y, "Call the elevator", why, "🛗");
+    this.mark("lift", a, c, dir, 1.3, y);
     this.art(10, a, y, c, 1.3, 2.2, dir, "#4a4e53");
   }
   /** A light chair on legs. */

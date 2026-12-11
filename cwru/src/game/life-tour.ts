@@ -18,18 +18,20 @@ export interface TourStop {
 }
 
 export const TOUR: readonly TourStop[] = [
+  // where real visitors start: across Bellflower Road, facing the door
+  { id: "welcome", view: [208, -817], look: [216, -794], zone: "b-undergraduate-admission-welcome-center", short: "Welcome", name: "Admission Welcome Center", fact: "Visiting CWRU? Check in here first" },
   { id: "fountain", zone: "michelson-morley", short: "Fountain", name: "Michelson-Morley Fountain", fact: "They measured light's speed here in 1887" },
   { id: "adelbert", view: [-44.5, -55], zone: "adelbert", short: "Adelbert", name: "Adelbert Hall", fact: "Hudson Relays winners are carved in rocks out back" },
   { id: "strosacker", view: [31, 108], zone: "strosacker", short: "Strosacker", name: "Strosacker Auditorium", fact: "Film Society shows movies on weekends" },
   { id: "amasa", view: [-132, -138], zone: "amasa", short: "Chapel", name: "Amasa Stone Chapel", fact: "Three tower sides have angels, one a gargoyle" },
-  { id: "severance", view: [-55, -202], zone: "severance", short: "Severance", name: "Severance Hall", fact: "Home of the Cleveland Orchestra" },
-  { id: "lagoon", zone: "wade-lagoon", short: "Lagoon", name: "Wade Lagoon", fact: "The pond below the art museum" },
+  { id: "severance", view: [-127, -202], look: [-119, -228], zone: "severance", short: "Severance", name: "Severance Hall", fact: "Home of the Cleveland Orchestra" },
+  { id: "lagoon", view: [-212, -224], look: [-260, -250], zone: "wade-lagoon", short: "Lagoon", name: "Wade Lagoon", fact: "The pond below the art museum" },
   { id: "cma", view: [-283, -458], zone: "cma", short: "Art Museum", name: "Cleveland Museum of Art", fact: "Admission is free" },
   { id: "ksl", view: [-80, -342], zone: "ksl", short: "KSL", name: "Kelvin Smith Library", fact: "The main library" },
-  { id: "tink", view: [-100, -440], zone: "tink", short: "Tink", name: "Tinkham Veale University Center", fact: "The student center, open since 2014" },
-  { id: "pbl", view: [-30, -620], zone: "pbl", short: "Gehry", name: "Peter B. Lewis Building", fact: "Frank Gehry's steel ribbons, 2002" },
+  { id: "tink", view: [-82, -450], zone: "tink", short: "Tink", name: "Tinkham Veale University Center", fact: "The student center, open since 2014" },
+  { id: "pbl", view: [77, -690], zone: "pbl", short: "Gehry", name: "Peter B. Lewis Building", fact: "Frank Gehry's steel ribbons, 2002" },
   { id: "thinkbox", view: [170, 385], zone: "sears-thinkbox", short: "think[box]", name: "Sears think[box]", fact: "Seven floors of tools, open to everyone" },
-  { id: "elephant", at: [539, 375], look: [490, 327], short: "Elephant Stairs", name: "Elephant Stairs", fact: "Steps deep enough for an elephant" },
+  { id: "elephant", at: [539, 375], look: [490, 327], short: "Elephant", name: "Elephant Stairs", fact: "Steps deep enough for an elephant" },
 ];
 
 /** Where a stop is on the map. */

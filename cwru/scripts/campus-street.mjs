@@ -83,10 +83,10 @@ export async function buildStreet(ctx) {
   // the one students paint. Keep the painted rocks apart by 60 m at least.
   for (let i = art.length - 1; i >= 0; i--) if (art[i].k === "painted" && art.some((a, j) => j < i && a.k === "painted" && Math.hypot(a.x - art[i].x, a.z - art[i].z) < 60)) art.splice(i, 1);
 
-  // CWRU letters (2025): 8 ft blue C-W-R-U on a 38 ft base at the Euclid / Adelbert end of the Binary Walkway, on the
-  // paved corner south of the crossing, parallel to Euclid and facing it. Placed by hand on the NAIP 2023 aerial (the
-  // corner plaza at the head of the walkway; the letters themselves postdate the imagery).
-  art.push({ k: "cwru", x: -80.5, z: -191.0, y: 0.39, n: "CWRU" });
+  // CWRU letters (2025): 8 ft blue C-W-R-U on a 38 ft base by the Euclid / Adelbert end of the Binary Walkway, on the
+  // lawn behind Euclid's sidewalk, parallel to the street and facing it. Placed by hand: sources say "along the Binary
+  // Walkway" and "on a busy part of Euclid" and no aerial shows them yet, so the exact spot on the corner is a guess.
+  art.push({ k: "cwru", x: -83.4, z: -182.8, y: 0.85, n: "CWRU" });
   const ac = {};
   for (const a of art) ac[a.k] = (ac[a.k] || 0) + 1;
   console.log("  art", ac);
@@ -228,6 +228,7 @@ export async function buildStreet(ctx) {
     const ft = `${t.fence_type || ""} ${t.material || ""}`;
     const k = t.barrier === "hedge" ? 4 : t.barrier === "bollard" ? 5 : t.barrier === "wall" ? 3 : /chain/.test(ft) ? 1 : /wood/.test(ft) ? 2 : 0;
     if (/construction/.test(ft)) continue;
+    if (w.id === 1345169722) continue; // chain link round the 2025-26 works by the Michelson-Morley fountain: gone in the Fall 2026 county aerial
     let h = parseFloat(t.height);
     if (!(h > 0.3 && h < 5)) h = [1.5, 2.0, 1.5, 1.0, 1.3, 0.9][k];
     const r = wayXZ(w);

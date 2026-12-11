@@ -1,6 +1,6 @@
 "use client";
 
-// Pause menu, first page. Where am I (a live map), what next (one card), and the campus tour: 12 places, filled in as
+// Pause menu, first page. Where am I (a live map), what next (one card), and the campus tour: places, filled in as
 // you find them. Tapping a place swaps the card for it; the buttons always do the same two things, show it or go there.
 
 import { useEffect, useRef, useState, type ReactNode, type SVGProps } from "react";
@@ -86,7 +86,7 @@ export function CampusPage({
             </button>
           )}
         </div>
-        <div className="grid grid-cols-6 gap-[.5rem] short:gap-[.1rem] portrait:grid-cols-4">
+        <div className="grid grid-cols-7 gap-[.5rem] short:gap-[.1rem] portrait:grid-cols-5 portrait:gap-[.3rem]">
           {TOUR.map((s) => (
             <Tile key={s.id} s={s} been={been(s.id)} on={sel?.id === s.id} onClick={() => setSel(sel?.id === s.id ? null : s)} />
           ))}
@@ -173,7 +173,7 @@ function NextUnlock({ p }: { p: Progress }) {
 }
 
 function Tile({ s, been, on, onClick }: { s: TourStop; been: boolean; on: boolean; onClick: () => void }) {
-  const G = GLYPHS[s.id];
+  const G = GLYPHS[s.id] ?? GLYPHS.welcome;
   return (
     <button
       type="button"
@@ -313,6 +313,7 @@ const g24 = (d: string) =>
   };
 
 const GLYPHS: Record<string, ReturnType<typeof g24>> = {
+  welcome: g24("M6 21V4h12l-3 4 3 4H6"),
   fountain: g24("M4 19h16M6 19c0-2 2.5-3 6-3s6 1 6 3M12 16V8M12 8c0-2.5-4-2.5-4.5 2M12 8c0-2.5 4-2.5 4.5 2M12 8V5"),
   adelbert: g24("M4 20h16M6 20V10h12v10M6 10l6-3 6 3M10 7V4h4v3M10 20v-4h4v4"),
   strosacker: g24("M4 6h16v12H4zM8 6v12M16 6v12M4 10h4M4 14h4M16 10h4M16 14h4"),

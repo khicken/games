@@ -7,6 +7,7 @@ import type { Building, XZ } from "./contracts";
 import { Frame, type Geo } from "./buildings-geo";
 import { band, cap, rev, walls, type Kit } from "./buildings-kit";
 import { offset, pointIn, polyColliders, positive, type OBB } from "./buildings-shape";
+import { thinkboxSkin } from "./thinkbox-skin";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 import { nearestOnPath, signAt } from "./landmarks-kit";
 
@@ -441,7 +442,7 @@ function northFeatures(c: Ctx, feats: Set<string>, F: Frame): number {
     const masts: [number, number, number][] = [[76, 275, 19.5], [71.5, 279, 19.5]];
     for (const [wx, wz, h] of masts) {
       const x = (wx - ob.cx) * F.c - (wz - ob.cz) * F.s, z = (wx - ob.cx) * F.s + (wz - ob.cz) * F.c;
-      F.box(st, x, y, z, 0.35, h, 0.35);
+      F.box(st, x, y - 1, z, 0.35, h + 1, 0.35); // standing on the roof, not a metre above it
       for (let q = 2; q < h; q += 2.5) F.box(st, x, y + q, z, 1.6, 0.08, 0.08); // cross arms
       F.box(k.g.plain.setCol("#c2302a"), x, y + h, z, 0.25, 0.3, 0.25); // aviation light cap
       hiY = Math.max(hiY, y + h + 0.3);
@@ -612,6 +613,7 @@ function thinkbox(c: Ctx, F: Frame): number {
       pg.box(x, top + 1.5, z, 0.5, 0.9, 0.5, yaw);
     }
   }
+  thinkboxSkin(k, c.outer, lo, top);
   return lo + 29.4;
 }
 

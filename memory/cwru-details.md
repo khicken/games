@@ -1,198 +1,107 @@
-# CWRU: the small things outdoors
+# CWRU: the small things outdoors, and the sports fields
 
-Signs, lamps, benches, bins, poles, plates, plaques and marks on the ground, place by place.
-Code: `cwru/src/game/details.ts` (runs it), `details-signs.ts`, `details-props.ts` (models + hand-placed list),
-`details-auto.ts` (placed by rule from streets, walks, doors and trees), `details-lamps.ts`, `details-kit.ts`.
+Signs, lamps, benches, bins, poles, plates, marks on the ground; ball fields, courts and the track.
+Code in `cwru/src/game/`: `details.ts` runs it all into four merged meshes (solid, near, signs, ground), `details-kit.ts`
+(stamps, sign atlas, ground decals, what-stands-where raster), `details-signs.ts`, `-props.ts` (models, hand-placed list),
+`-auto.ts` (by rule from streets, walks, doors, trees), `-mapped.ts` (OpenStreetMap spots), `-garden.ts` (planting), `-lamps.ts`,
+`details-sports.ts` (paint), `details-sports-solid.ts` (goals, stands), `sports-data.ts` (field outlines, fences).
 
-Coordinates are game metres (x east, z south). Certainty: **P** seen in a photo or drawing, **W** written source,
-**G** guess (usual thing at that kind of spot). Status: **built**, **part**, **no**.
+## What works
+- **Paint into the merged ground decal mesh** (`Decals.paint`, `.picture`): outlines cut along the terrain's own 5 m triangles lie
+  exactly on the ground, so every line and court on campus costs 0 draw calls (about 40,000 triangles). Triangle order is
+  paint order: fills first, lines after, and `buildSports` before all other decals.
+- **Fences as extra segments in world-street.ts's `seg` list** (`sportFences`): chain-link with colliders, no draw calls.
+- Half-strength paint (0.5) over a ground-shader colour that matches: crisp edge from the paint, grain from the shader.
+- The county's Fall 2026 aerial (`scripts/place-overlay.mjs`) gives field lines to about 0.2 m. One frame per field (centre + direction).
+- `s.keep.push([x, z])` for a thing that belongs by a walk, otherwise `clearPavement` slides it up to 3 m or drops it without a word
+  (it dropped the softball stand). `counts.droppedOnPavement` says how many (8 now).
+- Official sign guidelines, campus site plans and OpenStreetMap node positions beat Street View for placing small things.
 
-Sources: [SG] CWRU Exterior Sign Guidelines v2, Jan 2026 (case.edu/facilities, "Exterior Sign Guidelines Jan 2026.pdf").
-[SV] Google Street View (year). [QP] Case Quad renovation site plan. [OSM] OpenStreetMap. [CB] case.edu pages.
+## What failed
+- **sRGB-looking numbers in a shader**: `vec3(0.62,0.27,0.20)` in world-ground.ts is linear, so the track came out pink, the turf
+  mint, and both glowed at night. Turn the hex into linear first (#8a4536 is about 0.25, 0.06, 0.04).
+- "Every sports area is turf": most are real grass (Van Horn, Freiberger, the outfields). Now grass unless SPORT_GROUND paints it.
+- Mapped "buildings" that are not: DiSanto's bleachers, the dugouts and the batting cage were brick boxes with doors (SPORT_STANDS drops them).
+- Colours read straight off the aerial render bluer and stronger in the game's grade; warm them a little and check by day and at 21:00.
+- A pale blue sliver in test shots from head height is most likely the player's own hat by the camera (it moves with the shot).
 
-## 1. CWRU sign family [SG]
-Colours: CWRU blue #003071, silver #b9b6b2, dark silver #585654, bright blue #0c80bf, light blue #a0dbee. Neighbourhood
-bands: Case Quad / south campus green #5ea53c, Mather / central violet #6a2c8f, SRV bright blue, north orange, Uptown
-yellow. Type is Open Sans bold; addresses write "Rd", "Ave", "E. 115th St", number in bold. Sign stands near the main
-door, at right angles to the traffic, readable from both sides.
+## Sources
+[SG] CWRU Exterior Sign Guidelines v2, Jan 2026 (case.edu/facilities). [SV] Street View, year given. [QP] Case Quad renovation site plan.
+[OSM] OpenStreetMap, Dec 2026. [CA] county aerial, Fall 2026. Certainty: **P** photo or drawing, **W** written, **G** guess.
 
-| # | Item | Look | Where | Cert | Status |
-|---|---|---|---|---|---|
-| 1 | Building sign, academic | two slim silver posts, navy panel 1.03 x 1.56 m, white bold name top left, small silver "CWRU" tab on top, address bottom left | beside ~60 academic buildings, by the real main door | P look, G spot | built |
-| 2 | Building sign, residence hall | same but silver panel and navy letters | ~27 halls | P/G | built |
-| 3 | Donor line above the name | small capitals (TINKHAM VEALE / University Center) | Tink, White, Glennan, Gund, Dively, Mandel School, think[box] | W | built |
-| 4 | Cluster sign, Agnar Pytte Center (Hovorka, Clapp, DeGrace, Millis) | taller panel with list | (92,-42) | W | built |
-| 5 | Cluster sign, Health Sciences Plaza | list of four | (352,-112) | W | built |
-| 6 | Pedestrian totem, tall, with map | silver pylon 0.57 x 3.1 m, navy head, coloured band, arrows, map, CWRU running up the foot | Case Quad (2,26), Binary Walkway (-62,-168), KSL oval (-84,-400), NRV (232,-842), SRV (410,320) | P look, G spot | built |
-| 7 | Pedestrian totem, short | 2.2 m | (60,150), (20,-560), (186,-1066), (160,225), Uptown | P/G | built |
-| 8 | Lamp post blade | navy 0.46 x 1.22, name running up, coloured foot | CASE QUAD x6, KSL OVAL x4, MATHER QUAD x4, NORTH/SOUTH VILLAGE x5 each | P/G | built |
-| 9 | Gateway, Euclid + Adelbert | long bright blue panel on limestone wall, low bowed kerb with planting, floodlights on the ground | (-49,-216), Allen's corner | P (SV 2025-26) | built, no logo, on purpose |
-| 10 | Gateway, Euclid + MLK (Crawford) | same, smaller | (-168,-92) | P/G | built |
-| 11 | Gateway, Cornell + Circle | same | (392,-235) | W/G | built |
-| 12 | Visitor lot pylon | navy, big white P, light blue VISITORS bar | Lot S-29, Lot S-46, Veale Garage | W | built |
-| 13 | Permit lot sign | navy 0.56 x 2.1, P, PERMIT ONLY, Tow zone | ~32 surface lots (Lot 13, 44, 52A, 52B, 54, 79...) | W look, G spot | built |
-| 14 | SRV plaque on concrete pillar in iron fence | "North/South Residential Village" | NRV E 115th edge | W | no |
-| 15 | Vehicle direction sign | navy 1.27 x 3.8 | Adelbert, MLK | W | no |
-| 16 | Garage direction panel (Veale / Health Sciences) | navy, big P | (165,10) | P (SV 2026) | built |
-| 17 | Street number plates beside main doors | white on navy, 27 doors | P kind, G exact spots | built |
-| 18 | "HOWE" wall letters | metal letters by door | (495,350) | P | no |
-| 19 | Invented beige CWRU monument at Euclid and by spawn | was in the game, not real | - | - | removed |
+## Sports surfaces (all [CA])
+| Place | Centre | What it is |
+|---|---|---|
+| DiSanto Field, Bill Sudek Track | (378,-1046) | Turf. Eight-lane brick-red oval with red D's. Football white, soccer yellow, helmet at midfield facing east (our own drawing, not the logo). Arc centres 42.2 m from the middle, inner radius 36.5. Aluminium stands and a black press box against the garage, scoreboard (370,-1138) |
+| Van Horn Field, by Veale | (165,245) | Real grass, faint white lines: two flag football fields and a softball foul line |
+| Freiberger Field | (-104,-447) | Real grass, football lines 5 yd apart |
+| Nobby's Ballpark | home (325.5,-1203.9) | Turf infield, brown dirt, tan warning track, grass outfield, blue outfield wall |
+| Mather Park softball | home (130.6,-1200) | All-dirt infield, orange warning track, cages at (175,-1182) |
+| Basketball | (161,-902), (598,355) | Worn red with grey-green keys; plain asphalt |
+| Tennis | Carlton Rd (775,245), Rockefeller (-680,-920) | Blue on green; the second is cut by the map edge |
+| Sand volleyball | (105,-1010), (622,339) | The second is half grass |
+| Throwing field | (0,-890) | Grass, black javelin strip, concrete pad |
+| Bocce, Little Italy | (1023,-496) | Two stone-dust courts and a painted Italian flag |
+Guesses: scoreboard wording, bleacher doors, chain-link heights, the exact floodlight lamp heads, all net and hoop models.
 
-## 2. Lamps and poles
-| # | Item | Look | Where | Cert | Status |
-|---|---|---|---|---|---|
-| 20 | Acorn lamp | dark green fluted post, flared base, ladder bar, ribbed acorn | Mather Quad, Wade Oval, villages, old paths | P (SV 2017-22) | built |
-| 21 | Twin-arm disc lamp | slim dark pole, two-arm yoke, flat round LED head | Case Quad, Binary Walkway, greenway | P (SV 2022, QP) | built |
-| 22 | Cobra street light | dark steel 8.6 m, curved arm over the road | Euclid, Adelbert, MLK and other city streets | P | built |
-| 23 | Wooden utility pole | crossarm, insulators, street light arm, pole tag | Bellflower, Ford, Juniper, Murray Hill, E 115th-123rd, Cornell | P (SV 2026) | built |
-| 24 | Overhead wires | three power lines above, two thick phone cables below, sagging | between #23 | P | built (164 spans) |
-| 25 | Transformer can on some poles | grey drum | 47 utility poles | P kind | built |
-| 26 | CWRU banners | navy, on lamp posts along campus roads | ~95 posts | P | built, recoloured |
-| 27 | Slim white ring-head poles | silver | drive at (-10,-170) | P (2022) | no |
-| 28 | Signal mast arms, heads, walk signal, yellow push button | | all signalled corners | OSM/P | built before |
-| 29 | Signal controller cabinet | grey steel box on concrete | one per signalled corner (~40) | G | built |
-| 30 | Street name blades on signals | green | | OSM | built before |
-| 31 | Stop signs with two street blades | octagon on galvanised post | ~60 corners without signals | G | built |
-| 32 | Pedestrian sign | yellow-green diamond | unsignalled crossings on Adelbert, Bellflower, Ford, E 115th... | P at PBL, G elsewhere | built |
-| 33 | No parking any time / speed limit 25 | white plates | about every 120 m | G | built |
-| 34 | In-street yield-to-pedestrians paddle | yellow-green | Adelbert crosswalk (170,30) | P (2026) | built |
-| 35 | Double parking meters | greyish yellow heads on one post | East Blvd | P (2026) | built (~120) |
-| 36 | RTA and campus loop shelters | dark bronze frame, white barrel roof, glass, bench | 13: Adelbert (-33,-160), loop stops (57,-76), (151,15), (422,344) and others [OSM] | P look | built |
-| 37 | RTA stop flag ("48 50") | white and red | at #36 | P | built |
-| 38 | GreenLink / CircleLink shuttle sign | | Adelbert | P | part (on #37) |
-| 39 | HealthLine stations | From Stokes Blvd east the buses run at the KERB (Wikipedia, NACTO). Thin steel roof, glass screen, pylon, fare machine | 8 shelters at their OSM spots: Adelbert (1,-281) and (13,-327); Cornell (150,-439) and (124,-444); (347,-679), (410,-713), (517,-857), (582,-894) | W place, G look | built; the old 34 m median platforms are gone |
+## Sign family [SG]
+CWRU blue #003071, silver #b9b6b2, dark silver #585654, bright blue #0c80bf, light blue #a0dbee. Neighbourhood bands: Case Quad and
+south green #5ea53c, Mather violet #6a2c8f, SRV bright blue, north orange, Uptown yellow. Addresses: "Rd", "Ave", "E. 115th St",
+number bold. Building sign: two silver posts, navy panel 1.03 x 1.56 m (silver for halls), at right angles to traffic by the main door.
+| Item | Where | Cert |
+|---|---|---|
+| Cluster signs | Agnar Pytte Center (92,-42); Health Sciences Plaza (352,-112) | W |
+| Tall totems with map | Case Quad (2,26), Binary Walkway (-62,-168), KSL oval (-84,-400), NRV (232,-842), SRV (410,320) | P look, G spot |
+| Short totems | (60,150), (20,-560), (186,-1066), (160,225) | G |
+| Gateway walls | Euclid + Adelbert (-49,-216), Euclid + MLK (-168,-92), Cornell + Circle (392,-235) | P |
+| Visitor lot pylons | S-29, S-46 (430,-1040), Veale Garage, S-63 (-135,-131) | W |
+| Garage panel | (165,10) | P (SV 2026) |
+Never redraw the official logo: gateway and totem signs once carried a tile too close to it.
 
-## 3. Ground
-| # | Item | Where | Cert | Status |
-|---|---|---|---|---|
-| 40 | Manhole lids | streets, every ~40 m | G | built |
-| 41 | Storm grates at both kerbs | streets | P kind | built |
-| 42 | Water valve caps | by hydrants, in walks | G | built |
-| 43 | Tar crack lines | streets, every ~17 m | P (Euclid, Bellflower) | built |
-| 44 | Asphalt patches, oil stains | streets | G | built |
-| 45 | Red-brick warning pads with bumps at crossings | 270 kerbs on campus | P (Adelbert) | built |
-| 46 | Mulch rings | nearly every tree by a walk | P | built |
-| 47 | Tree grates | trees in paving | P (Uptown) | built |
-| 48 | Fallen leaves | under trees; fall lots, winter a few | P (SV Nov 2017) | built, follows season |
-| 49 | Gum spots on walks | | G | built |
-| 50 | Salt scatter at stairs | winter | G | built |
-| 51 | Salt buckets at stairs | winter | G | built |
-| 52 | Chalk on the Binary Walkway, quads | "Good luck on finals", "Trivia" | G | built |
-| 53 | Door mats | in front of every campus door | G | built |
-| 54 | Grey granite cobble edging round the new quad lawns | Case Quad | P (QP) | no (place agent owns paving) |
-| 55 | Toby's Plaza light/dark stripes | Uptown | P | no (place) |
-| 56 | Cut corners worn in lawns where walks meet | 284 spots | G | built |
-| 57 | US-322 wording/markings on Euclid | | P | no |
+Lots the map names: 52A (165,-848), 79 (136,-816), 44 (376,243), 57 (650,207), 33 (23,-479), 56E (112,-1161), 04 (10,-1106),
+43B (18,-1005), 52B (91,-769), 06 (155,-729), 56D (10,-889), 54 (126,-547), 13 (75,-57).
 
-## 4. Case Quad (x -60..140, z -150..215)
-| # | Item | Spot | Cert | Status |
-|---|---|---|---|---|
-| 60-81 | 22 wood-slat benches with metal frames, in arcs round the new lawns | from [QP] | P | built |
-| 82-93 | 12 round concrete seats | from [QP] | P | built |
-| 94-97 | 4 racks of three black hoops | from [QP], two by Nord | P | built |
-| 98-104 | 7 donor plaques, bronze on a sloped stone | from [QP] (marked 2) | P spot, G look | built |
-| 105-106 | Chess-pawn concrete bollards | (3.4,12.6), (-0.8,5.1) | P | built |
-| 107 | Round pebble-concrete bin with grey dome lid | (-1,-8) and round the quad | P | built |
-| 108-110 | Black steel picnic tables by Spitball | (46..58,139..152) | P | built |
-| 111-112 | Black picnic tables | (-20,-45) | P | built |
-| 113 | Spitball (back since Oct 2024) | (52.2,145.1) | W | built before |
-| 114 | Michelson-Morley rock, Hudson Relays rocks, Morning Star, Doc Oc bench | [OSM] | W | built before |
-| 115 | Mulch under the ~50 new trees | | W | built |
-| 116 | Bike dismount marks | 4 quad walks | W, look G | built |
-| 117 | Observer news boxes | by Nord, by Adelbert | G | built |
-| 118 | A-frame notice boards | two on the quad | G | built |
-| 119 | CASE QUAD totems | (2,26), (60,150) | G | built |
-| 120 | Low stepped stone walls, Adelbert Gym / Glennan | | P | no (place) |
+## Lamps and poles
+| Item | Where | Cert |
+|---|---|---|
+| Acorn lamp (green fluted post) | Mather Quad, Wade Oval, villages, old paths | P (SV 2017-22) |
+| Twin-arm flat LED discs | Case Quad, Binary Walkway, greenway | P (SV 2022, QP) |
+| Cobra street light | Euclid, Adelbert, MLK, other city streets | P |
+| Wooden poles with wires and transformer cans | Bellflower, Ford, Juniper, Murray Hill, E 115th-123rd, Cornell | P (SV 2026) |
+| CWRU banners | about 95 lamp posts along campus roads | P |
+| Yield-to-pedestrians paddle | Adelbert crosswalk (170,30) | P (2026) |
+| Double parking meters | East Blvd | P (2026) |
+| Bus shelters, bronze with a white barrel roof | Adelbert (-33,-160), loop stops (57,-76), (151,15), (422,344), others | OSM |
+| HealthLine stations, at the KERB east of Stokes (Wikipedia, NACTO) | Adelbert (1,-281), (13,-327); Cornell (150,-439), (124,-444); (347,-679), (410,-713), (517,-857), (582,-894) | W place, G look |
 
-## 5. Binary Walkway, Euclid, KSL oval, Freiberger
-| # | Item | Spot | Cert | Status |
-|---|---|---|---|---|
-| 130 | CWRU letters | (-80.5,-191) | P | built before |
-| 131 | Dome bins | (-64,-186), (-92,-380), (-60,-330) | G | built |
-| 132-137 | Blue Adirondack chairs, two groups | (-75,-353), (-87,-420) | G | built |
-| 138 | Planters by Tink and KSL | (-56,-425), (-44,-426), (-100,-360) | G | built |
-| 139 | A-frames, yard signs | KSL oval | G | built |
-| 140 | Observer boxes at KSL, Thwing | | G | built |
-| 141 | Galvanised hoop racks by Thwing / Guilford | (-43,-406) | P | built (all racks are round-topped hoops now) |
-| 142 | Tink picnic tables (now with power) | [OSM] spots | W | built, now black steel |
-| 143 | Iron fence and hydrangeas, Allen drive | | P | no |
-| 144 | Severance / Freiberger hedge rows | | OSM | before |
+## Ground
+Photo-backed: storm grates, tar lines (Euclid, Bellflower), red-brick warning pads at 270 kerbs (Adelbert), mulch rings, tree grates
+(Uptown), fallen leaves by season, grey cobble edging on Case Quad, Toby's Plaza stripes. Guesses: manhole lids every 40 m, valve caps,
+oil stains, gum, salt and salt buckets, chalk, door mats, worn corner cuts (284).
 
-## 6. Mather Quad, Bellflower, PBL
-| # | Item | Spot | Cert | Status |
-|---|---|---|---|---|
-| 150 | Stone pedestal sundial | (18.3,-539.7) | P | built; the game drew a post clock here |
-| 151 | Black twin trash + recycling | quad paths | P | built (all map bins) |
-| 152 | Blue-light tower by PBL | (53.8,-686.8) | P (2026): bright blue slim column, white EMERGENCY up the sides, dome camera on a curved arm, blue light | built, all ~55 phones |
-| 153 | Adirondacks | (18,-532) | G | built |
-| 154 | PBL brick planter walls, limestone caps, flower bed | front | P | no (north owns the building) |
-| 155 | Planters by PBL and Dively doors | | G | built |
-| 156 | Yew hedges, round evergreens, dry hydrangeas, junipers along walls, beds by main doors | about 80 buildings, 3,500 plants | P kind (Mather Memorial, SRV), G exact spots | built, season.ts colours |
+## Place by place
+| Item | Spot | Cert |
+|---|---|---|
+| 22 slat benches, 12 round seats, 4 hoop racks, 7 donor plaques | Case Quad lawns | P (QP) |
+| Chess-pawn bollards | (3.4,12.6), (-0.8,5.1) | P |
+| Black picnic tables | Spitball (46..58,139..152), (-20,-45), Tink | P, W |
+| Spitball, back since Oct 2024 | (52.2,145.1) | W |
+| CWRU letters | (-80.5,-191) | P |
+| Adirondack chairs | (-75,-353), (-87,-420), (18,-532), (296..302,-1010), (198,-1040), (480,300) | G |
+| Stone pedestal sundial | (18.3,-539.7) | P |
+| Blue-light phones: bright blue column, dome camera on an arm | (53.8,-686.8) and about 55 more | P (2026) |
+| Bright blue barrel bins | Euclid pavements x 150..460 | P |
+| Wire loungers | Toby's Plaza | P |
+| Dumpsters | 13 spots behind halls | P at Howe, G |
+| Planting along about 80 buildings | yews, hydrangeas, junipers | P kind, G spots |
+| Parking gate arms | 17 drives, e.g. (84,366), (30,-90), (9,-151), (67,-56), (224,-601), (313,-774) | OSM, G look |
+| Plate-reader cameras | 25 street corners | OSM |
+| Notice boards, slanted maps, repair stands, grills, libraries, lockers | `details-mapped.ts` | OSM, G look |
+| Blue "CWRU" welcome boxes | (78,339), (-70,-152) | OSM, G look |
+At doors (from data/doors.ts, so they move with it): card readers, push buttons (accessible doors), cameras, key boxes, bins, posters: G.
 
-## 7. Uptown, Little Italy edge
-| # | Item | Spot | Cert | Status |
-|---|---|---|---|---|
-| 160 | Bright blue barrel bins | Euclid pavements x 150..460 | P | built |
-| 161 | Wire loungers | Toby's Plaza | P | built |
-| 162 | Black bins, planters | Toby's Plaza | P | part |
-| 163 | Birch planting islands | Toby's Plaza | P | no (trees) |
-| 164 | Ornamental grasses in the Euclid median | x 60..470 | P | part: only 12, the map has little median to plant |
-| 165 | Shop signs and awnings | | OSM | before |
-
-## 8. Villages
-| # | Item | Spot | Cert | Status |
-|---|---|---|---|---|
-| 170 | Adirondacks, black tables | (296..302,-1010), (198,-1040), SRV (480,300), (470,306) | G | built |
-| 171 | Black dumpsters behind halls and dining | 13 spots | P at Howe, G others | built |
-| 172 | Concrete retaining walls at Howe | | P | no (place) |
-| 173 | "No parking tow away" signs | SRV drives | P | part (#33) |
-| 174 | Painted rocks | NRV | OSM | before |
-
-## 9. At doors (from data/doors.ts, so they move with the doors)
-| # | Item | Cert | Status |
-|---|---|---|---|
-| 180 | Card reader, black with a green light | G | built, every campus door you can enter |
-| 181 | Blue push-to-open button | W (accessible entrances on the campus map) | built at accessible doors |
-| 182 | Dome camera above | G | built at main doors and some others |
-| 183 | Fire key box | G | built at main doors |
-| 184 | Dome bin beside the main door | G | built where there is lawn |
-
-## 10. Utility and service
-| # | Item | Cert | Status |
-|---|---|---|---|
-| 190 | Green pad transformer with yellow posts, behind 34 buildings | G | built |
-| 191 | Hydrants, red | OSM/P | before |
-| 192 | Fire hose connection (23), gas meter (34) | G | built |
-| 196 | Paper notices by main doors (49) | G | built |
-| 197 | Parked cars: were stacked boxes; now sedan and SUV shapes with glass, mirrors, lights, plates | - | built |
-| 198 | Lot S-63 visitor pylon (-135,-131) | W | built |
-| 193 | Rooftop units | - | before (buildings) |
-| 194 | Loading docks | - | no (building agents) |
-| 195 | May 2026: blue CWRU fence wrap on MLK by Crawford, cones; orange barriers by Veale garage | P | no: may be gone by December |
-
-## 11. Surveyed one by one on OpenStreetMap (read December 2026), built at their real spots: details-mapped.ts
-| # | Item | Where | Cert | Status |
-|---|---|---|---|---|
-| 200-216 | Parking gate arms with a card post | 17 drives: (84,366), (30,-90), (9,-151), (13,-148), (-32,-186), (67,-56), (72,-56), (224,-601), (313,-774), (347,-472), ... | W spot, G look | built |
-| 217-241 | Solar plate-reader cameras on thin black poles | 25 street corners, each looking the mapped way | W spot and heading | built |
-| 242-255 | Notice boards on two posts | 14 mapped, 12 fitted: (-64,-25), (18,-478), (-51,-411), (208,-984), (486,322), ... | W spot, G look | built |
-| 256-264 | Slanted area maps | 9: Wade Oval and Lagoon, (229,138), (193,-888), (153,-476) | W spot | built (blank faces) |
-| 265-268 | Bike repair stands with pump | Wade Commons (210,-987), (350,-109), (340,-52), KSL (-85,-375) | W | built |
-| 269-277 | Charcoal grills | 9: NRV, Village at 115, SRV | W | built |
-| 278-279 | Little Free Libraries | (463,-766), (-222,-814) | W | built |
-| 280-281 | Parcel lockers | (467,322), (225,-569) | W | built |
-| 282-283 | Blue "CWRU" welcome boxes | (78,339) "CWRU Blue Box", (-70,-152) | W spot, G look | built |
-| 284 | "University Circle" welcome sign | (11,-348) | W | no |
-
-## Fixed on the way
-- Street sculptures whose mapped point is on a road now stand behind the kerb ((11,-322) on Euclid did not).
-- Gateway and totem signs carried a rayed tile too close to the university's logo: plain lettering now.
-- Spartan Dash board read mirrored from behind: it has a real back now.
-- Local bus stops were huge HealthLine platforms.
-- The invented monuments are gone.
-- "Floating white boxes with pyramid caps over the quad": not found. From low on the quad, the Rockefeller portal
-  seen behind a tree looks a bit like one, and rooftop boxes seen from inside a building (walls do not draw from behind) float in the sky.
-
-## Lots the map names
-52A (165,-848), 79 (136,-816), 44 (376,243), 57 (650,207), 33 (23,-479), 56E (112,-1161), 04 (10,-1106),
-43B (18,-1005), 52B (91,-769), 06 (155,-729), 56D (10,-889), 54 (126,-547), 13 (75,-57), S-63 visitors (-135,-131).
+## Not built
+SRV plaque on its pillar (NRV, E 115th edge); vehicle direction signs on Adelbert and MLK; "HOWE" wall letters (495,350); slim white
+ring-head poles (-10,-170); US-322 wording on Euclid; Allen's iron fence and hydrangeas; birch islands on Toby's Plaza; Howe's
+retaining walls; "University Circle" sign (11,-348); May 2026 fence wrap by Crawford (may be gone). Garage w108283627 behind DiSanto
+has a brick tower at z -1046..-1055 that the aerial does not show.

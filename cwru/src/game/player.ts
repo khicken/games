@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { AnimState, AvatarLook, EmoteId, GameEvent, Held, InputState, Player, PlayerState, Surface, Vehicle, World } from "./contracts";
-import { wheelStance } from "./life-wheels";
+import { settle, wheelStance } from "./life-wheels";
 import { createAvatar, stepLength } from "./avatar";
 import { SKATE_PUSH } from "./avatar-anim";
 import type { AvatarX } from "./avatar";
@@ -132,6 +132,7 @@ const SURF: Record<string, Surface> = { grass: "grass", path: "path", road: "roa
 
 export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook): PlayerX {
   const avatar = createAvatar(look);
+  avatar.root.name = "player";
   scene.add(avatar.root);
 
   const pos = new THREE.Vector3();
@@ -307,6 +308,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       const vmax = S.sprint * 1.35;
       if (bikeV > vmax) bikeV = vmax;
     }
+    if (grounded && world.brushAt && Math.abs(bikeV) > 1) bikeV *= 1 - Math.min(0.5, world.brushAt(pos.x, pos.y, pos.z) * 1.5 * dt); // branches and hedges drag
     yaw += yawRate * dt * (bikeV < 0 ? -0.6 : 1);
     if (yaw > Math.PI) yaw -= Math.PI * 2;
     if (yaw < -Math.PI) yaw += Math.PI * 2;
@@ -499,6 +501,11 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
             rideY += (y - rideY) * e;
           }
           slope += ((w ? w.pitch : 0) - slope) * e;
+          if (w && veh !== "none" && Math.abs(y - rideY) < 0.6) {
+            const s = settle(veh, rideY - pos.y, slope, w);
+            rideY = pos.y + s.dy;
+            slope = s.pitch;
+          }
           visOff = rideY - pos.y; // (walking on from here eases the rest out)
         }
         avatar.root.position.set(pos.x, rideY, pos.z);
@@ -588,6 +595,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (!running && !crawling && !guarding) top = WALK * Math.min(1, mag / 0.85);
       if (oneShot && grounded) top *= 0.85; // a punch or throw on the move costs a little speed, the legs keep going
       if (mag > 0.05 && wl > 1e-4) top *= walkSlope(gradeAt(wx, wz));
+      if (grounded && world.brushAt) top *= 1 - world.brushAt(pos.x, pos.y, pos.z) * (running ? 0.22 : 0.12); // branches and hedges drag a little
       const curSpeed = Math.hypot(vx, vz);
       if (running && curSpeed > 2.5) {
         stamina = Math.max(0, stamina - STAMINA_DRAIN * dt);

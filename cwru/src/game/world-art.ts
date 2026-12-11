@@ -9,6 +9,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Collider } from "./contracts";
 import { CAMPUS } from "./data/campus";
 import type { StreetData } from "./data/campus-street";
+import { pavementOf, standing } from "./pavement";
 import { addSnow } from "./render-env";
 import { Kit } from "./world-kit";
 import type { Terrain } from "./world-geom";
@@ -181,6 +182,31 @@ function abstract(k: Kit, v: number, metal?: string) {
   }
 }
 
+// "Where Hope Is Born", the mosaic mother and baby that OSM calls Mort and Iris, outside MacDonald Women's Hospital.
+function mother(k: Kit) {
+  k.box(1.9, 0.6, 1.5, 0, 0.3, 0, 0xb59a7c);
+  const egg = (rx: number, ry: number, rz: number, x: number, y: number, z: number, col: number) => {
+    const g = new THREE.IcosahedronGeometry(1, 2);
+    g.scale(rx, ry, rz);
+    g.translate(x, y, z);
+    k.add(g, col);
+  };
+  for (const x of [-0.24, 0.24]) k.limb(v3(x, 0.6, 0), v3(x, 1.2, 0), 0.17, 0.2, 8, 0xc9906f);
+  // skirt in patches, flaring down
+  for (let n = 0; n < 8; n++) {
+    const a = (n * Math.PI) / 4, c = [0x5fa9a3, 0x9d7fb5, 0x7d9fc9, 0xb7c98a][n % 4];
+    k.limb(v3(Math.sin(a) * 0.34, 1.05, Math.cos(a) * 0.26), v3(Math.sin(a) * 0.18, 1.95, Math.cos(a) * 0.14), 0.22, 0.17, 6, c);
+  }
+  egg(0.42, 0.5, 0.32, 0, 2.15, 0, 0x6fb0aa);
+  k.limb(v3(-0.42, 2.45, 0), v3(-0.5, 1.95, -0.3), 0.15, 0.12, 7, 0xd98f96); // arms round the baby
+  k.limb(v3(-0.5, 1.95, -0.3), v3(0.15, 1.95, -0.5), 0.12, 0.1, 7, 0xe0a880);
+  k.limb(v3(0.42, 2.45, 0), v3(0.48, 2.05, -0.32), 0.15, 0.12, 7, 0x7d9fc9);
+  egg(0.36, 0.2, 0.2, -0.1, 2.12, -0.46, 0xe7d9a8);
+  egg(0.18, 0.18, 0.17, 0.26, 2.28, -0.46, 0xe9bd94);
+  egg(0.52, 0.5, 0.36, 0.02, 2.95, 0.1, 0x9a6b86); // hair, as a round halo
+  egg(0.3, 0.36, 0.26, 0, 2.86, -0.18, 0xe0a880);
+}
+
 function smith(k: Kit) {
   // Tony Smith: black faceted steel (Spitball, Source)
   k.box(3.2, 1.2, 1.6, 0, 0.9, 0, BLACK, 0.5, 0.4, 0.2);
@@ -341,14 +367,31 @@ function offRoad<T extends { x: number; z: number }>(a: T): T {
 }
 
 export function createArt(data: StreetData, terrain: Terrain): Art {
+  const pave = pavementOf(CAMPUS);
+  // off every walk and drive too: the whole piece moves, with its collider, up to 6 m
+  const offPaving = (g: THREE.BufferGeometry[], y: number, boxes: Collider[]) => {
+    const pts = g.flatMap((q) => { const f = q.index ? q.toNonIndexed() : q; return standing(f.attributes.position.array, 0, f.attributes.position.count * 3, y); });
+    const to = pave.shift(pts, 6, () => true);
+    if (!to || (!to[0] && !to[1])) return;
+    const dy = pts.length ? terrain.at(pts[0] + to[0], pts[1] + to[1]) - terrain.at(pts[0], pts[1]) : 0;
+    for (const q of g) q.translate(to[0], dy, to[1]);
+    for (const c of boxes) (c.minX += to[0]), (c.maxX += to[0]), (c.minZ += to[1]), (c.maxZ += to[1]), (c.minY += dy), (c.maxY += dy);
+  };
   const group = new THREE.Group();
   group.name = "art";
   const parts: THREE.BufferGeometry[] = [];
   const colliders: Collider[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  let from = 0, box0 = 0, y0 = 0;
+  const settle = () => {
+    offPaving(parts.slice(from), y0, colliders.slice(box0));
+    from = parts.length;
+    box0 = colliders.length;
+  };
   for (const a0 of data.art) {
+    settle();
     const a = offRoad(a0);
-    const y = terrain.at(a.x, a.z);
+    const y = (y0 = terrain.at(a.x, a.z));
     q.setFromAxisAngle(up, a.y);
     m.compose(p.set(a.x, y, a.z), q, one);
     let spec: Spec | null = null;
@@ -373,7 +416,7 @@ export function createArt(data: StreetData, terrain: Terrain): Art {
       case "carving": carving(K); spec = { k: K, foot: [1.2, 0.8, 1.1] }; break;
       case "zodiac": zodiac(K); spec = { k: K, foot: [0.3, 0.3, 1.8] }; break;
       case "whale": whale(K); spec = { k: K, foot: [0.6, 0.5, 2] }; break;
-      case "abstract": abstract(K, v, a.m); spec = { k: K, foot: [0.8, 0.8, 3] }; break;
+      case "abstract": if (a.n === "Mort and Iris") mother(K); else abstract(K, v, a.m); spec = { k: K, foot: [0.8, 0.8, 3] }; break;
       case "boulder":
       case "painted": {
         const big = a.k === "painted" ? 1.25 : /Michelson/.test(a.n || "") ? 0.9 : 0.75;
@@ -408,6 +451,7 @@ export function createArt(data: StreetData, terrain: Terrain): Art {
     parts.push(g);
     if (spec) colliders.push(...rotBoxes(a.x, a.z, a.y, spec.foot[0], spec.foot[1], y, spec.foot[2]));
   }
+  settle();
   const geo = mergeGeometries(parts, false)!;
   for (const g of parts) g.dispose();
   geo.computeBoundingSphere();

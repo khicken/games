@@ -141,7 +141,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): 
       // low pitch looking up: shorten so the camera does not dig into the ground
       const pitchK = pitch < 0 ? 1 + pitch * 0.9 : 1;
       let want = dist * pitchK;
-      const hit = world.raycast(focus, _dir, want + 0.3);
+      const hit = world.raycast(focus, _dir, want + 0.3, true);
       if (hit >= 0) want = Math.max(0.6, Math.min(want, hit - 0.3));
       if (want < colDist || first) colDist = want;
       else colDist += (want - colDist) * (1 - Math.exp(-dt * 3));

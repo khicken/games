@@ -1,0 +1,120 @@
+// Rows for the streets round the campus: Little Italy and Murray Hill, Cedar and Carnegie, Stokes and Euclid, Wade Park.
+// What the fields mean: the types at the top of building-from-spec.ts.
+import type { Spec } from "./building-from-spec";
+
+const SV = "Google Street View, May 2026";
+const SVold = "Google Street View, 2019 to 2024";
+
+/** 1900s to 1920s brick apartment houses and schools. */
+const old = (is: string, more: Partial<Spec> = {}): Spec => ({
+  is, kind: "apartment", src: SV, sure: "photo", wall: "brick", col: "#c98f7a", win: { as: "pair", every: 3.6 }, base: { h: 0.6, col: "#cfc4ae" },
+  cornice: { col: "#d9cdb6", h: 0.5, out: 0.3 }, cope: "#d9cdb6", trim: "#e4dac4", ...more,
+});
+/** 2010s and 2020s apartment blocks: brick below, light panels above, balconies. */
+const newApts = (is: string, more: Partial<Spec> = {}): Spec => ({
+  is, kind: "modern", src: SV, sure: "photo", wall: "modbrick", col: "#d99a82", fh: 3.1, gh: 4.2, upper: { from: 2, wall: "plain", col: "#d9dcdc" },
+  win: { as: "slider", every: 3.8, w: 1.7, h: 1.7, sill: 0.6, o: { frame: "#3a3f44", cols: 2 } }, ground: { as: "big", every: 4.2 }, cope: "#6a7075", roof: { as: "flat", col: "#e6e4de" }, ...more,
+});
+/** Cleveland Clinic and hospital research buildings: glass bands and white metal. */
+const clinic = (is: string, more: Partial<Spec> = {}): Spec => ({
+  is, kind: "office", src: SVold, sure: "photo", wall: "plain", col: "#e3e6e8", fh: 4.2, gh: 5, win: { as: "ribbon", h: 2.1, sill: 0.8, o: { frame: "#8a939a" } },
+  ground: "curtain", cope: "#eef0f1", units: 6, ...more,
+});
+/** Cupola and spire of the old Christian Science church (now Nottingham Spirk), white over a brick octagon. */
+const cupola: NonNullable<Spec["extra"]> = ({ k, ring, top }) => {
+  let x = 0, z = 0;
+  for (const p of ring) { x += p[0] / ring.length; z += p[1] / ring.length; }
+  const w = k.g.plain.setCol("#f1efe9");
+  k.g.brick.setCol("#d99a82").box(x, top, z, 11, 5, 11, Math.PI / 8);
+  w.box(x, top + 5, z, 12, 0.7, 12, Math.PI / 8);
+  w.box(x, top + 5.7, z, 7, 5.5, 7, Math.PI / 8);
+  w.box(x, top + 11.2, z, 7.8, 0.6, 7.8, Math.PI / 8);
+  w.box(x, top + 11.8, z, 4.4, 4.5, 4.4, Math.PI / 8);
+  k.g.seam.setCol("#7f9a8c").box(x, top + 16.3, z, 3, 1.6, 3, Math.PI / 8);
+  w.box(x, top + 17.9, z, 0.6, 6, 0.6);
+};
+
+export const TOWN_SPECS: Record<string, Spec> = {
+  // ---- Little Italy and Murray Hill
+  w962742755: old("Alta House: 1900 settlement house, red brick, round-arched windows, stone-trimmed entrance tower", { year: 1900, col: "#b47566", floors: 2, gh: 4, win: { as: "arch", every: 3.3, w: 1.3, h: 2.3 }, belts: { at: [1], col: "#d7c9ad" }, sign: { text: "ALTA HOUSE", as: "board", y: 3.4, w: 2.4, h: 0.45, bg: "#7d1f24", col: "#f1e6c8" }, porch: { as: "awning", col: "#7d1f24" } }),
+  w984701488: old("Murray Hill Galleries: the 1909 Murray Hill School, red brick, tall arched ground-floor windows, galleries inside", { year: 1909, col: "#c58370", floors: 3, gh: 4.2, ground: { as: "arch", every: 3.6, w: 1.8, h: 2.8 }, win: { as: "triple", every: 3.6, w: 2.4, h: 2 } }),
+  w984700816: old("Murray Hill Condominiums: an old brick school turned flats, tall many-paned windows", { col: "#b47a66", floors: 4, win: { as: "steel", every: 3.4, w: 2.2, h: 2.2 }, sure: "photo" }),
+  w984702806: newApts("Random Road Lofts: red brick lofts with a grey-green bay tower over the entrance", { year: 2006, col: "#c9826e", upper: undefined, floors: 4, win: { as: "sash", every: 3, w: 1.3, h: 1.9 }, bays: { on: "door", n: 1, w: 3.4, d: 0.8, from: 1, mat: "seam", col: "#8a9a92", win: "pair" } }),
+  w837952912: newApts("La Collina apartments over Mayfield Road, red brick below, white and grey panels above", { year: 2016, floors: 5, upper: { from: 2, wall: "plain", col: "#dcdfe1" }, strips: [{ every: 7.6, w: 3.6, col: "#8f9599", from: 2 }], balconies: { on: "front", every: 7.6, w: 2.6, d: 0.9, col: "#3a3f44", rail: "#3a3f44", from: 2 } }),
+  w904908486: old("The Piscopo: dark red brick, stacked red porches, shops below", { col: "#9e6656", floors: 3, ground: null, shop: { on: "front", frame: "#3a2e28", awning: "#7a1f24" }, balconies: { on: "front", every: 6.5, w: 3.4, d: 1, col: "#a8352e", rail: "#a8352e", from: 1 } }),
+  w984697957: old("Michaelangelo's restaurant, 2198 Murray Hill: dark brick, awnings, sign", { col: "#9e6a5c", floors: 2, sure: "guess", ground: null, shop: { on: "front", frame: "#2a2420", awning: "#2f4a34" }, sign: { text: "Michaelangelo's", as: "board", y: 3.4, w: 3, h: 0.5, bg: "#2f4a34", col: "#f1e6c8", serif: true } }),
+  w984699714: { is: "Former Wolf Pack Chorus (closed February 2025): low beige stucco with black-framed windows", kind: "shop", src: SV, sure: "photo", wall: "plain", col: "#d6ccb6", floors: 1, gh: 4, win: { as: "big", every: 4, w: 2, h: 1.8, o: { frame: "#1f2124", cols: 2 } }, cope: "#c4b9a3" },
+  w531468206: old("Cleveland Montessori: three-storey red brick school, wide many-paned windows, stone trim", { kind: "school", col: "#c58370", floors: 3, gh: 4, fh: 3.9, win: { as: "steel", every: 4.2, w: 3.2, h: 2.2, o: { frame: "#f1efe9", cols: 4, rows: 3, sill: "#e0d5bb" } }, sign: { text: "Cleveland Montessori", as: "board", y: 3.6, w: 3.2, h: 0.45, bg: "#2c4a6a" } }),
+  w981901776: { is: "The Sculpture Center: low red brick workshop, tall green-framed windows", kind: "industrial", src: SV, sure: "photo", wall: "brick", col: "#b5705e", floors: 1, gh: 5.4, win: { as: "sash", every: 5, w: 1.2, h: 2.4, sill: 1, o: { frame: "#2f4a34", rows: 2, sill: "#cfc4ae", lintel: "#cfc4ae" } }, cope: "#c9bfab", sign: { text: "THE SCULPTURE CENTER", as: "letters", y: 4.4, h: 0.4, col: "#efe9dc" } },
+  w981901772: { is: "University Circle Police: yellow-brown brick, big green garage door, ivy", kind: "industrial", src: SV, sure: "photo", wall: "buff", col: "#c9a57c", floors: 2, win: { as: "small", every: 5 }, cope: "#a8865f", sign: { text: "UNIVERSITY CIRCLE POLICE", as: "letters", y: 5.4, h: 0.35, col: "#2a2e33" } },
+  w981092611: { is: "Case EMS: grey frame house with a deep front porch", kind: "house", src: SV, sure: "photo", wall: "house", col: "#a9b2bb", floors: 2, porch: { as: "porch", w: 7, d: 2.4, col: "#f1efe9" }, sign: { text: "Case EMS", as: "board", y: 2.8, w: 1.6, h: 0.35, bg: "#0a304e" } },
+  w109767280: { is: "CWRU Art Studio, Adelbert Road: low brown brick with dark shingle roofs and a round window", kind: "brickhouse", src: SV, sure: "photo", wall: "brick", col: "#a87b66", floors: 1, gh: 4, win: { as: "big", every: 4.2 }, roof: { as: "gable", col: "#5a4a40", rise: 2.6 }, chimneys: 0, sign: { text: "Art Studio", as: "board", y: 3, w: 2, h: 0.4, bg: "#0a304e" } },
+  w978129528: { is: "Jolly's Pizza & Pub, in the old Barking Spider carriage house: small brick, gable roof", kind: "brickhouse", src: "Cleveland Scene 2025", sure: "written", wall: "brick", col: "#b98472", floors: 1, gh: 3.6, roof: { as: "gable", col: "#4a4542" }, porch: { as: "awning", col: "#2f3b34" }, sign: { text: "Jolly's", as: "board", y: 3, w: 1.8, h: 0.45, bg: "#a8352e" } },
+  w981454862: { is: "Bon Appetit offices: small red brick house with a steep gable", kind: "brickhouse", src: SV, sure: "photo", wall: "brick", col: "#c08070", floors: 1, gh: 3.2, roof: { as: "gable", col: "#5d5550", rise: 3.6 } },
+  w981900465: { is: "J & L Market: one storey of brick under a dark shingle roof with a gable over the door", kind: "shop", src: SV, sure: "photo", wall: "brick", col: "#9c6c5c", floors: 1, gh: 3.8, roof: { as: "hip", col: "#4f4038", rise: 2.6, ov: 0.8 }, ground: null, shop: { on: "front", frame: "#2a2420" }, sign: { text: "J & L MARKET", as: "board", y: 3.1, w: 2.6, h: 0.45, bg: "#f1e6c8", col: "#7a1f24" } },
+  w984707559: old("Overlook Park apartments: four storeys of red brick round a garden, white columned entrance", { col: "#b5786a", floors: 4, porch: { as: "portico", w: 3.4, d: 1.4, h: 3.2, col: "#f1efe9" } }),
+  w716708030: old("Waldorf Towers: 1960s red-brown brick apartment slab", { kind: "walkup", print: "midcentury", wall: "midcentury", col: "#b5786a", win: { as: "slider", every: 3.6 }, cornice: undefined, cope: "#c9bfab" }),
+  w857852821: old("Cedar Glen Parkway condominiums: 1920s brick with stone trim, a stacked porch tower in the middle", { col: "#a86a5e", floors: 4, porch: { as: "porch", w: 5, d: 2, floors: 4, col: "#cdbf9f" }, belts: { at: [1], col: "#d7c9ad" } }),
+  w979441198: old("Park View Dwellings: five storeys of dark red brick with a corner turret", { col: "#a86357", floors: 5, extra: undefined }),
+  w986832173: old("Foley Medical building: 1920s brick, stone trim, ivy", { col: "#9e7a5c", wall: "buff", floors: 4 }),
+  w349306192: old("Cornell Medical building: red brick", { col: "#c08070", sure: "guess", floors: 3, cornice: undefined }),
+  w985637879: { is: "UH Building 2: one-storey cream stucco office", kind: "office", src: SV, sure: "photo", wall: "plain", col: "#e5ddca", floors: 1, gh: 3.6, win: { as: "big", every: 3.6, w: 1.6, h: 1.6, sill: 0.9 }, cope: "#d4cab4" },
+
+  // ---- Wade Park, Magnolia, East Boulevard
+  w463523485: { is: "Wade Park community centre: red brick foursquare, dark hipped roof", kind: "brickhouse", src: SV, sure: "photo", wall: "brick", col: "#b5705e", floors: 2, roof: { as: "hip", col: "#4a4542", rise: 2.8, ov: 0.6 }, porch: { as: "hood", col: "#f1efe9" } },
+  w981894949: { is: "Hawken School, Magnolia: brick manor with a slate roof and tall chimneys", kind: "brickhouse", src: SV, sure: "photo", wall: "brick", col: "#c07a66", floors: 2, roof: { as: "hip", col: "#7a7470", rise: 4 }, dormers: { n: 2, w: 1.5, col: "#efeae0" }, chimneys: 2 },
+  w983735008: { is: "Mastery School of Hawken: Georgian red brick, white doorway", kind: "brickhouse", src: SV, sure: "photo", wall: "brick", col: "#c07a66", floors: 3, roof: { as: "hip", col: "#7a7470", rise: 3 }, porch: { as: "portico", w: 3.2, d: 1.6, h: 3, col: "#f1efe9" } },
+  w716002693: { is: "Mastery School of Hawken, second building", kind: "brickhouse", src: SV, sure: "guess", wall: "brick", col: "#c07a66", floors: 2, roof: { as: "hip", col: "#7a7470", rise: 3 } },
+  w174830196: {
+    is: "Nottingham Spirk Innovation Center: the 1931 Christian Science church, brick octagon with a white cupola and spire", kind: "church", year: 1931, src: "Google Street View, May 2026; Google Earth 3D", sure: "photo",
+    wall: "brick", col: "#d99a82", fh: 9, win: { as: "arch", every: 5, w: 2.2, h: 5, sill: 1.6, o: { arch: "round", frame: "#f1efe9", cols: 3, rows: 5, sill: "#efeae0" } }, cornice: { col: "#f1efe9", h: 1, out: 0.5 }, roof: { as: "flat" }, cope: "#efeae0",
+    porch: { as: "portico", w: 9, d: 3, h: 8, col: "#f1efe9", posts: 4 }, extra: cupola,
+  },
+
+  // ---- Euclid, Chester, Stokes, Carnegie
+  w460216987: newApts("One University Circle: 2019 apartment tower, light grey and white metal over a red brick garage base", { year: 2019, upper: { from: 5, wall: "seam", col: "#c9ced2" }, win: { as: "slider", every: 3.4, w: 1.4, h: 2, sill: 0.4, o: { frame: "#3a3f44", cols: 1 } }, strips: [{ every: 3.4, w: 0.9, col: "#eceeef", shift: 1.6, chance: 0.5, from: 5 }], ground: { as: "big", every: 5 }, sign: { text: "ONE UNIVERSITY CIRCLE", as: "letters", y: 4.6, h: 0.5, col: "#f1efe9" } }),
+  w460216988: { is: "PNC Bank branch: one storey of red brick with green glass", kind: "shop", src: SV, sure: "photo", wall: "modbrick", col: "#c9826e", floors: 1, gh: 4.4, win: { as: "big", every: 3.6, w: 2.4, h: 2.2, o: { frame: "#2f343a", tint: "#9ec2b0" } }, cope: "#d6cbb6", sign: { text: "PNC", as: "letters", y: 3.6, h: 0.7, col: "#e87722" } },
+  w500465277: old("Fenway Manor: 1920s twelve-storey red brick tower on a stone base, now a hotel", { col: "#c27460", base: { h: 4, col: "#d7c9ad" }, ground: { as: "big", every: 4 }, belts: { at: [1, 10], col: "#d7c9ad" } }),
+  w636148875: old("Tudor Arms: 1933 Tudor-Gothic club tower in brown brick and stone, now a hotel", { year: 1933, col: "#9c6a58", base: { h: 4.2, col: "#cfc1a2" }, win: { as: "triple", every: 4, w: 2.2, h: 1.7, o: { frame: "#efe9dc", cols: 3, rows: 2, sill: "#cfc1a2", lintel: "#cfc1a2" } }, ground: { as: "lancet", every: 4, w: 1.6, h: 2.6 }, cornice: { col: "#cfc1a2", h: 1.2, out: 0.2 }, sign: { text: "TUDOR ARMS", as: "letters", y: 4.6, h: 0.5, col: "#efe9dc", serif: true } }),
+  w627286966: old("Judson Manor: the 1923 Wade Park Manor, cream stone and terracotta below, buff brick above", { year: 1923, wall: "buff", col: "#e6cfa6", base: { h: 7.5, col: "#ebe3d2" }, ground: { as: "arch", every: 4.2, w: 1.8, h: 2.6 }, cornice: { col: "#ebe3d2", h: 1.4, out: 0.6 } }),
+  w627286965: old("Park Lane Villa: 1920s buff brick and cream terracotta, arched ground floor, green copper roof pavilion", { wall: "buff", col: "#e6cfa6", base: { h: 6, col: "#ebe3d2" }, ground: { as: "arch", every: 4, w: 2, h: 2.8 }, cornice: { col: "#ebe3d2", h: 1.2, out: 0.5 }, penthouse: { h: 3.5, inset: 8, col: "#7f9a8c", mat: "seam" } }),
+  w218396278: { is: "Pentecostal Church of Christ: brick church", kind: "church", src: "OpenStreetMap", sure: "guess", wall: "brick", col: "#b5786a", fh: 7, win: { as: "lancet", every: 4 } },
+  w420179626: { is: "University Circle United Methodist Church: grey stone Gothic, a great traceried window over broad steps", kind: "church", year: 1927, src: SV, sure: "photo", wall: "greystone", col: "#bdb3a2", fh: 8, win: { as: "lancet", every: 4.4, w: 1.6, h: 5 }, roof: { as: "gable", col: "#5a5552", rise: 7 } },
+  r3313936: { is: "W. O. Walker Center: long brown brick block with dark window bands", kind: "office", src: "Google Street View, 2007", sure: "photo", wall: "modbrick", col: "#b27a63", win: { as: "ribbon", h: 1.6 }, cope: "#8a6a5c", units: 6 },
+  r13238583: clinic("Taussig Cancer Center: glass curtain walls and white metal (Cleveland Clinic, 2017)", { year: 2017 }),
+  w217377312: clinic("Tomsich Pathology Laboratories: blue glass bands and white metal (Cleveland Clinic)"),
+  w649600375: clinic("Former IBM building on Cedar: grey panels with a blue window band", { col: "#c3c6c8", win: { as: "ribbon", h: 1.4 }, ground: "ribbon" }),
+  w945069966: { is: "Cedar Avenue Service Center: huge pale yellow metal shed", kind: "industrial", src: SV, sure: "photo", wall: "seam", col: "#e6d9a4", win: null, cope: "#c9bd8a" },
+  w1359186935: newApts("Skyline on Stokes: 2023 apartments, grey and tan panels with brown brick bands", { year: 2023, wall: "plain", col: "#b5b0a5", upper: { from: 1, wall: "plain", col: "#c9c4b8" }, strips: [{ every: 7.6, w: 3.4, col: "#9c6c5c", from: 1 }] }),
+  w1240504165: newApts("Medley: white and grey apartment block over a grocery store", { year: 2022, upper: { from: 1, wall: "plain", col: "#e6e8e8" }, col: "#9aa0a4", wall: "plain", strips: [{ every: 7.6, w: 3.6, col: "#b9bec2", from: 1 }] }),
+  w1240507982: newApts("Aura at Innovation Square: grey and white panels with red brick wings", { year: 2022, upper: { from: 1, wall: "plain", col: "#cdd1d4" }, strips: [{ every: 11.4, w: 5, col: "#b5705e", mat: "modbrick", from: 1 }] }),
+  w1197734092: newApts("The Ascent: red brick and white panels, balconies, green shop awnings", { year: 2021, upper: { from: 1, wall: "modbrick", col: "#d99a82" }, balconies: { on: "front", every: 7.6, w: 2.6, d: 1, col: "#e6e8e8", rail: "#3a3f44", from: 1 }, shop: { on: "front", frame: "#3a3f44", awning: "#2f5a3a" }, ground: null }),
+  w1197734091: newApts("The Ascent: red brick and white panels, balconies", { year: 2021, upper: { from: 1, wall: "modbrick", col: "#d99a82" }, balconies: { on: "front", every: 7.6, w: 2.6, d: 1, col: "#e6e8e8", rail: "#3a3f44", from: 1 } }),
+  w1345173966: newApts("Library Lofts: 2024 eleven-storey apartments over a Cleveland Public Library branch", { year: 2024, sure: "written", src: "Cleveland Magazine; neo-trans.blog", upper: { from: 2, wall: "plain", col: "#c9cdd0" }, ground: null, shop: { on: "front", frame: "#2f343a" }, sign: { text: "Cleveland Public Library", as: "letters", y: 4.6, h: 0.45, col: "#f1efe9" } }),
+  w533593935: newApts("Judson Park assisted living: brown brick with glass corners", { col: "#b5806a", upper: undefined, print: "modbrick" }),
+  w945317944: old("Mount Sinai skills and simulation centre: red brick with white trim, three storeys", { kind: "modern", col: "#c27460", floors: 3, cornice: { col: "#f1efe9", h: 0.5, out: 0.3 }, win: { as: "sash", every: 3, w: 1.3, h: 2 } }),
+  // ---- garages: open concrete decks (the general garage model, said so on purpose)
+  w97510612: { is: "Wade Park VA patient parking garage", kind: "garage", src: "Google Earth 3D", sure: "photo", cope: "#c9c4ba" },
+  w108283627: { is: "Lot S-46, North Residential Village parking garage", kind: "garage", src: "Google Earth 3D", sure: "photo", cope: "#c9c4ba" },
+  w202861542: { is: "Cleveland Museum of Art parking garage, mostly under a lawn", kind: "garage", src: "Google Earth 3D", sure: "photo", cope: "#c9c4ba" },
+  w605945240: { is: "Natural History Museum parking garage", kind: "garage", src: "Google Earth 3D", sure: "guess", cope: "#c9c4ba" },
+  w981080948: { is: "W. O. Walker Center garage", kind: "garage", src: "Google Earth 3D", sure: "guess", cope: "#c9c4ba" },
+  w1364855444: { is: "The Artisan's parking garage", kind: "garage", src: "Google Earth 3D", sure: "guess", cope: "#c9c4ba" },
+
+  // ---- the rest, mostly from a single look: plain but the right kind
+  w242837834: clinic("Louis Stokes VA Medical Center, main building: pale precast panels and glass", { src: "Google Earth 3D", sure: "guess", col: "#d9d4c8", print: "modern" }),
+  w426378870: clinic("VA Medical Center, Cares Tower: pale panels and glass", { src: "Google Earth 3D", sure: "guess", col: "#d9d4c8", print: "modern" }),
+  w426378869: clinic("VA Medical Center, administration building", { src: "Google Earth 3D", sure: "guess", col: "#cfc7b6", wall: "buff" }),
+  w218396280: { is: "Ronald McDonald House: red brick with steep grey gables, like a big house", kind: "brickhouse", src: "Google Earth 3D", sure: "guess", wall: "brick", col: "#c98a76", floors: 3, roof: { as: "gable", col: "#6f6b66", rise: 4 }, porch: { as: "porch", w: 6, d: 2.4, col: "#f1efe9" } },
+  w241983669: { is: "The College Club of Cleveland: brick mansion with a slate roof", kind: "brickhouse", src: "OpenStreetMap", sure: "guess", wall: "brick", col: "#b98472", floors: 2, roof: { as: "hip", col: "#6f6b66", rise: 3.4 }, dormers: { n: 2, w: 1.5, col: "#efeae0" }, chimneys: 2 },
+  w981092612: clinic("Center for Dialysis Care: low brick and glass clinic", { src: "OpenStreetMap", sure: "guess", wall: "modbrick", col: "#c9906e", floors: 2 }),
+  w979365281: clinic("Mt. Sinai Health Foundation offices", { src: "OpenStreetMap", sure: "guess", wall: "modbrick", col: "#c9906e" }),
+  w981894948: { is: "University Circle Inc.: brick house turned offices", kind: "brickhouse", src: "OpenStreetMap", sure: "guess", wall: "brick", col: "#c08070", floors: 2, roof: { as: "hip", col: "#6f6b66" } },
+  w983735009: { is: "Center for Arts-Inspired Learning: brick house turned offices", kind: "brickhouse", src: "OpenStreetMap", sure: "guess", wall: "brick", col: "#c08070", floors: 2, roof: { as: "hip", col: "#6f6b66" } },
+  w981901775: { is: "Artists Archives of the Western Reserve: low brick workshop", kind: "industrial", src: "OpenStreetMap", sure: "guess", wall: "brick", col: "#b5705e", floors: 1, gh: 4.6, win: { as: "sash", every: 5, w: 1.2, h: 2.2, sill: 1 } },
+  w414452241: { is: "Lake View Cemetery main office: small grey stone building", kind: "church", src: "OpenStreetMap", sure: "guess", wall: "greystone", col: "#bdb3a2", fh: 4.5, win: { as: "arch", every: 3.4 }, roof: { as: "hip", col: "#5a5552", rise: 3 } },
+  w637381409: { is: "Mount Zion Congregational Church: brick church", kind: "church", src: "OpenStreetMap", sure: "guess", wall: "brick", col: "#b5786a", fh: 7, win: { as: "lancet", every: 4 } },
+  w984701487: { is: "Urban Orchid florist: small brick shop", kind: "shop", src: "OpenStreetMap", sure: "guess", ground: null, shop: { on: "front", frame: "#2a2420", awning: "#5a7a3a" }, sign: { text: "Urban Orchid", as: "board", y: 3.4, w: 2.2, h: 0.45, bg: "#5a7a3a" } },
+  w531468193: { is: "Speed Wash laundromat", kind: "shop", src: "OpenStreetMap", sure: "guess", floors: 1, ground: null, shop: { on: "front", frame: "#2f343a" }, sign: { text: "Speed Wash", as: "board", y: 3.4, w: 2.2, h: 0.45, bg: "#2c4a8a" } },
+  w533593933: { is: "Davidian Brothers: low brick commercial building", kind: "shop", src: "OpenStreetMap", sure: "guess", floors: 1, ground: null, shop: { on: "front", frame: "#2f343a" } },
+};
