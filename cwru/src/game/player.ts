@@ -308,6 +308,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       const vmax = S.sprint * 1.35;
       if (bikeV > vmax) bikeV = vmax;
     }
+    if (grounded && world.brushAt && Math.abs(bikeV) > 1) bikeV *= 1 - Math.min(0.5, world.brushAt(pos.x, pos.y, pos.z) * 0.7 * dt); // branches and hedges drag
     yaw += yawRate * dt * (bikeV < 0 ? -0.6 : 1);
     if (yaw > Math.PI) yaw -= Math.PI * 2;
     if (yaw < -Math.PI) yaw += Math.PI * 2;
@@ -589,6 +590,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (!running && !crawling && !guarding) top = WALK * Math.min(1, mag / 0.85);
       if (oneShot && grounded) top *= 0.85; // a punch or throw on the move costs a little speed, the legs keep going
       if (mag > 0.05 && wl > 1e-4) top *= walkSlope(gradeAt(wx, wz));
+      if (grounded && world.brushAt) top *= 1 - world.brushAt(pos.x, pos.y, pos.z) * (running ? 0.22 : 0.12); // branches and hedges drag a little
       const curSpeed = Math.hypot(vx, vz);
       if (running && curSpeed > 2.5) {
         stamina = Math.max(0, stamina - STAMINA_DRAIN * dt);

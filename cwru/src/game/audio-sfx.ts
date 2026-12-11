@@ -307,6 +307,12 @@ export function playEvent(c: Core, ev: GameEvent) {
     case "step":
       footstep(c, ev.surface, ev.run);
       break;
+    case "rustle": {
+      // twigs and leaves brushing past: a few short breaths of high noise, very quiet
+      const p = 0.035 * ev.k * (ev.me ? 1 : 0.4);
+      for (let i = 0; i < 3; i++) noiseShot(c, c.sfx, t + i * rand(0.05, 0.1), { type: "bandpass", freq: rand(3200, 5600), q: 0.7, peak: p * rand(0.5, 1), attack: 0.03, decay: rand(0.06, 0.13) });
+      break;
+    }
     case "jump":
       noiseShot(c, c.sfx, t, { type: "bandpass", freq: 600, freqTo: 1400, q: 1, peak: 0.06, attack: 0.04, decay: 0.12, buf: c.pink });
       noiseShot(c, c.sfx, t, { type: "lowpass", freq: 250, peak: 0.1, attack: 0.002, decay: 0.05, buf: c.brown });

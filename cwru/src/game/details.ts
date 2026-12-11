@@ -12,6 +12,7 @@ import { buildGarden } from "./details-garden";
 import { buildSigns } from "./details-signs";
 import { addSnow, ENV } from "./render-env";
 import { freeCanvas } from "./sign-pack";
+import { bendMarked } from "./world-brush";
 import type { Terrain } from "./world-geom";
 
 export interface Details {
@@ -57,7 +58,7 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
     group.add(o);
     junk.push(g);
   };
-  const mat = addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 }), 0.6, "details");
+  const mat = bendMarked(addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 }), 0.6, "details"), true);
   mesh("details-solid", s.solid.build(), mat, true);
   mesh("details-near", s.near.build(), mat, false);
   yield;
