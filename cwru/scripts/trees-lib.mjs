@@ -53,7 +53,7 @@ export function buildMask({ wall, road, walk }) {
   const m = new Uint16Array(W * H), X = CAMPUS_EXTRA;
   CAMPUS.paths.forEach((p, i) => {
     if (X.pathFlags?.[i] & 64) return; // inside a skywalk
-    const hw = p.width / 2;
+    const hw = Math.max(p.width / 2, ...(p.sides ?? []));
     if (p.kind === "rail") line(m, p.pts, hw + 1.6, RAIL);
     else if (p.kind === "road" || p.kind === "major" || p.kind === "service") line(m, p.pts, hw + road, ROAD);
     else line(m, p.pts, hw + walk, p.kind === "steps" ? STEPS | WALK : WALK);

@@ -256,7 +256,7 @@ function broadleaf(seed: number, shape: Broad, lo: number, hi: number): Variant 
 
   const G = new TreeGeo();
   G.tube([V(0, -0.3, 0), V(lean.x * 0.15, 0.45, lean.z * 0.15)], [P.r0 * 1.55, P.r0], 7); // root flare
-  const minR = !twiggy ? 0.05 : lo < 0.6 ? 0.021 : 0.036; // in a thin crown a spray on an undrawn branch would hang in the air
+  const minR = !twiggy ? 0.05 : lo < 0.6 ? 0.026 : 0.036; // in a thin crown a spray on an undrawn branch would hang in the air
   const chain = (start: number, from: number) => {
     const path = [from, start];
     let i = start;
@@ -457,6 +457,8 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
       );
     sh.vertexShader = vs;
     sh.fragmentShader = sh.fragmentShader
+      // boughs whiten only once the lawn has too, and clear no later than it
+      .replace("vSnowWP) * uSnowK;", "vSnowWP) * uSnowK * smoothstep(0.35, 0.75, uSnow);")
       .replace(
         "#include <common>",
         `#include <common>
