@@ -2,7 +2,7 @@
 // Run: node scripts/build-campus.mjs   (network results are cached in scripts/.cache, gitignored)
 // Output: CampusData per src/game/contracts.ts, packed (decimeter ints, flat rings) and decoded at load.
 
-import { writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { overpass } from "./campus-net.mjs";
@@ -11,6 +11,7 @@ import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildin
 import { groundStructures } from "./campus-ground.mjs";
 import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } from "./spatial-ref.mjs";
 import { lidarMassing } from "./campus-lidar.mjs";
+import { linkWalks, packWalks, walkSurface } from "./campus-walks.mjs";
 import { clearProps, fitPavement, fitWidths, trimSides } from "./campus-pavement.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -556,6 +557,9 @@ console.log(`  ${paths.length} paths`);
 // Pavement: real widths, then trimmed so no street, walk or drive runs through a wall (campus-pavement.mjs)
 for (const l of await fitWidths(paths, { ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) console.log("  " + l);
 for (const l of fitPavement(paths, buildings, { pip, bbox, areas })) console.log("  " + l);
+// (the doors of the last build-doors.mjs run)
+const DOORS = [...readFileSync(join(dirname(OUT), "doors.ts"), "utf8").matchAll(/\[(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+),\s*([\d.]+)/g)].map((m) => m.slice(1).map(Number));
+for (const l of await linkWalks(paths, { doors: DOORS, solids: JSON.parse(readFileSync(join(HERE, "campus-solids.json"), "utf8")), buildings, areas, bounds: BOUNDS, ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) { trimSides(l); paths.push(l); }
 
 // ---------------------------------------------------------------------------------------------
 // Spatial indexes for placement checks
@@ -1523,6 +1527,12 @@ export const CAMPUS_EXTRA: CampusExtra = decoded.extra;
 `;
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, src);
+// The walks and plazas as drawn: one surface per material, joints and all (campus-walks.mjs)
+{
+  const surf = walkSurface({ doors: DOORS, paths, buildings, areas, bounds: BOUNDS, solids: JSON.parse(readFileSync(join(HERE, "campus-solids.json"), "utf8")).map((s) => s.poly) });
+  console.log("  " + surf.log);
+  writeFileSync(join(dirname(OUT), "walks.ts"), packWalks(surf));
+}
 console.log(`wrote ${OUT} (${(src.length / 1024).toFixed(0)} KB)`);
 
 // ---------------------------------------------------------------------------------------------

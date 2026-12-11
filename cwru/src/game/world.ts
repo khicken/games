@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { CampusData, Collider, Quality, World, Zone } from "./contracts";
 import { CAMPUS, CAMPUS_EXTRA, type CampusExtra } from "./data/campus";
+import { walkSurface } from "./data/walks";
 import { TREES } from "./data/trees";
 import { SPORT_STANDS } from "./sports-data";
 import { ENV } from "./render-env";
@@ -63,7 +64,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
 
   const ground = yield* createGround(data, terrain, quality, extra.far);
   yield ground.group;
-  const paths = yield* createPaths(data, terrain, extra.pathFlags, stairPaths(data, extra.stairs), extra.pathY, data === CAMPUS ? CAMPUS_EXTRA.lanes : undefined);
+  const paths = yield* createPaths(data, terrain, extra.pathFlags, stairPaths(data, extra.stairs), extra.pathY, data === CAMPUS ? CAMPUS_EXTRA.lanes : undefined, data === CAMPUS ? walkSurface() : undefined);
   yield paths.group;
   const stairs = createStairs(data, terrain, extra.stairs, paths.paving.at);
   yield stairs.group;
