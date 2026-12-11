@@ -555,6 +555,31 @@ function uptown(s: Site, P: Protos) {
   }
 }
 
+/** What hangs beside a door: card reader, push-to-open button, mat, camera, key box, and a bin by the walk. */
+function doorItems(s: Site, P: Protos) {
+  for (const d of s.doors) {
+    if (!CAMPUS_BOX(d.x, d.z) || !d.b.name || d.kind === "model" || d.b.kind === "house" || d.b.kind === "garage") continue;
+    const tx = -d.nz, tz = d.nx, yaw = yawTo(d.nx, d.nz), fx = d.x + d.nx * 1.2, fz = d.z + d.nz * 1.2;
+    const y = s.terrain.at(fx, fz) + d.rise, off = d.w / 2 + 0.42, wall = (k: number, out = 0.03): XZ => [d.x + tx * k + d.nx * out, d.z + tz * k + d.nz * out];
+    const hang = (name: string, k: number, Y: number) => {
+      const [x, z] = wall(k);
+      thing(s, P, name, x, z, yaw, { y: Y, mark: false });
+    };
+    if (!d.exitOnly) hang("reader", off, y);
+    if (d.accessible) hang("adabutton", -off, y);
+    if (d.main || hash(d.x, d.z) < 0.4) hang("camera", off + 0.5, y + 3.05);
+    if (d.main) hang("knox", off + 0.25, y);
+    if (!d.exitOnly && d.rise < 0.05) s.decals.put(D.mat, d.x + d.nx * 0.75, d.z + d.nz * 0.75, yaw, Math.min(2.2, d.w + 0.2), 1.1, 0.1);
+    if (!d.main) continue;
+    for (const sd of [1, -1]) {
+      const k = sd * (d.w / 2 + 2.6), x = d.x + tx * k + d.nx * 2.4, z = d.z + tz * k + d.nz * 2.4;
+      if (!s.map.free(x, z, 0.5, M_LAWN) || s.data.props.some((p) => p.kind === "bin" && Math.hypot(p.x - x, p.z - z) < 12)) continue;
+      thing(s, P, "domebin", x, z, yaw);
+      break;
+    }
+  }
+}
+
 /** Salt buckets at the top of outdoor stairs, in winter only. */
 function winter(s: Site, P: Protos) {
   if (currentSeason() !== "winter") return;
@@ -584,6 +609,7 @@ export function* buildAuto(s: Site, P: Protos): Generator<void, void, void> {
   wires(s);
   yards(s, P);
   uptown(s, P);
+  doorItems(s, P);
   winter(s, P);
   chalk(s);
   yield;

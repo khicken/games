@@ -3,7 +3,8 @@
 // small things can be placed beside paths and kerbs without landing in a wall, a road or a doorway.
 
 import * as THREE from "three";
-import type { CampusData, Collider, XZ } from "./contracts";
+import type { Building, CampusData, Collider, XZ } from "./contracts";
+import { DOOR_KINDS, DOORS } from "./data/doors";
 import { ATLAS_W, freeCanvas, packSigns } from "./sign-pack";
 import { pointInPoly, ringBox, type Terrain } from "./world-geom";
 import { rot, rotBoxes } from "./world-art";
@@ -285,7 +286,44 @@ export interface Site {
   boards: Boards;
   decals: Decals;
   colliders: Collider[];
+  doors: DoorAt[];
   counts: Record<string, number>;
+}
+
+/** The map's real entrances (data/doors.ts), snapped to the wall: outward normal (nx, nz), main door first. */
+export interface DoorAt {
+  b: Building;
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+  w: number;
+  kind: string;
+  main: boolean;
+  accessible: boolean;
+  exitOnly: boolean;
+  rise: number;
+}
+export function doorsAt(data: CampusData): DoorAt[] {
+  const out: DoorAt[] = [];
+  for (const b of data.buildings)
+    (DOORS[b.id] ?? []).forEach((r, i) => {
+      if (r[5] & 4) return; // not on the wall: the model draws it
+      const a = (r[2] * Math.PI) / 180, fx = Math.sin(a), fz = -Math.cos(a);
+      let best: DoorAt | null = null, bd = 4;
+      for (let j = 0; j < b.poly.length; j++) {
+        const [ax, az] = b.poly[j], [bx, bz] = b.poly[(j + 1) % b.poly.length], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez);
+        if (L < 0.5) continue;
+        const t = Math.max(0, Math.min(1, ((r[0] - ax) * ex + (r[1] - az) * ez) / (L * L))), x = ax + ex * t, z = az + ez * t, d = Math.hypot(x - r[0], z - r[1]);
+        let nx = ez / L, nz = -ex / L;
+        if (nx * fx + nz * fz < 0) (nx = -nx), (nz = -nz);
+        if (nx * fx + nz * fz < 0.7 || d >= bd) continue;
+        bd = d;
+        best = { b, x, z, nx, nz, w: r[3], kind: DOOR_KINDS[r[4]], main: i === 0, accessible: !!(r[5] & 1), exitOnly: !!(r[5] & 2), rise: r[6] ?? 0 };
+      }
+      if (best) out.push(best);
+    });
+  return out;
 }
 
 /** Register a solid footprint (half sizes hx, hz; height h) and mark the ground as taken. */

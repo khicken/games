@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import type { Building, CampusData, Collider, XZ } from "./contracts";
 import { buildAuto, decalCanvas } from "./details-auto";
-import { Boards, Decals, SiteMap, Stamps, type Site } from "./details-kit";
+import { B_PATH, Boards, Decals, doorsAt, SiteMap, Stamps, type Site } from "./details-kit";
 import { buildBusStops, buildPlaces, makeProtos } from "./details-props";
 import { buildSigns } from "./details-signs";
 import { addSnow, ENV } from "./render-env";
@@ -21,10 +21,15 @@ export interface Details {
 }
 
 export function* createDetails(data: CampusData, terrain: Terrain): Generator<void, Details, void> {
-  const s: Site = { data, terrain, map: new SiteMap(data), solid: new Stamps(), near: new Stamps(), boards: new Boards(), decals: new Decals(terrain), colliders: [], counts: {} };
+  const s: Site = { data, terrain, map: new SiteMap(data), solid: new Stamps(), near: new Stamps(), boards: new Boards(), decals: new Decals(terrain), colliders: [], doors: doorsAt(data), counts: {} };
+  // the way in to every door stays clear
+  for (const d of s.doors) s.map.line([[d.x, d.z], [d.x + d.nx * 5, d.z + d.nz * 5]], d.w / 2 + 0.6, B_PATH);
   yield;
   const protos = makeProtos();
-  buildSigns(s, (_b: Building): XZ | null => null);
+  buildSigns(s, (b: Building): XZ | null => {
+    const d = s.doors.find((q) => q.b === b);
+    return d ? [d.x, d.z] : null;
+  });
   yield;
   buildPlaces(s, protos);
   buildBusStops(s, protos);
@@ -35,6 +40,7 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
 
   const group = new THREE.Group();
   group.name = "details";
+  group.userData.counts = s.counts;
   const junk: { dispose(): void }[] = [];
   const mesh = (name: string, g: THREE.BufferGeometry | null, m: THREE.Material, shadow: boolean) => {
     if (!g) return;
