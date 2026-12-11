@@ -19,6 +19,10 @@ const count = (k) => (stats[k] = (stats[k] ?? 0) + 1);
 // low LiDAR-only bumps are bushes, fences, poles and stray branches, not trees
 const bush = (t) => t.src === 0 && (t.r < 1.6 || t.h < 4 || (t.h < 5.5 && t.r < 1.9));
 let trees = read("trees-lidar.json").map(([x, z, h, r, src, ev, name]) => ({ x: x / 10, z: z / 10, h: h / 10, r: r / 10, src, ev: ev.replace("E", ""), ever: ev[0] === "E", name })).filter((t) => !bush(t) || (count("left out: bush or pole"), false));
+// cleared for the Susi Building (bare soil in the county's fall 2026 aerial; its switchback walk runs through it)
+const SUSI = [[-101, 7], [-92, 8], [-84, 20], [-122, 50], [-77, 102], [-91, 102], [-131, 56], [-128, 25], [-117, 20]];
+const inSusi = (x, z) => SUSI.reduce((on, [ax, az], i) => { const [bx, bz] = SUSI[(i + 1) % SUSI.length]; return (az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax ? !on : on; }, false);
+trees = trees.filter((t) => !inSusi(t.x, t.z));
 // mapped in OSM but not a crown in 2019: planted since, so still young
 for (const t of trees) if (t.src === 2) { t.h = 3.6 + hash(t.x, t.z, 1) * 1.6; t.r = t.h * 0.32; }
 

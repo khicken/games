@@ -181,6 +181,7 @@ export function* createProps(props: Prop[], terrain: Terrain, quality: string): 
   yield;
   for (const p of props) {
     if (art && (p.kind === "statue" || p.kind === "busstop")) continue; // art has statues, details.ts the bus shelters
+    if (real && p.kind === "fountain" && Math.hypot(p.x + 51.7, p.z - 21.3) < 1) continue; // the Michelson-Morley pillar: landmarks-quad-more.ts
     const y = terrain.at(p.x, p.z);
     const yaw = p.yaw ?? 0;
     (lists.get(p.kind) || lists.set(p.kind, []).get(p.kind)!).push({ x: p.x, y, z: p.z, yaw });

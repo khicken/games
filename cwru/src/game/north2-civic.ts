@@ -130,7 +130,7 @@ export function cmaHall(k: Kit, b: Building) {
   // north entrance: Breuer's concrete canopy over dark glass
   const g1 = k.world.heightAt(-298, -618);
   const Nf = new Frame(-298, 0, -611, 0);
-  Nf.box(k.g.dark.setCol("#2d3b46"), 0, g1, -0.6, 16, 4.4, 1.2);
+  Nf.box(k.g.dark.setCol("#2d3b46"), 0, g1 - 2.5, -0.6, 16, 6.9, 1.2);
   Nf.box(k.g.ashlar.setCol("#bdbab3"), 0, g1 + 4.8, -6, 26, 1.5, 12);
   colBox(k, Nf, 0, -6, 26, 12, g1 + 4.8, g1 + 6.3);
   nameAt(k, Nf, "CLEVELAND MUSEUM OF ART", 0, g1 + 5.5, -12.06, 11, 0.8, "#3c3a36", "#bdbab3", false, 0.7);
