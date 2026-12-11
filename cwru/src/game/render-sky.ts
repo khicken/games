@@ -50,9 +50,9 @@ const KEYS: Key[] = [
   [-9, 0x1b2849, 0x4e4a58, 0xb4c4ea, 1.0, 1.45],
   [-3, 0x3a4f80, 0xb8957f, 0xd0c8d0, 0.85, 1.45],
   [2, 0x4468a4, 0xefbb92, 0xffb070, 1.8, 1.2],
-  [8, 0x3a74c4, 0xf4d2aa, 0xffcc98, 2.9, 0.95],
-  [16, 0x2f78d0, 0xcfe2f2, 0xffe8cc, 3.3, 0.78],
-  [30, 0x2a74d2, 0xbfdcf4, 0xfff2e2, 3.6, 0.7],
+  [8, 0x3a74c4, 0xf4d2aa, 0xffcc98, 2.9, 1.08],
+  [16, 0x2f78d0, 0xcfe2f2, 0xffe8cc, 3.3, 0.92],
+  [30, 0x2a74d2, 0xbfdcf4, 0xfff2e2, 3.6, 0.8],
 ];
 
 const _a = new THREE.Color(), _b = new THREE.Color();
@@ -201,8 +201,8 @@ void main() {
   }
   // moon
   float md = dot(d, uMoonDir);
-  col += vec3(0.95, 0.96, 1.0) * smoothstep(0.99955, 0.9997, md) * uNight * 2.2;
-  col += vec3(0.3, 0.38, 0.6) * pow(max(md, 0.0), 24.0) * uNight * 0.45;
+  col += vec3(0.95, 0.96, 1.0) * smoothstep(0.99955, 0.9997, md) * uNight * 2.2 * (1.0 - uOvercast * 0.95);
+  col += vec3(0.3, 0.38, 0.6) * pow(max(md, 0.0), 24.0) * uNight * 0.45 * (1.0 - uOvercast * 0.6);
   // clouds on a flat layer: crisp painted cumulus, lit from the sun side, blue-grey undersides
   if (h > -0.02) {
     float hh = max(h, 0.0);
