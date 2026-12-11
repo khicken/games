@@ -6,7 +6,8 @@
 - **Look from above first** (Google Earth 3D at the building's own spot) for shape and roof, then one street photo for the
   front. Wall colour, window rhythm and roof shape are what people recognise; window counts are not.
 - **`node scripts/building-audit.mjs`** builds all 1,642 footprints in node in 4 seconds, no browser: broken numbers, floating
-  or buried walls, windows off a wall, footprints that drew nothing, triangle and mesh budgets. `--list` shows what is
+  or buried walls, windows off a wall, pieces hanging in the air (a group of touching pieces that never reaches the
+  ground and is over half a metre from anything that does), footprints that drew nothing, triangle and mesh budgets. `--list` shows what is
   still generic, `--heavy` the triangle hogs. Run it before every push.
 - **Rows live by area**: `building-specs-campus.ts` (Village, Greek houses, Public Safety, Health Services, Stone Commons,
   Music Settlement...), `building-specs-uptown.ts` (Uptown, Triangle, Centric, Courtyard, Commodore, East 115th to 117th,
@@ -21,6 +22,9 @@
 - **Merged meshes.** Push into `k.g.<material>` and a building costs no draw call. `k.extra` costs one each: avoid it.
 
 ## What failed
+- "Dashes floating in the sky" in a screenshot were window sills and coping seen from a camera standing inside a
+  building (walls are one-sided, so from inside only the box-shaped trim shows). Check the camera is outside every
+  footprint before hunting for broken geometry; the audit's hanging-pieces check tells the two apart.
 - 70 more rows took the whole map past the audit's 1.5 million triangles (every building is in a few merged meshes,
   so all of them are drawn). Far, big buildings take `print` (windows printed on the wall, as the general model does).
 - Two kits with the same helpers under the same names (`win`, `wallAt`, `flat`) drifted apart. All helpers now live in
