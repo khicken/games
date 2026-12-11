@@ -112,7 +112,7 @@ export function thwing(k: Kit, b: Building) {
 
   // --- Hitchcock House ----------------------------------------------------------------------
   const HE = 7.4, HB = "#e4b3a2";
-  const hit = q(10.7, 31.5, 33, 45.5), wingF = q(13, 20, 45.5, 48.6), wingB = q(25.5, 31.5, 45.5, 48.4);
+  const hit = q(4.8, 31.5, 33, 45.5), wingF = q(13, 20, 45.5, 48.6), wingB = q(25.5, 31.5, 45.5, 48.4);
   for (const r of [hit, wingF, wingB]) {
     mass(k, r, g0 - 0.6, y(HE), MAT, HB);
     massCol(k, r, g0 - 0.6, y(HE + 4));
@@ -120,35 +120,35 @@ export function thwing(k: Kit, b: Building) {
     course(k, r, y(3.85), y(4.05), 0.08, "#d9ccb2");
   }
   const tud = { col: SL, fascia: "#4d3b2f", wall: MAT, wallCol: HB, cope: "#d9ccb2" } as const;
-  roofAB(k, P(10.7, 39.8), P(31.5, 39.8), 5.8, y(HE), 6.6, { ...tud, e0: "cope", e1: "cope", copeUp: 0.4 });
+  roofAB(k, P(4.8, 39.8), P(31.5, 39.8), 5.8, y(HE), 6.6, { ...tud, e0: "cope", e1: "cope", copeUp: 0.4 });
   for (const [s, t1] of [[16.5, 48.6], [28.5, 48.4]] as const) roofAB(k, P(s, t1), P(s, 39.8), 3.2, y(HE), 5.2, { ...tud, e0: "cope", e1: "open", copeUp: 0.35, ov: 0.1 });
   const inH: XZ = P(21, 40);
-  const HN = wallAt(P(10.7, 33), P(31.5, 33), inH); // toward the atrium: two brick gables and two dormers
-  for (const s of [14.5, 19]) dormer(k, HN.F, wx(HN, P(s, 33)), 0, y(HE - 0.5), 3.6, 1.9, 2.4, 6, { wall: MAT, col: HB, roof: SL, cope: "#d9ccb2", win: { w: 0.8, h: 1.3, n: 2, trim: "#d9ccb2", frame: "#e8e2d2" } });
+  const HN = wallAt(P(4.8, 33), P(31.5, 33), inH); // toward the atrium: two brick gables and two dormers
+  for (const s of [8.5, 14.5, 19]) dormer(k, HN.F, wx(HN, P(s, 33)), 0, y(HE - 0.5), 3.6, 1.9, 2.4, 6, { wall: MAT, col: HB, roof: SL, cope: "#d9ccb2", win: { w: 0.8, h: 1.3, n: 2, trim: "#d9ccb2", frame: "#e8e2d2" } });
   for (const s of [24, 28]) dormer(k, HN.F, wx(HN, P(s, 33)), 1.2, y(HE + 0.8), 2.0, 1.5, 1.4, 4, { col: "#e6e0d2", roof: SL, trim: "#f0ece2", win: { w: 1.1, h: 1.1, frame: "#e8e2d2", cols: 2 } });
-  for (const s of [13.2, 17.4, 21.6, 25.8, 29.6]) lights(k, HN.F, wx(HN, P(s, 33)), y(5), 2, 0.7, 1.5, { trim: "#d9ccb2", frame: "#e8e2d2" });
-  const HF = wallAt(P(10.7, 33), P(10.7, 45.5), inH); // gable end on Euclid: chimney up the middle
+  for (const s of [7, 10, 13.2, 17.4, 21.6, 25.8, 29.6]) lights(k, HN.F, wx(HN, P(s, 33)), y(5), 2, 0.7, 1.5, { trim: "#d9ccb2", frame: "#e8e2d2" });
+  const HF = wallAt(P(4.8, 33), P(4.8, 45.5), inH); // gable end on Euclid: chimney up the middle
   for (const f of [0.22, 0.78]) {
     lights(k, HF.F, HF.L * f, y(1.4), 3, 0.62, 1.7, { trim: "#d9ccb2", frame: "#e8e2d2", transom: true });
     lights(k, HF.F, HF.L * f, y(4.9), 2, 0.7, 1.6, { trim: "#d9ccb2", frame: "#e8e2d2" });
   }
   win(k, HF.F, HF.L * 0.5 + 1.9, y(9.1), 0.7, 1.4, { trim: "#d9ccb2", frame: "#e8e2d2", arch: "round" });
-  chim(10.6, 39.8, -0.4, 16.5, 1.0, 1.9);
+  chim(4.7, 39.8, -0.4, 16.5, 1.0, 1.9);
   chim(22, 41.4, HE + 4, 17, 1.6, 1.0);
   chim(30, 37.5, HE + 3, 16.2, 1.6, 1.0);
-  const HS = wallAt(P(10.7, 45.5), P(31.5, 45.5), inH);
-  for (const s of [11.9, 22, 23.8]) for (const h of [1.5, 4.9]) lights(k, HS.F, wx(HS, P(s, 45.5)), y(h), 2, 0.65, 1.6, { trim: "#d9ccb2", frame: "#e8e2d2" });
+  const HS = wallAt(P(4.8, 45.5), P(31.5, 45.5), inH);
+  for (const s of [10.2, 22, 23.8]) for (const h of [1.5, 4.9]) lights(k, HS.F, wx(HS, P(s, 45.5)), y(h), 2, 0.65, 1.6, { trim: "#d9ccb2", frame: "#e8e2d2" });
   for (const [s, t] of [[16.5, 48.6], [28.5, 48.4]] as const) {
     const G = wallAt(P(s - 3.2, t), P(s + 3.2, t), inH);
     for (const h of [1.4, 4.9]) lights(k, G.F, G.L / 2, y(h), 4, 0.66, 1.7, { trim: "#d9ccb2", frame: "#e8e2d2", transom: h < 2 });
     lights(k, G.F, G.L / 2, y(HE + 1.1), 2, 0.6, 1.3, { trim: "#d9ccb2", frame: "#e8e2d2" });
   }
   // low stone porch at the south corner
-  const por = q(9.4, 13.4, 43.5, 48.4);
+  const por = q(4.6, 8.6, 43.5, 48.4);
   mass(k, por, g0 - 0.6, y(3.6), "greystone", "#e8dcc4");
   massCol(k, por, g0 - 0.6, y(3.8));
   flat(k, por, y(3.6), 0.5, "#d9ccb2");
-  const PO = wallAt(P(9.4, 43.5), P(9.4, 48.4), inH);
+  const PO = wallAt(P(4.6, 43.5), P(4.6, 48.4), inH);
   woodDoors(k, PO.F, PO.L / 2, y(0.25), 1.5, 2.2, { arch: "pointed", rise: 0.8, trim: "#d9ccb2", col: "#4a3122" });
 
   // --- atrium and low west block ------------------------------------------------------------

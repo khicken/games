@@ -24,7 +24,7 @@ export function wallAt(a: XZ, b: XZ, inside: XZ): Wall {
   return { F: new Frame(a[0], 0, a[1], Math.atan2(-dz, dx)), L: Math.hypot(dx, dz), a, b };
 }
 
-const isFac = (m: MatKey): m is FacadeKind => !["ashlar", "plain", "roofFlat", "slate", "seam", "steel", "window", "dark"].includes(m);
+const isFac = (m: MatKey): m is FacadeKind => !["ashlar", "plain", "roofFlat", "slate", "seam", "steel", "window", "dark", "shingle"].includes(m);
 
 /** Draw with facade materials showing plain masonry only (no printed windows). */
 export function solid(k: Kit, fn: () => void) {

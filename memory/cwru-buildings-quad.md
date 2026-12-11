@@ -64,3 +64,32 @@ MLK and Tomlinson sides from the architect's drawings; Wickenden side guess.
 
 ## Adelbert Gym, becoming DiSanto Arena (r20976251)
 Under construction in December 2026 (place agent): new steel-framed entry tower at the front, scaffolding. Due 2027.
+
+## The other quad halls (December 2026 pass)
+Sources: Google Street View on the quad walks (November 2017, older: the buildings have not changed since except Susi) and on
+Adelbert Road and MLK (May 2026); roof heights from the county LiDAR already in campus.ts. Confidence: photo, unless marked.
+Code: landmarks-quad-list.ts (one entry per building), landmarks-quad-halls.ts (the wall and window builder).
+- A. W. Smith (w108526428): tan-orange brick, four storeys of wide ribbon windows over a pale stone base; flat canopy over the
+  quad door at (75,111), two thin vertical slot windows above it; observatory dome on the roof. Game had dark red brick.
+- Wickenden (w108445968): orange-brown brick, three storeys on the quad, ribbon windows; glass entrance about 10 m wide under a
+  flat pale canopy at (-8.8,109.7); pale blank stair tower 2.4 m taller than the roof just right of it. Game had no tower.
+- Sears Library Building (w108445966): pale tan concrete, four storeys, ten narrow bays between slim upright piers; glass lobby in a
+  square stone frame up five steps at (9.6,129.3). Game had a seven-storey white grid.
+- White (w108481337): dark red-brown brick piers with pale strips holding the windows, four storeys; door under a flat canopy at
+  (54.4,217.4), not at the corner. Game had bands of strip windows.
+- Glennan: tan. Olin: cool grey. Both towers with small windows (game colours were too white). Windows: unchanged, guess.
+- Kent Hale Smith (r20976252): dark grey granite with paler bands, blue-green glass corners, a pale concrete portal in front of the
+  corner door on the lane. Game had red brick. Window layout: guess.
+- Clapp (w108535177): tan brick, the old sandstone bay next to the glass Hovorka Atrium. DeGrace (w108535173): rough tan sandstone
+  with battlements. Schmitt: blank tan brick. Millis (r13260119): pale grey stone, groups of three windows. Game had all four red.
+- Morley (w108526424): dark brown brick, limestone surrounds (window layout: guess).
+- Rockefeller (w108526425): red-brown brick, channelled ground floor, stone corner blocks, hip roof behind a toothed stone gutter,
+  arched balcony window over the stone door.
+- Eldred (w108526422): tan sandstone gables and chimney; blank orange-brown brick stage house to the north-west; along the quad
+  walk a dark glass lobby under a steep dark-red metal roof, doors at its south-east end (23.4,15.4). Game had sandstone only.
+- Tomlinson (w108445645): stepped stone centre, tall window with a carved figure over it, bronze doors under a stone canopy.
+- Crawford (w108445643): white precast tower, windows in threes between broad upright piers, dark glass ground floor.
+- Adelbert Gym (r20976251): orange-red BRICK (the game had stone), a big arched window in each gable. Steel tower frame and
+  scaffold at the Adelbert Road end for the DiSanto Arena work: position and size are a guess.
+- Not redone this pass: Bingham (close already), think[box], Veale, Kelvin Smith Library, Adelbert Hall, Amasa Stone Chapel,
+  Severance, Michelson. Bingham's real brick is browner, with a stone basement and wide many-paned white windows.
