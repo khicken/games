@@ -5,6 +5,7 @@
 // the fastest thing you rode at any point: bike > scooter > skateboard > foot), saved in localStorage.
 // A finish is broadcast as a system chat line.
 
+import { softBeam } from "./render-env";
 import { face } from "./type";
 import * as THREE from "three";
 import type { DashCheck, DashMode, GameEvent, InputState, Vehicle, World } from "./contracts";
@@ -69,7 +70,7 @@ function createMarker(color: string, height: number, radius: number) {
     col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = a;
   }
   beamGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const beamMat = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const beamMat = softBeam(new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   const beam = new THREE.Mesh(beamGeo, beamMat);
   beam.frustumCulled = false;
   beam.renderOrder = 5;
