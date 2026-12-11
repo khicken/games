@@ -174,8 +174,8 @@ export function foliage(sp: TreeSpecies, j: number, day = DAY, out?: Foliage): F
   }
   const P = PHENO[sp] ?? PHENO.maple!;
   const run = (j - 0.5) * 2 * (P.spread ?? 6), d = day - run; // d > day: this tree runs ahead
-  // oaks hang on to dead leaves to very different degrees: most drop nearly everything, a few keep a quarter
-  const hold = P.hold ? { ...P, hold: [P.hold[0] * (0.1 + 1.7 * ((j * 13.7) % 1) ** 3), P.hold[1]] as [number, number] } : P;
+  // oaks hang on to dead leaves to very different degrees: by mid-December most are bare and the rest keep a thin scatter
+  const hold = P.hold ? { ...P, hold: [P.hold[0] * Math.max(0, ((j * 13.7) % 1) * 2.5 - 1.5), P.hold[1]] as [number, number] } : P;
   const leaf = bare(d, hold);
   leafColor(P, d - 5, u, o.a);
   leafColor(P, d + 6, u, o.b);
