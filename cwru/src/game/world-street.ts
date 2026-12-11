@@ -12,6 +12,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Collider } from "./contracts";
 import type { StreetData } from "./data/campus-street";
 import { addSnow, ENV } from "./render-env";
+import { addHedge, bendMarked, limp } from "./world-brush";
 import { Kit, Mesher } from "./world-kit";
 import type { Terrain } from "./world-geom";
 import { ATLAS_W, freeCanvas, packSigns, signPx } from "./sign-pack";
@@ -490,7 +491,7 @@ export function* createStreet(data: StreetData, terrain: Terrain, quality: strin
 
   yield;
   // --- barriers ---
-  const ms = new Mesher();
+  const ms = new Mesher(), green = new Mesher(); // green: hedges, which bend (world-brush.ts)
   const fx: number[] = [], fuv: number[] = [], fidx: number[] = [];
   const seg = [...data.seg, ...sportFences((x, z) => pavementOf(CAMPUS).depth(x, z) > 0)];
   let run = 0;
@@ -503,8 +504,14 @@ export function* createStreet(data: StreetData, terrain: Terrain, quality: strin
       ms.prism(x0, z0, x1, z1, 0.42, y0 + h, y1 + h, y0 - 0.3, y1 - 0.3, 0xa39a88);
       ms.prism(x0, z0, x1, z1, 0.52, y0 + h + 0.06, y1 + h + 0.06, y0 + h - 0.04, y1 + h - 0.04, 0xbdb5a5);
     } else if (k === "hedge") {
-      ms.prism(x0, z0, x1, z1, 0.95, y0 + h * 0.85, y1 + h * 0.85, y0, y1, seasonAt().hedge.getHex());
-      ms.prism(x0, z0, x1, z1, 0.7, y0 + h, y1 + h, y0 + h * 0.8, y1 + h * 0.8, seasonAt().hedge.clone().multiplyScalar(1.3).getHex());
+      const c = seasonAt().hedge, dark = c.getHex(), lit = c.clone().multiplyScalar(1.3).getHex();
+      const n = Math.max(1, Math.min(6, Math.round(L / 0.8))); // short pieces, so it can bend
+      for (let j = 0; j < n; j++) {
+        const f = j / n, g = (j + 1) / n;
+        const ax = x0 + (x1 - x0) * f, az = z0 + (z1 - z0) * f, bx = x0 + (x1 - x0) * g, bz = z0 + (z1 - z0) * g, ya = y0 + (y1 - y0) * f, yb = y0 + (y1 - y0) * g;
+        green.prism(ax, az, bx, bz, 0.95, ya + h * 0.85, yb + h * 0.85, ya, yb, dark);
+        green.prism(ax, az, bx, bz, 0.7, ya + h, yb + h, ya + h * 0.8, yb + h * 0.8, lit);
+      }
     } else if (k === "bollard") {
       for (let t = 0; t < L; t += 1.6) {
         const x = x0 + ((x1 - x0) * t) / L, z = z0 + ((z1 - z0) * t) / L, y = terrain.at(x, z);
@@ -528,8 +535,12 @@ export function* createStreet(data: StreetData, terrain: Terrain, quality: strin
       fidx.push(v, v + 1, v + 2, v, v + 2, v + 3);
     }
     run += L;
+    if (k === "hedge") {
+      if (L > 0.01) addHedge({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, tx: (x1 - x0) / L, tz: (z1 - z0) / L, hl: L / 2, hw: 0.47, y: (y0 + y1) / 2, top: h });
+      continue;
+    }
     // collider: thin AABB per piece (pieces are about 2 m, so diagonal ones stay small)
-    const t = k === "hedge" ? 0.45 : k === "wall" ? 0.25 : 0.08;
+    const t = k === "wall" ? 0.25 : 0.08;
     colliders.push({ minX: Math.min(x0, x1) - t, minY: Math.min(y0, y1) - 0.2, minZ: Math.min(z0, z1) - t, maxX: Math.max(x0, x1) + t, maxY: Math.max(y0, y1) + h, maxZ: Math.max(z0, z1) + t });
   }
   yield;
@@ -539,9 +550,14 @@ export function* createStreet(data: StreetData, terrain: Terrain, quality: strin
     mg.dispose();
     solid.push(ni);
   }
+  const hg = green.build();
+  if (hg) {
+    solid.push(limp(hg.toNonIndexed()));
+    hg.dispose();
+  }
 
   // --- merge ---
-  const mat = addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15 }), 0.6, "street");
+  const mat = bendMarked(addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15 }), 0.6, "street"), quality !== "low");
   const lensMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const disposables: { dispose(): void }[] = [mat, lensMat];
   const addMerged = (list: THREE.BufferGeometry[], mt: THREE.Material, name: string, shadow: boolean) => {

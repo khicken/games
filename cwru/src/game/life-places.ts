@@ -160,49 +160,6 @@ function mats() {
   return shared as { wood: THREE.MeshStandardMaterial; metal: THREE.MeshStandardMaterial; dark: THREE.MeshStandardMaterial };
 }
 
-// Club fair table: cloth-covered folding table + upright banner with the club name.
-export function buildClubTable(world: World, x: number, z: number, yaw: number, name: string, color: string): Built {
-  const g = new THREE.Group();
-  const y0 = world.heightAt(x, z);
-  g.position.set(x, y0, z);
-  g.rotation.y = yaw;
-  const m = mats();
-  const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
-  const top = new THREE.Mesh(boxAt(1.9, 0.76, 0.8, 0, 0.38, 0), cloth);
-  top.castShadow = top.receiveShadow = true;
-  g.add(top);
-  // banner on two poles behind the table (behind = +z local since the table faces -z)
-  const poles = new THREE.Mesh(mergeGeometries([boxAt(0.04, 2.2, 0.04, -0.85, 1.1, 0.55), boxAt(0.04, 2.2, 0.04, 0.85, 1.1, 0.55)])!, m.metal);
-  g.add(poles);
-  const tex = textTex([name, "SIGN UP!"], color, "#ffffff");
-  const bannerMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 });
-  const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.48), bannerMat);
-  banner.position.set(0, 1.9, 0.53);
-  const bBack = new THREE.Mesh(boxAt(1.82, 0.5, 0.02, 0, 1.9, 0.55), cloth);
-  g.add(bBack);
-  banner.rotation.y = Math.PI; // plane faces +z by default; visitors stand on the -z side
-  g.add(banner);
-  // flyers + a candy bowl
-  const flyers = new THREE.Mesh(mergeGeometries([boxAt(0.22, 0.01, 0.3, -0.5, 0.765, -0.1), boxAt(0.22, 0.01, 0.3, -0.2, 0.765, -0.05)])!, new THREE.MeshStandardMaterial({ color: "#f2f2ee" }));
-  g.add(flyers);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 0.08, 10), new THREE.MeshStandardMaterial({ color: "#e8c547", roughness: 0.5 }));
-  bowl.position.set(0.5, 0.8, -0.05);
-  g.add(bowl);
-  return {
-    group: g,
-    colliders: [colliderFor(x, y0, z, 1.9, 0.76, 0.8, yaw)],
-    dispose() {
-      g.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.geometry.dispose();
-          if (o.material !== m.metal) (o.material as THREE.Material).dispose();
-        }
-      });
-      tex.dispose();
-    },
-  };
-}
-
 // Open mic stage near Thwing: platform, mic stand, speakers, a sign, rows of chairs in front.
 export function buildStage(world: World, x: number, z: number, yaw: number): Built & { seats: { x: number; z: number; yaw: number }[]; mic: { x: number; z: number } } {
   const g = new THREE.Group();

@@ -1,5 +1,19 @@
 # CWRU building interiors: what they really look like, and what the game has
 
+## What works
+
+- **Walk every room with no player.** `node scripts/interior-audit.mjs http://localhost:PORT/cwru [name]` flood-fills all 1,337 rooms on their real colliders in about 90 s and lists corridors that end in a bare wall, doors that do nothing, drops, floor you see but can't reach, and gaps in the model. interior-test runs it. Its first run listed 1,317 rooms with a fault; fixing the five shared builders cleared all but nine.
+- **Fix the builder, not the building.** `woodDoor` and `lift` add a card reader and a "Locked" note by themselves. `corridorEnd()` puts a window and a bench where a corridor stops, unless a real door is there. `classHall` at 22 m or deeper ends in a commons across the back.
+- **Draw last what a side door may need** (`Builder.late`): side doors are placed after the plan, so a window drawn early can land on one.
+- A floor only meant to be looked at (a stage box, a flower bed) gets `offLimits()`, so the list stays at zero.
+
+## What failed
+
+- Testing rays against every step of a coarse 1 m walk: rays slipped past walls and 1,965 false "voids" came back. Step 0.3 m and test both cells at a corner.
+- Counting furniture as corridor walls, or calling 4.4 m a corridor: whole small rooms were listed. Only walls 2.4 m high count, 3.6 m apart at most.
+- A 1.6 m wide "room" beside a corridor (buildings whose door is near one end): its doorway opened on nothing. Under 4 m, the corridor takes the space.
+- Single-sided signs 6 cm apart show their backs from below; they need a solid board between.
+
 Written December 2026. "Photo" means seen in a photo or panorama, "written" means a page says so, "guess" means
 nobody checked. Coming in through the main door, **right is -x and left is +x** in the code.
 

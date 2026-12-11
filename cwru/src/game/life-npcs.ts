@@ -70,6 +70,7 @@ export interface Npc {
   updAcc: number;
   readonly tag: NpcTag;
   meta: string; // e.g. club name
+  near: number; // only there within this far (a club fair student has a baked twin beyond it)
 }
 
 // Deterministic look from a seed (own copy so life does not import avatar.ts).
@@ -185,7 +186,7 @@ export interface NpcSystem {
   readonly list: readonly Npc[];
   readonly spartie: Npc;
   readonly graphNodes: number;
-  addStation(role: NpcRole, x: number, z: number, yaw: number, opts?: { name?: string; major?: string; anim?: AnimState; held?: Held; meta?: string; seed?: number }): Npc;
+  addStation(role: NpcRole, x: number, z: number, yaw: number, opts?: { name?: string; major?: string; anim?: AnimState; held?: Held; meta?: string; seed?: number; near?: number }): Npc;
   pair(a: Npc, b: Npc): void;
   // walkers budget for the time of day; called each frame
   update(dt: number, px: number, pz: number, pyaw: number, hours: number): void;
@@ -296,6 +297,7 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
       disc: null, throwT: 0, throwTo: -1, chaseT: 0, cx: 0, cz: 0, updAcc: 0,
       tag: { key: `npc-${idx}`, pos: new THREE.Vector3(), name: "", bubble: null },
       meta: "",
+      near: VIS,
     };
     list.push(n);
     return n;
@@ -429,6 +431,7 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
 
   let inited = false;
   let spartieTx = 0, spartieTz = 0, spartieT = 0;
+  const bump = new THREE.Vector3();
   const tagOut: NpcTag[] = [];
 
   const sys: NpcSystem = {
@@ -449,6 +452,7 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
       n.baseHeld = n.held = opts.held ?? "none";
       n.avatar.setHeld(n.held);
       n.meta = opts.meta ?? "";
+      n.near = opts.near ?? VIS;
       n.active = true;
       return n;
     },
@@ -512,7 +516,7 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
           }
           continue;
         }
-        const far = dp > VIS;
+        const far = dp > n.near;
         if (far && n.role !== "walk" && n.role !== "spartie") {
           // stations do nothing out of sight
           if (n.visible) {
@@ -602,6 +606,13 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
             const s = Math.min(d, speed * dt);
             n.x += (dx / d) * s;
             n.z += (dz / d) * s;
+            // around the booths, not through them; stuck against one, he goes somewhere else
+            bump.set(n.x, n.y + 0.05, n.z);
+            if (world.collide(bump, 0.4, 1.7)) {
+              n.x = bump.x;
+              n.z = bump.z;
+              if (spartieT < -4) spartieTx = n.x, spartieTz = n.z;
+            }
             turnToward(n, Math.atan2(-dx, -dz), dt, 5);
             anim = "walk";
           } else if (spartieT <= 0) {

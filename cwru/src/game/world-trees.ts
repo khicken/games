@@ -17,11 +17,25 @@ import * as THREE from "three";
 import type { Tree, TreeSpecies } from "./contracts";
 import { addSnow, ENV } from "./render-env";
 import { DAY, foliage } from "./season";
+import { BEND, BEND_GLSL } from "./world-brush";
 import { rng, type Terrain } from "./world-geom";
 import { atlasTexture, cardHalfWidth, cellUV, impostorTexture, IMP, type CardSpec, type Cell, type TubeSpec } from "./world-trees-tex";
 
+/** A standing tree, for world-brush.ts: its shape (10 m reference), real placement and leaves today. */
+export interface TreeBody {
+  x: number;
+  z: number;
+  m: THREE.Matrix4;
+  sx: number;
+  sy: number;
+  dens: number; // share of its leaves on the tree
+  leaf: THREE.Color | null;
+  shape: { cards: CardSpec[]; tubes: TubeSpec[] };
+}
+
 export interface Trees {
   group: THREE.Group;
+  bodies: TreeBody[];
   update(focus: THREE.Vector3): void;
   dispose(): void;
 }
@@ -406,17 +420,19 @@ function pine(seed: number): Variant {
  * and leaves share a mesh. Alpha is boosted with mip level (fine twigs would fade out with distance otherwise) and
  * written as coverage, which the MSAA target turns into soft edges without sorting.
  */
-function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardMaterial {
+function treeMaterial(map: THREE.DataTexture, far: boolean, bends: boolean): THREE.MeshStandardMaterial {
   const mat = addSnow(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.95, envMapIntensity: 0.6, side: THREE.DoubleSide, alphaTest: 0.3, alphaToCoverage: true }), 0.8, "treecard");
   const prev = mat.onBeforeCompile;
   const key = mat.customProgramCacheKey();
   const sheet = map.userData as { sv: number; tv: number; top: number };
+  const [bu0, bv0, bu1, bv1] = cellUV("bark"), inBark = `(uv.x >= ${bu0.toFixed(5)} && uv.x <= ${bu1.toFixed(5)} && uv.y >= ${bv0.toFixed(5)} && uv.y <= ${bv1.toFixed(5)})`;
   const size = `vec2(${map.image.width}.0, ${map.image.height}.0)`;
   mat.onBeforeCompile = (sh, rr) => {
     prev.call(mat, sh, rr);
     sh.uniforms.uTime = ENV.time;
+    if (bends) Object.assign(sh.uniforms, BEND);
     let vs = sh.vertexShader
-      .replace("#include <common>", `#include <common>\nuniform float uTime;\nattribute vec3 aBark;\nattribute vec4 aLeafB;\nvarying vec3 vBark;${far ? "\nattribute vec4 aCell;\nvarying vec3 vLeafB;\nvarying vec3 vBareUv;" : "\nattribute float aCard;\nvarying float vLeft;"}`)
+      .replace("#include <common>", `#include <common>\nuniform float uTime;\nattribute vec3 aBark;\nattribute vec4 aLeafB;\nvarying vec3 vBark;${far ? "\nattribute vec4 aCell;\nvarying vec3 vLeafB;\nvarying vec3 vBareUv;" : "\nattribute float aCard;\nvarying float vLeft;"}${bends ? BEND_GLSL : ""}`)
       .replace("#include <color_vertex>", `#include <color_vertex>
   vBark = color.rgb * aBark;
   ${far ? "vLeafB = color.rgb * aLeafB.rgb;" : "vColor.rgb = color.rgb * mix(instanceColor.rgb, aLeafB.rgb, aCard < 0.0 ? 0.5 : fract(aCard * 7.31));\n  vLeft = aCard < 0.0 ? 1.0 : sqrt(aLeafB.w);"}`);
@@ -453,6 +469,19 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
     float w = sin(uTime * 1.3 + ip.x * 0.11 + ip.y * 0.07) + 0.4 * sin(uTime * 2.7 + ip.x * 0.3 + transformed.y);
     transformed.xz += vec2(0.8, 0.45) * w * k * k * 0.07;
     transformed.xz += k * 0.025 * sin(uTime * vec2(3.1, 3.7) + transformed.zx * 4.0 + ip);
+  }${
+    bends
+      ? `
+  {
+    // low twigs and boughs give way to whoever pushes through; the trunk stands, and wood bends less than twigs
+    mat3 im = mat3(instanceMatrix);
+    float flex = smoothstep(0.3, 1.5, length(transformed.xz) * length(im[0])) * (${inBark} ? 0.5 : 1.0);
+    if (flex > 0.0) {
+      vec3 off = bendBy((instanceMatrix * vec4(transformed, 1.0)).xyz) * flex;
+      transformed += (off * im) / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2]));
+    }
+  }`
+      : ""
   }`,
       );
     sh.vertexShader = vs;
@@ -498,7 +527,7 @@ ${
 }
   float leafK = smoothstep(0.25, 0.75, tx.g);
   diffuseColor.rgb *= tx.r * 1.275 * mix(vBark, leafCol, leafK);
-  diffuseColor.a = tx.a * (1.0 + lod * ${far ? "mix(0.16, 0.28, leafK)" : "0.28"});`,
+  ${far ? "" : "tx.a *= smoothstep(0.5, 2.4, length(vViewPosition)); // wood and twigs across the lens fade out\n  "}diffuseColor.a = tx.a * (1.0 + lod * ${far ? "mix(0.16, 0.28, leafK)" : "0.28"});`,
       )
       .replace("#include <color_fragment>", "")
       .replace("#include <alphatest_fragment>", `if (diffuseColor.a < ${far ? "mix(0.34, 0.16, leafK)" : "0.16"}) discard;\n  diffuseColor.a = smoothstep(0.1, mix(${far ? "0.8" : "0.75"}, 0.55, leafK), diffuseColor.a);`)
@@ -515,7 +544,7 @@ ${
       // crown normals are already chosen per card corner: do not flip them on back faces
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);\n  nonPerturbedNormal = normal;");
   };
-  mat.customProgramCacheKey = () => key + (far ? "far" : "near");
+  mat.customProgramCacheKey = () => key + (far ? "far" : "near") + bends;
   return mat;
 }
 
@@ -581,13 +610,14 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
   const atlas = atlasTexture();
   const imp = impostorTexture(pics);
   const hw = variants.map((_, i) => (imp.userData.hw as number[])[picLeaf[i] ?? picBare[i]]);
-  const nearMat = treeMaterial(atlas, false), farMat = treeMaterial(imp, true);
+  const nearMat = treeMaterial(atlas, false, quality !== "low"), farMat = treeMaterial(imp, true, false);
 
   // Per-instance transform + tints, precomputed once; rebuild() only filters by distance and copies.
   // m: the real tree; f: the impostor (unyawed, widened by its variant's half width)
   type Inst = { x: number; z: number; v: number; m: THREE.Matrix4; f: THREE.Matrix4; leaf: THREE.Color; leafB: THREE.Color; dens: number; bark: THREE.Color; n2: number };
   const lists: Inst[][] = variants.map(() => []);
   const all: Inst[] = [];
+  const bodies: TreeBody[] = [];
   const _q = new THREE.Quaternion(), _id = new THREE.Quaternion(), _p = V(0, 0, 0), _s = V(0, 0, 0), _y = V(0, 1, 0);
   for (let ti = 0; ti < trees.length; ti++) {
     const t = trees[ti], { sp, vi, f } = looks[ti], v = variants[vi];
@@ -615,6 +645,7 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
     inst.f.compose(_p, _id, _s.set(sx * hw[vi], sy, sx * hw[vi]));
     lists[vi].push(inst);
     all.push(inst);
+    bodies.push({ x: t.x, z: t.z, m: inst.m, sx, sy, dens: inst.dens, leaf: ever ? null : leaf, shape: v });
   }
 
   const meshes: { mesh: THREE.InstancedMesh; list: Inst[]; bark: THREE.InstancedBufferAttribute; leafB: THREE.InstancedBufferAttribute; cell: THREE.InstancedBufferAttribute | null }[] = [];
@@ -689,6 +720,7 @@ export function createTrees(trees: Tree[], terrain: Terrain, quality: string): T
 
   return {
     group,
+    bodies,
     update(focus) {
       if ((focus.x - lastX) ** 2 + (focus.z - lastZ) ** 2 < 25 * 25) return;
       lastX = focus.x;
