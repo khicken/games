@@ -1,12 +1,13 @@
 // Which quad building is built how (landmarks-quad-halls.ts does the walls). Facts and sources: memory/cwru-buildings-quad.md.
 import type { Building, XZ } from "./contracts";
 import { buildGeneric } from "./buildings";
-import { cap, type Kit } from "./buildings-kit";
+import { cap, walls, type Kit } from "./buildings-kit";
 import { clean, offset, polyColliders, positive } from "./buildings-shape";
 import { DOORS } from "./data/doors";
+import { landmarkDoor } from "./interiors-doors";
 import { fit } from "./landmarks-kit";
 import { hall, localX, localZ, nearest, windowWall, type Skin } from "./landmarks-quad-halls";
-import { doorLight, edgeNear, flatTop, panel, sameEdge, wallAt, win, type Hole, type Wall } from "./landmarks-quad-kit";
+import { doorLight, edgeNear, flatTop, glassFront, pane, panel, quadGlass, sameEdge, wallAt, win, type Hole, type Wall } from "./landmarks-quad-kit";
 
 const near = (w: Wall, p: XZ, q: XZ) => {
   const d = (a: XZ, c: XZ) => Math.hypot(a[0] - c[0], a[1] - c[1]);
@@ -86,7 +87,7 @@ const schmitt: Skin = { g: "buff", col: "#e6bd92", st: 4, y1: 1.4, bay: 0, w: 1,
 
 // Millis: long pale grey stone laboratory block.
 const millis: Skin = {
-  g: "ashlar", col: "#cfccc6", st: 4.2, y1: 1.5, bay: 5.6, w: 4, h: 1.9, cols: 3, rows: 2, frame: "#7f868a", sill: "#b9b6ae", cope: "#b4b0a7", pent: "#aeaca6", at: [42, -4],
+  g: "ashlar", col: "#c3beb4", st: 4.2, y1: 1.5, bay: 5.6, w: 4, h: 1.9, cols: 3, rows: 2, frame: "#7f868a", sill: "#b9b6ae", cope: "#b4b0a7", pent: "#aeaca6", at: [42, -4],
 };
 
 // Morley: dark brown brick with limestone window surrounds.
@@ -197,6 +198,59 @@ function rockefeller(k: Kit, b: Building) {
   for (const c of polyColliders(f.outer, undefined, f.lo - 1, top + rh * 0.6, 0.8)) k.colliders.push(c);
 }
 
+// Eldred Hall: rough tan sandstone gables, a blank orange-brown brick stage house toward Tomlinson, and along the quad
+// walk the theater lobby: dark glass under a steep red metal roof.
+function eldred(k: Kit, b: Building) {
+  const f = fit(k, b), lo = f.lo, q = k.world.heightAt(21.5, 18.5) + 0.12, BR = "#bd8c78", g = k.g.buff;
+  const stone = (poly: XZ[], height: number, rh: number) => buildGeneric(k, { ...b, poly, height, roof: "gable", roofHeight: rh, features: undefined, parts: undefined } as Building, "stone", { part: { lo, top: lo - 0.5, vBase: lo, uOff: 0, wallCol: "#f2dcc0", vs: 1 } });
+  stone([[17.3, 4.5], [24.8, 11.2], [34, 1], [26.5, -5.7]], 10, 4.2);
+  stone([[24.4, 9], [31.4, 15.3], [39, 6.9], [32, 0.6]], b.height, b.roofHeight ?? 5.7);
+  // stage house
+  const st = positive([[16.6, -19], [5.2, -6.4], [17.3, 4.5], [28, -4.4], [21.6, -9.2], [24.2, -12.1]] as XZ[]), top = lo + 13;
+  g.setCol(BR);
+  for (let i = 0; i < st.length; i++) { const w = wallAt(st[i], st[(i + 1) % st.length]); panel(g.setCol(BR), w.F, 0, w.L, lo - 0.5, top, 0, [], 0); }
+  flatTop(k, st, top, 0.5, "#8f8072", { g, col: BR });
+  for (const c of polyColliders(f.outer, undefined, lo - 1, top, 0.7)) k.colliders.push(c);
+  // chimney on the stone gable
+  k.g.stone.setCol("#e6cfa6").box(27.6, q, 12.6, 1.2, 17.5, 1.2, 0.73);
+  // lobby
+  const A: XZ = [14.6, 7.5], B: XZ = [25, 16.8], C: XZ = [28.6, 12.8], D: XZ = [17.3, 4.5], eave = q + 2.9, ridge = q + 5.9, fr = "#2f2b2c", roof = "#7d3a36";
+  cap(k.g.plain.setCol("#56504b"), positive([A, B, C, D]), undefined, q);
+  walls(k.g.ashlar.setCol("#a9a59c"), positive([A, B, C, D]), lo - 0.5, q + 0.25, 0, null);
+  const back = wallAt(D, C);
+  panel(k.g.stone.setCol("#86715a"), wallAt(C, D).F, 0, back.L, q, ridge, -0.1, [], 0);
+  const P = (p: XZ, y: number) => [p[0], y, p[1]] as [number, number, number];
+  for (const [a, c, isDoor] of [[A, B, true], [B, C, false], [D, A, false]] as [XZ, XZ, boolean][]) {
+    const ring = positive([A, B, C, D]), w = edgeNear(ring, a, c), F = w.F, n = Math.max(2, Math.round(w.L / 1.55));
+    const x = isDoor ? localX(w, [23.4, 15.4]) : -9;
+    if (isDoor) {
+      pane(k, F, 0, x - 1.1, q + 0.2, eave, 0);
+      pane(k, F, x + 1.1, w.L, q + 0.2, eave, 0);
+      glassFront(k, F, x - 1, q, 2.3, 0.05, [{ kind: "d", w: 1 }, { kind: "d", w: 1 }], fr, 0.08, k.g.plain);
+      pane(k, F, x - 1, x + 1, q + 2.3, eave, 0.05);
+      landmarkDoor(k, F, b, x, 0, q);
+      doorLight(k, F, x, q + 2.6, -0.8);
+    } else pane(k, F, 0, w.L, q + 0.2, eave, 0);
+    for (let i = 0; i <= n; i++) { const xx = (w.L * i) / n; if (Math.abs(xx - x) > 1) F.box(k.g.plain.setCol(fr), xx, q, 0, 0.1, eave - q, 0.14); }
+    for (const y of [eave - 0.3, ...(isDoor ? [] : [q + 0.1])]) F.box(k.g.plain.setCol(fr), w.L / 2, y, 0, w.L, 0.16, 0.16);
+  }
+  // shed roof with standing seams, glass in the two end triangles
+  const dir = (p: XZ, r: XZ, t: number): XZ => [p[0] + (r[0] - p[0]) * t, p[1] + (r[1] - p[1]) * t];
+  const A2 = dir(A, D, -0.12), B2 = dir(B, C, -0.12), nx = A2[0] - D[0], nz = A2[1] - D[1];
+  const a1 = dir(A2, B2, -0.04), b1 = dir(A2, B2, 1.04), c1 = dir(D, C, 1.04), d1 = dir(D, C, -0.0);
+  const ey = eave - 0.1;
+  for (const [dy, s] of [[0.12, 1], [0, -1]] as const) k.g.plain.setCol(roof, s > 0 ? 1 : 0.55).quadOut(P(a1, ey + dy), P(b1, ey + dy), P(c1, ridge + dy), P(d1, ridge + dy), nx * 0.5 * s, 3 * s, nz * 0.5 * s);
+  for (let i = 0; i <= 26; i++) {
+    const e0 = dir(a1, b1, i / 26), e1 = dir(d1, c1, i / 26);
+    const px = ((b1[0] - a1[0]) / 14) * 0.035, pz = ((b1[1] - a1[1]) / 14) * 0.035;
+   
+    k.g.plain.setCol(roof, 0.8).quadOut([e0[0] - px, ey + 0.17, e0[1] - pz], [e0[0] + px, ey + 0.17, e0[1] + pz], [e1[0] + px, ridge + 0.17, e1[1] + pz], [e1[0] - px, ridge + 0.17, e1[1] - pz], nx * 0.5, 3, nz * 0.5);
+  }
+  for (const [e, r] of [[A, D], [B, C]] as [XZ, XZ][]) quadGlass(k).triOut(P(e, eave), P(r, eave), P(r, ridge), 1, 0, 0);
+  const fw = edgeNear(positive([A, B, C, D]), A, B);
+  fw.F.box(k.g.seam.setCol("#b9b4b0"), fw.L / 2, ey - 0.12, -0.55, fw.L + 0.8, 0.2, 0.18);
+}
+
 // Tomlinson: the stepped stone centre over the quad doors.
 function tomlinson(k: Kit, b: Building) {
   buildGeneric(k, b);
@@ -280,6 +334,7 @@ export const QUAD_HALLS: Record<string, ((k: Kit, b: Building) => void) | undefi
   r13260119: (k, b) => hall(k, b, millis),
   w108526424: (k, b) => hall(k, b, morley),
   w108445643: (k, b) => hall(k, b, crawford),
+  w108526422: eldred,
   r20976252: kentHaleSmith,
   w108526425: rockefeller,
   w108445645: tomlinson,
