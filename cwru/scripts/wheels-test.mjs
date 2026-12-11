@@ -124,6 +124,7 @@ const map = await W(([BASES, LOW, HIGH]) => {
         for (const lz of [-f, b]) {
           const u = -(lz * cp + R * sp), wx = px + fx * u, wz = pz + fz * u;
           if (Math.abs(wx - x) > S / 2 - 0.4 || Math.abs(wz - z) > S / 2 - 0.4 || Math.abs(w.heightAt(wx, wz) - h) > 0.3 || Math.abs(w.floorAt(wx, wz, h - 0.15, 0.04) - w.heightAt(wx, wz)) > 0.01 || w.surfaceAt(wx, wz) === "water") continue;
+          if (at(wx, wz) - w.heightAt(wx, wz) > 0.6) { far++; continue; } // this wheel is under a bridge (seen from above: the deck)
           const g = window.wheelGap(at, wx, y + R * cp - lz * sp - R, wz, fx, fz, R);
           if (Number.isNaN(g)) continue;
           n++;
@@ -134,9 +135,18 @@ const map = await W(([BASES, LOW, HIGH]) => {
   };
   for (let x = B.minX + S / 2; x < B.maxX; x += S) for (let z = B.minZ + S / 2; z < B.maxZ; z += S) tile(x, z);
   bad.sort((a, b) => Math.abs(b[2]) - Math.abs(a[2]));
-  return { n, far, nb: bad.length, low: bad.filter((b) => b[2] < 0).length, worst: bad.slice(0, 8), some: bad.filter((_, i) => i % Math.ceil(bad.length / 12) === 0) };
+  // where they are: 20 m cells with the most
+  const cells = new Map();
+  for (const [x, z, g] of bad) {
+    const k = `${Math.round(x / 20) * 20},${Math.round(z / 20) * 20}`, e = cells.get(k) ?? [0, 0];
+    e[0]++;
+    e[1] = Math.min(e[1], g);
+    cells.set(k, e);
+  }
+  const where = [...cells].sort((a, b) => b[1][0] - a[1][0]).slice(0, 12).map(([k, [m, g]]) => `(${k}) ${m}x ${g}cm`);
+  return { n, far, nb: bad.length, low: bad.filter((b) => b[2] < 0).length, worst: bad.slice(0, 8), where };
 }, [BASES, LOW, HIGH]);
-console.log("      worst " + JSON.stringify(map.worst) + "\n      some  " + JSON.stringify(map.some));
+console.log("      worst [x, z, cm over the ground, kind, surface] " + JSON.stringify(map.worst) + "\n      most (x,z) count, deepest: " + map.where.join("; "));
 check("both wheels on the drawn ground everywhere (99.8 %)", map.n > 100000 && map.nb / map.n < 0.002, `${map.n} wheels, ${map.nb} off (${map.low} of them in the ground), ${map.far} spots under bridges left out`);
 
 // ---- riding ----

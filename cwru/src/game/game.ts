@@ -1105,7 +1105,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         const dx = bh.near.x - ps.x, dz = bh.near.z - ps.z;
         let b = Math.atan2(-dx, -dz) - cam.yaw;
         b = Math.atan2(Math.sin(b), Math.cos(b));
-        near = { kind: bh.near.kind, name: bh.near.name, dist: bh.near.dist, free: bh.near.free, bearing: b };
+        near = { kind: bh.near.kind, name: bh.near.name, dist: bh.near.dist, free: bh.near.free, other: bh.near.other, bearing: b };
       }
       // one-time tip, once they have had a moment to look around
       if (!rideTipDone && !interiors.inside && performance.now() - startedAt > RIDE_TIP_MS) {

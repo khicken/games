@@ -255,6 +255,16 @@ function RidePick({ pick, game, device }: { pick: "bike" | "skate"; game: Game; 
   );
 }
 
+/** "Bike rack · 16 m · 6 bikes · 2 scooters": what is really there (scooters park beside the bike racks). */
+function rideNear(n: { kind: "bike" | "scooter"; dist: number; free: number; other: number }): string {
+  const count = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;
+  const [b, sc] = n.kind === "bike" ? [n.free, n.other] : [n.other, n.free];
+  const parts = [n.kind === "bike" || b > 0 ? "Bike rack" : "Scooter parking", fmtM(n.dist)];
+  if (b > 0) parts.push(count(b, "bike"));
+  if (sc > 0) parts.push(count(sc, "scooter"));
+  return parts.join(" · ");
+}
+
 export function Activities({ hud, game }: { hud: HudState; game: Game }) {
   const a = hud.act;
   if (!a) return null;
@@ -297,15 +307,15 @@ export function Activities({ hud, game }: { hud: HudState; game: Game }) {
       {!a.bike.riding && a.bike.near && a.bike.near.dist > 3.5 && (
         <div
           data-ride-near={a.bike.near.kind}
-          style={{ position: "absolute", bottom: hud.prompt ? "10rem" : "7.5rem", left: "50%", transform: "translateX(-50%)", ...glass, borderRadius: "999px", padding: ".3rem .9rem .3rem .45rem", display: "flex", alignItems: "center", gap: ".55rem", whiteSpace: "nowrap", borderColor: a.bike.near.kind === "scooter" ? "rgba(98,216,46,.75)" : "rgba(166,210,230,.6)" }}
+          style={{ position: "absolute", bottom: hud.prompt ? "10rem" : "7.5rem", left: "50%", transform: "translateX(-50%)", ...glass, borderRadius: "999px", padding: ".3rem .9rem .3rem .45rem", display: "flex", alignItems: "center", gap: ".55rem", whiteSpace: "nowrap", borderColor: a.bike.near.kind === "scooter" ? "rgba(28,138,214,.75)" : "rgba(166,210,230,.6)" }}
         >
-          <span style={{ display: "grid", placeItems: "center", width: "1.5rem", height: "1.5rem", borderRadius: "999px", background: a.bike.near.kind === "scooter" ? "#62d82e" : FORCE, color: "#fff" }}>
+          <span style={{ display: "grid", placeItems: "center", width: "1.5rem", height: "1.5rem", borderRadius: "999px", background: a.bike.near.kind === "scooter" ? "#1c8ad6" : FORCE, color: "#fff" }}>
             <span style={{ transform: "scale(.7)", display: "grid" }}>
               <Arrow bearing={a.bike.near.bearing} />
             </span>
           </span>
           <span style={{ ...lbl, fontSize: ".79rem" }}>
-            {a.bike.near.kind === "scooter" ? "Scooter dock" : "Bike rack"} · {fmtM(a.bike.near.dist)} · {a.bike.near.free} ready
+            {rideNear(a.bike.near)}
           </span>
         </div>
       )}

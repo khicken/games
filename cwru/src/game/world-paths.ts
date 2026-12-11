@@ -190,7 +190,13 @@ class RibbonBuilder {
   }
   /** Flat quad strip pieces (dashes, stripes): explicit corners, draped. */
   quad(a: XZ, b: XZ, c: XZ, d: XZ, lift: number, onGround: boolean) {
-    if (onGround) return this.drape.add([a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]], lift);
+    const i0 = this.idx.length;
+    if (onGround) {
+      this.drape.add([a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]], lift);
+      // (paint is part of what wheels and feet stand on: world.heightAt)
+      for (let k = i0; k < this.idx.length; k++) this.laid.push(this.idx[k]);
+      return;
+    }
     const base = this.pos.length / 3, idxStart = this.idx.length;
     for (const p of [a, b, c, d]) {
       this.pos.push(p[0], this.terrain.at(p[0], p[1]) + lift, p[1]);
