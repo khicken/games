@@ -15,7 +15,7 @@ import { buildSouth2 } from "./landmarks-south2";
 import { NORTH2 } from "./landmarks-north2";
 import { QUAD_HALLS } from "./landmarks-quad-list";
 import { finishQuadGlass } from "./landmarks-quad-kit";
-import { buildingDoors, landmarkDoors } from "./doors";
+import { buildingDoors, drawnDoors, landmarkDoors, settleDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { addLampLight, bakeLampMap } from "./render-lamps";
 
@@ -381,6 +381,8 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   }
   finishQuadGlass(kit);
 
+  settleDoors(kit);
+  if (process.env.NODE_ENV !== "production") (world as unknown as { drawnDoors?: unknown }).drawnDoors = drawnDoors(kit);
   setWallGround(null);
   yield;
   yield* bakeNightLight(kit, world);
