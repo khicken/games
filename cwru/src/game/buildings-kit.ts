@@ -7,10 +7,11 @@ import { NORTH_FACADES, NORTH_SOLID } from "./buildings-tex-north";
 import { glassFacade, glassPanel } from "./buildings-glass";
 import { ENV } from "./render-env";
 import { ashlarTex, FACADE_DEPTH, facadeTex, wallDetail, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
+import { shingleTex } from "./north2-tex";
 
-export type MatKey = FacadeKind | "ashlar" | "plain" | "roofFlat" | "slate" | "seam" | "steel" | "window" | "dark";
+export type MatKey = FacadeKind | "ashlar" | "plain" | "roofFlat" | "slate" | "seam" | "steel" | "window" | "dark" | "shingle";
 export const FACADES: FacadeKind[] = ["brick", "dorm", "stone", "modern", "glass", "concrete", "house", "garage", "gothic", "georgian", "midcentury", "buff", "limestone", "modbrick", "greystone", ...NORTH_FACADES];
-export const MAT_KEYS: MatKey[] = [...FACADES, "ashlar", "plain", "roofFlat", "slate", "seam", "steel", "window", "dark"];
+export const MAT_KEYS: MatKey[] = [...FACADES, "ashlar", "plain", "roofFlat", "slate", "seam", "steel", "window", "dark", "shingle"];
 
 export interface Kit {
   g: Record<MatKey, Geo>;
@@ -281,6 +282,8 @@ export function makeMats(): Mats {
   m.seam = new THREE.MeshStandardMaterial({ map: seamTex(), vertexColors: true, roughness: 0.55, metalness: 0.2 });
   // Stainless steel without an env map: the shine is baked into vertex colors (see steelColor), plus a tight highlight.
   m.steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.12, side: THREE.DoubleSide });
+  // Peter B. Lewis: real metal, so it mirrors the sky (north2-pbl.ts).
+  m.shingle = new THREE.MeshStandardMaterial({ map: shingleTex(), vertexColors: true, roughness: 0.34, metalness: 0.82, side: THREE.DoubleSide });
   // Night-lit dark panels (lobby glass, lit signage backs).
   m.dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1, emissive: 0xffd9a0, emissiveIntensity: 0 });
   for (const k of MAT_KEYS) patchSnow(m[k], (FACADES as string[]).includes(k) ? facadeTex(k as FacadeKind) : undefined);

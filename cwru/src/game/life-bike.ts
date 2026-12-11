@@ -260,7 +260,8 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
   let brakeCd = 0, bellCd = 0;
   let rackCd = 0, eBuf = 0;
   let wasBraking = false;
-  let justOff = false; // just got off it and still next to it: anything else in reach gets E first
+  let justOff = false; // just got off it and have not moved or turned yet: anything else in reach gets E first
+  let offPX = 0, offPZ = 0, offYaw = 0;
   const probe = new THREE.Vector3();
   // Ground under a vehicle near the player: the floor at about the player's height (a terrace, a plaza, steps), not
   // the terrain under it, so a bike that rolls up to you on a raised floor stands on it.
@@ -366,6 +367,9 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
     by = world.heightAt(bx, bz) > by - 0.3 ? Math.max(world.heightAt(bx, bz), Math.min(by, world.floorAt(bx, bz, by + 0.2, 0.3))) : by;
     mode = "parked";
     justOff = true;
+    offPX = player.state.x;
+    offPZ = player.state.z;
+    offYaw = player.state.yaw;
     farT = 0;
     idleT = 0;
     if (!fallen) ev.push({ t: "bike", kind: "dismount", x: bx, z: bz, veh: kind ?? "bike" });
@@ -518,7 +522,7 @@ export function createBikes(scene: THREE.Scene, world: World, player: PlayerX): 
       // thrown off (crash, knocked by a snowball or a jab): it falls over where it was
       if (mode === "ridden" && !player.riding) getOff(true);
 
-      if (justOff && (mode !== "parked" || Math.hypot(bx - P.x, bz - P.z) > MOUNT_R)) justOff = false;
+      if (justOff && (mode !== "parked" || Math.hypot(offPX - P.x, offPZ - P.z) > 0.8 || Math.cos(offYaw - P.yaw) < 0.4)) justOff = false;
       if (input.interact && !blocked && rackCd > 0 && (mode === "ridden" || rackAction())) {
         input.interact = false; // a double tap right after a take / dock: ignore, do not undo it or hop off
       } else if (input.interact && !blocked) {
