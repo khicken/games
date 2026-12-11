@@ -17,8 +17,9 @@
   --color-green: #61a530;
   --color-glass: rgb(9 20 58 / 0.62);
   --color-line: rgb(255 255 255 / 0.14);
-  --font-sans: var(--font-sans), "Open Sans", Arial, sans-serif;
-  --font-display: var(--font-display), "Source Serif 4", Georgia, serif;
+  --font-sans: var(--f-ui), Arial, sans-serif;
+  --font-display: var(--f-head), Georgia, serif;
+  --font-block: var(--f-block), Georgia, serif;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -177,22 +178,22 @@ textarea {
   -webkit-appearance: none;
   width: 1.15rem;
   height: 1.15rem;
-  border-radius: 50%;
-  background: #fff;
+  border-radius: 0.15rem 0.45rem 0.15rem 0.15rem;
+  background: #003071;
   box-shadow: 0 0.15rem 0.5rem rgb(0 0 0 / 0.35);
 }
 .cwru-range::-moz-range-thumb {
   width: 1.15rem;
   height: 1.15rem;
   border: 0;
-  border-radius: 50%;
-  background: #fff;
+  border-radius: 0.15rem;
+  background: #003071;
 }
 
 /* ---------- scrollbars ---------- */
 .cwru-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+  scrollbar-color: rgb(120 140 180 / 0.6) transparent;
 }
 
 /* Text on top of the 3D world needs a backing shadow for contrast. */
@@ -201,103 +202,132 @@ textarea {
 }
 
 /* =============================================================================================
-   Calm UI system (v2): frosted CWRU-blue glass, thin letter-spaced uppercase labels.
+   The look of case.edu (v3): solid white cards with one big rounded corner, bands that run from Force Blue to
+   navy with a fine grain, sentence-case labels, and a thin sunrise gradient as the only accent.
    ============================================================================================= */
 
-/* Frosted glass panel. Light enough to see the world through, dark enough for white text. */
-.glass {
-  background: linear-gradient(180deg, rgb(20 40 96 / 0.44), rgb(9 20 58 / 0.56));
-  border: 1px solid rgb(255 255 255 / 0.13);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.1),
-    0 1.2rem 3rem rgb(4 10 32 / 0.28);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .22 -.03'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* White card. Inside it "white" means CWRU ink, so the same text-white/70 classes read on paper and on the world. */
+.glass,
+.glass-soft {
+  --color-white: #0a2a63;
+  --color-sky: #2359ef;
+  --color-orange: #c2500f;
+  color: #0a2a63;
+  background-image: linear-gradient(#fff, #fff);
+  box-shadow: 0 0.6rem 2rem rgb(9 20 58 / 0.28);
 }
 .glass-soft {
-  background: rgb(9 20 58 / 0.34);
-  border: 1px solid rgb(255 255 255 / 0.11);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 0.25rem 0.9rem rgb(9 20 58 / 0.25);
+}
+.glass-soft:hover {
+  background-image: linear-gradient(#e9eefb, #e9eefb);
 }
 
-/* Small caps label: the voice of the whole UI. CWRU brand labels are uppercase bold sans. */
+/* Force Blue to navy, with grain: the header of every case.edu page. */
+.band {
+  --color-white: #fff;
+  --color-sky: #a6d2e6;
+  --color-orange: #ff9239;
+  color: #fff;
+  background:
+    var(--grain),
+    linear-gradient(100deg, #2359ef, #003071 46%, #09143a);
+}
+/* Sunrise: the accent gradient from the home page. */
+.dawn {
+  background: linear-gradient(90deg, #2359ef, #692c95 45%, #d63d1f 78%, #ff9239);
+}
+.dawn-sky {
+  background:
+    var(--grain),
+    radial-gradient(ellipse 85% 70% at 50% 112%, #ff9239, #d63d1f 18%, #692c95 38%, #2359ef 62%, transparent 92%),
+    linear-gradient(#09143a, #003071);
+}
+.text-force-grad {
+  color: transparent;
+  background: linear-gradient(95deg, #58a6ff, #cfe6ff 45%, #fff 75%);
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+
+/* Spartan edge: the slanted header bar on the athletics site, with its gray stripe. */
+.slant {
+  filter: drop-shadow(0 0.3rem 0.7rem rgb(9 20 58 / 0.35));
+}
+.slant > * {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1.1rem) 100%, 1.1rem 100%);
+}
+
 .lbl {
-  font-family: var(--font-sans), "Open Sans", Arial, sans-serif;
-  font-weight: 700;
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  line-height: 1.2;
-}
-.lbl-thin {
-  font-family: var(--font-sans), "Open Sans", Arial, sans-serif;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.25;
 }
 
-/* Text sitting straight on the 3D world: a soft halo, no box. */
+/* Text sitting straight on the 3D world. */
 .on-world {
   text-shadow:
-    0 0 0.6rem rgb(9 20 58 / 0.55),
-    0 0.06rem 0.18rem rgb(9 20 58 / 0.6);
+    0 0 0.7rem rgb(9 20 58 / 0.75),
+    0 0.06rem 0.2rem rgb(9 20 58 / 0.8);
 }
 
-/* Quiet text button (title menu, pause menu). */
-.tbtn {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6em;
-  cursor: pointer;
-  border-radius: 999rem;
-  border: 1px solid transparent;
-  color: rgb(255 255 255 / 0.86);
-  transition:
-    background 0.25s var(--ease-out),
-    border-color 0.25s var(--ease-out),
-    color 0.2s,
-    letter-spacing 0.35s var(--ease-out);
-}
-.tbtn:hover,
-.tbtn:focus-visible {
-  color: #fff;
-  background: rgb(255 255 255 / 0.07);
-  border-color: rgb(255 255 255 / 0.16);
-  outline: none;
-}
-.tbtn[data-primary="1"] {
-  color: #fff;
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(166 210 230 / 0.08));
-  border-color: rgb(255 255 255 / 0.32);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.18),
-    0 0.6rem 2rem rgb(0 48 113 / 0.35);
-}
-.tbtn[data-primary="1"]:hover {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.24), rgb(166 210 230 / 0.14));
-  border-color: rgb(255 255 255 / 0.5);
-}
-
-/* Keycap in the calm style: a thin outlined box. */
 .kcap {
   display: inline-grid;
   place-items: center;
-  min-width: 1.6em;
-  height: 1.6em;
+  min-width: 1.65em;
+  height: 1.65em;
   padding: 0 0.42em;
-  border-radius: 0.35em;
-  border: 1px solid rgb(255 255 255 / 0.45);
-  background: rgb(9 20 58 / 0.25);
-  font-family: var(--font-sans), "Open Sans", Arial, sans-serif;
+  border-radius: 0.2em 0.5em 0.2em 0.2em;
+  background: #fff;
+  box-shadow: 0 0.1em 0 #a6d2e6;
+  font-family: var(--font-sans);
   font-weight: 700;
-  font-size: 0.86em;
-  letter-spacing: 0.04em;
+  font-size: 0.95em;
   line-height: 1;
+  color: #003071;
+  text-shadow: none;
+}
+.glass .kcap,
+.glass-soft .kcap {
+  background: #003071;
+  box-shadow: none;
   color: #fff;
-  text-transform: none;
+}
+.band .kcap {
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
+
+@keyframes cwru-banner {
+  0% {
+    transform: translateY(-105%);
+  }
+  12% {
+    transform: translateY(0) rotate(1.2deg);
+  }
+  20% {
+    transform: rotate(-0.7deg);
+  }
+  28%,
+  86% {
+    transform: none;
+  }
+  100% {
+    transform: translateY(-105%);
+  }
+}
+@keyframes cwru-load {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
 }
 
 /* Round swatch (wardrobe). */
@@ -316,7 +346,7 @@ textarea {
   position: absolute;
   inset: -0.26rem;
   border-radius: 50%;
-  border: 1.5px solid #fff;
+  border: 2px solid #2359ef;
 }
 
 /* Slow fades for cinematic UI. */

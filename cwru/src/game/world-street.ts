@@ -5,6 +5,7 @@
 // Draw calls: one vertex-coloured static mesh (everything solid), one unlit mesh (signal lenses, phone beacons, clock
 // faces), one atlas mesh (every sign, banner and blade), one alpha-tested fence mesh, and two instanced car meshes.
 
+import { campusFace } from "./type";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Collider } from "./contracts";
@@ -67,7 +68,7 @@ class Atlas {
 
 function fitText(g: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, size: number, font: string, weight = "600") {
   // CSS font shorthand: weight before size, or the whole string is rejected
-  g.font = `${weight} ${size}px ${font}`;
+  g.font = `${weight} ${size}px ${(font = campusFace(font))}`;
   const w = g.measureText(text).width;
   if (w > maxW) g.font = `${weight} ${(size * maxW) / w}px ${font}`;
   g.fillText(text, x, y);

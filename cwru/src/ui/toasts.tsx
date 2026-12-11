@@ -68,14 +68,20 @@ export function Toasts({ level, title }: { level: number; title: string }) {
       <div className="pointer-events-none absolute top-[max(5.4rem,calc(env(safe-area-inset-top)+4.6rem))] left-1/2 z-30 flex w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 flex-col items-center gap-[.5rem]">
         {list.map((t) =>
           t.kind === "quest" ? (
-            <div key={t.id} className="glass flex flex-col items-center rounded-[1rem] px-[1.6rem] py-[.8rem] text-center" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
-              <div className="lbl flex items-center gap-[.5rem] text-[.56rem] text-orange">
-                <ICheck className="text-[.8rem]" /> Quest complete · {t.sub}
+            <div key={t.id} className="glass overflow-hidden rounded-tr-[1.9rem]" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
+              <div className="dawn h-[.35rem]" />
+              <div className="flex max-w-full items-center gap-[1.4rem] py-[.8rem] pr-[1.8rem] pl-[1.2rem]">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-[.4rem] text-[.95rem] font-semibold text-sky">
+                    <ICheck /> Quest complete
+                  </div>
+                  <div className="truncate font-display text-[1.6rem] leading-[1.15] text-white">{t.text}</div>
+                </div>
+                <div className="font-block shrink-0 text-[1.5rem] font-extrabold text-white">{t.sub}</div>
               </div>
-              <div className="mt-[.35rem] max-w-full truncate font-display text-[1.05rem] leading-tight font-normal tracking-[.08em]">{t.text}</div>
             </div>
           ) : (
-            <div key={t.id} className="glass-soft flex max-w-full items-center gap-[.6rem] rounded-full px-[1.1rem] py-[.45rem] text-[.8rem] font-light" style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
+            <div key={t.id} className="glass-soft flex max-w-full items-center gap-[.6rem] rounded-tr-[1rem] px-[1.1rem] py-[.5rem] text-[1rem] font-medium " style={{ animation: `cwru-toast ${t.ms}ms var(--ease-out) both` }}>
               {t.icon && isEmoji(t.icon) ? <span className="shrink-0 text-[1em] leading-none">{t.icon}</span> : t.icon === "coin" ? <ICoin className="shrink-0 text-orange" /> : <IStar className="shrink-0 text-sky" />}
               <span className="truncate">{t.text}</span>
             </div>
@@ -87,20 +93,18 @@ export function Toasts({ level, title }: { level: number; title: string }) {
   );
 }
 
-// Level up: calm but unmistakable. A thin ring opens, the level number arrives in wide thin type, a line sweeps.
+// Level up: a championship banner, like the ones in Veale, drops in from the top of the screen.
 function LevelUp({ level, title }: { level: number; title: string }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[30%] z-30 grid place-items-center">
-      <div className="relative grid place-items-center" style={{ animation: "cwru-burst 3.8s var(--ease-out) both" }}>
-        <div className="absolute h-[14rem] w-[14rem] rounded-full border border-sky/40" style={{ animation: "cwru-ring 1.6s var(--ease-out) both" }} />
-        <div className="absolute h-[14rem] w-[14rem] rounded-full bg-[radial-gradient(circle,rgb(35_89_239/.35),transparent_65%)]" />
-        <div className="on-world relative flex flex-col items-center">
-          <div className="lbl text-[.62rem] text-sky">Level up</div>
-          <div className="mt-[.4rem] font-display text-[4.2rem] leading-none font-normal tracking-[.01em] text-white" style={{ marginRight: "-.2em" }}>
-            {level}
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center">
+      <div className="relative w-[13rem] origin-top" style={{ animation: "cwru-banner 3.8s var(--ease-out) both" }}>
+        <div className="p-[.35rem] pb-0" style={{ clipPath: "polygon(0 0,100% 0,100% 100%,50% calc(100% - 2.4rem),0 100%)", background: "#c9ced8" }}>
+          <div className="band flex flex-col items-center px-[1rem] pt-[1.6rem] pb-[3.6rem] text-center" style={{ clipPath: "polygon(0 0,100% 0,100% calc(100% - .5rem),50% calc(100% - 2.9rem),0 calc(100% - .5rem))" }}>
+            <div className="font-block text-[1.5rem] leading-none font-extrabold text-white">LEVEL UP</div>
+            <div className="font-block text-[7rem] leading-[.95] font-extrabold text-white">{level}</div>
+            <div className="dawn mt-[.3rem] h-[.3rem] w-[5rem]" />
+            <div className={cx("mt-[.7rem] text-[1.15rem] leading-[1.15] font-bold text-white")}>{title}</div>
           </div>
-          <div className="mt-[.7rem] h-px w-[10rem] origin-center bg-[linear-gradient(90deg,transparent,#fff,transparent)]" style={{ animation: "cwru-sweep 1s .3s var(--ease-out) both" }} />
-          <div className={cx("lbl mt-[.7rem] text-[.66rem] text-white/90")}>{title}</div>
         </div>
       </div>
     </div>

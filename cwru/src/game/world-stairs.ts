@@ -7,6 +7,7 @@
 // The tread tops are walkable ground: world.heightAt reads at() (nearest flight centre line, so the arms of a
 // switchback never mix), and riders are stopped by on().
 
+import { face } from "./type";
 import * as THREE from "three";
 import type { CampusData, XZ } from "./contracts";
 import { addSnow } from "./render-env";
@@ -476,10 +477,10 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       g.fillStyle = "#ffffff";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.font = "bold 50px Georgia, serif";
+      g.font = `bold 50px ${face("head")}`;
       g.fillText(s.text, 256, y0 + (s.sub ? 52 : 64), 470);
       if (s.sub) {
-        g.font = "24px Georgia, serif";
+        g.font = `24px ${face("head")}`;
         g.fillStyle = "#c8d6e2";
         g.fillText(s.sub, 256, y0 + 96, 470);
       }

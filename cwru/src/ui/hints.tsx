@@ -76,7 +76,7 @@ export function HintBar({ device, hidden }: { device: Device; hidden?: boolean }
   const list = HINTS.filter((h) => !seen(h.id)).slice(0, MAX_SHOWN);
   if (!list.length) return null;
   return (
-    <div className={cx("lbl on-world pointer-events-none flex items-center gap-[1.6rem] text-[.56rem] text-white/70 transition-opacity duration-[1500ms]", late ? "opacity-0" : "opacity-100")}>
+    <div className={cx("lbl on-world pointer-events-none flex items-center gap-[1.6rem] text-[.98rem] text-white transition-opacity duration-[1500ms]", late ? "opacity-0" : "opacity-100")}>
       {list.map((h) => (
         <div key={h.id} className={cx("flex items-center gap-[.55rem] whitespace-nowrap transition-all duration-700", fading[h.id] ? "opacity-0" : "opacity-100")}>
           {h.keys.map((k) => (
@@ -114,7 +114,7 @@ export function ControlsList({ device, cols = 2 }: { device: Device; cols?: 1 | 
   return (
     <div className={cx("grid gap-y-[.15rem]", cols === 2 && "sm:grid-cols-2 sm:gap-x-[1.4rem]")}>
       {ROWS.map((r) => (
-        <div key={r.label} className="flex items-center gap-[.8rem] py-[.38rem] text-[.82rem] font-light">
+        <div key={r.label} className="flex items-center gap-[.8rem] py-[.38rem] text-[.82rem] ">
           <span className="flex min-w-[4rem] gap-[.25rem]">
             {r.k.map((k) => (
               <Key key={k} k={k} device={device} className="text-[.8rem]" />
@@ -135,7 +135,7 @@ export function ShowTipsAgain({ onDone }: { onDone?: () => void }) {
         resetSeen();
         onDone?.();
       }}
-      className="lbl cursor-pointer text-[.56rem] text-sky/80 hover:text-white"
+      className="lbl cursor-pointer text-[.77rem] text-sky/80 hover:text-white"
     >
       Show tips again
     </button>
@@ -148,7 +148,7 @@ export function ControlsSheet({ device, onClose }: { device: Device; onClose: ()
       <div className="px-[1.5rem] py-[.6rem]">
         <ControlsList device={device} />
       </div>
-      <div className="lbl flex items-center justify-between border-t border-white/10 px-[1.5rem] py-[1rem] text-[.56rem] text-white/45">
+      <div className="lbl flex items-center justify-between border-t border-white/10 px-[1.5rem] py-[1rem] text-[.77rem] text-white/45">
         Gamepad and touch work too
         <ShowTipsAgain onDone={onClose} />
       </div>

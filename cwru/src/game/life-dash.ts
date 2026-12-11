@@ -5,6 +5,7 @@
 // the fastest thing you rode at any point: bike > scooter > skateboard > foot), saved in localStorage.
 // A finish is broadcast as a system chat line.
 
+import { face } from "./type";
 import * as THREE from "three";
 import type { DashCheck, DashMode, GameEvent, InputState, Vehicle, World } from "./contracts";
 import { anchorNear, findZone } from "./life-places";
@@ -129,9 +130,9 @@ function createSign() {
   g.fillStyle = "#ffffff";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.font = "800 64px system-ui, sans-serif";
+  g.font = `800 70px ${face("block")}`;
   g.fillText("SPARTAN DASH", 256, 62);
-  g.font = "700 22px system-ui, sans-serif";
+  g.font = `700 24px ${face("ui")}`;
   g.fillText("6 CHECKPOINTS · CASE QUAD TO PBL", 256, 144);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

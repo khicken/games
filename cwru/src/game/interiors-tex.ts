@@ -1,5 +1,6 @@
 // Interior materials: canvas textures drawn once (module cache), unlit MeshBasicMaterials with baked vertex light.
 // Tiling textures repeat per meter of uv; "panel" textures (boards, art, windows, signs) take explicit 0..1 uvs.
+import { campusFace, face } from "./type";
 import * as THREE from "three";
 
 export type IMat = "wood" | "carpet" | "tile" | "marble" | "court" | "plaster" | "ceiling" | "furn" | "fabric" | "books" | "panel" | "window" | "light" | "metal";
@@ -232,7 +233,7 @@ const DRAW: Partial<Record<IMat, Draw>> = {
       g.fillStyle = "#24392e";
       g.fillRect(x, y, w, w);
       g.fillStyle = "rgba(240,240,230,0.85)";
-      g.font = `${w * 0.09}px Georgia, serif`;
+      g.font = `${w * 0.09}px ${face("head")}`;
       g.fillText("∇·E = ρ/ε₀", x + w * 0.1, y + w * 0.25);
       g.fillText("F = ma", x + w * 0.12, y + w * 0.45);
       g.fillText("∫ f(x) dx", x + w * 0.5, y + w * 0.62);
@@ -245,9 +246,9 @@ const DRAW: Partial<Record<IMat, Draw>> = {
       g.fillStyle = "#0a304e";
       g.fillRect(x, y, w, w);
       g.fillStyle = "#ffffff";
-      g.font = `bold ${w * 0.1}px Helvetica, Arial, sans-serif`;
+      g.font = `bold ${w * 0.1}px ${face("ui")}`;
       g.fillText("Lecture 12", x + w * 0.08, y + w * 0.2);
-      g.font = `${w * 0.06}px Helvetica, Arial, sans-serif`;
+      g.font = `${w * 0.06}px ${face("ui")}`;
       g.fillText("Thermodynamics, part II", x + w * 0.08, y + w * 0.32);
       g.fillStyle = "#a6d2e6";
       for (let k = 0; k < 4; k++) g.fillRect(x + w * 0.1, y + w * (0.45 + k * 0.1), w * (0.4 + r() * 0.4), w * 0.035);
@@ -258,7 +259,7 @@ const DRAW: Partial<Record<IMat, Draw>> = {
       g.lineTo(x + w * 0.95, y + w * 0.9);
       g.fill();
       g.fillStyle = "#ffffff";
-      g.font = `bold ${w * 0.05}px Helvetica, Arial, sans-serif`;
+      g.font = `bold ${w * 0.05}px ${face("ui")}`;
       g.fillText("CASE WESTERN RESERVE", x + w * 0.08, y + w * 0.95);
     });
     cell(3, (x, y, w) => {
@@ -268,9 +269,9 @@ const DRAW: Partial<Record<IMat, Draw>> = {
       g.fillStyle = gr;
       g.fillRect(x, y, w, w);
       g.fillStyle = "#f2f2f2";
-      g.font = `bold ${w * 0.1}px Helvetica, Arial, sans-serif`;
+      g.font = `bold ${w * 0.1}px ${face("ui")}`;
       g.fillText("SPARTANS", x + w * 0.12, y + w * 0.45);
-      g.font = `${w * 0.06}px Helvetica, Arial, sans-serif`;
+      g.font = `${w * 0.06}px ${face("ui")}`;
       g.fillText("vs. Carnegie Mellon  7 PM", x + w * 0.12, y + w * 0.58);
       g.fillStyle = "#111";
       g.fillRect(x, y, w, w * 0.08);
@@ -341,9 +342,9 @@ const DRAW: Partial<Record<IMat, Draw>> = {
       g.fillStyle = "#1d1d1f";
       g.fillRect(x, y, w, w);
       g.fillStyle = "#f2c14e";
-      g.font = `bold ${w * 0.1}px Helvetica, Arial, sans-serif`;
+      g.font = `bold ${w * 0.1}px ${face("ui")}`;
       g.fillText("MENU", x + w * 0.32, y + w * 0.16);
-      g.font = `${w * 0.065}px Helvetica, Arial, sans-serif`;
+      g.font = `${w * 0.065}px ${face("ui")}`;
       const items = ["Latte ........ 4.25", "Cold brew .... 3.95", "Chai ......... 4.10", "Bagel ........ 2.50", "Cookie ....... 1.75", "Smoothie ..... 5.25"];
       g.fillStyle = "#ffffff";
       items.forEach((t, k) => g.fillText(t, x + w * 0.1, y + w * (0.3 + k * 0.11)));
@@ -508,7 +509,7 @@ export function signAtlas(signs: SignSpec[]): { mat: THREE.MeshBasicMaterial; uv
     g.fillStyle = s.fg;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    const fam = s.font ?? "Helvetica, Arial, sans-serif";
+    const fam = campusFace(s.font ?? "Helvetica");
     let size = s.sub ? 58 : 76;
     g.font = `bold ${size}px ${fam}`;
     while (g.measureText(s.text).width > W * 0.92 && size > 20) g.font = `bold ${(size -= 4)}px ${fam}`;

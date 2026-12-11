@@ -1,5 +1,6 @@
 // Building-attached street details: CWRU monument signs, Euclid Ave HealthLine BRT stations, and the one
 // atlas mesh that draws every text sign (landmark names included).
+import { campusFace } from "./type";
 import * as THREE from "three";
 import type { XZ } from "./contracts";
 import { Frame, type V3 } from "./buildings-geo";
@@ -216,7 +217,7 @@ function buildSignAtlas(k: Kit) {
     g.fillStyle = s.color;
     for (const l of s.lines) {
       let size = l.size * RH;
-      const fam = l.family ?? "Georgia, serif";
+      const fam = campusFace(l.family);
       g.font = `${l.weight ?? "500"} ${size}px ${fam}`;
       const mw = g.measureText(l.text).width;
       if (mw > w * 0.92) {

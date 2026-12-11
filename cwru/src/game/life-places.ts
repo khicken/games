@@ -1,6 +1,7 @@
 // Campus life: find quest places on the real campus data, and build the life props
 // (club fair tables, open-mic stage, KSL coffee cart, quest beacon). Runs once at create.
 
+import { face } from "./type";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Collider, World, Zone } from "./contracts";
@@ -113,11 +114,11 @@ function textTex(lines: string[], bg: string, fg: string, w = 512, h = 128): THR
   const n = lines.length;
   for (let i = 0; i < n; i++) {
     const size = i === 0 ? Math.floor(h * (n > 1 ? 0.36 : 0.5)) : Math.floor(h * 0.22);
-    g.font = `800 ${size}px system-ui, sans-serif`;
+    g.font = `800 ${size}px ${face("block")}`;
     let s = size;
     while (g.measureText(lines[i]).width > w - 40 && s > 10) {
       s -= 2;
-      g.font = `800 ${s}px system-ui, sans-serif`;
+      g.font = `800 ${s}px ${face("block")}`;
     }
     g.fillText(lines[i], w / 2, (h * (i + 0.5)) / n + (n > 1 && i === 0 ? 4 : 0));
   }

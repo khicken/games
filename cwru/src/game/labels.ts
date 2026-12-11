@@ -1,5 +1,5 @@
 // Name tags and speech bubbles over heads. Pooled DOM elements, positioned every frame by writing styles directly
-// (no React). Thin letter-spaced names with no box that fade with distance; NPCs are smaller and dimmer; a small
+// (no React). Names with no box that fade with distance; NPCs are smaller and dimmer; a small
 // green dot pulses while someone talks.
 
 import * as THREE from "three";
@@ -8,25 +8,25 @@ import type { Labels } from "./contracts";
 const CSS = `
 .cl-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5;contain:strict}
 .cl{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;will-change:transform,opacity;
-  font-family:var(--font-display),"Source Serif 4",Georgia,serif;transform-origin:50% 100%}
-.cl-bub{position:relative;max-width:14rem;margin-bottom:.4rem;padding:.38rem .66rem;border-radius:.7rem;
-  background:rgb(255 255 255/.9);color:#09143a;font-family:var(--font-sans),"Open Sans",Arial,sans-serif;
-  font-size:.8rem;font-weight:500;line-height:1.3;text-align:center;box-shadow:0 .3rem 1.1rem rgb(9 20 58/.22);
+  font-family:var(--f-ui),Arial,sans-serif;transform-origin:50% 100%}
+.cl-bub{position:relative;max-width:14rem;margin-bottom:.4rem;padding:.38rem .66rem;border-radius:.15rem .9rem .15rem .15rem;
+  background:#fff;color:#09143a;font-family:var(--f-ui),Arial,sans-serif;
+  font-size:.92rem;font-weight:500;line-height:1.3;text-align:center;box-shadow:0 .3rem 1.1rem rgb(9 20 58/.22);
   opacity:0;transform:translateY(.3rem) scale(.94);transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
-.cl-bub::after{content:"";position:absolute;left:50%;bottom:-.28rem;width:.56rem;height:.56rem;background:rgb(255 255 255/.9);transform:translateX(-50%) rotate(45deg);border-radius:.1rem}
+.cl-bub::after{content:"";position:absolute;left:50%;bottom:-.28rem;width:.56rem;height:.56rem;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:.1rem}
 .cl-bub.on{opacity:1;transform:none}
 .cl-tag{display:flex;align-items:center;gap:.36rem;white-space:nowrap;color:#fff;
-  font-size:.7rem;font-weight:600;letter-spacing:.2em;text-transform:uppercase;
+  font-size:.95rem;font-weight:700;
   text-shadow:0 0 .5rem rgb(9 20 58/.75),0 .05rem .15rem rgb(9 20 58/.8)}
 .cl-lv{display:none!important}
 .cl-role{display:none}
-.cl-npc .cl-tag{font-weight:400;font-size:.62rem;letter-spacing:.22em;color:rgb(255 255 255/.78)}
+.cl-npc .cl-tag{font-weight:500;font-size:.86rem;color:#fff}
 .cl-mic{display:none;width:.42rem;height:.42rem;border-radius:50%;background:#7fd34a;position:relative;box-shadow:0 0 .4rem #61a530}
 .cl-mic::after{content:"";position:absolute;inset:-.22rem;border-radius:50%;border:1px solid #7fd34a;animation:clpulse 1s ease-out infinite}
 .cl-talk .cl-mic{display:block}
-.cl-cv{display:none;align-items:center;gap:.18rem;padding:.06rem .34rem .06rem .26rem;border-radius:999px;border:1px solid rgb(166 210 230/.7);
-  background:rgb(0 48 113/.55);color:#e6f3fa;font-family:var(--font-sans),"Open Sans",Arial,sans-serif;font-size:.46rem;font-weight:700;
-  letter-spacing:.16em;text-shadow:none;line-height:1.35}
+.cl-cv{display:none;align-items:center;gap:.18rem;padding:.06rem .34rem .06rem .26rem;border-radius:999px;
+  background:#2359ef;color:#e6f3fa;font-family:var(--f-ui),Arial,sans-serif;font-size:.62rem;font-weight:700;
+  text-shadow:none;line-height:1.35}
 .cl-cv::before{content:"";width:.42rem;height:.42rem;border-radius:50%;background:#a6d2e6 no-repeat center/70% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.2 2.2 4.8-4.8' fill='none' stroke='%2309143a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
 .cl-ver .cl-cv{display:inline-flex}
 @keyframes clpulse{from{transform:scale(.6);opacity:1}to{transform:scale(1.5);opacity:0}}
@@ -91,7 +91,7 @@ export function createLabels(host: HTMLElement): Labels {
     // "Case" badge: signed in with a Case account (self-reported over P2P, cosmetic only)
     const cv = document.createElement("span");
     cv.className = "cl-cv";
-    cv.textContent = "CASE";
+    cv.textContent = "Case";
     tag.append(lv, mic, name, cv, role);
     el.append(bub, tag);
     el.style.display = "none";
@@ -182,8 +182,8 @@ export function createLabels(host: HTMLElement): Labels {
         const y = (-v.y * 0.5 + 0.5) * h;
         const k = d <= NEAR ? 1 : 1 - (d - NEAR) / (FAR - NEAR);
         const s = 0.7 + 0.3 * k;
-        // Quiet: names peak at ~88% opacity and fade out well before they vanish.
-        const o = Math.min(0.88, k * 1.4);
+        // Quiet: names fade out well before they vanish.
+        const o = Math.min(1, k * 1.5);
         it.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%) scale(${s.toFixed(3)})`;
         it.el.style.opacity = o.toFixed(3);
         it.el.style.zIndex = String(1000 - Math.round(d));

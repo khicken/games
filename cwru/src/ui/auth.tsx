@@ -148,7 +148,7 @@ function GoogleButton({ onToken, onError }: { onToken: (c: string) => void; onEr
   return (
     <div className="flex min-h-[2.75rem] items-center justify-center">
       <div ref={el} data-gis-button className={cx(state !== "ready" && "hidden")} />
-      {state === "loading" && <span className="lbl text-[.56rem] text-white/45">Loading Google sign-in…</span>}
+      {state === "loading" && <span className="lbl text-[.77rem] text-white/45">Loading Google sign-in…</span>}
     </div>
   );
 }
@@ -161,9 +161,9 @@ export function CaseBadge({ className }: { className?: string }) {
   return (
     <span
       title="Signed in with a Case account"
-      className={cx("inline-flex shrink-0 items-center gap-[.25em] rounded-full border border-sky/60 bg-cwru/55 py-[.08em] pr-[.5em] pl-[.32em] align-middle text-[.5rem] leading-[1.35] font-bold tracking-[.16em] text-[#e6f3fa] uppercase", className)}
+      className={cx("inline-flex shrink-0 items-center gap-[.25em] rounded-full bg-[#2359ef] py-[.08em] pr-[.5em] pl-[.32em] align-middle text-[.76rem] leading-[1.35] font-bold text-[#fff]", className)}
     >
-      <svg viewBox="0 0 12 12" className="h-[1.15em] w-[1.15em] rounded-full bg-sky" aria-hidden>
+      <svg viewBox="0 0 12 12" className="h-[1.15em] w-[1.15em] rounded-full bg-[#fff]" aria-hidden>
         <path d="M2.5 6.2l2.2 2.2 4.8-4.8" fill="none" stroke="#09143a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       Case
@@ -190,13 +190,13 @@ export function CaseSignIn({ reason, onClose, onSignedIn }: { reason?: string | 
     <Sheet title="Sign in with Case" onClose={onClose}>
       <div data-case-signin className="flex flex-col gap-[1.1rem] px-[1.5rem] pt-[.6rem] pb-[1.6rem]">
         {reason && (
-          <div className="flex items-center gap-[.6rem] rounded-[.9rem] border border-white/12 bg-white/[.04] px-[1rem] py-[.7rem]">
+          <div className="flex items-center gap-[.6rem] border-l-[.22rem] border-sky bg-white/6 px-[1rem] py-[.7rem]">
             <LockIcon />
-            <span className="text-[.86rem] leading-snug font-light text-white/85">{reason}</span>
+            <span className="text-[.86rem] leading-snug text-white/85">{reason}</span>
           </div>
         )}
-        <p className="font-display text-[1.35rem] leading-snug font-normal text-white">Tap your CaseCard</p>
-        <ul className="-mt-[.4rem] flex flex-col gap-[.45rem] text-[.86rem] leading-relaxed font-light text-white/72">
+        <p className="font-display text-[1.35rem] leading-snug text-white">Tap your CaseCard</p>
+        <ul className="-mt-[.4rem] flex flex-col gap-[.45rem] text-[.86rem] leading-relaxed text-white/72">
           <li className="flex gap-[.6rem]">
             <span className="mt-[.55rem] h-[.3rem] w-[.3rem] shrink-0 rotate-45 bg-sky" />
             Get into every building, residence halls and labs included. Guests can visit the public ones.
@@ -207,9 +207,9 @@ export function CaseSignIn({ reason, onClose, onSignedIn }: { reason?: string | 
           </li>
         </ul>
         <GoogleButton onToken={token} onError={setErr} />
-        {busy && <p className="lbl text-center text-[.56rem] text-sky/85">Checking your CaseCard…</p>}
-        {err && <p className="lbl text-center text-[.56rem] leading-[1.7] text-orange">{err}</p>}
-        <p className="text-center text-[.7rem] leading-relaxed font-light text-white/42">
+        {busy && <p className="lbl text-center text-[.77rem] text-sky/85">Checking your CaseCard…</p>}
+        {err && <p className="lbl text-center text-[.77rem] leading-[1.7] text-orange">{err}</p>}
+        <p className="text-center text-[.90rem] leading-relaxed text-white/42">
           Use your @case.edu Google account. Only your name and Case ID are kept, in a cookie on this device. Other players see your name and the badge, never your email.
         </p>
       </div>
@@ -226,14 +226,14 @@ export function CaseAccount({ user, onSignIn, onSignOut, className }: { user: Ca
         type="button"
         data-case-account="out"
         onClick={() => (click(), onSignIn())}
-        className={cx("lbl group inline-flex cursor-pointer items-center gap-[.55rem] rounded-full border border-white/16 bg-white/[.04] px-[1rem] py-[.5rem] text-[.56rem] text-white/75 backdrop-blur-md transition hover:border-white/32 hover:bg-white/10 hover:text-white", className)}
+        className={cx("lbl group inline-flex cursor-pointer items-center gap-[.55rem] rounded-[.2rem] rounded-tr-[.8rem] border border-white/30 px-[1rem] py-[.5rem] text-[.77rem] text-white/75 transition hover:border-white/32 hover:bg-white/10 hover:text-white", className)}
       >
         <CardIcon />
         Sign in with Case
       </button>
     );
   return (
-    <div data-case-account="in" className={cx("lbl inline-flex items-center gap-[.6rem] text-[.56rem] text-white/60", className)}>
+    <div data-case-account="in" className={cx("lbl inline-flex items-center gap-[.6rem] text-[.77rem] text-white/60", className)}>
       {user.picture ? <img src={user.picture} alt="" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.display = "none")} className="h-[1.4rem] w-[1.4rem] rounded-full border border-white/25" /> : <CardIcon />}
       <span className="text-white/85">{user.caseId}</span>
       <CaseBadge />
@@ -248,11 +248,11 @@ export function CaseAccount({ user, onSignIn, onSignOut, className }: { user: Ca
 /** In game: a guest tried a CaseCard door. */
 export function LockedCard({ building, onSignIn, onClose }: { building: string; onSignIn: () => void; onClose: () => void }) {
   return (
-    <div data-locked className="glass cwru-pop pointer-events-auto flex max-w-[min(30rem,92vw)] items-center gap-[1rem] rounded-[1.1rem] px-[1.2rem] py-[.9rem]">
+    <div data-locked className="glass cwru-pop pointer-events-auto flex max-w-[min(34rem,92vw)] items-center gap-[1rem] rounded-tr-[1.8rem] px-[1.2rem] py-[.9rem]">
       <LockIcon />
       <div className="min-w-0 flex-1">
-        <div className="lbl truncate text-[.56rem] text-sky/85">{building}</div>
-        <div className="mt-[.25rem] text-[.88rem] leading-snug font-light text-white/90">CaseCard required. Sign in with your Case account.</div>
+        <div className="lbl truncate text-[.77rem] text-sky/85">{building}</div>
+        <div className="mt-[.25rem] text-[.88rem] leading-snug text-white/90">CaseCard required. Sign in with your Case account.</div>
       </div>
       <div className="flex shrink-0 items-center gap-[.3rem]">
         <Btn size="sm" variant="primary" onClick={onSignIn}>

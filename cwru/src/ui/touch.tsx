@@ -111,13 +111,13 @@ export function TouchControls({ game, prompt, held, onEmote }: { game: Game; pro
             className="absolute rounded-full border border-white/70 bg-white/80 shadow-lg data-[run=1]:border-sky data-[run=1]:bg-sky"
             style={{ width: R * 0.9, height: R * 0.9, left: R - R * 0.45 - 2, top: R - R * 0.45 - 2 }}
           />
-          <span className="absolute -top-[1.4rem] left-[.4rem] lbl on-world text-[.5rem] whitespace-nowrap text-white/80">Push to the edge to run</span>
+          <span className="absolute -top-[1.4rem] left-[.4rem] lbl on-world text-[.76rem] whitespace-nowrap text-white/80">Push to the edge to run</span>
         </div>
       </div>
 
       {/* Action buttons */}
       <div className="absolute right-[max(1rem,env(safe-area-inset-right))] bottom-[1rem] h-[13.5rem] w-[15rem]">
-        <TBtn game={game} b="jump" className="right-0 bottom-0 h-[5.2rem] w-[5.2rem] border-white/50 bg-cwru/60" label="Jump">
+        <TBtn game={game} b="jump" className="right-0 bottom-0 h-[5.2rem] w-[5.2rem] border-white/60 bg-force/90" label="Jump">
           <IJump />
         </TBtn>
         <TBtn game={game} b="primary" className="right-[5.9rem] bottom-[.2rem] h-[4.2rem] w-[4.2rem]" label={hitLabel}>
@@ -149,7 +149,7 @@ export function TouchControls({ game, prompt, held, onEmote }: { game: Game; pro
                   onEmote(id);
                   setEmotes(false);
                 }}
-                className="lbl rounded-full bg-white/8 px-[.6rem] py-[.5rem] text-[.52rem] whitespace-nowrap active:bg-white/25"
+                className="lbl rounded-full bg-white/8 px-[.6rem] py-[.5rem] text-[.76rem] whitespace-nowrap active:bg-white/25"
               >
                 {label}
               </button>
@@ -205,14 +205,14 @@ function TBtn({ game, b, className, label, children, glow, toggle }: { game: Gam
         game.touch.setTouchButton(b, false);
       }}
       className={cx(
-        "pointer-events-auto absolute flex touch-none flex-col items-center justify-center rounded-full border border-white/30 bg-[linear-gradient(180deg,rgb(20_40_96/.5),rgb(9_20_58/.6))] text-[1.4rem] text-white shadow-[inset_0_1px_0_rgb(255_255_255/.15)] backdrop-blur-md transition-transform",
+        "pointer-events-auto absolute flex touch-none flex-col items-center justify-center rounded-full border border-white/30 bg-cwru/80 text-[1.4rem] text-white transition-transform",
         on && "scale-90 brightness-125",
         glow && "cwru-bob",
         className,
       )}
     >
       {children}
-      <span className="absolute -bottom-[1.15rem] max-w-[7rem] lbl on-world truncate text-[.48rem] whitespace-nowrap text-white/85">{label}</span>
+      <span className="absolute -bottom-[1.15rem] max-w-[7rem] lbl on-world truncate text-[.76rem] whitespace-nowrap text-white/85">{label}</span>
     </button>
   );
 }

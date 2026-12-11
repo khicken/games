@@ -1,7 +1,7 @@
 "use client";
 
-// Small shared UI pieces in the calm style: frosted CWRU-blue glass, thin letter-spaced uppercase labels,
-// outlined keycaps that follow the input device, quiet buttons, sliders, and the glass sheet shell.
+// Small shared UI pieces in the calm style: frosted CWRU-blue glass, thin letter-spaced labels,
+// sentence-case labels, keycaps that follow the input device, sliders, and the sheet shell.
 
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { playUi } from "@/game/audio";
@@ -68,14 +68,14 @@ export function Key({ k, device = "keyboard", className }: { k: string; device?:
   );
 }
 
-/** Thin uppercase label. */
+/** Thin label. */
 export function Lbl({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cx("lbl text-white/55", className)}>{children}</div>;
 }
 
 export function Glass({ className, children, ...p }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cx("glass rounded-[1.1rem]", className)} {...p}>
+    <div className={cx("glass rounded-tr-[1.8rem]", className)} {...p}>
       {children}
     </div>
   );
@@ -83,7 +83,7 @@ export function Glass({ className, children, ...p }: { className?: string; child
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "light" | "danger" | "text"; size?: "sm" | "md" | "lg" };
 
-/** Pill button with a letter-spaced uppercase label. "primary" is the lit glass pill, "ghost" an outline. */
+/** Pill button with a letter-spaced label. "primary" is the lit glass pill, "ghost" an outline. */
 export function Btn({ variant = "ghost", size = "md", className, onClick, children, ...p }: BtnProps) {
   return (
     <button
@@ -94,15 +94,15 @@ export function Btn({ variant = "ghost", size = "md", className, onClick, childr
         onClick?.(e);
       }}
       className={cx(
-        "inline-flex cursor-pointer items-center justify-center gap-[.6em] rounded-full font-display font-semibold tracking-[.2em] uppercase transition duration-200 ease-out select-none",
+        "inline-flex cursor-pointer items-center justify-center gap-[.6em] rounded-[.2rem] rounded-tr-[.95rem] font-semibold transition duration-200 ease-out select-none",
         "active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-sky",
-        size === "lg" && "h-[3rem] px-[1.6rem] text-[.86rem]",
-        size === "md" && "h-[2.5rem] px-[1.2rem] text-[.74rem]",
-        size === "sm" && "h-[2rem] px-[.9rem] text-[.66rem]",
-        variant === "primary" && "border border-white/35 bg-[linear-gradient(180deg,rgb(255_255_255/.2),rgb(166_210_230/.1))] text-white shadow-[inset_0_1px_0_rgb(255_255_255/.2),0_.5rem_1.6rem_rgb(0_48_113/.35)] hover:border-white/55 hover:bg-white/22",
-        variant === "ghost" && "border border-white/16 bg-white/[.04] text-white/85 hover:border-white/32 hover:bg-white/10 hover:text-white",
+        size === "lg" && "h-[3.1rem] px-[1.7rem] text-[1.1rem]",
+        size === "md" && "h-[2.6rem] px-[1.3rem] text-[1rem]",
+        size === "sm" && "h-[2.1rem] px-[1rem] text-[.9rem]",
+        variant === "primary" && "bg-force text-[#fff] shadow-[0_.4rem_1.2rem_rgb(9_20_58/.3)] hover:bg-cwru",
+        variant === "ghost" && "border border-white/35 text-white/90 hover:border-white hover:bg-white/8 hover:text-white",
         variant === "light" && "bg-white text-cwru hover:bg-sky",
-        variant === "danger" && "border border-copper/45 bg-copper/10 text-white/90 hover:bg-copper/25",
+        variant === "danger" && "border border-copper text-copper hover:bg-copper hover:text-[#fff]",
         variant === "text" && "text-white/70 hover:text-white",
         className,
       )}
@@ -127,12 +127,12 @@ export function IconBtn({ label, hotkey, onClick, children, active, className }:
       }}
       className={cx(
         "group relative grid h-[2.4rem] w-[2.4rem] cursor-pointer place-items-center rounded-full text-[1.05rem] transition duration-200",
-        active ? "border border-sky/60 bg-sky/20 text-white" : "glass-soft text-white/85 hover:bg-white/12 hover:text-white",
+        active ? "bg-force text-[#fff]" : "glass-soft text-white/85 hover:bg-white/12 hover:text-white",
         className,
       )}
     >
       {children}
-      <span className="lbl pointer-events-none absolute top-[118%] right-0 z-10 flex translate-y-[-.2rem] items-center gap-[.5rem] rounded-full bg-navy/80 px-[.7rem] py-[.35rem] text-[.6rem] whitespace-nowrap text-white/85 opacity-0 backdrop-blur-md transition group-hover:translate-y-0 group-hover:opacity-100">
+      <span className="lbl pointer-events-none absolute top-[118%] right-0 z-10 flex translate-y-[-.2rem] items-center gap-[.5rem] glass-soft rounded-[.2rem] px-[.7rem] py-[.35rem] text-[.83rem] whitespace-nowrap text-white opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
         {label}
         {hotkey && <Key k={hotkey} className="text-[1.1em]" />}
       </span>
@@ -146,7 +146,7 @@ export function Slider({ value, min, max, step, onChange, label, fmt }: { value:
     <label className="flex flex-col gap-[.6rem]">
       <span className="flex items-baseline justify-between">
         <span className="lbl text-white/60">{label}</span>
-        <span className="font-display text-[.85rem] font-normal tracking-[.08em] text-white tabular-nums">{fmt ? fmt(value) : value}</span>
+        <span className="font-display text-[.85rem] text-white tabular-nums">{fmt ? fmt(value) : value}</span>
       </span>
       <input
         type="range"
@@ -184,7 +184,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   return (
     <div className="flex flex-col gap-[.6rem]">
       {label && <span className="lbl text-white/60">{label}</span>}
-      <div className="flex gap-[.3rem] rounded-full border border-white/12 bg-white/[.03] p-[.22rem]">
+      <div className="flex border border-white/25">
         {options.map((o) => (
           <button
             key={o.v}
@@ -195,8 +195,8 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
               onChange(o.v);
             }}
             className={cx(
-              "lbl flex-1 cursor-pointer rounded-full px-[.4rem] py-[.5rem] text-[.62rem] transition",
-              value === o.v ? "bg-white/18 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/.3)]" : "text-white/55 hover:text-white",
+              "lbl flex-1 cursor-pointer px-[.4rem] py-[.5rem] text-[.86rem] transition",
+              value === o.v ? "bg-sky text-[#fff]" : "text-white/55 hover:text-white",
             )}
           >
             {o.label}
@@ -210,11 +210,11 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 /** Dimmed backdrop with a centered frosted card. Esc closes it (handled by the app). */
 export function Sheet({ title, onClose, children, className, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; className?: string; wide?: boolean }) {
   return (
-    <div className="cwru-fade absolute inset-0 z-40 grid place-items-center bg-navy/35 p-[1rem] backdrop-blur-[3px]" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={cx("cwru-pop glass relative flex max-h-full w-full flex-col overflow-hidden rounded-[1.3rem]", wide ? "max-w-[64rem]" : "max-w-[28rem]", className)}>
-        <div className="flex items-center justify-between gap-4 px-[1.5rem] pt-[1.3rem] pb-[.4rem]">
-          <h2 className="lbl text-[.8rem] text-white/80">{title}</h2>
-          <button type="button" aria-label="Close" onClick={() => (click(), onClose())} className="lbl cursor-pointer text-[.62rem] text-white/50 transition hover:text-white">
+    <div className="cwru-fade absolute inset-0 z-40 grid place-items-center bg-navy/60 p-[1rem]" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={cx("cwru-pop glass relative flex max-h-full w-full flex-col overflow-hidden rounded-tr-[2.8rem]", wide ? "max-w-[64rem]" : "max-w-[30rem]", className)}>
+        <div className="band flex items-end justify-between gap-4 px-[1.6rem] pt-[1.6rem] pb-[1rem]">
+          <h2 className="font-display text-[2rem] leading-none text-white">{title}</h2>
+          <button type="button" aria-label="Close" onClick={() => (click(), onClose())} className="lbl cursor-pointer text-[.9rem] text-white/80 transition hover:text-white">
             Close
           </button>
         </div>

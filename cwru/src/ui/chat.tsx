@@ -17,15 +17,15 @@ function color(name: string) {
   return COLORS[Math.abs(h) % COLORS.length];
 }
 
-function Line({ l }: { l: ChatLine }) {
-  if (l.from === "system") return <span className="font-light text-white/55 italic">{l.text}</span>;
+function Line({ l, dark }: { l: ChatLine; dark?: boolean }) {
+  if (l.from === "system") return <span className="text-white/55 italic">{l.text}</span>;
   return (
     <>
-      {l.near && <span className="mr-[.4rem] text-[.62rem] font-semibold uppercase tracking-[.14em] text-[#A6D2E6]/80">Nearby</span>}
-      <span className="font-semibold" style={{ color: l.from === "me" ? "#ffffff" : color(l.name) }}>
+      {l.near && <span className="mr-[.4rem] text-[.86rem] font-semibold text-sky">Nearby</span>}
+      <span className="font-semibold" style={{ color: dark ? "#2359ef" : l.from === "me" ? "#ffffff" : color(l.name) }}>
         {l.name}
       </span>
-      <span className="ml-[.45rem] font-light text-white/90">{l.text}</span>
+      <span className="ml-[.45rem] text-white/90">{l.text}</span>
     </>
   );
 }
@@ -51,23 +51,23 @@ export function Chat({ lines, open, device, onSend, onClose, onOpen, compact }: 
 
   if (open) {
     return (
-      <div className="glass cwru-pop pointer-events-auto flex w-[24rem] max-w-[calc(100vw-2rem)] flex-col rounded-[1.1rem]" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="glass cwru-pop pointer-events-auto flex w-[24rem] max-w-[calc(100vw-2rem)] flex-col rounded-tr-[1.9rem]" onPointerDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-[.6rem] px-[1rem] pt-[.8rem]">
-          <span className="lbl text-[.6rem] text-white/80">Campus chat</span>
-          {device === "keyboard" && <Key k="Enter" className="text-[.62rem]" />}
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onClose} className="lbl ml-auto cursor-pointer text-[.56rem] text-white/50 hover:text-white">
+          <span className="lbl font-display text-[1.25rem] text-white">Campus chat</span>
+          {device === "keyboard" && <Key k="Enter" className="text-[.86rem]" />}
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onClose} className="lbl ml-auto cursor-pointer text-[.77rem] text-white/50 hover:text-white">
             Close
           </button>
         </div>
         <div ref={list} className="cwru-scroll mt-[.5rem] flex max-h-[13rem] min-h-[3rem] flex-col gap-[.3rem] overflow-y-auto px-[1rem] text-[.84rem] leading-snug">
           {lines.slice(-40).map((l) => (
             <div key={l.id} className="break-words">
-              <Line l={l} />
+              <Line l={l} dark />
             </div>
           ))}
         </div>
         <form
-          className="m-[.7rem] flex items-center gap-[.4rem] rounded-full border border-white/18 bg-white/[.06] p-[.25rem] pl-[.95rem] focus-within:border-sky/60"
+          className="m-[.7rem] flex items-center gap-[.4rem] rounded-[.2rem] rounded-tr-[.9rem] border border-white/25 p-[.25rem] pl-[.95rem] focus-within:border-sky/60"
           onSubmit={(e) => {
             e.preventDefault();
             const s = text.trim();
@@ -89,13 +89,13 @@ export function Chat({ lines, open, device, onSend, onClose, onOpen, compact }: 
             }}
             onBlur={() => setTimeout(onClose, 120)}
             placeholder="Say something to people nearby"
-            className="h-[2rem] min-w-0 flex-1 bg-transparent text-[.88rem] font-light text-white outline-none placeholder:text-white/40"
+            className="h-[2rem] min-w-0 flex-1 bg-transparent text-[.88rem] text-white outline-none placeholder:text-white/40"
           />
-          <button type="submit" onMouseDown={(e) => e.preventDefault()} onClick={() => playUi("click")} className="lbl h-[2rem] cursor-pointer rounded-full bg-white/14 px-[.9rem] text-[.56rem] text-white hover:bg-white/24">
+          <button type="submit" onMouseDown={(e) => e.preventDefault()} onClick={() => playUi("click")} className="lbl h-[2rem] cursor-pointer rounded-[.15rem] rounded-tr-[.7rem] bg-sky px-[.9rem] text-[.77rem] text-[#fff]">
             Send
           </button>
         </form>
-        {device === "keyboard" ? <div className="lbl px-[1rem] pb-[.75rem] text-[.5rem] tracking-[.18em] text-white/35">Enter to send · Esc to close</div> : <div className="h-[.1rem]" />}
+        {device === "keyboard" ? <div className="lbl px-[1rem] pb-[.75rem] text-[.76rem] text-white/35">Enter to send · Esc to close</div> : <div className="h-[.1rem]" />}
       </div>
     );
   }
@@ -124,8 +124,8 @@ export function Chat({ lines, open, device, onSend, onClose, onOpen, compact }: 
         className="glass-soft pointer-events-auto flex h-[2.2rem] cursor-pointer items-center gap-[.6rem] rounded-full pr-[.45rem] pl-[1rem] text-white/75 transition hover:bg-white/12 hover:text-white"
       >
         {device === "touch" ? <IChat className="text-[.95rem]" /> : null}
-        <span className="lbl text-[.56rem]">Campus chat</span>
-        {device === "keyboard" ? <Key k="Enter" className="text-[.6rem]" /> : <span className="w-[.2rem]" />}
+        <span className="lbl text-[.77rem]">Campus chat</span>
+        {device === "keyboard" ? <Key k="Enter" className="text-[.83rem]" /> : <span className="w-[.2rem]" />}
       </button>
     </div>
   );
