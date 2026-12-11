@@ -16,8 +16,10 @@ Positions are game metres: x east, z south, origin near Case Quad.
 | Windows and glass | [cwru-glass.md](cwru-glass.md) |
 | Signs, lamps, benches, small things, sports fields | [cwru-details.md](cwru-details.md) |
 | Trees and seasons | [cwru-trees.md](cwru-trees.md) |
+| Brick, stone, grass, road and roof colours | [cwru-materials.md](cwru-materials.md) |
 | Day and night light | [cwru-lighting.md](cwru-lighting.md) |
 | Students, the E key, jab | [cwru-people.md](cwru-people.md) |
+| Bikes, scooters, racks; wheels or feet that sink into the ground | [cwru-bikes.md](cwru-bikes.md) |
 | Pause menu and quests | [cwru-menu.md](cwru-menu.md) |
 | Bugs that came back, and why | [cwru-bugs.md](cwru-bugs.md) |
 

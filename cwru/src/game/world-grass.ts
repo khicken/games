@@ -18,6 +18,8 @@ export interface Grass {
   mesh: THREE.Mesh | null;
   /** Centre the tuft field ahead of the focus (call once per frame). */
   update(focus: THREE.Vector3): void;
+  /** No more grass within r of (x, z). */
+  mow(x: number, z: number, r: number): void;
   dispose(): void;
 }
 
@@ -72,7 +74,7 @@ function flowerGeometry(): THREE.InstancedBufferGeometry {
 }
 
 export function createGrass(data: CampusData, terrain: Terrain, ground: Ground, n: number, spacing: number): Grass {
-  if (n <= 0) return { mesh: null, update() {}, dispose() {} };
+  if (n <= 0) return { mesh: null, update() {}, mow() {}, dispose() {} };
   const b = data.bounds;
   const W = Math.ceil(b.maxX - b.minX), H = Math.ceil(b.maxZ - b.minZ);
 
@@ -288,6 +290,12 @@ float gTerrain(vec2 p) {
         dz /= l;
       }
       uniforms.uCenter.value.set(focus.x + dx * R * 0.45, focus.y, focus.z + dz * R * 0.45);
+    },
+    mow(x, z, r) {
+      const i0 = Math.round(x - b.minX - 0.5), j0 = Math.round(z - b.minZ - 0.5), n = Math.ceil(r);
+      for (let j = j0 - n; j <= j0 + n; j++)
+        for (let i = i0 - n; i <= i0 + n; i++) if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(b.minX + i + 0.5 - x, b.minZ + j + 0.5 - z) <= r) mask[j * W + i] = 0;
+      maskTex.needsUpdate = true;
     },
     dispose() {
       for (const l of layers) l.geo.dispose();

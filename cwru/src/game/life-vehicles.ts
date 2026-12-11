@@ -20,7 +20,7 @@ export interface VehicleMesh {
   dispose(): void;
 }
 
-const NAVY = "#003071", LIME = "#62d82e", LIGHT = "#a6d2e6", WHITE = "#e9edf2", GRAY = "#9aa2ac", DARK = "#24272c", TIRE = "#141619";
+const NAVY = "#003071", BLACK = "#1b1d21", BLUE = "#1c8ad6", LIGHT = "#a6d2e6", WHITE = "#e9edf2", GRAY = "#9aa2ac", DARK = "#24272c", TIRE = "#141619";
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 // E-scooter ------------------------------------------------------------------------------------------------------
@@ -31,23 +31,24 @@ const SC_TOP = v(0, SCOOT.barY - 0.04, SCOOT.barZ - 0.02); // top of the stem, u
 
 function scooterBody(k: Kit, stand: boolean) {
   const top = SCOOT.deckY;
-  // deck: dark grip top on a lime shell, white side stripes
-  k.box(0.16, 0.05, 0.76, 0, top - 0.03, -0.04, LIME);
+  // (black with blue, like the ones the city lets out; no logo)
+  // deck: dark grip top on a black shell, blue side stripes
+  k.box(0.16, 0.05, 0.76, 0, top - 0.03, -0.04, BLACK);
   k.box(0.14, 0.008, 0.7, 0, top - 0.002, -0.04, DARK);
-  k.box(0.004, 0.018, 0.6, -0.081, top - 0.03, -0.04, WHITE);
-  k.box(0.004, 0.018, 0.6, 0.081, top - 0.03, -0.04, WHITE);
+  k.box(0.004, 0.018, 0.6, -0.081, top - 0.03, -0.04, BLUE);
+  k.box(0.004, 0.018, 0.6, 0.081, top - 0.03, -0.04, BLUE);
   // rear fender + tail light
   k.box(0.09, 0.012, 0.2, 0, SC_WR * 2 + 0.025, SC_REAR + 0.02, DARK, 0, -0.25);
   k.box(0.06, 0.025, 0.012, 0, SC_WR * 2 + 0.01, SC_REAR + 0.12, "#ff2b1c");
   // neck from the deck nose up to the stem foot
-  k.limb(v(0, top - 0.03, -0.4), SC_HEAD, 0.04, 0.035, 8, LIME);
+  k.limb(v(0, top - 0.03, -0.4), SC_HEAD, 0.04, 0.035, 8, BLUE);
   // fork down to the front axle
   k.limb(SC_HEAD, v(0.045, SC_WR, SC_FRONT), 0.012, 0.012, 5, GRAY);
   k.limb(SC_HEAD, v(-0.045, SC_WR, SC_FRONT), 0.012, 0.012, 5, GRAY);
   k.box(0.13, 0.018, 0.12, 0, SC_WR * 2 + 0.03, SC_FRONT + 0.01, DARK, 0, 0.3); // front fender
-  // stem: lime tube with a white band, small display and headlight
-  k.limb(SC_HEAD, SC_TOP, 0.024, 0.022, 8, LIME);
-  k.limb(v(0, 0.55, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.55 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y))), v(0, 0.63, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.63 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y))), 0.027, 0.027, 8, WHITE);
+  // stem: black tube with a blue band, small display and headlight
+  k.limb(SC_HEAD, SC_TOP, 0.024, 0.022, 8, BLACK);
+  k.limb(v(0, 0.55, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.55 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y))), v(0, 0.63, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.63 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y))), 0.027, 0.027, 8, BLUE);
   k.box(0.07, 0.07, 0.03, 0, 0.82, SC_HEAD.z + (SC_TOP.z - SC_HEAD.z) * ((0.82 - SC_HEAD.y) / (SC_TOP.y - SC_HEAD.y)) - 0.03, "#fff6d8");
   k.box(0.1, 0.025, 0.07, 0, SC_TOP.y + 0.01, SC_TOP.z - 0.005, NAVY); // display pod
   k.box(0.06, 0.004, 0.04, 0, SC_TOP.y + 0.024, SC_TOP.z - 0.005, LIGHT);
@@ -67,10 +68,10 @@ function scooterWheel(k: Kit, y = 0, z = 0) {
   k.box(0.056, SC_WR * 1.1, 0.012, 0, y, z, "#5b626b"); // hub spoke: shows the wheel turning
 }
 
-/** One docked e-scooter (upright, front wheel against the dock post) for instancing. */
+/** One docked e-scooter (on its kickstand) for instancing. */
 export function scooterKitGeo(): THREE.BufferGeometry {
   const k = new Kit();
-  scooterBody(k, false);
+  scooterBody(k, true);
   // wheels built in place (Kit.add recolors a whole geometry, so a pre-built wheel would come out one color)
   for (const z of [SC_REAR, SC_FRONT]) scooterWheel(k, SC_WR, z);
   return k.build();
@@ -202,9 +203,9 @@ export function createSkateMesh(): VehicleMesh {
   root.name = "skateboard";
   const leanG = new THREE.Group();
   const pitchG = new THREE.Group();
-  root.add(leanG);
-  leanG.add(pitchG);
-  pitchG.add(mk(s.geo.skate, s.mat));
+  root.add(pitchG);
+  pitchG.add(leanG);
+  leanG.add(mk(s.geo.skate, s.mat));
   const wheels: THREE.Mesh[] = [];
   for (const z of [-SK_TRUCK, SK_TRUCK]) {
     const w = mk(s.geo.skateWheels, s.mat);
@@ -219,7 +220,7 @@ export function createSkateMesh(): VehicleMesh {
     set(x, y, z, yaw, lean, _stand, pitch = 0, slope = 0) {
       root.position.set(x, y, z);
       root.rotation.set(slope, yaw, 0, "YXZ");
-      leanG.rotation.z = lean * 0.6; // the board tilts on its trucks less than the rider leans
+      leanG.rotation.z = lean * 0.6; // the deck tilts on its trucks, less than the rider leans; the wheels stay flat
       // pitch around the tail wheels (pop) or the nose wheels (landing nose-first), so the board never sinks
       // rotate about the ground contact o = (0, 0, oz): p' = R p + (o - R o)
       const oz = pitch >= 0 ? SK_TRUCK : -SK_TRUCK;

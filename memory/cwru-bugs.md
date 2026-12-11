@@ -27,13 +27,8 @@ Read this before touching squirrels, rabbits, bikes, scooters or anything that s
 - When no spot is free the old code went to the last one tried (road, pond, wall). Stay put instead.
 
 ## Bikes, scooters, boards
-- One height under the rider is not enough: the wheels are up to 0.76 m ahead. Use `wheelStance` (life-wheels.ts), which
-  gives lift and pitch. The same for parked, ridden and remote vehicles.
 - The ridden mesh was placed before player.update, so it trailed a frame (12 cm at 7 m/s). `bikes.pose()` runs after it.
-- Easing the height lags on a hill (15 cm at 7 m/s on 30 %). Add speed x slope first, then ease.
-- Docks picked the first spot that fit, with up to 25 cm of relief, and were set flat. Now the flattest spot near the
-  real one; hardware is sheared along the ground (posts stay upright) and goes below it; each slot has its own height.
-- 3 of the 32 docks used to vanish silently (no spot within 18 m). wheels-test checks all 32 exist.
+- The rest is in [cwru-bikes.md](cwru-bikes.md).
 
 ## Sign in with Case
 - Removed on purpose, all of it. Do not bring back auth routes, badges or sign-in buttons.

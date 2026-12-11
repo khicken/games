@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { B_PATH, B_THING, M_LAWN, yawTo, type Site } from "./details-kit";
 import { D } from "./details-auto";
 import { seasonAt } from "./season";
+import { addHedge, limp } from "./world-brush";
 import { Kit } from "./world-kit";
 
 const hash = (x: number, z: number) => {
@@ -42,7 +43,7 @@ function hedgeBlock(h: number, d: number, col: THREE.Color) {
 
 export function* buildGarden(s: Site): Generator<void, void, void> {
   const look = seasonAt(), green = look.hedge.clone(), junk: THREE.BufferGeometry[] = [];
-  const keep = (g: THREE.BufferGeometry) => (junk.push(g), g);
+  const keep = (g: THREE.BufferGeometry) => (junk.push(g), limp(g)); // all of it gives way to a body
   const yew = keep(hedgeBlock(0.85, 0.8, green)), box = keep(hedgeBlock(0.55, 0.6, green.clone().lerp(new THREE.Color(0x5a7a3c), 0.25)));
   const round = [1, 2, 3].map((i) => keep(ball(0.46 + i * 0.07, 0.42 + i * 0.06, green, i * 13)));
   const juniper = keep(ball(0.8, 0.34, green.clone().lerp(new THREE.Color(0x56704a), 0.3), 71));
@@ -86,14 +87,11 @@ export function* buildGarden(s: Site): Generator<void, void, void> {
       const tx = (q[0] - p[0]) / L, tz = (q[1] - p[1]) / L, nx = tz * w, nz = -tx * w, yaw = yawTo(nx, nz), off = style === 0 ? 0.95 : 1.15;
       let run: number[] = [];
       const flush = () => {
-        // a hedge is one solid strip
+        // a hedge is one strip you can push through (world-brush.ts)
         if (style === 0 && run.length > 1) {
           const a = run[0], e = run[run.length - 1], m = (a + e) / 2, x = p[0] + tx * m + nx * off, z = p[1] + tz * m + nz * off;
-          const hx = (e - a) / 2 + 0.5, ux = Math.abs(tx) > 0.98 || Math.abs(tz) > 0.98;
-          if (ux) {
-            const X = Math.abs(tx) > 0.98 ? hx : 0.4, Z = Math.abs(tx) > 0.98 ? 0.4 : hx;
-            s.colliders.push({ minX: x - X, maxX: x + X, minZ: z - Z, maxZ: z + Z, minY: s.terrain.at(x, z) - 0.5, maxY: s.terrain.at(x, z) + 0.8 });
-          }
+          const hx = (e - a) / 2 + 0.5;
+          addHedge({ x, z, tx, tz, hl: hx, hw: 0.4, y: s.terrain.at(x, z), top: 0.85 });
         }
         run = [];
       };
@@ -113,6 +111,7 @@ export function* buildGarden(s: Site): Generator<void, void, void> {
         else if (style === 1) s.solid.put(round[Math.floor(v * 3)], x, y, z, v * 6);
         else if (style === 2) v < 0.55 ? s.solid.put(hyd, x, y, z, v * 12) : s.solid.put(round[0], x, y, z, v * 6);
         else s.solid.put(juniper, x, y, z, v * 6, 0.8 + v * 0.35, 1, 0.8 + v * 0.35);
+        if (style !== 0) addHedge({ x, z, tx, tz, hl: 0.35, hw: 0.35, y, top: style === 3 ? 0.35 : 0.8, k: 1 });
         if (style !== 0 || Math.round(t) % 2 === 0) s.decals.put(v < 0.5 ? D.mulch : D.mulch2, x, z, yaw, 2.4, 1.9, 0.045);
         mark(x, z, 0.4);
         n++;

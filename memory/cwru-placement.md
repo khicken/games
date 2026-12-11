@@ -2,6 +2,19 @@
 
 How every wall, street and sidewalk gets its place, what rule wins when two overlap, and how to check it.
 
+## What works
+- **One polygon per surface.** At build time `scripts/campus-walks.mjs` buffers every walk, unites all of one material with Clipper, closes slits under 0.5 m, and only then cuts out streets, buildings, terraces and stair treads. Joints, corners and T-junctions cannot gap or overlap, whatever widths meet there. Result: `data/walks.ts` (generated).
+- **Exact drape.** `world-drape.ts` splits each triangle along the 5 m ground mesh, so nothing pokes through and pavement lies 3.5 to 5 cm above the grass everywhere (it needed 12 cm before).
+- **A walk-network check** (`walk-network.mjs`, part 3 of placement-test): gaps under 6 m, dead ends, pinches, notches. First run: 112 gaps, 54 dead ends, 57 pinches, 44 notches in 4,902 walk ends. Now 0, with 47 named real ends compared with the Fall 2026 aerial.
+- **Ends that stop short** are joined by `linkWalks` only where the county's 2017 land cover shows paving (`campus-links.json`).
+## What failed
+- Clipper on the whole map at once: over 3 minutes. Blocks of 128 m with an 8 m rim: 12 s.
+- Plazas cut out of the walks left slivers along their edge; they are now part of the same union.
+- Closing slits 0.5 m wide along a curb ate the lawn strip on Euclid; 0.25 m there.
+- `campus-solids.json` (terraces that models build beyond their outline) goes stale when a model is redone: 24 of 42 entries cut walks for terraces that were gone. After model work: empty it, rebuild, run the audit with `--learn --fresh`.
+- "The next walk is within 0.7 m" as the test for a joined end missed a 1.9 m gap: two ends that face each other are now checked along the line between them.
+- **Polygon library verdict: taken.** clipper-lib 6.4.2 (Boost licence, Clipper by Angus Johnson, https://sourceforge.net/projects/jsclipper/), copied to `scripts/vendor/clipper.cjs` so a build needs no install and two runs give the same bytes. Build time only; the game does not load it.
+
 ## Why buildings used to stand on streets and sidewalks
 1. Building outlines were never the problem. Laid over the county's 2026 spring and fall aerial photos they match the roofs everywhere; against the county's separate 2023 outlines 186 named buildings sit a median 1.2 m away with a length scale of 0.986, and the distances between known pairs agree within 3 m (Severance to Kelvin Smith Library 107 m in the game, 108 m real; Fribley to Adelbert 621 m both).
 2. The pavement was wrong. OSM gives a street or walk as a centre line; we gave it one guessed width and drew it straight through whatever was there. Measured before the fix: 139 buildings overlapped pavement, 4,509 m2 in all. After: 3 or 4 buildings, 3 m2.
@@ -27,7 +40,7 @@ Both ends are level with the walk as it is really drawn, not with the ground und
 ## The audit
 `node scripts/placement-test.mjs [URL] [--all]`. Without a URL: outlines against pavement, sizes and distances (seconds). With the dev server's URL it also loads the game (2 to 4 minutes) and reads everything really drawn 0.3 to 2 m above the ground against the pavement, and both ends of all outdoor stairs. Fails above 15 cm. `--learn` adds model terraces to campus-solids.json (then rebuild campus.ts); `--ref` refreshes placement-ref.json from the county file.
 
-Passes since 2026-12-11: 0 buildings, 0 things, 0 stair ends. Named exceptions, each with its reason in the script: parking gate arms over their own drives; two drives that end at a door (Artisan, Ascent); stair ends at (401,-178) lawn, (-550,-221), (461,417) and (565,131) the house's own porch or patio, (-617,-349) and (389,-261) two flights end to end.
+Since 2026-12-11: 0 buildings, 0 stair ends, 0 walk breaks. Named exceptions, each with its reason in the script: parking gate arms over their own drives; two drives that end at a door (Artisan, Ascent); stair ends at (401,-178) lawn, (-550,-221), (461,417) and (565,131) the house's own porch or patio, (-617,-349) and (389,-261) two flights end to end.
 
 Other exceptions it allows: things at a real door (data/doors.ts), HealthLine stations, the Cedar-University bus shelter roof.
 
@@ -38,4 +51,5 @@ Other exceptions it allows: things at a real door (data/doors.ts), HealthLine st
 - Quad paving and Toby's Plaza: the spring 2026 aerial shows buff concrete on both quads (we drew red brick), grey cobbles round the south Case Quad lawns, and dark bands folding round MOCA on Toby's Plaza, which is a park in OSM so we drew it as grass. Bands traced by eye (src/game/world-pavers.ts): spacing 2.75 m, good to about half a metre; the plain walk through the plaza should carry them too and does not.
 - Hovorka's steps, Veale's corner box and the Susi walk (no fence left) are from the Fall 2026 aerial. The game's ground rises about 0.8 m from Adelbert Road to Hovorka's walk, so the steps get 5 risers there; the real flights look like about 10 (not counted on a photo).
 - Guessed: the giant C-W-R-U letters' exact spot (news only says along the Binary Walkway / on Euclid; they are on the lawn at (-83,-183)). https://signalcleveland.org and https://case.edu/news/vision-cwru-blue-campus-signage-installations-underway
+- Walk surfaces: untagged plazas are poured concrete (as on the 2026 aerial), named or paving-tagged ones pavers; cycleways are concrete unless OSM says asphalt. Campus walks no longer change colour midway.
 - Guessed: widths of the 2,200 ways too short or shaded to measure; Severance's stair count and column count.

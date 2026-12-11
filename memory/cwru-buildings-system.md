@@ -8,6 +8,16 @@
 - **`node scripts/building-audit.mjs`** builds all 1,642 footprints in node in 4 seconds, no browser: broken numbers, floating
   or buried walls, windows off a wall, footprints that drew nothing, triangle and mesh budgets. `--list` shows what is
   still generic, `--heavy` the triangle hogs. Run it before every push.
+- **Rows live by area**: `building-specs-campus.ts` (Village, Greek houses, Public Safety, Health Services, Stone Commons,
+  Music Settlement...), `building-specs-uptown.ts` (Uptown, Triangle, Centric, Courtyard, Commodore, East 115th to 117th,
+  Magnolia). Add a file for a new area and spread it into `SPECS` in `building-specs.ts`. Each row's `src` and `sure`
+  say where it was seen; that is the fact record.
+- **Helpers in a row file**: a small function that returns a row (`village(n)`, `mansion(is)`, `walkup(is)`) makes a
+  group of look-alikes one line each.
+- **Colours are what you see.** Give roof colours as the colour in the photo: the builder converts them for the dark
+  blue slate texture. Wall `col` tints the brick texture, so pick it a bit lighter and less red than the photo.
+- High-up windows (over 13 m) draw the frame only, and balcony rails above 10 m have fewer bars: nobody sees the
+  difference and a tower costs half the triangles.
 - **Merged meshes.** Push into `k.g.<material>` and a building costs no draw call. `k.extra` costs one each: avoid it.
 
 ## What failed
@@ -17,6 +27,8 @@
   Run shop and lobby glass about 2.8 m below ground. `shopfront` does.
 - Bright chrome: a near-white colour blows out to flat white in the sun. Stay under about 75% for polished metal and
   alternate dark and light strips; that is what reads as a mirror.
+- Photo-red brick (#b0503c and the like) came out as a dark saturated red under the brick texture. Tints near
+  #d8917a read as the real red brick.
 - A `quad` facing the wrong way is invisible. Use `quadOut`/`triOut` with the outward direction.
 
 ## Add a building
@@ -29,6 +41,8 @@ Every field is described in the `Look` and `Spec` types at the top of `building-
 - `win`, `ground`, `top`: a window preset (`sash pair triple slider big ribbon curtain slot steel arch lancet hotel`) or
   `{ as, every, w, h }`. `sides` changes one side: `{ on: "N", blank: true }`.
 - `shop`, `porch`, `bays`, `balconies`, `sign`, `dormers`, `chimneys`, `roof`, `units`, `penthouse`.
+- `strips`: upright coloured panels in line with the windows (metal fins, accent panels, stone piers); `chance` scatters them.
+- `dormers: { every: 6 }` spaces them along long roofs; `wedge(k, pts, y0, roof, wall)` (exported) draws a folded or shed roof.
 - `parts` for wings and towers (else the heights measured by LiDAR are used). `print` for huge far buildings: windows
   printed on the wall. `extra(c)` for one-off geometry.
 - `on` picks walls: `"door"`, `"front"`, `"back"`, a compass side, or a point `[x, z]` (nearest wall).

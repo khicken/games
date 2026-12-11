@@ -36,6 +36,7 @@ import type { KitDoor } from "./buildings-kit";
 import { createLabels } from "./labels";
 import { createLife, type LifeOffer } from "./life";
 import { createBikes, type RideOffer } from "./life-bike";
+import { wheelStance } from "./life-wheels"; // (for scripts/wheels-test.mjs)
 import { anchorNear, findOpen } from "./life-places";
 import { TOUR } from "./life-tour";
 import { createDash, fmtTime } from "./life-dash";
@@ -43,6 +44,7 @@ import { createTag } from "./life-tag";
 import { cleanChat, createNet, type NetPlus } from "./net";
 import { createPlayer } from "./player";
 import { ENV } from "./render-env";
+import type { Body } from "./world-brush";
 import { detectQuality, loadPrefs } from "../ui/prefs";
 import { pause, runSteps, setLoad } from "./loading";
 import { acquireStage, hide, stageReady, warm } from "./stage";
@@ -479,6 +481,18 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
 
   pushChat("system", "System", net ? "Welcome to campus! Press Enter to chat." : "Offline mode.");
 
+  const bodyPool: Body[] = Array.from({ length: 5 }, () => ({ id: "me", x: 0, y: 0, z: 0, speed: 0 }));
+  const bodies: Body[] = [];
+  const addBody = (id: string, p: { x: number; y: number; z: number; speed: number }) => {
+    const b = bodyPool[bodies.length];
+    b.id = id;
+    b.x = p.x;
+    b.y = p.y;
+    b.z = p.z;
+    b.speed = p.speed;
+    b.me = id === "me";
+    bodies.push(b);
+  };
   const route = (evs: GameEvent[]) => {
     for (const ev of evs) {
       audio.play(ev);
@@ -960,6 +974,11 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
 
     // World + render
     focus.set(ps.x, ps.y, ps.z);
+    // who is pushing through branches and hedges: you and the nearest others
+    bodies.length = 0;
+    addBody("me", ps);
+    for (const p of rp.values()) if (bodies.length < 5 && Math.hypot(p.x - ps.x, p.z - ps.z) < 30) addBody(p.id, p);
+    route(world.brush.update(dt, bodies));
     world.update(dt, focus);
     buildings.update(dt, render.camera.position, render.night);
     buildings.setSnow?.(ENV.snow.value);
@@ -1177,7 +1196,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   setLoad(1, "Ready", true);
 
   if (process.env.NODE_ENV !== "production") {
-    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, interiors, ix, card, rideMenu, chatMode: () => chatMode, chatLines: () => chat };
+    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, interiors, ix, card, rideMenu, chatMode: () => chatMode, chatLines: () => chat, THREE, wheelStance };
   }
 
   return game;

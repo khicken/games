@@ -135,7 +135,10 @@ OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level f
   The exact panel pattern is made up.
 
 ## What is still wrong
-- The old slate, garage and house roofs north of Hessler and in the Village are general models.
+- Village, Greek houses, Uptown, Magnolia and East 115th-117th are rows now (cwru-buildings-system.md); most of the
+  Heights and Little Italy are still the general model.
+- Still open in December 2026 as far as found: Music Settlement (Mandel Music House building from May 2026, opens fall
+  2027), 1609 Hazel (CIM, facade repair May 2026). Wolf Pack Chorus closed February 2025; its space is drawn plain.
 - Maltz Performing Arts Center (about -980,-856) is outside the map.
 - East wings of the Historical Society and the CIM north wing have guessed windows.
 

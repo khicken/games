@@ -167,6 +167,8 @@ const FACADE_MAP = /* glsl */ `
     if ( vGround > -1e4 && vGround < 9e3 && vWp.y < vGround + 0.5 ) facWall = 0.0;
     facDet = texture2D( uDet, vec2( vRawU, vWp.y ) / uDetM );
     float dk = uDetK.x * facWall;
+    // fired clay is never pure red: hold the green and blue up, however strong the tint
+    diffuseColor.gb = mix( diffuseColor.gb, max( diffuseColor.gb, diffuseColor.rr * vec2( 0.27, 0.18 ) ), dk );
     diffuseColor.rgb *= 1.0 + ( facDet.b - 0.5 ) * uDetK.y * dk;
     diffuseColor.rgb = mix( diffuseColor.rgb, uMortar, facDet.a * dk * 0.85 );
     // Weathering on everything but glass: broad tone drift, rain streaks, soot and damp toward the ground.

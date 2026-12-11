@@ -3,6 +3,7 @@
 // close up, sign faces, ground decals). Inventory and sources: memory/cwru-details.md.
 
 import * as THREE from "three";
+import { groundLayer } from "./ground-layers";
 import type { Building, CampusData, Collider, XZ } from "./contracts";
 import { buildAuto, decalCanvas } from "./details-auto";
 import { B_PATH, Boards, clearPavement, Decals, doorsAt, SiteMap, Stamps, type Site } from "./details-kit";
@@ -13,6 +14,7 @@ import { buildSigns } from "./details-signs";
 import { buildSports, paintSportCells } from "./details-sports";
 import { addSnow, ENV } from "./render-env";
 import { freeCanvas } from "./sign-pack";
+import { bendMarked } from "./world-brush";
 import type { Terrain } from "./world-geom";
 
 export interface Details {
@@ -59,7 +61,7 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
     group.add(o);
     junk.push(g);
   };
-  const mat = addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 }), 0.6, "details");
+  const mat = bendMarked(addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 }), 0.6, "details"), true);
   mesh("details-solid", s.solid.build(), mat, true);
   mesh("details-near", s.near.build(), mat, false);
   yield;
@@ -75,7 +77,8 @@ export function* createDetails(data: CampusData, terrain: Terrain): Generator<vo
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   freeCanvas(tex);
-  const ground = addSnow(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -14 }), 0.9, "details-ground");
+  const ground = addSnow(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95 }), 0.9, "details-ground");
+  groundLayer(ground, 7);
   mesh("details-ground", s.decals.build(), ground, false);
   junk.push(mat, tex, ground);
   return {
