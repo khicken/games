@@ -145,6 +145,7 @@ if (parts.includes("menu")) {
 const STOPS = ["fountain", "adelbert", "strosacker", "amasa", "severance", "lagoon", "cma", "ksl", "tink", "pbl", "thinkbox", "elephant"];
 if (parts.includes("travel")) {
   const p = await join(null);
+  await p.addStyleTag({ content: ".pointer-events-none.absolute.inset-0.z-10{opacity:0}" });
   for (const id of STOPS) {
     await p.evaluate((id) => window.__cwru.game.goTo(id), id);
     await sleep(1500);
