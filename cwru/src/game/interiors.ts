@@ -309,12 +309,16 @@ export function createInteriors(o: {
   let autoT = 0;
   const evq: GameEvent[] = [];
 
+  /** Pictures of the campus for the room's windows (interiors-view.ts). */
+  const lookOut = (B: Built) => {
+    const p = B.door;
+    o.outside?.shoot({ poly: p.b.poly, door: p.doors[0].d, yaw: p.yaw, room: B.it.group.localToWorld(new THREE.Vector3((B.it.x0 + B.it.x1) / 2, 0, B.it.d / 2)), depth: B.it.d, hide: [player.avatar.root, glow, B.it.group] });
+  };
   const doEnter = (D: Door) => {
     const B = getBuilt(D.place);
     cur = B;
     lastDoor = D;
-    const md = D.place.doors[0].d;
-    o.outside?.shoot({ poly: D.b.poly, door: md, yaw: D.place.yaw, room: B.it.group.localToWorld(new THREE.Vector3((B.it.x0 + B.it.x1) / 2, 0, B.it.d / 2)), depth: B.it.d, hide: [player.avatar.root, glow] });
+    lookOut(B);
     scene.add(B.it.group);
     world.setCollisionExt(ext);
     hideOutdoors(B.it.group);
@@ -396,6 +400,11 @@ export function createInteriors(o: {
     },
     update(dt, I) {
       const out = evq.splice(0);
+      if (cur && o.outside?.stale()) {
+        showOutdoors();
+        lookOut(cur);
+        hideOutdoors(cur.it.group);
+      }
       // fade
       if (fadeT > 0) {
         fadeT -= dt;
