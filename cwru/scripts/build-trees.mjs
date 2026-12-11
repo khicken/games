@@ -111,7 +111,7 @@ function species(t) {
 // seen to be wrong on the street: small trees in front of shops
 const SMALL = [[836, -521.2]];
 // an "evergreen" in a tree lawn is a bad reading of the aerial: cities plant small street trees at the kerb
-for (const t of trees) if (t.ever && !t.name && (at(kerb, t.x, t.z) & ROAD || SMALL.some(([x, z]) => Math.hypot(t.x - x, t.z - z) < 2))) { t.ever = false; t.r = t.r0 = Math.min(t.r, 2.4); t.h = Math.min(t.h, 7); count("kerbside evergreen made a street tree"); }
+for (const t of trees) if ((t.ever && !t.name && at(kerb, t.x, t.z) & ROAD) || (SMALL.some(([x, z]) => Math.hypot(t.x - x, t.z - z) < 2) && !(t.name = t.known = undefined))) { t.ever = false; t.r = t.r0 = Math.min(t.r, 2.4); t.h = Math.min(t.h, 7); count("kerbside evergreen made a street tree"); }
 for (const t of trees) t.sp = species(t);
 // a row or grove of one size was planted as one kind: take the neighbours' commonest (known and evergreen trees stay)
 const fixed = (t) => taken.has(t) || t.ever || t.name;
