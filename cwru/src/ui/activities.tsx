@@ -206,6 +206,55 @@ function TagCard({ t, game, device }: { t: NonNullable<ActivityHud["tag"]>; game
   );
 }
 
+// Hold E (pad: X) with nothing in front, or tap Ride: which one to call. Steer left / right, let go to call it.
+function RidePick({ pick, game, device }: { pick: "bike" | "skate"; game: Game; device: HudState["device"] }) {
+  const touch = device === "touch";
+  const tile = (id: "bike" | "skate", label: string, k: string) => {
+    const on = !touch && pick === id;
+    return (
+      <button
+        type="button"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          game.act?.({ t: id === "bike" ? "bike" : "board" });
+        }}
+        style={{ ...lbl, fontSize: "1rem", width: "9.4rem", padding: ".8rem .6rem .7rem", display: "flex", flexDirection: "column", alignItems: "center", gap: ".35rem", borderRadius: "0 1.1rem 0 0", background: on ? FORCE : "rgb(10 42 99 / .07)", color: on ? "#fff" : "#0a2a63", transition: "background .12s, color .12s" }}
+      >
+        <svg width="44" height="26" viewBox="0 0 44 26" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          {id === "bike" ? (
+            <>
+              <circle cx="10" cy="17" r="7" />
+              <circle cx="34" cy="17" r="7" />
+              <path d="M10 17 17 7h13l4 10M17 7l5 10h-12M22 17 30 7M14.5 4.5h5M30 7l-1-4h4" />
+            </>
+          ) : (
+            <>
+              <path d="M3 10c4 0 3 5 8 5h22c5 0 4-5 8-5" />
+              <circle cx="13" cy="20.5" r="2.6" />
+              <circle cx="31" cy="20.5" r="2.6" />
+            </>
+          )}
+        </svg>
+        <span style={{ display: "flex", alignItems: "center", gap: ".45rem" }}>
+          {!touch && device === "keyboard" && <Cap k={k} />}
+          {label}
+        </span>
+      </button>
+    );
+  };
+  return (
+    <div data-ride-pick={pick} style={{ position: "absolute", bottom: touch ? "6.5rem" : "6rem", left: "50%", transform: "translateX(-50%)", pointerEvents: touch ? "auto" : "none" }}>
+      <div className="cwru-pop" style={{ ...glass, borderRadius: "0 1.6rem 0 0", padding: ".55rem" }}>
+        <div style={{ display: "flex", gap: ".45rem" }}>
+          {tile("bike", "Bike", "A")}
+          {tile("skate", "Skateboard", "D")}
+        </div>
+        {!touch && <div style={{ ...lbl, fontSize: ".82rem", textAlign: "center", padding: ".5rem 0 .1rem", color: "rgb(10 42 99 / .7)" }}>Let go to call it</div>}
+      </div>
+    </div>
+  );
+}
+
 export function Activities({ hud, game }: { hud: HudState; game: Game }) {
   const a = hud.act;
   if (!a) return null;
@@ -261,12 +310,14 @@ export function Activities({ hud, game }: { hud: HudState; game: Game }) {
         </div>
       )}
 
+      {a.ride?.open && <RidePick pick={a.ride.pick} game={game} device={hud.device} />}
+
       {/* chips (keyboard / gamepad) or buttons (touch) */}
       {!touch ? (
         <div style={{ position: "absolute", right: "1rem", bottom: "11rem", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: ".35rem" }} data-chips>
           {a.chips.map((c) => (
             <div key={c.label} style={{ ...glass, borderRadius: "999px", padding: ".3rem .7rem .3rem .4rem", display: "flex", alignItems: "center", gap: ".5rem" }}>
-              {c.key.startsWith("Hold") && (a.hold ?? 0) > 0 ? <Ring v={a.hold ?? 0} size={16} /> : <Cap k={c.key} />}
+              {c.act === "hold" && (a.hold ?? 0) > 0 ? <Ring v={a.hold ?? 0} size={16} /> : <Cap k={c.key} />}
               <span style={{ ...lbl, fontSize: ".79rem" }}>{c.label}</span>
             </div>
           ))}
@@ -274,7 +325,7 @@ export function Activities({ hud, game }: { hud: HudState; game: Game }) {
       ) : (
         <div style={{ position: "absolute", right: "4.6rem", top: "40%", alignItems: "flex-end", display: "flex", flexDirection: "column", gap: ".5rem", pointerEvents: "auto" }}>
           {a.chips.map((c) =>
-            c.key.startsWith("Hold") ? (
+            c.act === "hold" ? (
               <button
                 key={c.label}
                 type="button"
@@ -295,7 +346,8 @@ export function Activities({ hud, game }: { hud: HudState; game: Game }) {
                 type="button"
                 onPointerDown={(e) => {
                   e.stopPropagation();
-                  const b = c.key === "Bike" ? "bike" : c.key === "Board" ? "board" : c.key === "Bell" ? "bell" : c.key === "Tag" ? "tag" : null;
+                  if (c.act === "ride") game.act?.({ t: "rideMenu" });
+                  const b = c.act === "off" ? "interact" : c.act === "bell" ? "bell" : c.act === "tag" ? "tag" : null;
                   if (b) {
                     game.touch.setTouchButton(b, true);
                     setTimeout(() => game.touch.setTouchButton(b, false), 60);
@@ -303,7 +355,7 @@ export function Activities({ hud, game }: { hud: HudState; game: Game }) {
                 }}
                 style={{ ...glass, ...lbl, fontSize: ".74rem", borderRadius: "999px", padding: ".6rem .9rem" }}
               >
-                {c.label}
+                {c.act === "ride" ? "Ride" : c.label}
               </button>
             ),
           )}

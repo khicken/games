@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* a phone on its side */
+@custom-variant short (@media (max-height: 500px) and (orientation: landscape));
 
 /* CWRU brand palette (case.edu/brand/visual-identity/color) */
 @theme {

@@ -154,9 +154,7 @@ if (flights.gv) {
   const yaw = yawTo(ux, uz);
   await tp(a[0] - ux * 12, a[1] - uz * 12, yaw);
   await sleep(600);
-  await page.keyboard.down("b");
-  await sleep(80);
-  await page.keyboard.up("b");
+  await W(() => window.__cwru.game.act({ t: "bike" })); // the Ride button's route
   await sleep(2600);
   let s = await state();
   if (s.riding) {
