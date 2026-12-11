@@ -117,7 +117,7 @@ const F = [
   ["w108358035", "Dively Building", 3, "georgian", "#ffffff", "#ece6d8", "flat", ["chimneys"]], // red brick Georgian revival, white trim
   ["w108358036", "Wolstein Hall", 3, "georgian", "#ffffff", "#ece6d8", "hip", []],
   ["w108349153", "Mandel School of Applied Social Sciences", 4, "limestone", "#fffaf2", "#e8e2d6", "flat", ["base"]],
-  ["w108349158", "Mandel Center for Nonprofit Organizations", 3, "georgian", "#ffffff", "#ece6d8", "gable", ["chimneys"]],
+  ["w108349158", "Undergraduate Admission Welcome Center", 3, "georgian", "#ffffff", "#ece6d8", "gable", ["chimneys"]], // the Mandel Community Studies Center, 11402 Bellflower; visits start here (case.edu/admission, read 2026-12-11)
   ["w109733154", "Linsalata Alumni Center", 3, "georgian", "#fff0e4", "#f2efe8", "hip", ["chimneys", "porch"]],
   ["w109733156", "Glidden House", 3, "gothic", "#e8cabc", "#e2d6bc", "gable", ["turret", "chimneys", "gables"]],
   ["w109394543", "Bellflower House", 3, "georgian", "#ffffff", "#f2efe8", "hip", ["chimneys"]],

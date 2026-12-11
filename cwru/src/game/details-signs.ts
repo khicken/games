@@ -163,7 +163,7 @@ const ACADEMIC: SignRow[] = [
   ["Peter B. Lewis Building", "Peter B. Lewis Building", "11119 Bellflower Rd"],
   ["Dively Building", "Dively Building", "11240 Bellflower Rd", "GEORGE S."],
   [/^Mandel School/, "School of Applied Social Sciences", "11235 Bellflower Rd", "JACK, JOSEPH AND MORTON MANDEL"],
-  [/^Mandel Center/, "Mandel Community Studies Center", "11402 Bellflower Rd"],
+  ["Undergraduate Admission Welcome Center", "Welcome Center", "11402 Bellflower Rd", "UNDERGRADUATE ADMISSION"],
   ["Wolstein Hall", "Wolstein Hall", "11318 Bellflower Rd"],
   [/^Linsalata/, "Linsalata Alumni Center", "11310 Juniper Rd"],
   ["[U]Tech", "[U]Tech"],

@@ -107,9 +107,24 @@ then out. Pad presses act on release so the same press never reaches the game.
 
 ## Tests
 
-`node scripts/menu-test.mjs [base] [menu,travel,quests,people]`: old save, keys, controller, Show me, guide and Stop, all 12
+`node scripts/menu-test.mjs [base] [menu,travel,quests,people]`: old save, keys, controller, Show me, guide and Stop, all 13
 places, all 14 quests in order, Go to another player. `node scripts/menu-shots.mjs <dir>`: the pages on three screens.
 
 Last run (2026-12-10): menu-test all pass; act-test 54/58 (E by door vs bike at Village House 2; three jab checks whose test
 spot is now blocked: 1.85 m walking and sprinting alike); ground 13/14 (Adelbert Rd bridge); interior 32/33 (exit lands
 12.9 m from the door); stairs 12/12. Those failures are in others' areas and were not traced.
+
+## 2026-12-11: the tour starts at the Welcome Center; every view rechecked
+
+- **Admission Welcome Center** is now stop 1 of 13. CWRU's directions page (case.edu/admission/visit/person-visit/directions-and-parking,
+  read 2026-12-11) sends visitors to the Undergraduate Admission Welcome Center, 11402 Bellflower Road, and also calls
+  the building the Jack, Joseph and Morton Mandel Community Studies Center. The game's "Mandel Center for Nonprofit Organizations"
+  (w108349158) is that building: same address on its sign, same main door (219,-799). It is renamed in campus-buildings.mjs
+  (that table holds the names, not campus-doors.mjs), then build-campus.mjs and build-doors.mjs were rerun: only that name changed.
+  Sign: "UNDERGRADUATE ADMISSION / Welcome Center / 11402 Bellflower Rd". Not found: when Admission moved in.
+- The tour's line "Visiting CWRU? Check in here first" comes from that page (visitors check in there).
+- 13 places do not fit 6 across: 7 across, 5 on an upright phone. "Elephant Stairs" became "Elephant" under its stairs icon.
+- Views moved: Severance (now square on the portico at -127,-202), Peter B. Lewis (Bellflower and Ford corner, 77,-690: both
+  steel waves), the lagoon (-212,-224), Tink (closer, -82,-450). Still right: Adelbert, Strosacker, the chapel, Art Museum, KSL,
+  think[box], Elephant Stairs, the fountain.
+- A new stop needs an icon in pause-campus.tsx `GLYPHS`; without one the menu crashed, so now it falls back to a flag.

@@ -245,7 +245,7 @@ export function wolstein(k: Kit, b: Building) {
   }
 }
 
-/** Mandel Center: brick, a wide white flat eave all round, blue-grey sloped penthouse. */
+/** Undergraduate Admission Welcome Center (the Mandel Community Studies Center): brick, a wide white flat eave all round, blue-grey sloped penthouse. */
 export function mandelCenter(k: Kit, b: Building) {
   const O = positive(b.poly), ds = doorsOf(k.world, b), { lo, hi } = groundRange(k.world, O), top = Math.max(lo + 8.6, hi + 7.4), fh = (top - 0.6 - hi) / 2;
   mass(k, O, lo - 1.5, top, "brick", "#c4a296");
