@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Collider } from "./contracts";
+import { CAMPUS } from "./data/campus";
 import type { StreetData } from "./data/campus-street";
 import { addSnow } from "./render-env";
 import { Kit } from "./world-kit";
@@ -325,13 +326,28 @@ function cwruLetters(parts: THREE.BufferGeometry[], m: THREE.Matrix4) {
 
 type Spec = { k: Kit; foot: [number, number, number] };
 
+/** A piece whose mapped point falls on a street stands just behind the kerb instead. */
+function offRoad<T extends { x: number; z: number }>(a: T): T {
+  let { x, z } = a;
+  for (const p of CAMPUS.paths) {
+    if (p.kind !== "road" && p.kind !== "major") continue;
+    for (let i = 0; i + 1 < p.pts.length; i++) {
+      const [ax, az] = p.pts[i], ex = p.pts[i + 1][0] - ax, ez = p.pts[i + 1][1] - az, l2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2)), dx = x - ax - ex * t, dz = z - az - ez * t, d = Math.hypot(dx, dz), want = p.width / 2 + 1.1;
+      if (d < want && d > 0.2) (x += (dx / d) * (want - d)), (z += (dz / d) * (want - d));
+    }
+  }
+  return x === a.x && z === a.z ? a : { ...a, x, z };
+}
+
 export function createArt(data: StreetData, terrain: Terrain): Art {
   const group = new THREE.Group();
   group.name = "art";
   const parts: THREE.BufferGeometry[] = [];
   const colliders: Collider[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  for (const a of data.art) {
+  for (const a0 of data.art) {
+    const a = offRoad(a0);
     const y = terrain.at(a.x, a.z);
     q.setFromAxisAngle(up, a.y);
     m.compose(p.set(a.x, y, a.z), q, one);

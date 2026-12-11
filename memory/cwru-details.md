@@ -23,10 +23,10 @@ door, at right angles to the traffic, readable from both sides.
 | 3 | Donor line above the name | small capitals (TINKHAM VEALE / University Center) | Tink, White, Glennan, Gund, Dively, Mandel School, think[box] | W | built |
 | 4 | Cluster sign, Agnar Pytte Center (Hovorka, Clapp, DeGrace, Millis) | taller panel with list | (92,-42) | W | built |
 | 5 | Cluster sign, Health Sciences Plaza | list of four | (352,-112) | W | built |
-| 6 | Pedestrian totem, tall, with map | silver pylon 0.57 x 3.1 m, navy head, ray tile, coloured band, arrows, map, CWRU running up the foot | Case Quad (2,26), Binary Walkway (-62,-168), KSL oval (-84,-400), NRV (232,-842), SRV (410,320) | P look, G spot | built |
+| 6 | Pedestrian totem, tall, with map | silver pylon 0.57 x 3.1 m, navy head, coloured band, arrows, map, CWRU running up the foot | Case Quad (2,26), Binary Walkway (-62,-168), KSL oval (-84,-400), NRV (232,-842), SRV (410,320) | P look, G spot | built |
 | 7 | Pedestrian totem, short | 2.2 m | (60,150), (20,-560), (186,-1066), (160,225), Uptown | P/G | built |
 | 8 | Lamp post blade | navy 0.46 x 1.22, name running up, coloured foot | CASE QUAD x6, KSL OVAL x4, MATHER QUAD x4, NORTH/SOUTH VILLAGE x5 each | P/G | built |
-| 9 | Gateway, Euclid + Adelbert | long bright blue panel on limestone wall, low bowed kerb with planting, floodlights on the ground | (-49,-216), Allen's corner | P (SV 2025-26) | built, logo left out on purpose |
+| 9 | Gateway, Euclid + Adelbert | long bright blue panel on limestone wall, low bowed kerb with planting, floodlights on the ground | (-49,-216), Allen's corner | P (SV 2025-26) | built, no logo, on purpose |
 | 10 | Gateway, Euclid + MLK (Crawford) | same, smaller | (-168,-92) | P/G | built |
 | 11 | Gateway, Cornell + Circle | same | (392,-235) | W/G | built |
 | 12 | Visitor lot pylon | navy, big white P, light blue VISITORS bar | Lot S-29, Lot S-46, Veale Garage | W | built |
@@ -34,7 +34,7 @@ door, at right angles to the traffic, readable from both sides.
 | 14 | SRV plaque on concrete pillar in iron fence | "North/South Residential Village" | NRV E 115th edge | W | no |
 | 15 | Vehicle direction sign | navy 1.27 x 3.8 | Adelbert, MLK | W | no |
 | 16 | Garage direction panel (Veale / Health Sciences) | navy, big P | (165,10) | P (SV 2026) | built |
-| 17 | Small blue address plates on hall corners ("2340") | white on blue | SRV halls | P | no |
+| 17 | Street number plates beside main doors | white on navy, 27 doors | P kind, G exact spots | built |
 | 18 | "HOWE" wall letters | metal letters by door | (495,350) | P | no |
 | 19 | Invented beige CWRU monument at Euclid and by spawn | was in the game, not real | - | - | removed |
 
@@ -60,7 +60,7 @@ door, at right angles to the traffic, readable from both sides.
 | 36 | RTA and campus loop shelters | dark bronze frame, white barrel roof, glass, bench | 13: Adelbert (-33,-160), loop stops (57,-76), (151,15), (422,344) and others [OSM] | P look | built |
 | 37 | RTA stop flag ("48 50") | white and red | at #36 | P | built |
 | 38 | GreenLink / CircleLink shuttle sign | | Adelbert | P | part (on #37) |
-| 39 | HealthLine stations | From Stokes Blvd east the line runs at the KERB (Wikipedia, NACTO), not in the median. Thin steel roof, glass screen, pylon, fare machine | Adelbert eastbound, Cornell both ways (opposite Adelbert stop left out: no clear kerb found) | W place, G look | built; the old 34 m median platforms are gone |
+| 39 | HealthLine stations | From Stokes Blvd east the buses run at the KERB (Wikipedia, NACTO). Thin steel roof, glass screen, pylon, fare machine | 8 shelters at their OSM spots: Adelbert (1,-281) and (13,-327); Cornell (150,-439) and (124,-444); (347,-679), (410,-713), (517,-857), (582,-894) | W place, G look | built; the old 34 m median platforms are gone |
 
 ## 3. Ground
 | # | Item | Where | Cert | Status |
@@ -127,7 +127,7 @@ door, at right angles to the traffic, readable from both sides.
 | 153 | Adirondacks | (18,-532) | G | built |
 | 154 | PBL brick planter walls, limestone caps, flower bed | front | P | no (north owns the building) |
 | 155 | Planters by PBL and Dively doors | | G | built |
-| 156 | Yew hedge blocks by Mather Memorial | | P | no |
+| 156 | Yew hedges, round evergreens, dry hydrangeas, junipers along walls, beds by main doors | about 80 buildings, 3,500 plants | P kind (Mather Memorial, SRV), G exact spots | built, season.ts colours |
 
 ## 7. Uptown, Little Italy edge
 | # | Item | Spot | Cert | Status |
@@ -170,7 +170,23 @@ door, at right angles to the traffic, readable from both sides.
 | 194 | Loading docks | - | no (building agents) |
 | 195 | May 2026: blue CWRU fence wrap on MLK by Crawford, cones; orange barriers by Veale garage | P | no: may be gone by December |
 
+## 11. Surveyed one by one on OpenStreetMap (read December 2026), built at their real spots: details-mapped.ts
+| # | Item | Where | Cert | Status |
+|---|---|---|---|---|
+| 200-216 | Parking gate arms with a card post | 17 drives: (84,366), (30,-90), (9,-151), (13,-148), (-32,-186), (67,-56), (72,-56), (224,-601), (313,-774), (347,-472), ... | W spot, G look | built |
+| 217-241 | Solar plate-reader cameras on thin black poles | 25 street corners, each looking the mapped way | W spot and heading | built |
+| 242-255 | Notice boards on two posts | 14 mapped, 12 fitted: (-64,-25), (18,-478), (-51,-411), (208,-984), (486,322), ... | W spot, G look | built |
+| 256-264 | Slanted area maps | 9: Wade Oval and Lagoon, (229,138), (193,-888), (153,-476) | W spot | built (blank faces) |
+| 265-268 | Bike repair stands with pump | Wade Commons (210,-987), (350,-109), (340,-52), KSL (-85,-375) | W | built |
+| 269-277 | Charcoal grills | 9: NRV, Village at 115, SRV | W | built |
+| 278-279 | Little Free Libraries | (463,-766), (-222,-814) | W | built |
+| 280-281 | Parcel lockers | (467,322), (225,-569) | W | built |
+| 282-283 | Blue "CWRU" welcome boxes | (78,339) "CWRU Blue Box", (-70,-152) | W spot, G look | built |
+| 284 | "University Circle" welcome sign | (11,-348) | W | no |
+
 ## Fixed on the way
+- Street sculptures whose mapped point is on a road now stand behind the kerb ((11,-322) on Euclid did not).
+- Gateway and totem signs carried a rayed tile too close to the university's logo: plain lettering now.
 - Spartan Dash board read mirrored from behind: it has a real back now.
 - Local bus stops were huge HealthLine platforms.
 - The invented monuments are gone.
