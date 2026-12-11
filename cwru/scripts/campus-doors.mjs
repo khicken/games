@@ -18,7 +18,7 @@ export const HAND = {
   // Kelvin Smith: one public entrance, the curved glass corner facing the Thwing walk; the rest are alarmed fire exits
   w108400840: { doors: [{ x: -102.6, z: -360.1, dir: [0.8, 0.6], free: true, main: true, kind: "model", w: 4.2, acc: true }, { x: -136.1, z: -396.9, dir: [0.1, -1], kind: "steel", exit: true }], drop: [[-104.5, -359.1], [-136.1, -396.9]] },
   // Severance: the Euclid Avenue portico 
-  w108400841: { doors: [{ x: -98.8, z: -233, dir: [0.17, 0.98], main: true, kind: "model" }, { x: -119.6, z: -226.4, dir: [0.3, 0.95], kind: "wood2" }], drop: [[-119.6, -226.4], [-98.8, -233]] },
+  w108400841: { doors: [{ x: -119.6, z: -226.4, dir: [0.3, 0.95], main: true, kind: "model" }], drop: [[-119.6, -226.4], [-98.8, -233]] },
   // Mather Memorial: Ford Drive side by the bus stop is the accessible one; Bellflower arch is the front
   r18151393: { drop: [[123.5, -613.1]], doors: [{ x: 123.5, z: -613.1, dir: [0.68, -0.73], acc: true, kind: "wood2" }, { x: 64.3, z: -614.2, dir: [-0.68, 0.73], main: true, kind: "wood2" }] },
   // Rockefeller: stone steps on the quad are the front; a second door on the Morley alley

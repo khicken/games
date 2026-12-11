@@ -87,6 +87,8 @@ export interface Path {
   width: number; // meters
   kind: PathKind;
   name?: string;
+  /** Half-widths left, right at each point (2 per point), where the paving is trimmed beside a wall; else width / 2. */
+  sides?: Float32Array;
 }
 
 export type AreaKind = "grass" | "water" | "parking" | "plaza" | "wood" | "sports" | "garden";
@@ -98,7 +100,7 @@ export interface Area {
 }
 
 // Species family (sets shape, bark and seasonal color). Conifers are "spruce" (pyramidal) and "pine" (open, tall trunk).
-export type TreeSpecies = "maple" | "oak" | "honeylocust" | "plane" | "elm" | "linden" | "ginkgo" | "ornamental" | "spruce" | "pine";
+export type TreeSpecies = "maple" | "oak" | "honeylocust" | "plane" | "elm" | "linden" | "ginkgo" | "ornamental" | "spruce" | "pine" | "norway" | "tulip" | "cherry" | "crabapple" | "magnolia" | "redbud" | "pear";
 
 export interface Tree {
   x: number;

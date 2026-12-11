@@ -18,7 +18,7 @@ export const HERO = new Set<LandmarkId>(["pbl", "severance", "amasa", "ksl", "ti
 export function buildLandmark(k: Kit, b: Building) {
   if (buildQuadLandmark(k, b)) return; // landmarks-quad.ts
   switch (b.landmark) {
-    case "severance": return severanceSouth(k, b, euclid); // landmarks-south.ts (real stone color)
+    case "severance": return severanceSouth(k, b); // landmarks-south.ts (real stone color)
     case "amasa": return amasa(k, b);
     case "ksl": return ksl(k, b);
     case "tink": return tink(k, b);
