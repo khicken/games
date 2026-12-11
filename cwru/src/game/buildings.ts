@@ -99,7 +99,7 @@ function hash(s: string) {
 interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
 
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean; part?: PartRef; exactTop?: boolean }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -243,8 +243,9 @@ function mixHex(a: string, b: string, t: number) {
   }
 }
 
-function flatRoof(k: Kit, outer: XZ[], holes: XZ[][], top: number, trim: string, fk: FacadeKind, detail: boolean, r: () => number, ob: ReturnType<typeof obb>, noDetail?: boolean) {
+function flatRoof(k: Kit, outer: XZ[], holes: XZ[][], top: number, trim: string, fk: FacadeKind, detail: boolean, r: () => number, ob: ReturnType<typeof obb>, noDetail?: boolean | "bare") {
   cap(k.g.roofFlat.setCol(r() < 0.5 ? "#ffffff" : "#e6e2da"), outer, holes, top);
+  if (noDetail === "bare") return; // no parapet: the caller adds its own eave
   // Parapet with coping (and a cornice band on masonry).
   const ph = fk === "house" ? 0.3 : 0.9;
   const out = offset(outer, 0.18);

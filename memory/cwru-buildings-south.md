@@ -15,7 +15,7 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 - **Fayette (2024)**: dark stone ground, four storeys of brick, rust sixth storey; four-storey blue glass bay on the plaza (z 299-308).
 - **Fribley**: red-brown brick on pale granite, folded white metal roof with four ridges, timber soffits; north side all glass with dark fins.
 - **Tippit, Alumni**: four storeys, low metal gables, blank brick ends beside narrow buff window strips. **Howe, Staley**: nine-storey crosses, buff ribbon-window ends. **Michelson, Glaser, Kusch**: X plans, blank brick ends with name letters between buff ribbon faces.
-- **Carlton Road sororities** (not modelled): three-storey red brick boxes, flat pale oversailing eave, strip windows under it, gold Greek letters.
+- **Greek houses on Carlton and Murray Hill** (`greek`): three-storey red brick boxes, flat pale oversailing eave, strip windows under it, gold Greek letters.
 
 ## Hospital and medical school
 - **Seidman**: the tower runs to the Euclid end of the UH outline. White-fritted glass slab; the Euclid end is bent inward with a dark hourglass in the middle. (LiDAR part stops 17 m short; extended by hand.)
@@ -29,7 +29,7 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 ## Little Italy
 - **Holy Rosary** (w531468207): brown-red brick, stone base and round arches, taller domed tower on the Coltman corner (east), shorter one west. Tower heights guessed.
 - **Presti's Bakery** (w202864696): grey clapboard house above a glass shopfront.
-- Murray Hill Road there is red brick. Most other shops and houses are still generic.
+- Murray Hill Road there is red brick. Mayfield shops get a glass front, awning and name board (`shop`); tints are invented. Houses are generic.
 
 ## Still generic or wrong
-Carlton sororities, Overlook, parking garages, rapid stations, Hearing and Speech, MacDonald, Emergency Medicine, UH skybridges, most Little Italy shops.
+Carlton Commons, Overlook, parking garages, rapid stations, Hearing and Speech, MacDonald, Emergency Medicine, UH skybridges.

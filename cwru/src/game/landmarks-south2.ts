@@ -30,7 +30,7 @@ const edge = (a: XZ, q: XZ): Edge => edgesOf([a, q])[0];
 const along = (e: Edge, t: number, o = 0): XZ => [e.a[0] + ((e.q[0] - e.a[0]) * t) / e.L + e.nx * o, e.a[1] + ((e.q[1] - e.a[1]) * t) / e.L + e.nz * o];
 
 /** buildGeneric with plain (window-free) walls. */
-function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail = true, exactTop = false) {
+function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean | "bare" = true, exactTop = false) {
   setWallGround(() => 1e4);
   try {
     buildGeneric(k, b, fk, { noRoofDetail, exactTop });
@@ -644,6 +644,84 @@ function prestis(k: Kit, b: Building) {
   }
 }
 
+// Mayfield Road shops: a glass shopfront, name board and awning along the street wall, brick shades that differ from
+// house to house, a bracketed cornice on the flat-roofed ones.
+const SHOP_TINTS = ["#ffffff", "#e6d2bd", "#d9b79f", "#f0e6d2", "#cdb6a6"], AWNINGS = ["#1f5a3a", "#7a1f2b", "#2b3a55", "#8a2f22"];
+function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean } = {}) {
+  return (k: Kit, b: Building) => {
+    const ring = positive(clean(b.poly)), h = [...b.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+    buildGeneric(k, { ...b, style: undefined, tint: opt.tint ?? SHOP_TINTS[h % SHOP_TINTS.length], trim: "#d6ccb8" }, opt.fk ?? "brick");
+    const col = opt.awning ?? AWNINGS[(h >> 3) % AWNINGS.length], gr = groundRange(k.world, ring).lo;
+    const E = edgesOf(ring).filter((e) => e.L > 4.5 && Math.abs(e.nz) > 0.85 && (e.nz > 0 ? e.a[1] > -530 && e.a[1] < -518 : e.a[1] < -500 && e.a[1] > -512));
+    for (const e of E) {
+      const M = along(e, e.L / 2, 0.8), lo = k.world.heightAt(M[0], M[1]), doors = doorsOf(k, b).map((d) => (d.x - e.a[0]) * ((e.q[0] - e.a[0]) / e.L) + (d.z - e.a[1]) * ((e.q[1] - e.a[1]) / e.L)).filter((x) => x > 0 && x < e.L);
+      const n = Math.max(2, Math.floor((e.L - 0.6) / 2.6)), w = (e.L - 0.6) / n;
+      for (let i = 0; i < n; i++) {
+        const x0 = 0.3 + w * i + 0.12, x1 = 0.3 + w * (i + 1) - 0.12;
+        if (doors.some((d) => d > x0 - 1.1 && d < x1 + 1.1)) continue;
+        curtain(k, e, x0, x1, lo + 0.65, lo + 2.75, { o: 0.07, vx: 2.6, frame: "#2d2a28" });
+        panel(k, e, x0, x1, lo - 0.3, lo + 0.65, "#4a3d34", 0.07);
+      }
+      e.F.box(k.g.plain.setCol("#2f2b28"), e.L / 2, lo + 2.95, -0.1, e.L - 0.4, 0.75, 0.2);
+      if (b.name) letters(k, e, e.L / 2, lo + 3.32, Math.min(e.L - 1, 0.42 * b.name.length + 0.6), 0.6, b.name.toUpperCase(), "#f3e6c0", "#2f2b28", 0.22);
+      // awning between the name board and the glass, striped
+      const m = Math.max(2, Math.round((e.L - 1) / 0.8)), s = (e.L - 1) / m;
+      for (let i = 0; i < m; i++) {
+        const x0 = 0.5 + s * i, x1 = x0 + s, p = (x: number, y: number, o: number): V3 => e.F.p(x, y, -o);
+        const g = k.g.plain.setCol(h % 3 === 0 && i % 2 ? "#eee8da" : col);
+        g.quadOut(p(x0, lo + 2.5, 1.1), p(x1, lo + 2.5, 1.1), p(x1, lo + 3, 0.2), p(x0, lo + 3, 0.2), e.nx, 1, e.nz);
+        g.quadOut(p(x0, lo + 2.49, 1.1), p(x1, lo + 2.49, 1.1), p(x1, lo + 2.99, 0.2), p(x0, lo + 2.99, 0.2), -e.nx, -1, -e.nz);
+        g.quadOut(p(x0, lo + 2.28, 1.1), p(x1, lo + 2.28, 1.1), p(x1, lo + 2.5, 1.1), p(x0, lo + 2.5, 1.1), e.nx, 0, e.nz);
+      }
+      if (b.roof !== "gable" && b.height > 5.5) {
+        const top = gr + b.height;
+        e.F.box(k.g.plain.setCol("#4a3f36"), e.L / 2, top + 0.2, -0.28, e.L, 0.5, 0.55);
+        for (let x = 0.4; x < e.L; x += 1.2) e.F.box(k.g.plain, x, top - 0.25, -0.16, 0.2, 0.45, 0.32);
+      }
+    }
+  };
+}
+
+// Greek houses of 1964 on Carlton and Murray Hill: three-storey red brick boxes under a thin flat eave that oversails
+// the wall, a ribbon of glass tucked under it, gold letters on a blank end, one-storey wings with a pale fascia.
+function greek(text: string, eave = "#d9d4c6") {
+  return (k: Kit, b: Building) => {
+    const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, main = lo + b.height;
+    plainBody(k, { ...b, style: undefined, levels: undefined, tint: "#cfb0a2", trim: "#6b4234" }, "modbrick", "bare");
+    const within = (ring: XZ[], p: XZ) => ring.reduce((c, a, i) => { const q = ring[(i + 1) % ring.length]; return (a[1] > p[1]) !== (q[1] > p[1]) && p[0] < ((q[0] - a[0]) * (p[1] - a[1])) / (q[1] - a[1]) + a[0] ? !c : c; }, false);
+    const vol = (poly: XZ[], top: number, tall: boolean) => {
+      const r = positive(clean(poly)), out = offset(r, 0.7);
+      if (tall) {
+        walls(k.g.plain.setCol(eave), out, top - 0.35, top + 0.1, 0, null);
+        band(k.g.plain, r, out, top - 0.35, false);
+        cap(k.g.roofFlat.setCol("#cfccc5"), out, undefined, top + 0.1);
+      }
+      const E = edgesOf(r), blank = Math.min(...E.filter((e) => e.L > 5).map((e) => e.L));
+      let named = false;
+      for (const e of E) {
+        const M = along(e, e.L / 2, 0.6), hid = within(ring, M), gy = k.world.heightAt(M[0], M[1]), from = hid ? main + 1.2 : gy;
+        if (e.L < 2.5 || (hid && !tall) || (!tall && (b.parts ?? []).some((p) => within(p.poly, along(e, e.L / 2, -0.6))))) continue;
+        if (!tall) e.F.box(k.g.plain.setCol(eave), e.L / 2, top - 0.35, -0.2, e.L + 0.4, 0.45, 0.5);
+        panel(k, e, 0.2, e.L - 0.2, top - 1.25, top - 0.36, "#3d4a55", 0.04, "glass");
+        for (let x = 1.4; x < e.L - 0.5; x += 1.5) e.F.box(k.g.plain.setCol("#e8e4d8"), x, top - 1.25, -0.07, 0.09, 0.9, 0.06);
+        if (tall && !named && !hid && Math.abs(e.L - blank) < 0.6) {
+          named = true;
+          letters(k, e, e.L / 2, top - 2.2, Math.min(e.L - 1.5, 5), 1.3, text, "#d9b04a", "#7a4636", 0.1);
+          continue;
+        }
+        if (e.L < 5) continue;
+        const rows: number[] = [];
+        for (let y = top - 3.3; y > from + 0.7; y -= 3) rows.push(y);
+        grid(k, b, e, { w: 1.3, h: 1.5, gap: 2.9, rows, frame: "#3a3733", margin: 0.6, sill: "#cbbfa9" });
+      }
+    };
+    const parts = b.parts ?? [];
+    if (!parts.length) return vol(b.poly, main, true);
+    vol(b.poly, main, false);
+    for (const p of parts) vol(p.poly, lo + p.height, true);
+  };
+}
+
 const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w1287485113: noyes,
   w1287485113c: noyesCommons,
@@ -656,7 +734,36 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w108629794: hall("carlton"), // Michelson
   w108629799: hall("carlton"), // Kusch
   r13185170: hall("carlton"), // Glaser
+  w110258966: greek("ΣΣΣ"),
+  w110258967: greek("ΦΚΨ"),
+  w110258968: greek("ΦΔΘ"),
+  w110258969: greek("ΚΑΘ"),
+  w110258965: greek("ΑΓΔ"),
+  w109766616: greek("ΔΓ"),
+  w109766618: greek("ΒΘΠ"),
+  w110310888: greek("ΣΝ"),
   w531468207: holyRosary,
+  w531468186: shop({ tint: "#e8d7c0", awning: "#7a1f2b" }), // Mama Santa's
+  w531468184: shop({ tint: "#e6d2bd", awning: "#1f5a3a" }), // Guarino's
+  w531468201: shop({ fk: "house", tint: "#cfc8b4" }), // Maxi's
+  w531468202: shop({ fk: "house", tint: "#e4e0d6" }),
+  w531468203: shop({ fk: "house", tint: "#a9aea4" }),
+  w531468175: shop(),
+  w531468176: shop(),
+  w531468177: shop(),
+  w531468178: shop(),
+  w531468179: shop(),
+  w531468180: shop(),
+  w531468181: shop(),
+  w531468185: shop(),
+  w531468187: shop(),
+  w531468189: shop(),
+  w531468191: shop(),
+  w531468194: shop(),
+  w531468195: shop(),
+  w531468196: shop(),
+  w531468197: shop(),
+  w531468198: shop(),
   w202864696: prestis,
   r1544595: hospital,
   w979435085: reskin("punched", HOSP), // Pathology
