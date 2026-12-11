@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { Collider, Quality, World, XZ } from "./contracts";
 import { Geo, type V3 } from "./buildings-geo";
 import { NORTH_FACADES, NORTH_SOLID } from "./buildings-tex-north";
+import { glassFacade, glassPanel } from "./buildings-glass";
 import { ENV } from "./render-env";
 import { ashlarTex, FACADE_DEPTH, facadeTex, wallDetail, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
 import { shingleTex } from "./north2-tex";
@@ -92,6 +93,7 @@ float facNoise(vec2 p) {
 const FACADE_MAP = /* glsl */ `
   float facMask = 0.0, facSun = 1.0, facAO = 1.0, facWall = 0.0;
   vec3 facN = vec3( 0.0 ), facT = vec3( 0.0 );
+  vec2 facM = vec2( 1.0 ); // world metres per facade metre along the wall and up it
   vec4 facDet = vec4( 0.5 );
   vec2 facUv = vMapUv; // facade uv after the grade fix (the spec map follows it)
   {
@@ -120,6 +122,7 @@ const FACADE_MAP = /* glsl */ `
     vec3 toCam = cameraPosition - vWp;
     float dist = length( toCam );
     facT = tl > 1e-9 ? tq / tl : vec3( 0.0 );
+    if ( abs( ud ) > 1e-12 ) facM = clamp( vec2( tl, length( py * ux.x - px * uy.x ) ) / abs( ud ), 0.2, 5.0 );
     float relief = facMask < 0.5 && abs( facN.y ) < 0.4 && tl > 1e-9 ? 1.0 - smoothstep( 45.0, 70.0, dist ) : 0.0;
     vec2 rep = vec2( uRepX, uRepY );
     if ( relief > 0.0 ) {
@@ -196,10 +199,8 @@ const FACADE_SPEC = `
   vec4 texelRoughness = textureGrad( roughnessMap, facUv, dFdx( vMapUv ), dFdy( vMapUv ) );
   float facGlass = texelRoughness.r * (1.0 - facMask);
   roughnessFactor *= mix(texelRoughness.g, 0.9, facMask);
-  diffuseColor.rgb *= 1.0 - 0.55 * facGlass;
+  /*glass-rough*/
 `;
-// scene.environmentIntensity is tuned for diffuse fill (~0.5 by day); a window reflects the sky at full strength
-const FACADE_SPEC_LIGHT = `  radiance *= 1.0 + 1.2 * facGlass;`;
 const FACADE_NORMAL = /* glsl */ `
   {
     vec2 nd = ( facDet.rg * 2.0 - 1.0 ) * uDetK.x * uDetK.z * facWall;
@@ -227,11 +228,10 @@ function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + FACADE_FRAG_HEAD)
         .replace("#include <map_fragment>", FACADE_MAP)
-        .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance *= textureGrad( emissiveMap, facUv, dFdx( vMapUv ), dFdy( vMapUv ) ).rgb * ( 1.0 - facMask );")
+        .replace("#include <emissivemap_fragment>", "/*glass-emit*/")
         .replace("#include <normal_fragment_maps>", FACADE_NORMAL)
         .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n" + FACADE_SUN)
-        .replace("#include <roughnessmap_fragment>", FACADE_SPEC)
-        .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n" + FACADE_SPEC_LIGHT);
+        .replace("#include <roughnessmap_fragment>", FACADE_SPEC);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uSnow;\nvarying float vUpY;\nvarying vec3 vWp;")
       .replace(
@@ -243,6 +243,7 @@ function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), s);
         }`,
       );
+    if (fac) glassFacade(sh, fac.kind, fac.bayW);
   };
   m.customProgramCacheKey = () => (fu ? "cwru-bld-facade" : "cwru-bld-snow");
 }
@@ -286,6 +287,8 @@ export function makeMats(): Mats {
   // Night-lit dark panels (lobby glass, lit signage backs).
   m.dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1, emissive: 0xffd9a0, emissiveIntensity: 0 });
   for (const k of MAT_KEYS) patchSnow(m[k], (FACADES as string[]).includes(k) ? facadeTex(k as FacadeKind) : undefined);
+  glassPanel(m.dark, "dark");
+  glassPanel(m.window, "window");
   return { m, glow };
 }
 

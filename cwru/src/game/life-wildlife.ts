@@ -517,16 +517,19 @@ export function createWildlife(group: THREE.Group, world: World): Wildlife {
     nextHop(i, a, 2.2);
   };
   const nextHop = (i: number, a: number, len: number) => {
-    for (let k = 0; k < 4; k++) {
+    rph[i] = 0;
+    for (let k = 0; k < 8; k++) {
       const aa = a + (Math.random() - 0.5) * (0.9 + k * 0.6);
       const x = rx[i] + Math.cos(aa) * len, z = rz[i] + Math.sin(aa) * len;
-      if (okLawn(x, z) || k === 3) {
+      if (okLawn(x, z) && open(x, z)) {
         rtx[i] = x;
         rtz[i] = z;
-        rph[i] = 0;
         return;
       }
     }
+    // boxed in (road, pond or wall all round): stay put rather than hop through it
+    rtx[i] = rx[i];
+    rtz[i] = rz[i];
   };
 
   let lastPx = 0, lastPz = 0;
@@ -789,7 +792,7 @@ export function createWildlife(group: THREE.Group, world: World): Wildlife {
           const d = Math.hypot(dx, dz);
           const spd = bolt ? 7 : 1.6;
           if (d < 0.02) {
-            if (--rhops[i] > 0) nextHop(i, Math.atan2(rz[i] - (bolt ? pz : rz[i] - Math.sin(ryaw[i])), rx[i] - (bolt ? px : rx[i] - Math.cos(ryaw[i]))), bolt ? 2.2 : 0.6);
+            if (--rhops[i] > 0) nextHop(i, bolt ? Math.atan2(rz[i] - pz, rx[i] - px) : Math.atan2(-Math.cos(ryaw[i]), -Math.sin(ryaw[i])), bolt ? 2.2 : 0.6);
             else {
               rst[i] = SIT;
               rt[i] = 2 + Math.random() * 7;

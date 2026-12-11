@@ -8,12 +8,14 @@ import type { Frame, V3 } from "./buildings-geo";
 import { landmarkDoor } from "./interiors-doors";
 import { colStrip, fit } from "./landmarks-kit";
 import { nord } from "./landmarks-quad-nord";
+import { susi } from "./landmarks-quad-susi";
 import { bare, doorLight, edgeNear, flatTop, glassFront, letters, pane, paneSide, panel, profile, sameEdge, wallAt, wallRing, win, type Hole } from "./landmarks-quad-kit";
 
 /** Builds b if it is one of the hand-built quad exteriors. */
 export function buildQuadLandmark(k: Kit, b: Building): boolean {
   if (b.id === "w108526427") return strosacker(k, b), true;
   if (b.id === "w108445963") return nord(k, b), true;
+  if (b.id === "w1563671790") return susi(k, b), true;
   return false;
 }
 
