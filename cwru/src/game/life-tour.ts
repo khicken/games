@@ -11,23 +11,25 @@ export interface TourStop {
   zone?: string; // campus zone
   at?: [x: number, z: number]; // or a spot
   short: string; // the tile
+  look?: readonly [x: number, z: number]; // what to face there; default: the zone's center
+  view?: readonly [x: number, z: number]; // where the whole front is in sight; default: the closest path
   name: string;
   fact: string; // one short true line
 }
 
 export const TOUR: readonly TourStop[] = [
   { id: "fountain", zone: "michelson-morley", short: "Fountain", name: "Michelson-Morley Fountain", fact: "They measured light's speed here in 1887" },
-  { id: "adelbert", zone: "adelbert", short: "Adelbert", name: "Adelbert Hall", fact: "Hudson Relays winners are carved in rocks out back" },
-  { id: "strosacker", zone: "strosacker", short: "Strosacker", name: "Strosacker Auditorium", fact: "Film Society shows movies on weekends" },
-  { id: "amasa", zone: "amasa", short: "Chapel", name: "Amasa Stone Chapel", fact: "Three tower sides have angels, one a gargoyle" },
-  { id: "severance", zone: "severance", short: "Severance", name: "Severance Hall", fact: "Home of the Cleveland Orchestra" },
+  { id: "adelbert", view: [-44.5, -55], zone: "adelbert", short: "Adelbert", name: "Adelbert Hall", fact: "Hudson Relays winners are carved in rocks out back" },
+  { id: "strosacker", view: [31, 108], zone: "strosacker", short: "Strosacker", name: "Strosacker Auditorium", fact: "Film Society shows movies on weekends" },
+  { id: "amasa", view: [-132, -138], zone: "amasa", short: "Chapel", name: "Amasa Stone Chapel", fact: "Three tower sides have angels, one a gargoyle" },
+  { id: "severance", view: [-55, -202], zone: "severance", short: "Severance", name: "Severance Hall", fact: "Home of the Cleveland Orchestra" },
   { id: "lagoon", zone: "wade-lagoon", short: "Lagoon", name: "Wade Lagoon", fact: "The pond below the art museum" },
-  { id: "cma", zone: "cma", short: "Art Museum", name: "Cleveland Museum of Art", fact: "Admission is free" },
-  { id: "ksl", zone: "ksl", short: "KSL", name: "Kelvin Smith Library", fact: "The main library" },
-  { id: "tink", zone: "tink", short: "Tink", name: "Tinkham Veale University Center", fact: "The student center, open since 2014" },
-  { id: "pbl", zone: "pbl", short: "Gehry", name: "Peter B. Lewis Building", fact: "Frank Gehry's steel ribbons, 2002" },
-  { id: "thinkbox", zone: "sears-thinkbox", short: "think[box]", name: "Sears think[box]", fact: "Seven floors of tools, open to everyone" },
-  { id: "elephant", at: [539, 375], short: "Elephant Stairs", name: "Elephant Stairs", fact: "Steps deep enough for an elephant" },
+  { id: "cma", view: [-283, -458], zone: "cma", short: "Art Museum", name: "Cleveland Museum of Art", fact: "Admission is free" },
+  { id: "ksl", view: [-80, -342], zone: "ksl", short: "KSL", name: "Kelvin Smith Library", fact: "The main library" },
+  { id: "tink", view: [-100, -440], zone: "tink", short: "Tink", name: "Tinkham Veale University Center", fact: "The student center, open since 2014" },
+  { id: "pbl", view: [-30, -620], zone: "pbl", short: "Gehry", name: "Peter B. Lewis Building", fact: "Frank Gehry's steel ribbons, 2002" },
+  { id: "thinkbox", view: [170, 385], zone: "sears-thinkbox", short: "think[box]", name: "Sears think[box]", fact: "Seven floors of tools, open to everyone" },
+  { id: "elephant", at: [539, 375], look: [490, 327], short: "Elephant Stairs", name: "Elephant Stairs", fact: "Steps deep enough for an elephant" },
 ];
 
 /** Where a stop is on the map. */
@@ -73,7 +75,8 @@ export function createTour(world: World, store: ProgressStore): Tour {
       const z = s.zone ? findZone(world, s.zone) : null;
       if (!s.at && !z) continue;
       const cx = s.at ? s.at[0] : z!.x, cz = s.at ? s.at[1] : z!.z;
-      const p = s.at ? findOpen(world, cx, cz, 0.5, 14) : anchorNear(world, cx, cz, Math.max(60, z!.r * 2));
+      const v = s.at ?? s.view;
+      const p = v ? findOpen(world, v[0], v[1], 0.5, 14) : anchorNear(world, cx, cz, Math.max(60, z!.r * 2));
       pts.push({ s, x: p.x, z: p.z, cx, cz, r: s.at ? 8 : Math.min(45, Math.max(16, z!.r)) });
     }
     return pts;

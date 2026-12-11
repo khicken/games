@@ -11,7 +11,7 @@ import { createNpcs, type Npc, type NpcTag } from "./life-npcs";
 import { anchorNear, blocked, buildCart, buildClubTable, buildStage, createBeacon, findOpen, findZone, type Built } from "./life-places";
 import { createProgressStore } from "./life-progress";
 import { createQuestRunner, type QuestAction, type QuestDef } from "./life-quests";
-import { createTour, SPOTS } from "./life-tour";
+import { createTour, SPOTS, TOUR } from "./life-tour";
 import { createSquirrels } from "./life-squirrels";
 import { createWildlife } from "./life-wildlife";
 import { aimBallistic, aimFrisbee, createThrowables, type Proj } from "./life-throwables";
@@ -378,7 +378,9 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
         return true;
     }
     if (d.place) {
-      const a = anchorOf(d.place);
+      // "go see it" quests end where the tour says the view is best
+      const stop = d.reach && !d.timed ? TOUR.find((s) => s.zone === d.place) : undefined;
+      const a = (stop && tour.point(stop.id)) || anchorOf(d.place);
       if (!a) return false;
       out.x = a.x;
       out.z = a.z;

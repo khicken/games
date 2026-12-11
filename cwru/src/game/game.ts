@@ -445,13 +445,13 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   const sp = CAMPUS.spawn;
   const jitter = () => (Math.random() - 0.5) * 6;
   // Travel: stand in the open within `spread` m of (x, z), facing (lx, lz).
-  const land = (x: number, z: number, lx: number, lz: number, spread: number) => {
+  const land = (x: number, z: number, lx: number, lz: number, spread: number, pitch = 0.25) => {
     if (interiors.inside) interiors.exit();
     const a = Math.random() * Math.PI * 2;
     const p = findOpen(world, x + Math.cos(a) * spread, z + Math.sin(a) * spread, 0.6, 20);
     const yaw = Math.hypot(lx - p.x, lz - p.z) > 0.5 ? Math.atan2(-(lx - p.x), -(lz - p.z)) : player.state.yaw;
     player.teleport(p.x, p.z, yaw);
-    cam.snap(yaw, 0.25);
+    cam.snap(yaw, pitch);
   };
   player.teleport(sp.x + jitter(), sp.z + jitter(), sp.yaw);
   cam.snap(sp.yaw, 0.25);
@@ -689,11 +689,14 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     },
     goTo(id: string) {
       const q = id === "quest" ? life.quest()?.target : null;
+      // a tour place (also when the quest is about one): stand back and look at it
+      for (const t of TOUR) {
+        const s = life.tourPoint(t.id);
+        if (!s || (q ? Math.hypot(s.x - q.x, s.z - q.z) > 1 : t.id !== id)) continue;
+        const c = t.zone ? world.zone(t.zone) : null;
+        return land(s.x, s.z, t.look?.[0] ?? c?.x ?? s.x, t.look?.[1] ?? c?.z ?? s.z, 1, 0);
+      }
       if (q) return land(q.x, q.z, q.x, q.z, 4);
-      const s = life.tourPoint(id);
-      const z = TOUR.find((t) => t.id === id)?.zone;
-      const c = z ? world.zone(z) : null;
-      if (s) return land(s.x, s.z, c?.x ?? s.x, c?.z ?? s.z, 2);
       const p = net?.players().get(id);
       if (p) land(p.x, p.z, p.x, p.z, 3);
     },
