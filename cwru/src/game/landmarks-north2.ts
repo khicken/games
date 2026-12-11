@@ -5,11 +5,18 @@ import type { Kit } from "./buildings-kit";
 import { covenant, thwing } from "./north2-euclid";
 import { tinkham } from "./north2-tink";
 import { lewis } from "./north2-pbl";
+import { clark, guilford, harkness, haydn, matherHouse, memorial } from "./north2-mather";
 
 export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined> = {
   w108358309: thwing,
   w409566395: covenant,
   r13244243: tinkham,
   w108349160: lewis,
+  w108357457: clark,
+  r18151387: harkness,
+  r18151390: guilford,
+  w108357458: haydn,
+  w108358034: matherHouse,
+  r18151393: memorial,
 };
 export type { XZ };
