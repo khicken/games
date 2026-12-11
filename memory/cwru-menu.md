@@ -84,3 +84,28 @@ new ones. CaseCash stays in the save but is neither shown nor earned.
 - Peter B. Lewis Building: Frank Gehry, dedicated October 2002. case.edu/weatherhead.
 - Tinkham Veale center opened in 2014. case.edu student centers history.
 - Not verified, so not used: "oldest building" for Adelbert Hall (archives disagree on dates).
+
+## Rounds (screenshot, critique, fix)
+
+1. First build, seen on desktop, phone sideways, phone upright. Wrong: on a sideways phone the level bar ran into the
+   tour heading and "Elephant Stairs" was cut off; phone buttons were 29 px tall. Fixed: distance moved up beside "Next
+   up" (one line fewer), 38-40 px touch targets, a `short:` CSS variant for phones on their side.
+2. The map showed only you and the target. Now it also has a dot for each tour place (white: not yet, green: been).
+   "Spartan Dash" alone said nothing to a newcomer: "Spartan Dash race".
+3. Took "Take me there" to all 12 places. Eight of them landed nose to a wall (nearest path to the building's center). Each
+   now has a `view` spot in life-tour.ts with the whole front in sight, camera level. "Go and see it" quests end there too.
+   If a building's front moves, move its `view`. The place card was hidden behind the LEVEL UP banner: toasts drop below it.
+
+## Controls wording
+
+E: doors, people, bikes. Hold E: call a bike or skateboard. B and K are gone. The list shows only the device in hand.
+
+## Keys in the menu (menu-nav.ts)
+
+Arrows or D-pad/stick move to the nearest button that way, Enter or A presses, Esc resumes, pad B goes back to Campus and
+then out. Pad presses act on release so the same press never reaches the game.
+
+## Tests
+
+`node scripts/menu-test.mjs [base] [menu,travel,quests,people]`: old save, keys, controller, Show me, guide and Stop, all 12
+places, all 14 quests in order, Go to another player. `node scripts/menu-shots.mjs <dir>`: the pages on three screens.

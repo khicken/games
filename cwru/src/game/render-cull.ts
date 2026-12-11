@@ -26,7 +26,7 @@ const CELL = 64;
 const TURN = 0.2;
 const MOVE = 9;
 /** Detail that cannot be made out past this many metres (scaled up when the camera is high above the ground). */
-const FAR_LIMIT: Record<string, number> = { "rail-ties": 240, "street-solid": 420, "street-signs": 420, "street-fences": 420, "bridge-metal": 450 };
+const FAR_LIMIT: Record<string, number> = { "rail-ties": 240, "street-solid": 420, "street-signs": 420, "street-fences": 420, "bridge-metal": 450, "details-solid": 420, "details-near": 170, "details-signs": 360, "details-ground": 170 };
 /** Main-view distance limits for instanced detail. */
 const INST_LIMIT: Record<string, number> = { "rail-ties": 240, "parked-bike": 220, "parked-scooter": 220 };
 
