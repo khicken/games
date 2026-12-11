@@ -14,7 +14,6 @@ import type {
   TopStyle,
   Vehicle,
 } from "./contracts";
-import { ROOM_WORDS } from "./net-words";
 
 export const EMOTES: readonly EmoteId[] = ["wave", "dance", "cheer", "sit", "clap", "point", "laugh", "flex"];
 // Index on the wire: append only, never reorder.
@@ -97,26 +96,6 @@ export function cleanChat(s: string): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Room codes: three short words, easy to read out loud. "maple-otter-lagoon"
-// ---------------------------------------------------------------------------------------------
-
-export function newRoomCode(): string {
-  const b = new Uint16Array(3);
-  crypto.getRandomValues(b);
-  return Array.from(b, (v) => ROOM_WORDS[v % ROOM_WORDS.length]).join("-");
-}
-
-export function cleanRoomCode(s: string): string {
-  if (typeof s !== "string") return "";
-  return s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/, "");
-}
-
-// ---------------------------------------------------------------------------------------------
 // Looks, hellos, events
 // ---------------------------------------------------------------------------------------------
 
@@ -150,7 +129,7 @@ export const sameLook = (a: AvatarLook, b: AvatarLook) => {
   return true;
 };
 
-// v: protocol version. ago: ms since I joined this room (for shard overflow order).
+// v: protocol version. ago: unused (older clients sort by it).
 // cv: "Case-verified" badge. Self-reported: anyone can send true, so it is cosmetic only and never gates anything.
 export type Hello = { v: number; name: string; look: AvatarLook; ago: number; cv?: boolean };
 export const PROTOCOL = 1;

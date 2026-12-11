@@ -1,12 +1,13 @@
 // Serverless multiplayer for CWRU Simulator: a WebRTC mesh found through public nostr relays (trystero),
 // with an MQTT relay fallback for peers WebRTC cannot reach. Adapted from ../cars and ../minecraft.
 //
-// Rooms: public shards "campus-1", "campus-2", ... of up to MAX_PER_SHARD players, or a private word code.
+// One world: everyone who plays is on the same campus. No rooms, no shards, no codes.
+// Latency: poses go straight to each peer on an unordered, never-resent channel, 30 a second to players nearby and
+// less often to players far away, so a crowd does not eat the upload of the people who can see each other.
 // Channels: hello (profile, reliable), state (28-byte pose, unordered latest-wins), event (reliable),
 // ping, bye. Everything received is validated in net-wire.ts.
 
 import {
-  MAX_PER_SHARD,
   type AvatarLook,
   type Net,
   type NetEvent,
@@ -24,7 +25,6 @@ import {
   cleanHello,
   cleanLook,
   cleanName,
-  cleanRoomCode,
   createLimiter,
   median,
   newFrame,
@@ -35,7 +35,7 @@ import {
   type Hello,
 } from "./net-wire";
 
-export { cleanName, cleanChat, cleanRoomCode, newRoomCode, filterText } from "./net-wire";
+export { cleanName, cleanChat, filterText } from "./net-wire";
 export { VOICE_RANGE } from "./net-voice";
 
 const APP_ID = "kalebkim-cwru";
@@ -52,20 +52,23 @@ const RELAYS = [
 ];
 const STUN = ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"];
 
-const SEND_MS = 1000 / 15; // pose rate
-const RELAY_SEND_MS = 1000 / 8; // pose rate to relay-only peers (MQTT brokers throttle)
+const SEND_MS = 1000 / 30; // pose rate to players nearby
+const CROWD_MS = 1000 / 20; // and when more than CROWD of them are near
+const CROWD = 16;
+const MID_MS = 1000 / 12; // past NEAR_M
+const FAR_MS = 1000 / 5; // past MID_M
+const NEAR_M = 70;
+const MID_M = 180;
+const WORLD = "campus-1"; // the one world's topic (older clients know it by this name)
+const RELAY_SEND_MS = 1000 / 10; // pose rate to relay-only peers (MQTT brokers throttle)
 const KEEPALIVE_MS = 1000; // pose resend while standing still
 const TICK_MS = 500;
 const HELLO_MS = 2000;
 const PING_MS = 2000;
 const SILENT_MS = 5000; // trystero takes ~12 s to notice a closed tab; we notice silence
-const SETTLE_MS = 4000; // hellos from a full shard arrive within this
-const TIE_MS = 600; // joins closer than this tie, then the id decides
-const ARRIVE_MS = 15000; // a peer first seen this long after I joined cannot claim it was first
 const MAX_AGO = 24 * 3600e3;
 const OFFLINE_MS = 9000; // no relay of any kind by then: offline, single player
-const MAX_PEERS = 40; // strangers past this are ignored (a shard holds 16; overflow moves on)
-const MAX_SHARD = 99;
+const MAX_PEERS = 80; // a browser cannot hold more direct links than about this
 const FAST_ID = 77; // negotiated unordered channel next to trystero's reliable one (which uses 0/1)
 const FAST_BUF = 32 * 1024;
 
@@ -89,18 +92,17 @@ type Peer = {
   id: string;
   name: string;
   look: AvatarLook;
-  joined: number; // my clock, estimated join time to this room
-  first: number;
   seen: number;
   buf: InterpBuffer;
   rp: RemotePlayer;
+  sentAt: number; // when my pose last went to this peer
+  stale: boolean; // I moved since then
   rtts: number[];
   chat: ReturnType<typeof createLimiter>;
   events: ReturnType<typeof createLimiter>;
 };
 
 type Session = {
-  room: string; // shown name: "campus-2" or the private code
   t0: number;
   tr: TRoom | null;
   relay: Relay;
@@ -117,11 +119,9 @@ export type NetStats = {
   mqtt: number; // fallback brokers connected
   sent: number;
   recv: number;
-  shard: number; // 0 in a private room
 };
 
 export interface NetPlus extends Net {
-  readonly isPrivate: boolean;
   stats(): NetStats;
   // ms until another chat line may be sent (0 = now)
   chatWait(): number;
@@ -145,19 +145,15 @@ const safe = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => {
 };
 const fire = (p: Promise<unknown> | undefined) => { p?.catch?.(() => {}); };
 
-// test: lab/test hooks only. cap overrides MAX_PER_SHARD, ns isolates the public shards from real players.
-export function createNet(opts: { name: string; look: AvatarLook; room?: string; verified?: boolean; test?: { cap?: number; ns?: string } }): NetPlus {
-  const cap = Math.max(1, Math.min(MAX_PER_SHARD, opts.test?.cap ?? MAX_PER_SHARD));
-  const ns = opts.test?.ns ? cleanRoomCode(opts.test.ns) : "";
-  const code = opts.room ? cleanRoomCode(opts.room) : "";
-  const isPrivate = code.length > 0;
+// testWorld: dev test scripts only, so a test never shows up in front of real players.
+export function createNet(opts: { name: string; look: AvatarLook; testWorld?: string; verified?: boolean }): NetPlus {
+  const test = (opts.testWorld ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
   const started = performance.now();
   const forced = typeof location !== "undefined" && new URLSearchParams(location.search).get("relay") === "1";
   let id = "";
   let name = cleanName(opts.name);
   let look = cleanLook(opts.look);
   let cv = opts.verified === true; // Case badge; never the email, just this flag
-  let shard = 1;
   let status: Net["status"] = "connecting";
   let left = false;
   let session: Session | null = null;
@@ -209,23 +205,40 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     s.relay.publish(k, k === K.state ? (data as Uint8Array) : enc.encode(JSON.stringify(data)), false, to);
   }
 
-  function sendPose(buf: Uint8Array, now: number) {
+  // all: to everyone right now. Otherwise only to peers whose turn it is (nearer peers more often).
+  function sendPose(buf: Uint8Array, now: number, all: boolean) {
     const s = session;
     if (!s || s.closed) return;
     stats.sent++;
     const a = s.acts.get(K.state);
+    let near = 0;
+    for (const rp of players.values()) if (dist2(rp) < NEAR_M * NEAR_M) near++;
+    const nearMs = near > CROWD ? CROWD_MS : SEND_MS;
     for (const pid of s.rtc) {
+      const p = peers.get(pid);
+      if (p && !all) {
+        const rp = players.get(pid);
+        const d = rp ? dist2(rp) : 0;
+        const every = d < NEAR_M * NEAR_M ? nearMs : d < MID_M * MID_M ? MID_MS : FAR_MS;
+        if (!p.stale || now - p.sentAt < every * 0.85) continue;
+      }
+      if (p) {
+        p.sentAt = now;
+        p.stale = false;
+      }
       const ch = s.chans.get(pid);
       if (ch && ch.readyState === "open") {
         // a congested link drops poses rather than queueing stale ones
         if (ch.bufferedAmount < FAST_BUF) try { ch.send(buf as Uint8Array<ArrayBuffer>); } catch {}
       } else if (a) fire(a.send(buf.slice() as never, { target: pid }));
     }
-    if (s.relay.up && relayOnly(s) && now - lastRelaySend >= RELAY_SEND_MS * 0.9) {
+    if (s.relay.up && now - lastRelaySend >= RELAY_SEND_MS * 0.9 && relayOnly(s)) {
       lastRelaySend = now;
       s.relay.publish(K.state, buf, true);
     }
   }
+
+  const dist2 = (p: RemotePlayer) => (p.x - cur.x) * (p.x - cur.x) + (p.z - cur.z) * (p.z - cur.z);
 
   function openFast(s: Session, pid: string) {
     if (s.chans.has(pid) || !s.tr) return;
@@ -256,7 +269,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
   // ---------------------------------------------------------------------------------------------
 
   function hello(): Hello {
-    return { v: PROTOCOL, name, look, ago: session ? performance.now() - session.t0 : 0, ...(cv ? { cv } : {}) };
+    return { v: PROTOCOL, name, look, ago: 0, ...(cv ? { cv } : {}) };
   }
 
   function emitJoin(pid: string, n: string, joined: boolean) {
@@ -287,12 +300,9 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     if (!p && peers.size >= MAX_PEERS) return;
     const h = cleanHello(raw, MAX_AGO);
     if (!h) return;
-    let joined = now - h.ago;
-    const first = p?.first ?? now;
-    if (first - s.t0 > ARRIVE_MS) joined = Math.max(joined, first - ARRIVE_MS);
     if (!p) {
       p = {
-        id: pid, name: h.name, look: h.look, joined, first: now, seen: now, buf: createInterp(), rtts: [],
+        id: pid, name: h.name, look: h.look, seen: now, buf: createInterp(), sentAt: -1e9, stale: true, rtts: [],
         rp: { id: pid, name: h.name, look: h.look, verified: !!h.cv, talking: false, ping: -1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", veh: "none" },
         chat: createLimiter(6, 5000),
         events: createLimiter(40, 1000),
@@ -302,7 +312,6 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
       force = true;
       emitJoin(pid, p.name, true);
     } else {
-      p.joined = Math.min(p.joined, joined);
       setPeerProfile(p, h.name, h.look, !!h.cv);
     }
   }
@@ -366,17 +375,14 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
   }
 
   // ---------------------------------------------------------------------------------------------
-  // rooms
+  // joining the world
   // ---------------------------------------------------------------------------------------------
-
-  const roomName = () => (isPrivate ? code : `campus-${shard}`);
 
   function open() {
     if (left) return;
-    const room = roomName();
-    const topic = (ns ? ns + "-" : "") + (isPrivate ? "p-" + code : room);
+    const topic = test ? "p-" + test : WORLD;
     const s: Session = {
-      room, t0: performance.now(), tr: null, acts: new Map(), rtc: new Set(), chans: new Map(), closed: false,
+      t0: performance.now(), tr: null, acts: new Map(), rtc: new Set(), chans: new Map(), closed: false,
       relay: createRelay(topic, id, (from, kind, body) => {
         if (s.closed || !(kind in NAMES)) return;
         try {
@@ -392,7 +398,6 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
           relayConfig: { urls: RELAYS, warnOnRelayFailure: false },
           rtcConfig: { iceServers: iceServers() },
         };
-        if (isPrivate) cfg.password = "cwru:" + code;
         const tr = joinRoomFn(cfg, "cwru-" + topic, { onJoinError: (d: { error: string }) => console.warn("net join:", d.error) });
         s.tr = tr;
         for (const k of Object.keys(NAMES).map(Number) as Kind[]) {
@@ -448,25 +453,6 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
     for (const pid of [...peers.keys()]) drop(pid);
   }
 
-  function rank(a: { joined: number; id: string }, b: { joined: number; id: string }) {
-    if (Math.abs(a.joined - b.joined) > TIE_MS) return a.joined - b.joined;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  }
-
-  // Deterministic overflow: everyone ranks the shard by join time; whoever ranks past the cap moves up.
-  function checkShard(now: number) {
-    const s = session;
-    if (isPrivate || !s || now - s.t0 < SETTLE_MS || peers.size < cap || shard >= MAX_SHARD) return;
-    const me = { joined: s.t0, id };
-    let ahead = 0;
-    for (const p of peers.values()) if (rank(p, me) < 0) ahead++;
-    if (ahead < cap) return;
-    console.info(`net: ${roomName()} is full, moving to campus-${shard + 1}`);
-    close(true);
-    shard++;
-    open();
-  }
-
   function updateStatus(now: number) {
     const s = session;
     const n = nostrUp ? nostrUp() : 0;
@@ -489,10 +475,9 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
         packState(sendView, now, cur);
         lastSent = lastTick = now;
         skipped = false;
-        sendPose(sendBuf, now);
+        sendPose(sendBuf, now, true);
       }
       for (const [pid, p] of peers) if (now - p.seen > SILENT_MS) drop(pid);
-      checkShard(now);
     }
     updateStatus(now);
   }
@@ -545,9 +530,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
 
   const api: NetPlus = {
     get selfId() { return id; },
-    get room() { return roomName(); },
     get status() { return status; },
-    isPrivate,
     onEvent: null,
     onJoin: null,
     online() { return peers.size + 1; },
@@ -571,7 +554,10 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
         const now = performance.now();
         if (now - lastTick < SEND_MS * 0.85) return;
         const moved = changed(cur, last);
-        if (!moved && !force && now - lastSent < KEEPALIVE_MS) {
+        const all = force || now - lastSent >= KEEPALIVE_MS;
+        let owed = moved || all;
+        if (!owed) for (const p of peers.values()) if (p.stale) { owed = true; break; }
+        if (!owed) {
           if (!skipped) skipped = true;
           lastTick = now;
           return;
@@ -580,14 +566,15 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
         // interpolate from there instead of sliding over the whole idle gap.
         if (skipped && moved) {
           packState(preView, lastTick, last);
-          sendPose(preBuf, now);
+          sendPose(preBuf, now, true);
         }
+        if (moved) for (const p of peers.values()) p.stale = true;
         packState(sendView, now, cur);
         last.x = cur.x; last.y = cur.y; last.z = cur.z; last.yaw = cur.yaw; last.speed = cur.speed; last.anim = cur.anim; last.held = cur.held; last.veh = cur.veh;
         lastSent = lastTick = now;
         skipped = false;
         force = false;
-        sendPose(sendBuf, now);
+        sendPose(sendBuf, now, all);
       } catch (e) {
         console.warn("net sendState:", e);
       }
@@ -628,7 +615,7 @@ export function createNet(opts: { name: string; look: AvatarLook; room?: string;
       for (const pid of peers.keys()) if (s?.rtc.has(pid)) direct++;
       return {
         direct, relayed: peers.size - direct, nostr: nostrUp ? nostrUp() : 0, mqtt: s?.relay.up ?? 0,
-        sent: stats.sent, recv: stats.recv, shard: isPrivate ? 0 : shard,
+        sent: stats.sent, recv: stats.recv,
       };
     },
     chatWait() { return chatOut.wait(performance.now()); },

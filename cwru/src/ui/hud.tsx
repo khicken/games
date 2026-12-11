@@ -114,7 +114,6 @@ export function ClockWeather({ hud }: { hud: HudState }) {
 // Top-right: people on campus, mic, settings (pause). Who is talking below.
 
 export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMic: () => void; onPause: () => void; compact?: boolean }) {
-  const priv = hud.room && !/^campus-\d+$/.test(hud.room);
   const dot = hud.status === "online" ? "bg-[#7fd34a] shadow-[0_0_.5rem_#61a530]" : hud.status === "connecting" ? "bg-orange" : "bg-gray-dark";
   const lvl = hud.mic.on ? Math.min(1, hud.mic.level * 1.4) : 0;
   const [people, setPeople] = useState(false);
@@ -128,11 +127,10 @@ export function TopRight({ hud, onMic, onPause, compact }: { hud: HudState; onMi
           onClick={() => setPeople((v) => !v)}
           aria-expanded={people}
           className="glass-soft lbl flex h-[2.4rem] cursor-pointer items-center gap-[.5rem] rounded-full px-[1rem] text-[.95rem] text-white"
-          title={hud.status === "online" ? `Room ${hud.room} · who is here` : hud.status}
+          title={hud.status === "online" ? "Who is on campus" : hud.status}
         >
           <span className={cx("h-[.4rem] w-[.4rem] rounded-full", dot)} />
           {hud.status === "offline" ? "Offline" : hud.status === "connecting" ? "Connecting" : `${hud.online}${compact ? "" : hud.online === 1 ? " person" : " people"}`}
-          {priv && <span className="text-sky">· {hud.room}</span>}
         </button>
         <button
           type="button"

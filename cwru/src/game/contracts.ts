@@ -369,11 +369,8 @@ export interface CameraRig {
 
 // ---------------------------------------------------------------------------------------------
 // Network (net agent). Serverless WebRTC mesh via trystero (nostr relays), like ../cars and ../minecraft.
-// One shared campus split into shards of up to MAX_PER_SHARD players: "campus-1", "campus-2", ...
-// A private room code puts friends in their own shard.
+// One world: everyone who plays is on the same campus.
 // ---------------------------------------------------------------------------------------------
-
-export const MAX_PER_SHARD = 16;
 
 export interface NetPlayerSnap {
   x: number;
@@ -428,12 +425,11 @@ export interface ChatLine {
 
 export interface Net {
   readonly selfId: string;
-  readonly room: string; // e.g. "campus-1" or a private code
   readonly status: "connecting" | "online" | "offline";
   online(): number; // including me
   // Interpolated remote players for "now" (call each frame). Same object instances between calls.
   players(): ReadonlyMap<string, RemotePlayer>;
-  sendState(s: NetPlayerSnap): void; // call every frame; net throttles to ~15 Hz and skips if unchanged
+  sendState(s: NetPlayerSnap): void; // call every frame; net throttles to up to 30 Hz by distance and skips if unchanged
   send(ev: NetEvent): void;
   onEvent: ((from: string, name: string, ev: NetEvent) => void) | null;
   onJoin: ((id: string, name: string, joined: boolean) => void) | null;
@@ -448,7 +444,7 @@ export interface Net {
   };
   leave(): void;
 }
-// export function createNet(opts: { name: string; look: AvatarLook; room?: string }): Net
+// export function createNet(opts: { name: string; look: AvatarLook }): Net
 // export function cleanName(s: string): string  (length cap, profanity-light, no control chars)
 
 // ---------------------------------------------------------------------------------------------
@@ -560,7 +556,6 @@ export interface MapDot {
 export interface HudState {
   zone: string; // "Case Quad"
   online: number;
-  room: string;
   status: Net["status"];
   prompt: { key: string; label: string } | null;
   quest: (Quest & { dist: number | null; bearing: number | null }) | null; // bearing relative to camera, radians
@@ -659,7 +654,7 @@ export interface GameOptions {
   name: string;
   look: AvatarLook;
   quality: Quality;
-  room?: string; // private room code, else public shard
+  testWorld?: string; // dev test scripts only: keeps a test away from real players
   offline?: boolean;
   verified?: boolean; // signed in with a Case account: shows the Case badge (only the name and this flag go on the wire)
   caseCard?: boolean; // false: a guest while sign-in is set up, only public buildings open. Absent or true: every door

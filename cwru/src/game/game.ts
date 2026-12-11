@@ -369,7 +369,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   // Case sign-in: the badge flag goes on the wire (never the email); caseCard false = a guest, public buildings only
   let verified = !!opts.verified;
   let caseCard = opts.caseCard !== false;
-  const net: NetPlus | null = opts.offline ? null : createNet({ name, look, room: opts.room, verified });
+  const net: NetPlus | null = opts.offline ? null : createNet({ name, look, testWorld: opts.testWorld, verified });
   if (net) life.setSelfId(net.selfId);
   await pause();
 
@@ -1018,7 +1018,6 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         act,
         zone: interiors.title ?? zoneName,
         online: net ? net.online() : 1,
-        room: net ? net.room : "offline",
         status: net ? net.status : "offline",
         prompt: dp ? { key: k, label: dp } : player.riding ? null : ip ? { key: k, label: ip } : life.prompt(),
         quest,

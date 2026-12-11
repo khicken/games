@@ -8,7 +8,7 @@ const BROKERS = [
   { url: "wss://broker.emqx.io:8084/mqtt", hz: 8 },
 ];
 const KEEPALIVE = 30;
-const MAX_SENDERS = 32;
+const MAX_SENDERS = 96;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -37,8 +37,8 @@ function varint(n: number): number[] {
 
 type Broker = { url: string; hz: number; ws: WebSocket | null; ok: boolean; fails: number; tokens: number; at: number; retry: number; buf: Uint8Array };
 
-export function createRelay(room: string, me: string, onMsg: RelayMsg): Relay {
-  const topic = str(`kalebkim-cwru/v1/${room}`);
+export function createRelay(world: string, me: string, onMsg: RelayMsg): Relay {
+  const topic = str(`kalebkim-cwru/v1/${world}`);
   const meB = enc.encode(me);
   const seen = new Map<string, Set<number>>();
   let n = 0;

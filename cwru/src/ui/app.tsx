@@ -50,8 +50,8 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   const [ready, setReady] = useState(false);
   const [auto, setAuto] = useState<Quality>("medium");
   const [screen, setScreen] = useState<"title" | "loading" | "game">("title");
-  // One open world: production always joins the public campus. Dev builds keep ?room= so test scripts get their own shard.
-  const [room, setRoom] = useState<string | null>(null);
+  // One open world: everyone is on the same campus. Dev builds keep ?room= so test scripts stay away from real players.
+  const [testWorld, setTestWorld] = useState<string | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [titleWardrobe, setTitleWardrobe] = useState(false);
@@ -91,7 +91,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     setAuto(detectQuality());
     setMasterVolume(p.volume);
     const r = process.env.NODE_ENV !== "production" ? new URLSearchParams(window.location.search).get("room") : null;
-    if (r && cleanRoom(r).length >= 4) setRoom(cleanRoom(r));
+    if (r && cleanRoom(r).length >= 4) setTestWorld(cleanRoom(r));
     setReady(true);
     void loadCampus().then(setCampus);
     if (AUTH_ON) void fetchMe().then((u) => u && setUser(u));
@@ -179,7 +179,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
     if (screen !== "loading" || !host.current) return;
     let alive = true;
     let g: Game | null = null;
-    const opts: GameOptions = { name: prefs.name, look, quality, room: room ?? undefined, ...caseOpts() };
+    const opts: GameOptions = { name: prefs.name, look, quality, testWorld: testWorld ?? undefined, ...caseOpts() };
     setError(null);
     const el = host.current;
     loadFaces()
@@ -339,7 +339,7 @@ export function App({ start, backdrop }: { start: StartGame; backdrop?: StartBac
   // Lab / test handle.
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
-    (window as unknown as { __ui?: unknown }).__ui = { open, play, setRoom, backdrop: bd };
+    (window as unknown as { __ui?: unknown }).__ui = { open, play, backdrop: bd };
   });
 
   const saveLook = (l: AvatarLook, name: string) => {
