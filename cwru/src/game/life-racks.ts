@@ -136,6 +136,8 @@ export function createRacks(scene: THREE.Scene, world: World): Racks {
   };
   // Height range of the ground under a rack and what is parked in it, or -1 if it does not fit there.
   const fits = (cx: number, cz: number, yaw: number, kind: RackKind, n: number) => {
+    // never where players arrive
+    if (Math.hypot(cx - world.data.spawn.x, cz - world.data.spawn.z) < 14) return -1;
     const w = (n - 1) * SPACING[kind];
     const h0 = world.heightAt(cx, cz);
     let lo = h0, hi = h0;
