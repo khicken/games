@@ -24,7 +24,7 @@ export interface Kit {
 }
 
 /** A door: (x, z) 0.5 m out from the facade, sill y, outward normal, building id (interiors.ts walks you in). */
-export interface KitDoor { x: number; z: number; y: number; ground: number; nx: number; nz: number; name?: string; steps: number; bid?: string; main?: boolean }
+export interface KitDoor { x: number; z: number; y: number; ground: number; nx: number; nz: number; name?: string; steps: number; bid?: string; main?: boolean; w?: number; kind?: string }
 
 // A text panel: 4 world corners (bottom-left, bottom-right, top-right, top-left seen from the front).
 export interface Sign {

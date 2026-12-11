@@ -135,7 +135,7 @@ export class Geo {
   }
 
   /** rooms: turns each vertex's building number into its aRoom attribute (glass-bearing materials only). */
-  build(rooms?: (id: number) => [number, number]): THREE.BufferGeometry {
+  build(rooms?: (id: number, x: number, z: number) => [number, number]): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
@@ -144,7 +144,7 @@ export class Geo {
     g.setAttribute("aGround", new THREE.Float32BufferAttribute(this.gnd, 1));
     if (rooms) {
       const a = new Float32Array(this.rm.length * 2);
-      this.rm.forEach((id, i) => a.set(rooms(id), i * 2));
+      this.rm.forEach((id, i) => a.set(rooms(id, this.p[i * 3], this.p[i * 3 + 2]), i * 2));
       g.setAttribute("aRoom", new THREE.BufferAttribute(a, 2));
     }
     g.computeBoundingSphere();

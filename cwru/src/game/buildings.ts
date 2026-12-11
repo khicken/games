@@ -2,7 +2,7 @@
 // with procedural facades whose windows glow at night, snow on roofs, AABB colliders, and hand-built landmarks.
 import * as THREE from "three";
 import type { Building, BuildingStyle, Buildings, Collider, LandmarkId, Quality, World, XZ } from "./contracts";
-import { buildFeatures, nameSign, type DoorSpot } from "./buildings-features";
+import { buildFeatures, nameSign } from "./buildings-features";
 import { Frame, Geo } from "./buildings-geo";
 import { glassTick, RoomBook } from "./buildings-glass";
 import { band, cap, FACADES, groundRange, makeMats, MAT_KEYS, newKit, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
@@ -11,6 +11,7 @@ import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
+import { buildingDoors, landmarkDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { addLampLight, bakeLampMap } from "./render-lamps";
 
@@ -213,9 +214,8 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
     return;
   }
 
-  // Entrance: a door bay with a canopy on the longest street-facing wall.
-  // (on every preset: doors lead inside, interiors.ts)
-  const door = H >= 6 && fk !== "garage" ? entrance(k, outer, lo, fk, r, b.name, b.id) : undefined;
+  // Entrances: doors, steps and what interiors.ts walks you through (doors.ts).
+  const door = part ? undefined : buildingDoors(k, b, { fk });
   // Real campus buildings: towers, crenels, cupolas, porches... and a name sign over the door.
   if (b.style) {
     roofTop = buildFeatures({ k, b, vBase, vs, fk, wallCol, trim, outer, ob, lo, top, roofTop, pitched: onObb || ws.length > 0, ridge: ws[0] ?? ob, r, door });
@@ -321,87 +321,6 @@ function pitchedRoof(k: Kit, ob: OBB, top: number, rh: number, hip: boolean, roo
 }
 const GABLE_SOLID = () => 1e4;
 
-// A recessed dark door with a stone surround and a little canopy. The door goes on a long wall where the ground
-// right outside is low and level (and ideally a path passes), its sill just above that ground; where the ground
-// still falls away in front, a landing and a few steps lead down to it.
-const SILL = 0.08; // m: door sill above the highest ground across its front
-function entrance(k: Kit, outer: XZ[], lo: number, fk: FacadeKind, r: () => number, name?: string, bid?: string): DoorSpot | undefined {
-  const W = k.world;
-  let maxL = 0;
-  for (let i = 0; i < outer.length; i++) {
-    const a = outer[i], b = outer[(i + 1) % outer.length];
-    maxL = Math.max(maxL, Math.hypot(b[0] - a[0], b[1] - a[1]));
-  }
-  if (maxL < 8) return;
-  const tPref = 0.3 + r() * 0.4;
-  const near = (x: number, z: number) => {
-    const s = W.surfaceAt(x, z);
-    return s === "path" || s === "road" || s === "stone";
-  };
-  let best: { mx: number; mz: number; dx: number; dz: number; top: number; low: number } | null = null, bestS = -Infinity;
-  for (let i = 0; i < outer.length; i++) {
-    const a = outer[i], b = outer[(i + 1) % outer.length];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (l < 8) continue;
-    const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, nx = dz, nz = -dx;
-    for (const t of [tPref, 0.25, 0.5, 0.75]) {
-      const mx = a[0] + (b[0] - a[0]) * t, mz = a[1] + (b[1] - a[1]) * t;
-      // ground across the door's front (1.6 m each side) and on the 1.2 m landing
-      let top = -Infinity, low = Infinity;
-      for (const s of [-1.6, 0, 1.6])
-        for (const o of [0.25, 1.2]) {
-          const h = W.heightAt(mx + dx * s + nx * o, mz + dz * s + nz * o);
-          top = Math.max(top, h);
-          low = Math.min(low, h);
-        }
-      const out = W.heightAt(mx + nx * 3, mz + nz * 3);
-      const path = near(mx + nx * 2.5, mz + nz * 2.5) || near(mx + nx * 5, mz + nz * 5);
-      // low ground (near the building's floor line), level in front, not facing up a bank, on a path, long wall
-      const sc = -(top - lo) * 1.2 - (top - low) * 2 - Math.max(0, out - top) * 1.5 - Math.max(0, top - out - 0.3) * 0.6 + (path ? 2.5 : 0) + (l / maxL) * 1.5 + (t === tPref ? 0.2 : 0);
-      if (sc > bestS) (bestS = sc), (best = { mx, mz, dx, dz, top, low });
-    }
-  }
-  if (!best) return;
-  const { mx, mz, dx, dz } = best;
-  const nx = dz, nz = -dx; // outward
-  const yaw = Math.atan2(-dz, dx); // box frame: local +x along the wall, local -z outward
-  const y = best.top + SILL;
-  const door = (w: number, h: number, depth: number, col: string, g: Geo) => {
-    g.setCol(col).box(mx + nx * depth / 2, y, mz + nz * depth / 2, w, h, depth, yaw);
-  };
-  const surround = fk === "modern" || fk === "glass" || fk === "concrete" ? "#5d646b" : "#d8cfbd";
-  door(3.0, 3.6, 0.35, surround, k.g.plain);
-  door(2.2, 2.9, 0.42, "#1c2228", k.g.dark);
-  // canopy
-  k.g.plain.setCol(fk === "brick" || fk === "stone" || fk === "dorm" ? "#3a3f45" : "#9aa1a8").box(mx + nx * 1.0, y + 3.4, mz + nz * 1.0, 3.6, 0.22, 2.0, yaw);
-  // landing (always: a threshold slab) and steps down while the ground keeps falling away
-  const stone = k.g.ashlar.setCol(fk === "stone" ? "#cbbd9f" : "#d2cdc2");
-  const slab = (o0: number, o1: number, w: number, topY: number) => {
-    let gl = Infinity;
-    for (const s of [-w / 2, 0, w / 2]) for (const o of [o0, o1]) gl = Math.min(gl, W.heightAt(mx + dx * s + nx * o, mz + dz * s + nz * o));
-    const bot = Math.min(gl, topY) - 0.3;
-    const cx = mx + nx * (o0 + o1) / 2, cz = mz + nz * (o0 + o1) / 2;
-    stone.box(cx, bot, cz, w, topY - bot, o1 - o0, yaw);
-    if (topY - gl > 0.12) {
-      // walkable: an AABB around the rotated slab, trimmed so diagonal walls don't grow a wide shelf
-      const hx = (Math.abs(dx) * w + Math.abs(nx) * (o1 - o0)) / 2, hz = (Math.abs(dz) * w + Math.abs(nz) * (o1 - o0)) / 2;
-      k.colliders.push({ minX: cx - hx * 0.8, maxX: cx + hx * 0.8, minY: bot, maxY: topY, minZ: cz - hz * 0.8, maxZ: cz + hz * 0.8 });
-    }
-    return gl;
-  };
-  let o = 1.3;
-  let gl = slab(0, o, 3.4, y);
-  let stepTop = y;
-  for (let n = 0; n < 14 && stepTop - gl > 0.3; n++) {
-    stepTop -= Math.min(0.17, (stepTop - gl) / 2);
-    gl = slab(o, o + 0.32, 2.8, stepTop);
-    o += 0.32;
-  }
-  k.lights.push({ x: mx + nx * 0.9, y: y + 3.1, z: mz + nz * 0.9, r: 2.4, color: "#ffd59a" });
-  k.doors.push({ x: mx + nx * 0.5, z: mz + nz * 0.5, y, ground: W.heightAt(mx + nx * 0.5, mz + nz * 0.5), nx, nz, name, steps: o > 1.3 ? Math.round((o - 1.3) / 0.32) : 0, bid });
-  return { mx, mz, nx, nz, dx, dz, y, yaw };
-}
-
 // ------------------------------------------------------------------------------------------------
 
 /** Builds in steps (drive it with runSteps / drain from loading.ts); yields the finished group at the end. */
@@ -433,9 +352,11 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   for (const b of heroFor.values()) {
     yield;
     rooms.begin(b, world);
+    const i0 = kit.doors.length;
     try {
       if (MASSING_LANDMARKS.has(b.landmark!)) buildMassingLandmark(kit, b);
       else buildLandmark(kit, b);
+      landmarkDoors(kit, b, i0);
     } catch (e) {
       console.warn("landmark failed", b.landmark, e);
       buildGeneric(kit, b);

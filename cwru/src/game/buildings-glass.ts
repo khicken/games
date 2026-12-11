@@ -115,18 +115,28 @@ export class RoomBook {
   end() {
     this.geo.room = 0;
   }
-  /** Ground floor level = the sill of the building's door (the main one when there are several). */
-  doors(list: { bid?: string; y: number; main?: boolean }[]) {
+  private sills: { x: number; z: number; y: number }[][] = [];
+  /** Ground floor level = the sill of the building's main door; glass right at another door takes that one's sill. */
+  doors(list: { bid?: string; x: number; z: number; y: number; main?: boolean }[]) {
     const seen = new Set<number>();
     for (const d of list) {
       const i = d.bid ? this.ids.get(d.bid) : undefined;
-      if (i === undefined || (seen.has(i) && !d.main)) continue;
+      if (i === undefined) continue;
+      (this.sills[i] ??= []).push(d);
+      if (seen.has(i) && !d.main) continue;
       seen.add(i);
       this.floor[i] = d.y;
     }
   }
   /** [family + seed, ground floor y] for a vertex's room id. */
-  at = (id: number): [number, number] => [this.fam[id] ?? 0, this.floor[id] ?? 0];
+  at = (id: number, x: number, z: number): [number, number] => {
+    let y = this.floor[id] ?? 0, best = 5;
+    for (const d of this.sills[id] ?? []) {
+      const q = (d.x - x) ** 2 + (d.z - z) ** 2;
+      if (q < best) (best = q), (y = d.y);
+    }
+    return [this.fam[id] ?? 0, y];
+  };
 }
 
 // ------------------------------------------------------------------------------------------------
