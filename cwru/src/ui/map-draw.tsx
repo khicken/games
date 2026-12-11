@@ -54,7 +54,10 @@ function poly(g: CanvasRenderingContext2D, pts: [number, number][], v: View) {
 export function paintCampus(g: CanvasRenderingContext2D, d: CampusData, v: View, w: number, h: number, opts: { names?: boolean } = {}) {
   g.fillStyle = MAP.bg;
   g.fillRect(0, 0, w, h);
+  // Water last: the park around a pond covers it in the data.
+  for (const pass of [0, 1])
   for (const a of d.areas) {
+    if ((a.kind === "water") !== (pass === 1)) continue;
     g.fillStyle = (MAP as Record<string, string>)[a.kind] ?? MAP.grass;
     g.beginPath();
     poly(g, a.poly, v);
