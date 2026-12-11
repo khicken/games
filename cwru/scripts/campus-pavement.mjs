@@ -12,8 +12,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FILE = join(HERE, "campus-pavement.json");
-const WALL = 0.12; // m between a wall and the paving beside it (points are stored to 0.1 m)
+const FILE = join(HERE, "campus-pavement.json"), SOLIDS = join(HERE, "campus-solids.json");
+const WALL = 0.4; // m between a wall and the paving beside it: room for the base course, downspouts and door frames
 const CURB = 0.33; // m: the drawn curb strip outside the asphalt
 const r1 = (v) => Math.round(v * 10) / 10;
 const isStreet = (p) => p.kind === "major" || p.kind === "road";
@@ -149,6 +149,9 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
     for (let i = Math.floor(x0 / 16); i <= Math.floor(x1 / 16); i++) for (let j = Math.floor(z0 / 16); j <= Math.floor(z1 / 16); j++) { const k = i * 8192 + j; (B.get(k) || B.set(k, []).get(k)).push(b); }
   }
   const inBld = (x, z) => (B.get(Math.floor(x / 16) * 8192 + Math.floor(z / 16)) || []).find((b) => inside(b, x, z));
+  // terraces and porches of hand-built models that stand outside the footprint (placement-test.mjs --learn)
+  const add = existsSync(SOLIDS) ? JSON.parse(readFileSync(SOLIDS, "utf8")).map((s) => s.poly) : [];
+  const inAdd = (x, z) => add.some((p) => Math.abs(x - p[0][0]) < 60 && Math.abs(z - p[0][1]) < 60 && pip(x, z, p));
   const St = segGrid();
   for (const p of paths) if (isStreet(p) && !bridge(p)) for (let i = 1; i < p.pts.length; i++) St.add({ ax: p.pts[i - 1][0], az: p.pts[i - 1][1], bx: p.pts[i][0], bz: p.pts[i][1], hw: p.width / 2 }, 14);
   const inStreet = (x, z, m = 0) => St.near(x, z).some((s) => dSeg(x, z, s) < s.hw + m);
@@ -186,7 +189,7 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
     // class of each point: 0 gone (inside a wall, or a walk on the street), 1 drawn, 2 crossing on the street
     let hit = false;
     const cl = pts.map(([x, z]) => {
-      if (!street && p.kind !== "steps" && inBld(x, z)) { hit = true; return 0; }
+      if (!street && p.kind !== "steps" && (inBld(x, z) || (walk && inAdd(x, z)))) { hit = true; return 0; }
       if (walk && inStreet(x, z, 0.1)) { hit = true; return 3; }
       if (cross) { if (inStreet(x, z, 0.1)) return 2; hit = true; }
       return 1;
@@ -285,6 +288,34 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
     blended++;
   }
   return [`pavement: ${blended} street pieces blend into a neighbour of another width`, `pavement fitted: ${stat.moved} walks moved outside a curb, ${stat.cutCurb} walk ends cut at a curb, ${stat.cutWall} pieces cut at walls, ${stat.walls} ways trimmed along walls (${stat.slid} points slid, ${stat.narrowed} narrowed)`];
+}
+
+/** Moves street furniture off the streets, walks and stairs it stands on (to the nearest clear spot within 4 m). */
+export function clearProps(props, paths, free) {
+  const R = { lamp: 0.3, bench: 0.55, bin: 0.45, statue: 0.7, bikerack: 0.8 };
+  const G = segGrid(8);
+  for (const p of paths) if (p.kind !== "rail" && !bridge(p)) for (let i = 1; i < p.pts.length; i++) {
+    const h = p.width / 2, w = p.w;
+    G.add({ ax: p.pts[i - 1][0], az: p.pts[i - 1][1], bx: p.pts[i][0], bz: p.pts[i][1], l0: w ? w[i * 2 - 2] : h, r0: w ? w[i * 2 - 1] : h, l1: w ? w[i * 2] : h, r1: w ? w[i * 2 + 1] : h }, h + 1.5);
+  }
+  const on = (x, z, r) => G.near(x, z).some((s) => {
+    const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz) || 1, t = ((x - s.ax) * dx + (z - s.az) * dz) / L / L;
+    if (t < 0 || t > 1) return false;
+    const o = (-(x - s.ax) * dz + (z - s.az) * dx) / L;
+    return o >= 0 ? o < s.r0 + (s.r1 - s.r0) * t + r : -o < s.l0 + (s.l1 - s.l0) * t + r;
+  });
+  let moved = 0, stuck = 0;
+  for (const p of props) {
+    const r = R[p.kind];
+    if (!r || !on(p.x, p.z, r - 0.15)) continue;
+    let hit = null;
+    for (let d = 0.25; d <= 4 && !hit; d += 0.25) for (let a = 0; a < 24 && !hit; a++) {
+      const x = p.x + Math.cos((a * Math.PI) / 12) * d, z = p.z + Math.sin((a * Math.PI) / 12) * d;
+      if (!on(x, z, r) && free(x, z, r + 0.2)) hit = [x, z];
+    }
+    if (hit) { p.x = hit[0]; p.z = hit[1]; moved++; } else stuck++;
+  }
+  return `street furniture: ${moved} moved off pavement, ${stuck} left`;
 }
 
 function dense(pts, step) {

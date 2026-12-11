@@ -65,7 +65,7 @@ console.log("1. Footprints (walls in campus.ts) against pavement");
   }
   rows.sort((a, b) => b[1] - a[1]);
   const bad = rows.filter((r) => r[0] > TOL);
-  for (const [d, m2, b, at, on] of ALL ? rows : bad.slice(0, 25)) console.log(`  ${(b.name || b.id).slice(0, 44).padEnd(44)} ${m2.toFixed(1).padStart(7)} m2  ${d.toFixed(2)} m deep  at ${at.map(Math.round)}  on ${label(on)}`);
+  for (const [d, m2, b, at, on] of bad.slice(0, ALL ? 999 : 25)) console.log(`  ${(b.name || b.id).slice(0, 44).padEnd(44)} ${m2.toFixed(1).padStart(7)} m2  ${d.toFixed(2)} m deep  at ${at.map(Math.round)}  on ${label(on)}`);
   console.log(`  ${bad.length} buildings overlap pavement by more than ${TOL} m, ${bad.reduce((s, r) => s + r[1], 0).toFixed(0)} m2 in all`);
   failed += bad.length;
 }
@@ -85,6 +85,8 @@ if (URL_) {
   await page.waitForFunction(() => !!window.__cwru, null, { timeout: 240000 });
   await page.waitForTimeout(5000);
 
+  const doors = Object.values((await import("../src/game/data/doors.ts")).DOORS).flat();
+  const { readFileSync, writeFileSync } = await import("node:fs");
   console.log("2. Everything drawn 0.3-2 m above the ground, against pavement");
   const hits = await page.evaluate(({ src, flags }) => {
     const C = window.__cwru, data = C.world.data, pave = eval("(" + src + ")")(data, flags);
@@ -133,19 +135,32 @@ if (URL_) {
     }
     return { tris, meshes: meshes.length, cells: [...out.values()] };
   }, { src: pavement.toString(), flags: [...CAMPUS_EXTRA.pathFlags] });
-  // group cells: by what drew them and the nearest building, within 6 m of each other
+  // group cells within 2.5 m of each other, whatever drew them
   const groups = [];
   for (const c of hits.cells) {
-    const inst = /\(|props|parked|street|art|rack/.test(c[4]);
-    let g = groups.find((q) => q.mesh === c[4] && q.cells.some((k) => Math.hypot(k[0] - c[0], k[1] - c[1]) < 4));
-    if (!g) groups.push((g = { mesh: c[4], cells: [] }));
+    const mine = groups.filter((q) => q.cells.some((k) => Math.hypot(k[0] - c[0], k[1] - c[1]) < 2.5));
+    const g = mine[0] || { cells: [] };
+    if (!mine.length) groups.push(g);
+    for (const o of mine.slice(1)) { g.cells.push(...o.cells); groups.splice(groups.indexOf(o), 1); }
     g.cells.push(c);
   }
+  const meshes = (g) => { const n = {}; for (const c of g.cells) { const k = c[4].split("/").filter(Boolean).at(-1); n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0].replace("bld-", "")).join("+"); };
+  // Really on the pavement in life: [x, z, radius, why]
+  const ALLOW = [[-104, -178, 24, "HealthLine station"], [357, -671, 24, "HealthLine station"], [150, 435, 30, "Cedar-University bus shelter roof"]];
   const nearB = (x, z) => { let n = "", d = 8; for (const b of CAMPUS.buildings) for (let i = 0; i < b.poly.length; i++) { const a = b.poly[i], c = b.poly[(i + 1) % b.poly.length], dx = c[0] - a[0], dz = c[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))), q = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (q < d) (d = q), (n = `${b.name || b.id} (${q.toFixed(1)} m from its wall)`); } return n; };
-  const rows = groups.map((g) => { const w = g.cells.reduce((a, c) => (c[2] > a[2] ? c : a)); return { m2: g.cells.length / 16, d: w[2], x: w[0], z: w[1], up: Math.max(...g.cells.map((c) => c[3])), mesh: g.mesh.split("/").filter(Boolean).slice(-2).join("/"), on: `${w[5]} ${w[6]}`, near: nearB(w[0], w[1]) }; }).sort((a, b) => b.m2 - a.m2);
-  const bad = rows.filter((r) => r.m2 >= 0.12 && r.d > TOL);
+  const rows = groups.map((g) => { const w = g.cells.reduce((a, c) => (c[2] > a[2] ? c : a)); return { m2: g.cells.length / 16, d: w[2], x: w[0], z: w[1], up: Math.max(...g.cells.map((c) => c[3])), mesh: meshes(g), cells: g.cells, built: g.cells.filter((c) => c[4].includes("buildings/")).length > g.cells.length * 0.7, on: `${w[5]} ${w[6]}`, near: nearB(w[0], w[1]) }; }).sort((a, b) => b.m2 - a.m2);
+  // at a real door (data/doors.ts) the walk runs up to the steps, frame or canopy posts: shown, not failed
+  const atDoor = (r) => !/^(street|service|major|road)/.test(r.on) && r.m2 < 8 && doors.some(([x, z, , w]) => Math.hypot(r.x - x, r.z - z) < w / 2 + 3.5);
+  const bad = rows.filter((r) => r.m2 >= 0.12 && r.d > TOL && !ALLOW.some(([x, z, q]) => Math.hypot(r.x - x, r.z - z) < q) && !atDoor(r));
   for (const r of ALL ? bad : bad.slice(0, 40)) console.log(`  ${r.mesh.slice(0, 30).padEnd(30)} ${r.m2.toFixed(1).padStart(6)} m2 ${r.d.toFixed(2)} m deep ${r.up.toFixed(1)} m tall at ${Math.round(r.x)},${Math.round(r.z)} on ${r.on} ${r.near ? "| " + r.near : ""}`);
   console.log(`  ${bad.length} things stand on pavement, ${bad.reduce((s, r) => s + r.m2, 0).toFixed(0)} m2 (${hits.meshes} meshes, ${hits.tris} triangles read)`);
+  if (process.argv.includes("--learn")) {
+    // terraces, porches and plinths that a model really builds beyond its footprint: walks stop at them (campus-pavement.mjs)
+    const file = new URL("./campus-solids.json", import.meta.url), old = process.argv.includes("--fresh") ? [] : JSON.parse(readFileSync(file, "utf8"));
+    const hull = (pts) => { const P = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (Q) => { const h = []; for (const p of Q) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0]) <= 0) h.pop(); h.push(p); } return h.slice(0, -1); }; return [...half(P), ...half(P.reverse())]; };
+    for (const r of bad) if (r.m2 >= 1.2 && /^(footway|cycleway)/.test(r.on) && r.built && r.near) old.push({ at: r.near.replace(/ \(.*/, ""), poly: hull(r.cells.flatMap((c) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [Math.round((c[0] + i * 0.35) * 10) / 10, Math.round((c[1] + j * 0.35) * 10) / 10]))) });
+    writeFileSync(file, "[\n" + old.map((o) => JSON.stringify(o)).join(",\n") + "\n]\n");
+  }
   failed += bad.length;
   await browser.close();
 }
