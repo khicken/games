@@ -18,7 +18,7 @@ import { ENV } from "./render-env";
 
 export const GLASS = {
   /** Brightness of a lit room at night, as a share of the facade materials' own emissive level (the lighting agent's). */
-  night: 0.8,
+  night: 0.6,
   /** Brightness of rooms whose lights are on by day. */
   day: 0.2,
   /** How much daylight reaches a room, as a share of the sky light outside. */
@@ -186,7 +186,7 @@ vec3 gFloorCol( float row ) {
 vec3 gLamp( float row, vec3 id, float level ) {
   if ( gHash( id + vec3( 11.0, 5.0, 3.0 ) ) >= uLit[ int( row ) ] ) return vec3( 0.0 );
   float h = gHash( id + vec3( 2.0, 23.0, 7.0 ) );
-  vec3 warm = vec3( 1.0, 0.72, 0.42 ), neutral = vec3( 1.0, 0.88, 0.7 ), cool = vec3( 0.86, 0.95, 1.0 );
+  vec3 warm = vec3( 1.0, 0.67, 0.36 ), neutral = vec3( 1.0, 0.86, 0.66 ), cool = vec3( 0.86, 0.95, 1.0 );
   vec3 c = row < 1.5 ? mix( neutral, cool, h * 0.6 ) : row < 2.5 ? mix( warm, neutral, h * h ) : row < 3.5 ? mix( neutral, cool, 0.4 + h * 0.6 )
     : row < 5.5 ? mix( warm, neutral, 0.35 + 0.4 * h ) : row < 6.5 ? mix( neutral, cool, 0.5 ) : mix( warm, neutral, h * 0.6 );
   if ( row > 3.5 ) level *= 1.35; // halls and shops are the bright rooms
@@ -231,7 +231,8 @@ vec3 gRoom( vec2 p, vec3 d, vec3 box, float row, vec3 id, float mpp, vec3 sky, v
     float a = ( side > 0.5 ? q.z * 0.9 + ( d.x > 0.0 ? 2.1 : 5.3 ) : q.x ) + floor( h.x * 8.0 ) * 1.2;
     float col = gSplit( a, id + side * 5.0, u );
     vec3 paint = mix( vec3( 1.0 ), h.z < 0.35 ? vec3( 1.04, 0.95, 0.84 ) : h.z < 0.6 ? vec3( 0.88, 0.97, 1.04 ) : vec3( 1.0 ), 0.7 );
-    c = gSheet( col, row, vec2( u, q.y / box.y ), lod ).rgb * paint * ( day + lamp ) * ( 1.0 - 0.2 * side );
+    // ceiling lamps: brightest high on the wall, dim along the floor
+    c = gSheet( col, row, vec2( u, q.y / box.y ), lod ).rgb * paint * ( day + lamp * ( 0.62 + 0.5 * q.y / box.y ) ) * ( 1.0 - 0.2 * side );
     c *= 1.0 - 0.3 * step( 0.485, abs( u - 0.5 ) ) * ( 1.0 - side ); // a pilaster between pictures
   }
   if ( detail > 0.0 ) {
@@ -304,9 +305,10 @@ const FACADE_EMIT = /* glsl */ `
       float fl = floor( rp.y / uFloorH );
       float cw = uPane.x * uPane.y * ( uPane.z < 0.5 && gHash( vec3( seed, fl, 5.0 ) ) > 0.6 ? 2.0 : 1.0 );
       float ci = floor( rp.x / cw );
-      vec3 id = vec3( ci, fl, seed );
-      float row = gRow( fam, fl, gHash( id + vec3( 3.0, 1.0, 2.0 ) ) );
-      bool hall = row > 3.5 || ( uPane.z > 0.5 && fl < 0.5 );
+      bool open = uPane.z > 0.5 && ( fl < 0.5 || ( fam > 5.5 && fam < 6.5 ) ); // glass-walled ground floors and lobbies: one hall
+      vec3 id = vec3( open ? 0.0 : ci, fl, seed );
+      float row = open && fam > 5.5 && fam < 6.5 ? 5.0 : gRow( fam, fl, gHash( id + vec3( 3.0, 1.0, 2.0 ) ) );
+      bool hall = open || row > 3.5;
       if ( hall ) id.x = 0.0;
       vec3 lamp = gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
       vec3 sky = gSkyLight() * uLamp.z;
