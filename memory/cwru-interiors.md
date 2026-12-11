@@ -31,7 +31,7 @@ Wrong or missing: third floor and lower level are not built; the stair is straig
 
 ### Tinkham Veale University Center (2014) – built, two floors
 Photo. Glass walls to Freiberger Field, cobalt terrazzo along the glass, cream terrazzo with dark diagonal bands, white columns, sculpted white ceiling. Mezzanine lettered "Kent H. & Thelma G. Smith Commons" with the food under it. Blond forum steps. Zigzag mural "Cavern" by Natalie Lanese. "Bud & Katie Koch Lobby": video wall on grey stone, blue carpet oval, curved grey sofa, lime chairs, white stair.
-Guess: the food names (Melt University, Naan, 8Twenty6, Pinzas, Cool Beanz) come from an older list, and the order along the wall.
+Food (written, https://case.edu/dining/where-to-eat/on-campus-locations): Dunkin', Choolaah, Med23 and PK@CWRU. Guess: their order along the wall.
 
 ### Thwing Center (student center since 1980) – built, one floor
 Photo. An atrium between two old brick houses: cream steel and glass roof, brick pavers with a black and white checkerboard, brick planters, navy modular sofas, white tables, navy lamp posts with globes. Excelsior Ballroom on the right from the south door (white coved ceiling, arched windows, black-curtained stage, blue carpet and wood floor). Spartan Room (navy wall, orange-oak fireplace), Hart Crane Reading Room (yellow, white trim), Bellflower Lounge, Cleveland Room (oval table, red rug), Room 101 (lime panels).
@@ -73,7 +73,7 @@ Photo. Pale brown brick, orange slat panels, dark teal seats, green sliding boar
 Photo. Steep grey seats, dark wood portal round the boards, oak demonstration benches, dark-framed tall windows. Guess: you come in by a passage between the seats.
 
 ### Nord – built
-Photo of the rooms only. 400: tiered U-shaped white desks, brown chairs. 211: navy tablet chairs, cream walls, grey carpet. Guess: the lobby and café.
+Photo of the rooms only. 400: tiered U-shaped white desks, brown chairs. 211: navy tablet chairs, cream walls, grey carpet. The café is Einstein Bros. Bagels (written, case.edu/dining). Guess: the lobby.
 
 ### Other classroom buildings – built from a shared plan (lobby, corridor, four rooms)
 Photo: Bingham 304 (cream floor, navy tablet chairs, green chalkboard, dark window trim), Sears 541, White 411, Guilford 301 (big wood table, leaded glass, blackboard), Sears circuits lab (benches with scopes, red-orange chairs), the "#webelonghere" blue wall in Sears, ISEB's blond-wood "First Year Engineering Experience" nook.
@@ -102,4 +102,12 @@ Guess throughout: no photo found. A white-columned hall with a stair and gallery
 
 - Maltz Performing Arts Center (photo): Silver Hall is a domed octagon with Guastavino arches and maroon seats; the Roe Green Theater has grey seats, blond wood and orange panels.
 - Health Education Campus, Samson Pavilion (photo): grey stone floor, white triangulated skylight roof, trees in wood planters.
-- MOCA, the Botanical Garden, the history museum, Allen Memorial Library: not researched; they use the general rooms.
+- Allen Memorial Library and the Western Reserve history museum: not researched; they use the general rooms.
+
+## Museums on the edge of campus (museums.ts) – built
+
+From general knowledge, not checked against photos, so every position is a guess. Natural history: visitor hall with Happy (Haplocanthosaurus), Dunk (Dunkleosteus) and Balto, reopened 2024. Botanical Garden: glasshouse with a Costa Rican cloud forest and a Madagascar spiny desert. MOCA (Farshid Moussavi, 2012): deep blue inside walls, white stair, concrete floor.
+
+## Speed
+
+A room takes about 25 ms to build. The freeze people felt going in was the avatars; they now appear one a frame.
