@@ -110,9 +110,11 @@ let cell = 0;
 export function windowQ(k: Kit, F: Frame, x0: number, x1: number, y0: number, y1: number, lz: number, faceSign = -1, arch = 0) {
   const g = k.g.window;
   g.setCol("#ffffff");
-  const c = cell++ * 7;
+  const n = cell >> 4, c = cell++ * 7;
   const i = c % 4, j = ((c / 4) | 0) % 4;
-  const u0 = i / 4 + 0.01, u1 = (i + 1) / 4 - 0.01, v0 = j / 4 + 0.01, v1 = (j + 1) / 4 - 0.01;
+  // whole-number UV offsets look the same but give buildings-glass.ts a room of its own per window, not 16 a building
+  const du = n % 8, dv = (n >> 3) % 8;
+  const u0 = du + i / 4 + 0.01, u1 = du + (i + 1) / 4 - 0.01, v0 = dv + j / 4 + 0.01, v1 = dv + (j + 1) / 4 - 0.01;
   const a = F.p(x0, y0, lz), b = F.p(x1, y0, lz), cc = F.p(x1, y1, lz), d = F.p(x0, y1, lz);
   const out = F.p(0, 0, faceSign);
   const ox = out[0] - F.ox, oz = out[2] - F.oz;
