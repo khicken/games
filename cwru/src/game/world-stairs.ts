@@ -9,7 +9,7 @@
 
 import { face } from "./type";
 import * as THREE from "three";
-import type { CampusData, XZ } from "./contracts";
+import type { CampusData, Collider, XZ } from "./contracts";
 import { addSnow } from "./render-env";
 import { pathTexture } from "./textures";
 import type { Terrain } from "./world-geom";
@@ -32,6 +32,8 @@ export interface Stairs {
   on(x: number, z: number): boolean;
   /** Debug / tests: the built flights, bottom to top. */
   flights: { path: number; name?: string; n: number; rise: number; pts: XZ[]; y0: number; y1: number }[];
+  /** The cheek walls as boxes (world.addColliders): from the ground beside them up to their top. */
+  colliders: Collider[];
   dispose(): void;
 }
 
@@ -172,6 +174,20 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
   const signs: { x: number; z: number; y: number; yaw: number; text: string; sub: string }[] = [];
   const pads: Pad[] = [], padGrid = new Map<number, Pad[]>();
   const discs: { x: number; z: number; r: number; y: number }[] = [];
+  const colliders: Collider[] = [];
+  /** A wall from (ax, az) to (bx, bz), centre line, WALL_T thick, as boxes: one when it runs along x or z, else short
+   *  pieces so no box pokes more than a few cm past the wall's faces onto the treads. */
+  const wallBoxes = (ax: number, az: number, bx: number, bz: number, y0: number, y1: number) => {
+    const L = Math.hypot(bx - ax, bz - az);
+    if (L < 1e-3) return;
+    const ux = (bx - ax) / L, uz = (bz - az) / L;
+    const c = Math.min(L, Math.max(WALL_T, 0.04 / Math.max(1e-4, Math.abs(ux * uz))));
+    const n = Math.ceil(L / c - 1e-6), ex = (Math.abs(ux) * (L / n) + Math.abs(uz) * WALL_T) / 2, ez = (Math.abs(uz) * (L / n) + Math.abs(ux) * WALL_T) / 2;
+    for (let i = 0; i < n; i++) {
+      const t = ((i + 0.5) / n) * L, x = ax + ux * t, z = az + uz * t;
+      colliders.push({ minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, minY: y0, maxY: y1 });
+    }
+  };
 
   // where two flights meet end to end (a landing between them) each end's tread height: the highest ground across
   // the width, made monotone from the low end (and up to the walk at the top), read at that end (so a flight whose top meets another's top or foot
@@ -279,6 +295,8 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       body.quad([ip[0], y, ip[1]], [iq[0], y, iq[1]], [iq[0], top, iq[1]], [ip[0], top, ip[1]], cW);
       body.quad([ip[0], top, ip[1]], [iq[0], top, iq[1]], [oq[0], top, oq[1]], [op[0], top, op[1]], cW, true);
       body.quad([op[0], groundUnder(op[0], op[1]), op[1]], [oq[0], groundUnder(oq[0], oq[1]), oq[1]], [oq[0], top, oq[1]], [op[0], top, op[1]], cW);
+      const m = hw + WALL_T / 2;
+      wallBoxes(ax + nx * m * side, az + nz * m * side, bx + nx * m * side, bz + nz * m * side, Math.min(y, groundUnder(op[0], op[1]), groundUnder(oq[0], oq[1])), top);
     };
     for (let k = 0; k <= N; k++) {
       const a = sR[k], b = sR[k + 1];
@@ -379,6 +397,7 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
         body.quad([p0[0], y, p0[1]], [p1[0], y, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]], cW);
         body.quad([p0[0], top, p0[1]], [p1[0], top, p1[1]], [o1[0], top, o1[1]], [o0[0], top, o0[1]], cW, true);
         body.quad([o0[0], groundUnder(o0[0], o0[1]), o0[1]], [o1[0], groundUnder(o1[0], o1[1]), o1[1]], [o1[0], top, o1[1]], [o0[0], top, o0[1]], cW);
+        wallBoxes((p0[0] + o0[0]) / 2, (p0[1] + o0[1]) / 2, (p1[0] + o1[0]) / 2, (p1[1] + o1[1]) / 2, Math.min(y, groundUnder(o0[0], o0[1]), groundUnder(o1[0], o1[1])), top);
       }
     }
     // covered stairs: an octagonal roofed landing deck at each sharp turn (the Elephant Stairs' shelters)
@@ -616,9 +635,10 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
     return fl.y0 + lo * fl.r + 0.03;
   };
 
-  return {
+  const api: Stairs = {
     group,
     flights,
+    colliders: [],
     at(x, z) {
       nearest(x, z);
       let y = NaN;
@@ -659,4 +679,10 @@ export function createStairs(data: CampusData, terrain: Terrain, info: StairInfo
       signTex?.dispose();
     },
   };
+  // no wall box on a tread or pad: where flights meet or a switchback folds, a wall of one stands on the other's walk
+  api.colliders = colliders.filter((c) => {
+    const x = (c.minX + c.maxX) / 2, z = (c.minZ + c.maxZ) / 2;
+    return Number.isNaN(api.at(x, z)) && Number.isNaN(api.pad(x, z));
+  });
+  return api;
 }

@@ -141,6 +141,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   if (details) addColliders(details.colliders);
   addColliders(rail.colliders);
   addColliders(bridges.colliders);
+  addColliders(stairs.colliders); // cheek walls
   // trunks and hedges (round, and soft): world-brush.ts
   const brush = createBrush(trees.bodies, (x, z) => terrain.at(x, z), quality);
   group.add(brush.group);
