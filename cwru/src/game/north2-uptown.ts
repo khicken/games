@@ -44,7 +44,7 @@ export function uptown(k: Kit, b: Building) {
   const rand = rng(seed);
   for (const { ring, h } of masses) {
     const r = positive(ring), out = offset(r, 0.22), top = g0 + h;
-    walls(k.g.dark.setCol("#25313b"), r, g0 - 1, g0 + SHOP + 0.2, 0, null);
+    walls(k.g.dark.setCol("#25313b"), r, g0 - 2.6, g0 + SHOP + 0.2, 0, null);
     walls(k.g.plain.setCol(WHITE), out, g0 + SHOP, top, 0, null);
     cap(k.g.plain.setCol("#cfd2d1"), out, undefined, g0 + SHOP, false);
     const inn = offset(r, -0.35);
