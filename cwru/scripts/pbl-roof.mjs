@@ -17,7 +17,7 @@ const i0 = src.indexOf("const RAW = ") + 12;
 const raw = JSON.parse(JSON.parse(src.slice(i0, src.indexOf("\n", i0)).trim().replace(/;$/, "")));
 const fp = raw.b.find((b) => b.i === "w108349160").p;
 const poly = [];
-for (let i = 0; i < fp.length; i += 2) poly.push([fp[i] / 10, fp[i + 1] / 10]);
+for (let i = 0, x = 0, z = 0; i < fp.length; i += 2) poly.push([(x += fp[i]) / 10, (z += fp[i + 1]) / 10]);
 const near = (x, z) => { for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [1.8, 1.8], [-1.8, 1.8], [1.8, -1.8], [-1.8, -1.8]]) if (pip(x + dx, z + dz, poly)) return true; return false; };
 // Box around the OSM footprint (w108349160) with a margin for the steel that overhangs the walls.
 const X0 = -38, X1 = 54, Z0 = -712, Z1 = -610;
