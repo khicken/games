@@ -465,10 +465,10 @@ function treeMaterial(map: THREE.DataTexture, far: boolean): THREE.MeshStandardM
   float lod = max(0.0, 0.5 * log2(max(dot(tdx, tdx), dot(tdy, tdy)) + 1e-9));
   float leafK = smoothstep(0.25, 0.75, tx.g);
   diffuseColor.rgb *= tx.r * 1.275 * mix(vBark, vColor.rgb, leafK);
-  diffuseColor.a = tx.a * (1.0 + lod * 0.28);`,
+  diffuseColor.a = tx.a * (1.0 + lod * ${far ? "mix(0.16, 0.28, leafK)" : "0.28"});`,
       )
       .replace("#include <color_fragment>", "")
-      .replace("#include <alphatest_fragment>", "if (diffuseColor.a < 0.16) discard;\n  diffuseColor.a = smoothstep(0.1, mix(0.75, 0.55, leafK), diffuseColor.a);")
+      .replace("#include <alphatest_fragment>", `if (diffuseColor.a < ${far ? "mix(0.34, 0.16, leafK)" : "0.16"}) discard;\n  diffuseColor.a = smoothstep(0.1, mix(${far ? "0.8" : "0.75"}, 0.55, leafK), diffuseColor.a);`)
       // light through the leaves on the far side of the crown, so it glows instead of going black
       .replace(
         "#include <lights_fragment_end>",

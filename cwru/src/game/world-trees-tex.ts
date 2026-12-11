@@ -294,6 +294,8 @@ export function impostorTexture(vs: { cards: CardSpec[]; tubes: TubeSpec[] }[]):
         const [sx, sy] = cellXY(c.cell), h = C / 2;
         const rx = c.r.x * kx, ry = -B(c.r) * ky, ux = c.u.x * kx, uy = -B(c.u) * ky;
         g.setTransform(rx / h, ry / h, -ux / h, -uy / h, cx + c.c.x * kx - rx + ux, cy - B(c.c) * ky - ry + uy);
+        // bare twigs stay see-through, or a distant row of winter trees turns into a solid brown hedge
+        g.globalAlpha = c.cell === "twigA" || c.cell === "twigB" ? 0.65 : 1;
         g.drawImage(copies[best], sx, sy, C, C, 0, 0, C, C);
       }
       g.restore();

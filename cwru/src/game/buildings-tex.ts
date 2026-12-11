@@ -520,7 +520,7 @@ function facade(kind: FacadeKind): Facade {
     // Weathered Berea sandstone ashlar (stone) or pale grey Indiana limestone (greystone, Church of the Covenant)
     // with pointed (gothic) windows; the grey church has taller, narrower lancets.
     const grey = kind === "greystone", dress = grey ? "#c4c0b6" : "#bdae92";
-    bricks(m, 0, 0, W, H, r, grey ? [174, 170, 162] : [170, 156, 140], "", 0, 0, grey ? 0.16 : 0.3);
+    bricks(m, 0, 0, W, H, r, grey ? [180, 172, 158] : [170, 156, 140], "", 0, 0, grey ? 0.16 : 0.3);
     speckle(m, W, H, r, 2500, 1.6, grey ? ["#8a867e", "#cfcbc2", "#77736c"] : ["#6f5f48", "#d8c8a8", "#5a5040"], 0.22);
     for (let f = 0; f < floors; f++)
       for (let b = 0; b < bays; b++) {
