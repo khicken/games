@@ -13,7 +13,8 @@
 //   modbrick   21st-century brick with big punched windows and dark metal frames (Fayette, Noyes, Tubbs Jones)
 //   glass / modern / concrete  the existing generic families
 // features: tower (crenellated entrance tower), bigtower (tall church tower), crenel (crenellated parapet),
-//   cupola, porch (front porches), chimneys, dormers, turret, fins (vertical fins/piers), cornice (deep stone
+//   coping (stone parapets on gable ends), whitewin (wide white steel windows), blockbase (buff block ground floor),
+//   stairtower (think[box]), glasspav (Noyes commons), cupola, porch (front porches), chimneys, dormers, turret, fins (vertical fins/piers), cornice (deep stone
 //   cornice), quoins (stone corner blocks), base (pale granite base course), gables (cross gables on the long side),
 //   midtower (central pinnacled entrance tower on the door side)
 
@@ -40,25 +41,25 @@ const F = [
   ["w463523417", "Stephanie Tubbs Jones Residence Hall", 5, "modbrick", "#ffffff", "#4e555c", "flat", ["base"]],
   ["w981083310", "1609 Hazel Apartments", 5, "modbrick", "#f0dccf", "#4e555c", "flat", ["base"]],
   // ---- Village at 115 (upperclass, 2003-05): red-orange brick with tan precast, pitched roofs
-  ["w108283677", "Village House 1", 5, "georgian", "#ffe9dc", "#e4d8c0", "gable", ["dormers", "bays"]],
-  ["w108283676", "Village House 2", 5, "georgian", "#fff0e4", "#e4d8c0", "gable", ["dormers", "bays"]],
-  ["w108283702", "Village House 3", 5, "georgian", "#ffe9dc", "#e4d8c0", "gable", ["dormers", "bays"]],
-  ["w108283703", "Village House 3A", 5, "georgian", "#fff0e4", "#e4d8c0", "gable", ["dormers", "bays"]],
-  ["w108286405", "Village House 4", 5, "georgian", "#ffe9dc", "#e4d8c0", "gable", ["dormers", "cupola", "bays"]],
-  ["w108286404", "Village House 5", 4, "georgian", "#fff0e4", "#e4d8c0", "hip", ["dormers", "bays"]],
-  ["w108291898", "Village House 6", 4, "georgian", "#ffe9dc", "#e4d8c0", "gable", ["dormers", "bays"]],
-  ["w108291899", "Village House 7", 4, "georgian", "#fff0e4", "#e4d8c0", "gable", ["dormers", "bays"]],
+  ["w108283677", "Village House 1", 5, "georgian", "#ffe9dc", "#e4d8c0", "gable", ["dormers", "bays", "coping"]],
+  ["w108283676", "Village House 2", 5, "georgian", "#fff0e4", "#e4d8c0", "gable", ["dormers", "bays", "coping"]],
+  ["w108283702", "Village House 3", 5, "georgian", "#ffe9dc", "#e4d8c0", "gable", ["dormers", "bays", "coping"]],
+  ["w108283703", "Village House 3A", 5, "georgian", "#fff0e4", "#e4d8c0", "gable", ["dormers", "bays", "coping"]],
+  ["w108286405", "Village House 4", 5, "georgian", "#ffe9dc", "#e4d8c0", "gable", ["dormers", "cupola", "bays", "coping"]],
+  ["w108286404", "Village House 5", 4, "georgian", "#fff0e4", "#e4d8c0", "gable", ["dormers", "bays", "coping"]],
+  ["w108291898", "Village House 6", 4, "georgian", "#ffe9dc", "#e4d8c0", "gable", ["dormers", "bays", "coping"]],
+  ["w108291899", "Village House 7", 4, "georgian", "#fff0e4", "#e4d8c0", "gable", ["dormers", "bays", "coping"]],
   ["w463523483", "Wyant Athletic and Wellness Center", 3, "modbrick", "#ffffff", "#5b6168", "flat", []],
   // ---- South Residential Village (second-year): Murray Hill + Carlton Road + the 2024 halls
-  ["w1287485114", "Fayette House", 7, "modbrick", "#ffffff", "#4e555c", "flat", ["base", "porch", "glassstair"]],
-  ["w1287485113", "Noyes House", 5, "modbrick", "#f2dccc", "#4e555c", "flat", ["base", "porch", "glassstair"]],
-  ["w108626616", "Howe House", 10, "precast", "#ffffff", "#d6ccb6", "flat", ["letters"]],
-  ["w108626617", "Staley House", 9, "precast", "#ffffff", "#d6ccb6", "flat", ["letters"]],
-  ["w108626615", "Tippit House", 5, "precast", "#ffffff", "#d6ccb6", "flat", ["letters"]],
-  ["w108626619", "Alumni House", 5, "precast", "#ffffff", "#d6ccb6", "flat", ["letters"]],
-  ["w108629794", "Michelson House", 4, "precast", "#ffffff", "#d6ccb6", "flat", ["letters"]],
-  ["w108629799", "Kusch House", 6, "precast", "#ffffff", "#d6ccb6", "flat", ["letters"]],
-  ["r13185170", "Glaser House", 4, "precast", "#ffffff", "#d6ccb6", "flat", ["letters"]],
+  ["w1287485114", "Fayette House", 7, "modbrick", "#ffffff", "#4e555c", "flat", ["base", "porch"]],
+  ["w1287485113", "Noyes House", 5, "modbrick", "#f2dccc", "#4e555c", "flat", ["base", "porch"]],
+  ["w108626616", "Howe House", 10, "precast", "#ffffff", "#d6ccb6", "flat", ["letters", "blockbase"]],
+  ["w108626617", "Staley House", 9, "precast", "#ffffff", "#d6ccb6", "flat", ["letters", "blockbase"]],
+  ["w108626615", "Tippit House", 5, "precast", "#ffffff", "#d6ccb6", "flat", ["letters", "blockbase"]],
+  ["w108626619", "Alumni House", 5, "precast", "#ffffff", "#d6ccb6", "flat", ["letters", "blockbase"]],
+  ["w108629794", "Michelson House", 4, "precast", "#ffffff", "#d6ccb6", "flat", ["letters", "blockbase"]],
+  ["w108629799", "Kusch House", 6, "precast", "#ffffff", "#d6ccb6", "flat", ["letters", "blockbase"]],
+  ["r13185170", "Glaser House", 4, "precast", "#ffffff", "#d6ccb6", "flat", ["letters", "blockbase"]],
   ["r16196639", "Overlook House", 3, "georgian", "#ffffff", "#ece6d8", "hip", ["chimneys"]],
   ["w979435563", "Fribley Commons", 2, "modbrick", "#ffffff", "#5b6168", "flat", ["base"]],
   ["w108629787", "Carlton Commons", 2, "midcentury", "#ffffff", "#d8d0c0", "flat", []],
@@ -73,7 +74,7 @@ const F = [
   ["w108481337", "White Building", 7, "precast", "#f6ece6", "#c9c2b4", "flat", []],
   ["w108481331", "Glennan Building", 10, "punched", "#ffffff", "#e4dccb", "flat", ["masts"]],
   ["r20976248", "Olin Building", 10, "punched", "#f2e6d2", "#e4dccb", "flat", []],
-  ["w108526423", "Bingham Building", 3, "gothic", "#e6cfc0", "#e2d6bc", "flat", ["cornice"]],
+  ["w108526423", "Bingham Building", 3, "georgian", "#f2d6c4", "#b5806a", "flat", ["whitewin"]],
   ["w108526428", "A. W. Smith Building", 4, "midcentury", "#ffffff", "#d8d0c0", "flat", ["obsdome"]],
   ["r20976252", "Kent Hale Smith Building", 4, "modbrick", "#ffffff", "#5b6168", "flat", []],
   ["r13260119", "Millis Science Center", 4, "midcentury", "#f6e8e0", "#d8d0c0", "flat", []],
@@ -83,7 +84,7 @@ const F = [
   ["w108535175", "Schmitt Auditorium", 2, "midcentury", "#ffffff", "#d8d0c0", "flat", []],
   ["w108526424", "Morley Chemical Laboratory", 3, "gothic", "#f6e8e0", "#e2d6bc", "gable", ["chimneys"]],
   ["w108445966", "Sears Library Building", 6, "limestone", "#f4ead8", "#cfc6b4", "flat", ["fins", "cornice"]],
-  ["r13212834", null, 7, "warehouse", "#ffffff", "#e8e2d4", "flat", ["glassstair"]],
+  ["r13212834", null, 7, "warehouse", "#ffffff", "#e8e2d4", "flat", ["stairtower"]],
   ["w108445645", "Tomlinson Hall", 3, "limestone", "#fff8ec", "#d8cdb6", "flat", ["cornice", "base"]],
   ["w108445643", "Crawford Hall", 8, "buff", "#fff6ea", "#e4ddd0", "flat", ["fins", "base"]],
   ["r20976251", "Adelbert Gymnasium", 2, "stone", "#ead6c6", "#cdbd9c", "gable", ["gables"]],
@@ -130,7 +131,7 @@ const F = [
 
 const BY_ID = new Map(F.map((r) => [r[0], r]));
 export const STYLES = ["gothic", "stone", "limestone", "georgian", "midcentury", "buff", "modbrick", "glass", "modern", "concrete", "precast", "ribbed", "punched", "warehouse"];
-export const FEATURES = ["tower", "bigtower", "crenel", "cupola", "porch", "chimneys", "dormers", "turret", "fins", "cornice", "quoins", "base", "gables", "midtower", "masts", "pavilion", "letters", "granite", "glassstair", "bays", "obsdome", "storefront"];
+export const FEATURES = ["tower", "bigtower", "crenel", "cupola", "porch", "chimneys", "dormers", "turret", "fins", "cornice", "quoins", "base", "gables", "midtower", "masts", "pavilion", "letters", "granite", "glassstair", "bays", "obsdome", "storefront", "coping", "whitewin", "blockbase", "stairtower", "glasspav"];
 // meters per storey by family; residence halls are lower (about 3 m floor to floor)
 const STOREY = { gothic: 4.2, stone: 4.4, limestone: 4.0, georgian: 3.4, midcentury: 3.6, buff: 3.4, modbrick: 3.6, glass: 4.0, modern: 4.0, concrete: 4.0, precast: 3.6, ribbed: 3.6, punched: 4.0, warehouse: 3.6 };
 const DORM_STOREY = 3.05;

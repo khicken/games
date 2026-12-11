@@ -411,6 +411,32 @@ function rectParts(ring, ob, lvOf, li, nc, nr, X, Z, gx0, gz0, cell, area, isReg
  * Applies LiDAR massing to the building records (mutates): height (walls / flat deck), roof + roofHeight, parts and
  * courtyard holes. Skips landmarks drawn by hand, bridges and post-2019 buildings. Returns a log.
  */
+// Hand corrections after the survey. The eave measurement reads the 60th percentile along the wall line, which is too
+// high where gable walls and wall dormers stand up from the eave: the Village houses' LiDAR profiles show 45 degree
+// roofs with the ridge 19-21 m up, so the eave is about 12.5 m (four storeys of brick, the fifth in the roof).
+const VILLAGE = { w108283677: 7.4, w108283676: 6.6, w108283702: 7.2, w108283703: 7.2, w108286405: 6.6, w108286404: 7, w108291898: 7.2, w108291899: 7.6 };
+// Noyes (built 2024, after the survey): its south-west end is a two-storey glass commons, not the five-storey bar
+const NOYES = "w1287485113", NOYES_COMMONS = [[464.3, 260.5], [454.4, 256.1], [444.2, 276.9], [464.4, 280.6]];
+function roofFixes(buildings, orient, log) {
+  for (const b of [...buildings]) {
+    const rh = VILLAGE[b.id];
+    if (rh) {
+      b.height = 12.5;
+      b.roof = "gable";
+      b.roofHeight = rh;
+      b.levels = 4;
+    }
+    if (b.id === NOYES) {
+      const has = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.6;
+      const n = b.poly.length;
+      b.poly = b.poly.filter((p) => !has(p, NOYES_COMMONS[1]) && !has(p, NOYES_COMMONS[2]));
+      if (n - b.poly.length === 2)
+        buildings.push({ ...b, id: NOYES + "c", name: undefined, poly: orient(NOYES_COMMONS, true), height: 8.5, levels: 2, roof: "flat", style: "glass", tint: "#ffffff", trim: "#33383d", feat: ["glasspav"], holes: undefined, parts: undefined });
+      else b.poly.length === n || log.push("Noyes: commons corners not found");
+    }
+  }
+}
+
 export function lidarMassing(buildings, { orient }) {
   const R = loadRasters();
   let data;
@@ -452,6 +478,7 @@ export function lidarMassing(buildings, { orient }) {
     if (m.yards && !b.holes) { b.holes = m.yards.map((y) => orient(y, false)); ny += m.yards.length; }
     if (b.name && (Math.abs(parseFloat(was) - b.height) > 3 || m.parts)) log.push(`${b.name}: ${was} -> ${b.height.toFixed(1)}${b.roof === "flat" ? "" : ` ${b.roof} +${b.roofHeight.toFixed(1)}`}${m.parts ? `, ${m.parts.length} parts up to ${Math.max(...m.parts.map((p) => p.h)).toFixed(1)}` : ""}${m.yards ? `, ${m.yards.length} courtyard` : ""}`);
   }
+  roofFixes(buildings, orient, log);
   if (process.env.LIDAR_DEBUG) writeFileSync(process.env.LIDAR_DEBUG, JSON.stringify(buildings.map((b) => ({ id: b.id, n: b.name, p: b.poly, o: b.holes, h: b.height, r: b.roof, rh: b.roofHeight, pt: b.parts, l: b.levels, lm: b.landmark }))));
   log.unshift(`LiDAR massing (${R ? "rasters" : "campus-lidar.json"}): ${n} buildings measured, ${np} taller parts, ${ny} courtyards, ${nr} roof shapes changed, ${miss} not in the 2019 survey`);
   return log;

@@ -80,7 +80,7 @@ const FACADE_MAP = `
     facUv = fuv;
     vec4 sampledDiffuseColor = textureGrad( map, fuv, dFdx( vMapUv ), dFdy( vMapUv ) );
     diffuseColor *= sampledDiffuseColor;
-    if (vGround > -1e4 && vWp.y < vGround + 0.5) {
+    if (vGround > -1e4 && vGround < 9e3 && vWp.y < vGround + 0.5) { // (gable walls carry 1e4: solid, no plinth)
       // plinth: smooth cast stone, a shadowed drip line on top
       float n = fract(sin(dot(floor(vWp.xz * 2.0 + vWp.y * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
       vec3 pc = vec3(0.34, 0.32, 0.29) * (0.93 + 0.07 * n);
