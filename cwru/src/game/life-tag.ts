@@ -7,6 +7,7 @@
 // adds joiners, rebroadcasts tagState every 2 s (the source of truth for players / it / time) and sends
 // tagEnd at time-up. Every member applies leaves the same way, so ownership passes on cleanly.
 
+import { softBeam } from "./render-env";
 import * as THREE from "three";
 import type { GameEvent, InputState, NetEvent, RemotePlayer } from "./contracts";
 import { TAG_MAX } from "./net-wire";
@@ -86,7 +87,7 @@ function createItMarker() {
     col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = a;
   }
   beamGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const beamMat = new THREE.MeshBasicMaterial({ color: "#ff4040", vertexColors: true, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const beamMat = softBeam(new THREE.MeshBasicMaterial({ color: "#ff4040", vertexColors: true, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   const beam = new THREE.Mesh(beamGeo, beamMat);
   beam.renderOrder = 6;
   group.add(ring, beam);
