@@ -10,7 +10,7 @@ import type { KitDoor } from "./buildings-kit";
 import type { PlayerX } from "./player";
 import type { AvatarX } from "./avatar";
 import { pointIn } from "./buildings-shape";
-import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type Station } from "./interiors-build";
+import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type OutDoor, type RoomExit, type Station } from "./interiors-build";
 import { npcLook } from "./life-npcs";
 
 export { POCKET_Y } from "./interiors-build";
@@ -20,8 +20,11 @@ const CACHE = 3; // interiors kept built
 const FADE_OUT = 0.16, FADE_IN = 0.3;
 const MAX_NPCS = 12;
 
-interface Door { d: KitDoor; b: Building; fx: number; fz: number; ox: number; oz: number; yaw: number } // f: facade point, o: pocket origin
-interface Built { it: Interior; door: Door; c: number; s: number; used: number }
+// f: facade point; k: index in the building's doors (0 = main); yaw: facing out of it; w: width
+interface Door { d: KitDoor; b: Building; place: Place; k: number; fx: number; fz: number; yaw: number; w: number }
+// A building you can go into: its doors (main first), and where its pocket room sits (origin at the main door).
+interface Place { b: Building; doors: Door[]; ox: number; oz: number; yaw: number; out: OutDoor[] }
+interface Built { it: Interior; door: Place; c: number; s: number; used: number }
 
 export interface InteriorTag { key: string; pos: THREE.Vector3; name: string; bubble: string | null }
 
@@ -43,7 +46,7 @@ export interface Interiors {
   exit(): void;
   toWorld(lx: number, lz: number): [number, number] | null;
   stations(): { kind: string; label: string; x: number; z: number; y: number }[];
-  doors(): { bid: string; name: string; landmark: string | null; x: number; z: number; y: number; nx: number; nz: number; open: boolean }[];
+  doors(): { bid: string; name: string; landmark: string | null; x: number; z: number; y: number; nx: number; nz: number; w: number; kind: string; main: boolean; open: boolean }[];
   info(): { inside: boolean; bid: string | null; theme: string | null; title: string | null; x0: number; x1: number; d: number; H: number; local: [number, number, number]; inFootprint: boolean; fading: boolean; boxes: number };
   dispose(): void;
 }
@@ -65,27 +68,40 @@ export function createInteriors(o: {
 }): Interiors {
   const { scene, world, player } = o;
 
-  // ---- doors: one interior per building, entered from its main door (deterministic across clients) ----
+  // ---- doors: one interior per building, entered from any of its doors; the room hangs off the main one
+  // (deterministic across clients) ----
   const byId = new Map<string, Building>();
   for (const b of world.data.buildings) byId.set(b.id, b);
-  const doorOf = new Map<string, Door>();
+  const places = new Map<string, Place>();
   for (const d of o.doors) {
-    if (!d.bid) continue;
-    const b = byId.get(d.bid);
+    const b = d.bid ? byId.get(d.bid) : undefined;
     if (!b) continue;
-    const cur = doorOf.get(d.bid);
-    if (cur && (cur.d.main || !d.main)) continue;
-    const fx = d.x - d.nx * 0.5, fz = d.z - d.nz * 0.5;
+    let p = places.get(b.id);
+    if (!p) places.set(b.id, (p = { b, doors: [], ox: 0, oz: 0, yaw: 0, out: [] }));
+    p.doors.push({ d, b, place: p, k: 0, fx: d.x - d.nx * 0.5, fz: d.z - d.nz * 0.5, yaw: Math.atan2(-d.nx, -d.nz), w: d.w ?? 2.2 });
+  }
+  for (const p of places.values()) {
+    const m = p.doors.findIndex((D) => D.d.main);
+    if (m > 0) p.doors.unshift(...p.doors.splice(m, 1));
+    const D = p.doors[0], d = D.d, b = p.b;
     // porches and glass pavilions stick out of the footprint: start the room where the footprint does
     let ins = 0;
     for (let t = 0; t <= 20; t += 0.5)
-      if (pointIn(b.poly, b.holes, fx - d.nx * t, fz - d.nz * t) && pointIn(b.poly, b.holes, fx - d.nx * (t + 2), fz - d.nz * (t + 2))) {
+      if (pointIn(b.poly, b.holes, D.fx - d.nx * t, D.fz - d.nz * t) && pointIn(b.poly, b.holes, D.fx - d.nx * (t + 2), D.fz - d.nz * (t + 2))) {
         ins = t;
         break;
       }
-    doorOf.set(d.bid, { d, b, fx, fz, ox: fx - d.nx * ins, oz: fz - d.nz * ins, yaw: Math.atan2(-d.nx, -d.nz) });
+    p.ox = D.fx - d.nx * ins;
+    p.oz = D.fz - d.nz * ins;
+    p.yaw = D.yaw;
+    const c = Math.cos(p.yaw), sn = Math.sin(p.yaw);
+    p.doors.forEach((q, k) => {
+      q.k = k;
+      const rx = q.fx - p.ox, rz = q.fz - p.oz;
+      p.out.push(k === 0 ? { x: 0, z: 0, nx: 0, nz: -1, kind: d.kind } : { x: rx * c - rz * sn, z: rx * sn + rz * c, nx: q.d.nx * c - q.d.nz * sn, nz: q.d.nx * sn + q.d.nz * c, kind: q.d.kind });
+    });
   }
-  const doors = [...doorOf.values()];
+  const doors = [...places.values()].flatMap((p) => p.doors);
   // coarse grid for the per-frame nearest-door query
   const CELL = 16;
   const grid = new Map<string, Door[]>();
@@ -105,17 +121,17 @@ export function createInteriors(o: {
   // ---- built interiors (LRU) ----
   const built = new Map<string, Built>();
   let tick = 0;
-  const getBuilt = (D: Door): Built => {
-    let B = built.get(D.d.bid!);
+  const getBuilt = (D: Place): Built => {
+    let B = built.get(D.b.id);
     if (!B) {
       const theme = themeFor(D.b);
       const rect = rectFor(D.b, D.ox, D.oz, D.yaw, theme);
-      const it = buildInterior(D.b, theme, rect);
+      const it = buildInterior(D.b, theme, rect, D.out);
       it.group.position.set(D.ox, POCKET_Y, D.oz);
       it.group.rotation.y = D.yaw;
       it.group.updateMatrixWorld(true);
       B = { it, door: D, c: Math.cos(D.yaw), s: Math.sin(D.yaw), used: 0 };
-      built.set(D.d.bid!, B);
+      built.set(D.b.id, B);
       if (built.size > CACHE) {
         let old: string | null = null, ou = Infinity;
         for (const [k, v] of built) if (v !== cur && v !== B && v.used < ou) { ou = v.used; old = k; }
@@ -287,22 +303,25 @@ export function createInteriors(o: {
 
   // ---- enter / exit ----
   const visited = new Set<string>();
-  let lastDoor: Door | null = null;
+  let lastDoor: Door | null = null; // the one you came in by
   let armed = true; // the door you just came out of re-arms once you step away
+  let outT = 0; // s since coming out: walking away along the wall never pulls you straight back in
   let autoT = 0;
   const evq: GameEvent[] = [];
 
   const doEnter = (D: Door) => {
-    const B = getBuilt(D);
+    const B = getBuilt(D.place);
     cur = B;
     lastDoor = D;
     scene.add(B.it.group);
     world.setCollisionExt(ext);
     hideOutdoors(B.it.group);
     glow.visible = false;
-    const [wx, wz] = toWorld(B, 0, 1.7);
-    const yaw = D.yaw + Math.PI;
-    player.teleport(wx, wz, yaw, POCKET_Y + 0.05);
+    // just inside the same door, if the room has it (a room too small for a side door lets you in at the front)
+    const ex = B.it.exits.find((e) => e.door === D.k) ?? B.it.exits[0];
+    const [wx, wz] = toWorld(B, ex.x + ex.nx * 1.7, ex.z + ex.nz * 1.7);
+    const yaw = Math.atan2(-(ex.nx * B.c + ex.nz * B.s), -(-ex.nx * B.s + ex.nz * B.c));
+    player.teleport(wx, wz, yaw, POCKET_Y + ex.y + 0.05);
     o.snapCamera(yaw);
     spawnNpcs(B);
     o.ui?.("open");
@@ -315,13 +334,22 @@ export function createInteriors(o: {
       }
     }
   };
-  const doExit = () => {
+  /** Which door a room exit leads to: its own; the front one leads back to the door you used if that has none here. */
+  const doorOut = (B: Built, e: RoomExit | null): Door => {
+    const P = B.door, came = lastDoor?.place === P ? lastDoor : P.doors[0];
+    if (!e) return came;
+    if (e.door === 0 && !B.it.exits.some((q) => q.door === came.k)) return came;
+    return P.doors[e.door] ?? came;
+  };
+  const doExit = (e: RoomExit | null = null) => {
     const B = cur;
     if (!B) return;
     freeNpcs();
     scene.remove(B.it.group);
     cur = null;
-    const D = B.door;
+    const D = doorOut(B, e);
+    lastDoor = D;
+    outT = 0;
     world.setCollisionExt(null);
     showOutdoors();
     player.teleport(D.d.x + D.d.nx * 0.5, D.d.z + D.d.nz * 0.5, D.yaw, D.d.y + 0.05);
@@ -342,12 +370,13 @@ export function createInteriors(o: {
   let doorHere: Door | null = null;
   let exitHere = false;
 
+  // Can you use door D from here? Wide and forgiving: the wall's own collision can hold you a metre off a slanted one.
   const pickDoor = (px: number, py: number, pz: number) => {
     let best: Door | null = null, bd = Infinity, along = 0, lat = 0;
     for (const D of nearDoors(px, pz)) {
       const rx = px - D.fx, rz = pz - D.fz;
       const a = rx * D.d.nx + rz * D.d.nz, l = -rx * D.d.nz + rz * D.d.nx;
-      if (a < -0.4 || a > 2.6 || Math.abs(l) > 1.8 || Math.abs(py - D.d.y) > 1.6) continue;
+      if (a < -0.8 || a > 3 || Math.abs(l) > Math.max(1.8, D.w / 2 + 0.8) || Math.abs(py - D.d.y) > 1.7) continue;
       const dd = a * a + l * l;
       if (dd < bd) { bd = dd; best = D; along = a; lat = l; }
     }
@@ -394,13 +423,14 @@ export function createInteriors(o: {
       if (!cur) {
         // ---- outside: doors ----
         const { D, along, lat } = player.riding ? { D: null, along: 0, lat: 0 } : pickDoor(ps.x, ps.y, ps.z);
+        outT += dt;
         if (!armed && (!D || D !== lastDoor || along > 2)) armed = true;
         if (D && armed) {
           doorHere = D;
           const open = o.canEnter ? o.canEnter(D.b) : true;
           promptLabel = open ? `Enter ${D.b.name ?? "building"}` : "CaseCard required";
           const facing = -(fx * D.d.nx + fz * D.d.nz);
-          if (along < 1.05 && Math.abs(lat) < 1.15 && facing > 0.5 && ps.speed > 0.4) autoT += dt;
+          if (along < 1.4 && Math.abs(lat) < Math.max(1.15, D.w / 2 + 0.2) && facing > 0.45 && ps.speed > 0.4 && outT > 1) autoT += dt;
           else autoT = 0;
           if (I.interact || autoT > 0.12) {
             I.interact = false;
@@ -432,19 +462,30 @@ export function createInteriors(o: {
       const ly = ps.y - POCKET_Y;
       // never fall out of the pocket: back to the door if anything goes wrong
       if (ly < -2 || ly > it.H + 2 || lx < it.x0 - 1 || lx > it.x1 + 1 || lz < -1 || lz > it.d + 1) {
-        const [wx, wz] = toWorld(B, 0, 1.7);
-        player.teleport(wx, wz, B.door.yaw + Math.PI, POCKET_Y + 0.05);
+        const e = it.exits[0], [wx, wz] = toWorld(B, e.x + e.nx * 1.7, e.z + e.nz * 1.7);
+        player.teleport(wx, wz, B.door.yaw + Math.PI, POCKET_Y + e.y + 0.05);
       }
       const lfx = fx * B.c - fz * B.s, lfz = fx * B.s + fz * B.c;
-      // exit: walk out through the front door, or E near it
-      if (lz < 2.4 && Math.abs(lx) < 1.7 && ly < 1) {
+      // exit: walk out through any of the room's doors, or E near one
+      let ex: RoomExit | null = null, exA = 0, exL = 0, exD = Infinity;
+      for (const e of it.exits) {
+        const rx = lx - e.x, rz = lz - e.z;
+        const a = rx * e.nx + rz * e.nz, l = Math.abs(rx * e.nz - rz * e.nx), d2 = rx * rx + rz * rz;
+        if (a > 2.4 || a < -1 || l > Math.max(1.7, e.w / 2 + 0.4) || Math.abs(ly - e.y) > 1 || d2 > exD) continue;
+        ex = e;
+        exA = a;
+        exL = l;
+        exD = d2;
+      }
+      if (ex) {
+        const e = ex;
         exitHere = true;
         promptLabel = "Exit to campus";
-        if (lz < 0.95 && Math.abs(lx) < 1.3 && lfz < -0.5 && ps.speed > 0.4) autoT += dt;
+        if (exA < 0.95 && exL < Math.max(1.3, e.w / 2) && lfx * e.nx + lfz * e.nz < -0.5 && ps.speed > 0.4) autoT += dt;
         else autoT = 0;
         if (I.interact || autoT > 0.12) {
           I.interact = false;
-          startFade(doExit);
+          startFade(() => doExit(e));
           return out;
         }
       } else autoT = 0;
@@ -516,7 +557,7 @@ export function createInteriors(o: {
     },
     enter(bid) {
       let D: Door | undefined;
-      if (bid) D = doorOf.get(bid);
+      if (bid) D = places.get(bid)?.doors[0];
       else {
         const ps = player.state;
         let bd = Infinity;
@@ -540,7 +581,7 @@ export function createInteriors(o: {
       return cur ? cur.it.stations.filter((s) => s.kind !== "sit").map((s) => ({ kind: s.kind, label: s.label, x: s.x, z: s.z, y: s.y })) : [];
     },
     doors() {
-      return doors.map((D) => ({ bid: D.b.id, name: D.b.name ?? "", landmark: D.b.landmark ?? null, x: D.d.x, z: D.d.z, y: D.d.y, nx: D.d.nx, nz: D.d.nz, open: o.canEnter ? o.canEnter(D.b) : true }));
+      return doors.map((D) => ({ bid: D.b.id, name: D.b.name ?? "", landmark: D.b.landmark ?? null, x: D.d.x, z: D.d.z, y: D.d.y, nx: D.d.nx, nz: D.d.nz, w: D.w, kind: D.d.kind ?? "", main: D.k === 0, open: o.canEnter ? o.canEnter(D.b) : true }));
     },
     info() {
       const ps = player.state;
