@@ -10,6 +10,7 @@ import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
+import { buildSouth2 } from "./landmarks-south2";
 import { buildStreetDetails } from "./landmarks-street";
 import { addLampLight, bakeLampMap } from "./render-lamps";
 
@@ -422,7 +423,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     if (heroIds.has(b.id)) continue;
     yield;
     try {
-      buildGeneric(kit, b);
+      if (!buildSouth2(kit, b)) buildGeneric(kit, b);
     } catch (e) {
       console.warn("building failed", b.id, e);
     }
