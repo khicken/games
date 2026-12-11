@@ -137,7 +137,6 @@ export function createProgressStore(): ProgressStore {
         p.title = titleFor(p.level);
         out.push({ t: "level", level: p.level, title: p.title });
         if (p.title !== old) out.push({ t: "toast", text: `You're a ${p.title} now!`, icon: "🎓" });
-        p.coins += 5 * p.level;
         unlockUpTo(out);
       }
       touch();
