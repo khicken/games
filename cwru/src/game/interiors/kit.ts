@@ -1,0 +1,783 @@
+// Shared kit for building interiors: types, the Builder that merges geometry per material and bakes its light, and
+// the parts bespoke rooms are made of. See interiors-build.ts for how a room is placed and which way it faces.
+// HANDEDNESS: you come in at (0, 0) looking toward +z, so your RIGHT is -x and your LEFT is +x.
+import * as THREE from "three";
+import { Geo, type V3 } from "../buildings-geo";
+import { artUV, interiorMat, panelUV, signAtlas, type IMat, IMATS, type SignSpec } from "../interiors-tex";
+
+export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic";
+
+/** Local axis-aligned box (y relative to the floor). A ramp's top runs from a (low x/z edge) to b (high edge). */
+export interface LBox { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; ramp?: { axis: "x" | "z"; a: number; b: number } }
+export function boxTop(c: LBox, x: number, z: number) {
+  const r = c.ramp;
+  if (!r) return c.y1;
+  const t = r.axis === "x" ? (x - c.x0) / (c.x1 - c.x0) : (z - c.z0) / (c.z1 - c.z0);
+  return r.a + (r.b - r.a) * Math.max(0, Math.min(1, t));
+}
+
+/** A real outside door in the room's local frame (index 0 = the main door, at the origin). n points outward. */
+export interface OutDoor { x: number; z: number; nx: number; nz: number; kind?: string }
+/** Where a room lets you out: `door` indexes the OutDoor list, n points into the room. exits[0] is the main one. */
+export interface RoomExit { door: number; x: number; z: number; nx: number; nz: number; y: number; w: number }
+
+export type StationKind = "coffee" | "use" | "sit" | "toast" | "say";
+export interface Station {
+  kind: StationKind;
+  x: number; // local point the player must be near
+  z: number;
+  y: number; // floor height at that point
+  r: number;
+  label: string;
+  place?: string; // life quest place for "use"
+  text?: string; // toast
+  icon?: string;
+  yaw?: number; // sit: local facing yaw
+  npc?: number; // say: index into npcs
+  lines?: string[];
+}
+
+export interface NpcSpec { x: number; z: number; y: number; yaw: number; sit: boolean; seed: number; name: string }
+
+export interface Interior {
+  group: THREE.Group; // local geometry (interiors.ts positions and rotates it)
+  boxes: LBox[];
+  stations: Station[];
+  npcs: NpcSpec[];
+  exits: RoomExit[];
+  x0: number;
+  x1: number;
+  d: number;
+  H: number;
+  theme: Theme;
+  title: string;
+  sub: string;
+  dispose(): void;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Builder
+
+export type Dir = 0 | 1 | 2 | 3; // a vertical panel faces +z, -z, +x, -x
+export const FACE_YAW: Record<Dir, number> = { 0: Math.PI, 1: 0, 2: -Math.PI / 2, 3: Math.PI / 2 }; // sitter facing that way
+interface Light { x: number; z: number; y: number; r: number; k: number }
+const RAW = new Set<IMat>(["light", "window", "view", "glass"]);
+
+// mean colour (linear) of the tinted textures
+const TEX_MEAN: Partial<Record<IMat, [number, number, number]>> = {
+  wood: [0.5, 0.29, 0.14], fabric: [0.55, 0.55, 0.55], carpet: [0.5, 0.5, 0.5], furn: [0.68, 0.63, 0.55], concrete: [0.6, 0.59, 0.56], slat: [0.6, 0.6, 0.6], brick: [0.55, 0.55, 0.55], terrazzo: [0.75, 0.73, 0.7],
+};
+
+/** Arch profile, 0 at both ends and 1 at the crown. */
+function arcY(t: number, pointed: boolean) {
+  const u = Math.abs(t * 2 - 1);
+  return pointed ? Math.sqrt(Math.max(0, 1 - ((u + 0.35) / 1.35) ** 2)) / Math.sqrt(1 - (0.35 / 1.35) ** 2) : Math.sqrt(Math.max(0, 1 - u * u));
+}
+
+export function rnd(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), s | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export function hashStr(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+export class Builder {
+  g = {} as Record<IMat, Geo>;
+  sg = new Geo();
+  boxes: LBox[] = [];
+  stations: Station[] = [];
+  npcs: NpcSpec[] = [];
+  exits: RoomExit[] = [{ door: 0, x: 0, z: 0, nx: 0, nz: 1, y: 0, w: 2.6 }];
+  signs: SignSpec[] = [];
+  signQ: { i: number; cx: number; y: number; cz: number; w: number; dir: Dir }[] = [];
+  lights: Light[] = [];
+  /** Optional two-tone wall: a darker band from the floor up to `h`, topped by a chair rail. */
+  base = 0.5; // ambient light
+  wain: { k: IMat; col: string; h: number } | null = null;
+  r: () => number;
+  constructor(public x0: number, public x1: number, public d: number, public H: number, seed: number) {
+    for (const k of IMATS) this.g[k] = new Geo();
+    this.r = rnd(seed);
+  }
+  get W() {
+    return this.x1 - this.x0;
+  }
+  get cx() {
+    return (this.x0 + this.x1) / 2;
+  }
+  /** Bespoke rooms give the colour they want to see; this takes the texture's own colour back out. */
+  trueColor = false;
+  m(k: IMat, col: string, mul = 1) {
+    const g = this.g[k].setCol(col, mul);
+    const t = this.trueColor ? TEX_MEAN[k] : undefined;
+    if (t) g.col.setRGB(g.col.r / t[0], g.col.g / t[1], g.col.b / t[2]);
+    return g;
+  }
+  collide(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+    this.boxes.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1) });
+  }
+  /** Axis-aligned box centered at (x, z), bottom y; `solid` adds a collider. */
+  box(k: IMat, col: string, x: number, y: number, z: number, w: number, h: number, d: number, solid = true) {
+    this.m(k, col).box(x, y, z, w, h, d);
+    if (solid) this.collide(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2);
+  }
+  /** Vertical rectangle on the plane z = c (dir 0/1) or x = c (dir 2/3), centered at `a` along it. */
+  rectV(k: IMat, col: string, a: number, y: number, c: number, w: number, h: number, dir: Dir, uv?: [number, number, number, number]) {
+    const g = this.m(k, col);
+    const A = a - w / 2, B = a + w / 2;
+    const t = uv ?? (dir === 0 ? [A, y, B, y + h] : dir === 1 ? [-B, y, -A, y + h] : dir === 2 ? [-B, y, -A, y + h] : [A, y, B, y + h]);
+    const q = [t[0], t[1], t[2], t[1], t[2], t[3], t[0], t[3]];
+    if (dir === 0) g.quad([A, y, c], [B, y, c], [B, y + h, c], [A, y + h, c], q);
+    else if (dir === 1) g.quad([B, y, c], [A, y, c], [A, y + h, c], [B, y + h, c], q);
+    else if (dir === 2) g.quad([c, y, B], [c, y, A], [c, y + h, A], [c, y + h, B], q);
+    else g.quad([c, y, A], [c, y, B], [c, y + h, B], [c, y + h, A], q);
+  }
+  /** Same, subdivided into ~1.5 m cells so the baked light has vertices to land on. */
+  wallV(k: IMat, col: string, a0: number, a1: number, y0: number, y1: number, c: number, dir: Dir) {
+    const nx = Math.max(1, Math.ceil((a1 - a0) / 1.5)), ny = Math.max(1, Math.ceil((y1 - y0) / 1.5));
+    const ys = [y0];
+    if (y1 - y0 > 1) ys.push(y0 + 0.35);
+    for (let j = 1; j < ny; j++) if (y0 + ((y1 - y0) * j) / ny > y0 + 0.6) ys.push(y0 + ((y1 - y0) * j) / ny);
+    ys.push(y1);
+    for (let i = 0; i < nx; i++) {
+      const a = a0 + ((a1 - a0) * i) / nx, b = a0 + ((a1 - a0) * (i + 1)) / nx;
+      for (let j = 0; j + 1 < ys.length; j++) this.rectV(k, col, (a + b) / 2, ys[j], c, b - a, ys[j + 1] - ys[j], dir);
+    }
+  }
+  /** Wainscot band in front of a wall face (same plane convention as wallV). */
+  band(a0: number, a1: number, c: number, dir: Dir) {
+    const w = this.wain;
+    if (!w || a1 - a0 < 0.1) return;
+    const s = dir === 0 || dir === 2 ? 1 : -1;
+    this.wallV(w.k, w.col, a0, a1, 0, w.h, c + s * 0.008, dir);
+    const m = (a0 + a1) / 2, L = a1 - a0;
+    if (dir < 2) this.m("furn", "#5a4636").box(m, w.h, c + s * 0.02, L, 0.06, 0.04);
+    else this.m("furn", "#5a4636").box(c + s * 0.02, w.h, m, 0.04, 0.06, L);
+  }
+  /** Dark frame (jambs + head) around a doorway in a partition at plane c. */
+  frame(a: number, w: number, c: number, alongX: boolean, h = 2.4) {
+    const g = this.m("furn", "#4a3a2c");
+    for (const e of [a - w / 2, a + w / 2]) {
+      if (alongX) g.box(e, 0, c, 0.1, h, 0.26);
+      else g.box(c, 0, e, 0.26, h, 0.1);
+    }
+    if (alongX) g.box(a, h - 0.08, c, w + 0.1, 0.1, 0.26);
+    else g.box(c, h - 0.08, a, 0.26, 0.1, w + 0.1);
+  }
+  /** Horizontal rectangle at height y, facing up (or down), subdivided. */
+  rectH(k: IMat, col: string, x0: number, z0: number, x1: number, z1: number, y: number, up = true, cell = 1.5) {
+    const g = this.m(k, col);
+    const nx = Math.max(1, Math.ceil((x1 - x0) / cell)), nz = Math.max(1, Math.ceil((z1 - z0) / cell));
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < nz; j++) {
+        const a = x0 + ((x1 - x0) * i) / nx, b = x0 + ((x1 - x0) * (i + 1)) / nx;
+        const e = z0 + ((z1 - z0) * j) / nz, f = z0 + ((z1 - z0) * (j + 1)) / nz;
+        if (up) g.quad([a, y, e], [a, y, f], [b, y, f], [b, y, e], [a, e, a, f, b, f, b, e]);
+        else g.quad([a, y, e], [b, y, e], [b, y, f], [a, y, f], [a, e, b, e, b, f, a, f]);
+      }
+  }
+  /** A ceiling light: a glowing panel plus a pool of baked light. */
+  light(x: number, z: number, r = 5, k = 0.45, fixture = true, y = this.H) {
+    this.lights.push({ x, z, y, r, k });
+    if (fixture) {
+      this.m("light", "#fff8e6").quad([x - 0.6, y - 0.03, z - 0.3], [x + 0.6, y - 0.03, z - 0.3], [x + 0.6, y - 0.03, z + 0.3], [x - 0.6, y - 0.03, z + 0.3]);
+      this.box("metal", "#9aa0a6", x, y - 0.06, z, 1.3, 0.04, 0.7, false);
+    }
+  }
+  lightGrid(sp: number, r: number, k: number, z0 = 0, z1 = this.d, x0 = this.x0, x1 = this.x1, y = this.H) {
+    const nx = Math.max(1, Math.round((x1 - x0) / sp)), nz = Math.max(1, Math.round((z1 - z0) / sp));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) this.light(x0 + ((i + 0.5) * (x1 - x0)) / nx, z0 + ((j + 0.5) * (z1 - z0)) / nz, r, k, true, y);
+  }
+  /** Floor, ceiling, four walls (inward faces) and their colliders. */
+  shell(floor: IMat, fcol: string, wall: IMat, wcol: string, ceil: IMat = "ceiling", ccol = "#ffffff") {
+    const { x0, x1, d, H } = this;
+    this.rectH(floor, fcol, x0, 0, x1, d, 0);
+    this.rectH(ceil, ccol, x0, 0, x1, d, H, false);
+    this.wallV(wall, wcol, x0, x1, 0, H, 0, 0);
+    this.wallV(wall, wcol, x0, x1, 0, H, d, 1);
+    this.wallV(wall, wcol, 0, d, 0, H, x0, 2);
+    this.wallV(wall, wcol, 0, d, 0, H, x1, 3);
+    if (this.wain) {
+      this.band(x0, -1.5, 0, 0); // leave the entrance doors clear
+      this.band(1.5, x1, 0, 0);
+      this.band(x0, x1, d, 1);
+      this.band(0, d, x0, 2);
+      this.band(0, d, x1, 3);
+    }
+    // baseboards
+    const bb = "#6b5a48";
+    this.m("furn", bb).box(this.cx, 0, 0.03, x1 - x0, 0.14, 0.06);
+    this.m("furn", bb).box(this.cx, 0, d - 0.03, x1 - x0, 0.14, 0.06);
+    this.m("furn", bb).box(x0 + 0.03, 0, d / 2, 0.06, 0.14, d);
+    this.m("furn", bb).box(x1 - 0.03, 0, d / 2, 0.06, 0.14, d);
+    // colliders: thick slabs all round so nothing leaks out of the pocket
+    const T = 1.5;
+    this.collide(x0 - T, x1 + T, -T, 0, -T, d + T);
+    this.collide(x0 - T, x1 + T, H, H + T, -T, d + T);
+    this.collide(x0 - T, x0, -T, H + T, -T, d + T);
+    this.collide(x1, x1 + T, -T, H + T, -T, d + T);
+    this.collide(x0 - T, x1 + T, -T, H + T, -T, 0);
+    this.collide(x0 - T, x1 + T, -T, H + T, d, d + T);
+  }
+  /** Entrance on the front wall: glass doors, an EXIT sign, a mat. */
+  entrance(title: string, sub: string, fg = "#ffffff", bg = "#0a304e", signZ = Math.min(7, this.d * 0.35)) {
+    this.doors(0, 0, 0);
+    // welcome sign facing the door, hung from the ceiling
+    const z = signZ;
+    const w = Math.min(7, this.W * 0.5);
+    const y = Math.min(this.H - 0.9, 3.4);
+    this.sign(title, sub, fg, bg, 0, y, z, w, 1);
+    this.sign(title, sub, fg, bg, 0, y, z + 0.06, w, 0);
+    this.box("metal", "#2a2a2a", -w * 0.4, y + w / 8, z + 0.03, 0.03, this.H - y - w / 8, 0.03, false);
+    this.box("metal", "#2a2a2a", w * 0.4, y + w / 8, z + 0.03, 0.03, this.H - y - w / 8, 0.03, false);
+  }
+  sign(text: string, sub: string, fg: string, bg: string, a: number, y: number, c: number, w: number, dir: Dir) {
+    const i = this.signs.length;
+    this.signs.push({ text, sub: sub || undefined, fg, bg });
+    this.signQ.push({ i, cx: a, y, cz: c, w, dir });
+  }
+  /** Picture / board from the panel atlas on a wall plane. */
+  panel(cell: number, a: number, y: number, c: number, w: number, h: number, dir: Dir, frame = "#2a2a2a") {
+    const off = dir === 0 || dir === 2 ? 0.03 : -0.03;
+    if (frame) {
+      const fw = w + 0.12, fh = h + 0.12;
+      if (dir < 2) this.m("furn", frame).box(a, y - 0.06, c + off / 2, fw, fh, 0.04);
+      else this.m("furn", frame).box(c + off / 2, y - 0.06, a, 0.04, fh, fw);
+    }
+    this.rectV("panel", "#ffffff", a, y, c + off * 1.3, w, h, dir, panelUV(cell));
+  }
+  /** Windows along a wall, from a0 to a1 (sky + campus), spaced sp. */
+  windows(a0: number, a1: number, c: number, dir: Dir, y: number, h: number, w: number, sp: number, cell = 0) {
+    const n = Math.max(1, Math.floor((a1 - a0) / sp));
+    const off = dir === 0 || dir === 2 ? 0.02 : -0.02;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + ((i + 0.5) * (a1 - a0)) / n;
+      this.rectV("window", "#ffffff", a, y, c + off, w, h, dir, cell ? [0.502, 0, 1, 1] : [0, 0, 0.498, 1]);
+      // sill
+      if (dir < 2) this.m("plaster", "#e4e0d8").box(a, y - 0.08, c + off * 4, w + 0.2, 0.08, 0.16);
+      else this.m("plaster", "#e4e0d8").box(c + off * 4, y - 0.08, a, 0.16, 0.08, w + 0.2);
+    }
+  }
+  /** A seat (cushion + back) for someone facing `face`, bottom at y. Adds a sit station. */
+  seat(x: number, z: number, face: Dir, y = 0, col = "#9b2335", k: IMat = "fabric", station = true, solid = true) {
+    const fx = face === 2 ? 1 : face === 3 ? -1 : 0, fz = face === 0 ? 1 : face === 1 ? -1 : 0;
+    this.box(k, col, x, y, z, 0.5, 0.45, 0.48, solid);
+    const bx = x - fx * 0.24, bz = z - fz * 0.24;
+    this.m(k, col, 0.85).box(bx, y + 0.45, bz, fz ? 0.5 : 0.08, 0.5, fz ? 0.08 : 0.5);
+    if (station) this.stations.push({ kind: "sit", x: x + fx * 0.36, z: z + fz * 0.36, y, r: 0.75, label: "Sit", yaw: FACE_YAW[face] });
+  }
+  /** Table with four legs; top at h. */
+  table(x: number, z: number, w: number, d: number, h = 0.75, col = "#b08a5a", k: IMat = "furn") {
+    this.m(k, col).box(x, h - 0.05, z, w, 0.05, d);
+    const lx = w / 2 - 0.06, lz = d / 2 - 0.06;
+    for (const [a, b] of [[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]]) this.m("metal", "#5a5f66").box(x + a, 0, z + b, 0.05, h - 0.05, 0.05);
+    this.collide(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2);
+  }
+  /** Bookshelf run along x (books on both faces), centered at (x, z). */
+  shelfX(x: number, z: number, len: number, h = 2.2, two = true) {
+    this.box("furn", "#6b4a32", x, 0, z, len, h, 0.6);
+    this.rectV("books", "#ffffff", x, 0.05, z + 0.305, len - 0.1, h - 0.15, 0, [0, 0, len, 1]);
+    if (two) this.rectV("books", "#ffffff", x, 0.05, z - 0.305, len - 0.1, h - 0.15, 1, [0, 0, len, 1]);
+  }
+  shelfZ(x: number, z: number, len: number, h: number, dir: 2 | 3) {
+    this.box("furn", "#6b4a32", x, 0, z, 0.6, h, len);
+    this.rectV("books", "#ffffff", z, 0.05, x + (dir === 2 ? 0.305 : -0.305), len - 0.1, h - 0.15, dir, [0, 0, len, 1]);
+  }
+  sofa(x: number, z: number, len: number, face: Dir, col = "#3d5a80") {
+    const along = face < 2;
+    const fx = face === 2 ? 1 : face === 3 ? -1 : 0, fz = face === 0 ? 1 : face === 1 ? -1 : 0;
+    this.box("fabric", col, x, 0, z, along ? len : 0.85, 0.42, along ? 0.85 : len);
+    this.m("fabric", col, 0.85).box(x - fx * 0.35, 0.42, z - fz * 0.35, along ? len : 0.16, 0.45, along ? 0.16 : len);
+    this.collide(x - fx * 0.35 - (along ? len / 2 : 0.08), x - fx * 0.35 + (along ? len / 2 : 0.08), 0, 0.87, z - fz * 0.35 - (along ? 0.08 : len / 2), z - fz * 0.35 + (along ? 0.08 : len / 2));
+    const n = Math.max(1, Math.floor(len / 0.8));
+    for (let i = 0; i < n; i++) {
+      const o = -len / 2 + ((i + 0.5) * len) / n;
+      const sx = x + (along ? o : 0) + fx * 0.25, sz = z + (along ? 0 : o) + fz * 0.25;
+      this.stations.push({ kind: "sit", x: sx + fx * 0.36, z: sz + fz * 0.36, y: 0, r: 0.7, label: "Sit", yaw: FACE_YAW[face] });
+    }
+  }
+  plant(x: number, z: number, s = 1) {
+    this.box("plaster", "#8a6a4a", x, 0, z, 0.5 * s, 0.5 * s, 0.5 * s);
+    this.m("fabric", "#3f7a3a").box(x, 0.5 * s, z, 0.7 * s, 0.6 * s, 0.7 * s);
+    this.m("fabric", "#4f8f45").box(x, 1.1 * s, z, 0.45 * s, 0.4 * s, 0.45 * s);
+  }
+  /** Partition along x at z, from xa to xb, both faces, with doorway gaps [center, width]. */
+  partX(z: number, xa: number, xb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = "plaster", h = this.H) {
+    const cuts = [xa];
+    for (const [c, w] of gaps.slice().sort((p, q) => p[0] - q[0])) cuts.push(c - w / 2, c + w / 2);
+    cuts.push(xb);
+    for (let i = 0; i < cuts.length; i += 2) {
+      const a = cuts[i], b = cuts[i + 1];
+      if (b - a < 0.05) continue;
+      this.wallV(k, col, a, b, 0, h, z + 0.1, 0);
+      this.wallV(k, col, a, b, 0, h, z - 0.1, 1);
+      if (h > 2.5) {
+        this.band(a, b, z + 0.1, 0);
+        this.band(a, b, z - 0.1, 1);
+      }
+      this.collide(a, b, 0, h, z - 0.1, z + 0.1);
+      this.m(k, col).box(a, 0, z, 0.02, h, 0.2);
+      this.m(k, col).box(b, 0, z, 0.02, h, 0.2);
+    }
+    for (const [c, w] of gaps) if (h > 2.5) this.m(k, col).box(c, 2.4, z, w, h - 2.4, 0.2); // header over the doorway
+    for (const [c, w] of gaps) if (h > 2.5) this.collide(c - w / 2, c + w / 2, 2.4, h, z - 0.1, z + 0.1);
+    if (this.wain) for (const [c, w] of gaps) if (h > 2.5 && w < 3.2) this.frame(c, w, z, true);
+  }
+  partZ(x: number, za: number, zb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = "plaster", h = this.H) {
+    const cuts = [za];
+    for (const [c, w] of gaps.slice().sort((p, q) => p[0] - q[0])) cuts.push(c - w / 2, c + w / 2);
+    cuts.push(zb);
+    for (let i = 0; i < cuts.length; i += 2) {
+      const a = cuts[i], b = cuts[i + 1];
+      if (b - a < 0.05) continue;
+      this.wallV(k, col, a, b, 0, h, x + 0.1, 2);
+      this.wallV(k, col, a, b, 0, h, x - 0.1, 3);
+      if (h > 2.5) {
+        this.band(a, b, x + 0.1, 2);
+        this.band(a, b, x - 0.1, 3);
+      }
+      this.collide(x - 0.1, x + 0.1, 0, h, a, b);
+      this.m(k, col).box(x, 0, a, 0.2, h, 0.02);
+      this.m(k, col).box(x, 0, b, 0.2, h, 0.02);
+    }
+    for (const [c, w] of gaps) if (h > 2.5) this.m(k, col).box(x, 2.4, c, 0.2, h - 2.4, w);
+    for (const [c, w] of gaps) if (h > 2.5) this.collide(x - 0.1, x + 0.1, 2.4, h, c - w / 2, c + w / 2);
+    if (this.wain) for (const [c, w] of gaps) if (h > 2.5 && w < 3.2) this.frame(c, w, x, false);
+  }
+  npc(x: number, z: number, face: Dir, name: string, sit = false, y = 0, lines?: string[]) {
+    const i = this.npcs.length;
+    this.npcs.push({ x, z, y, yaw: FACE_YAW[face], sit, seed: Math.floor(this.r() * 1e6), name });
+    if (lines) this.stations.push({ kind: "say", x, z, y, r: 2.2, label: "Talk", npc: i, lines });
+    return i;
+  }
+
+  // ---- parts for bespoke rooms ----
+  /** Upright cylinder, or a cone when the top radius rt differs. */
+  cyl(k: IMat, col: string, x: number, y: number, z: number, r: number, h: number, rt = r, seg = 14, solid = true) {
+    const g = this.m(k, col);
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * Math.PI * 2, b = ((i + 1) / seg) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+      const ua = a * r, ub = b * r;
+      g.quad([x + cb * r, y, z + sb * r], [x + ca * r, y, z + sa * r], [x + ca * rt, y + h, z + sa * rt], [x + cb * rt, y + h, z + sb * rt], [ub, 0, ua, 0, ua, h, ub, h]);
+      if (rt > 0.02) g.tri([x, y + h, z], [x + cb * rt, y + h, z + sb * rt], [x + ca * rt, y + h, z + sa * rt], [0, 0, cb * rt, sb * rt, ca * rt, sa * rt]);
+      if (y > 0.5 && r > 0.02) g.tri([x, y, z], [x + ca * r, y, z + sa * r], [x + cb * r, y, z + sb * r], [0, 0, ca * r, sa * r, cb * r, sb * r]);
+    }
+    const q = r * 0.86;
+    if (solid) this.collide(x - q, x + q, y, y + h, z - q, z + q);
+  }
+  ball(k: IMat, col: string, x: number, y: number, z: number, rx: number, ry = rx, rz = rx, seg = 10) {
+    const g = this.m(k, col), m = Math.max(4, seg >> 1);
+    const P = (i: number, j: number): V3 => {
+      const a = (i / seg) * Math.PI * 2, t = (j / m) * Math.PI;
+      return [x + Math.cos(a) * Math.sin(t) * rx, y - Math.cos(t) * ry, z + Math.sin(a) * Math.sin(t) * rz];
+    };
+    for (let i = 0; i < seg; i++) for (let j = 0; j < m; j++) g.quad(P(i + 1, j), P(i, j), P(i, j + 1), P(i + 1, j + 1));
+  }
+  /** Curved wall of thickness t about (cx, cz), from angle a0 to a1 (point = cx + cos a * r, cz + sin a * r). */
+  arc(k: IMat, col: string, cx: number, cz: number, r: number, a0: number, a1: number, y0: number, y1: number, t = 0.2, solid = true, seg = 0) {
+    const g = this.m(k, col);
+    const n = seg || Math.max(3, Math.ceil((Math.abs(a1 - a0) * r) / 0.9));
+    const ny = Math.max(1, Math.ceil((y1 - y0) / 2.5));
+    for (let i = 0; i < n; i++) {
+      const a = a0 + ((a1 - a0) * i) / n, b = a0 + ((a1 - a0) * (i + 1)) / n, m = (a + b) / 2;
+      const P = (q: number, rr: number, y: number): V3 => [cx + Math.cos(q) * rr, y, cz + Math.sin(q) * rr];
+      const ri = r - t / 2, ro = r + t / 2, c = Math.cos(m), s = Math.sin(m);
+      for (let j = 0; j < ny; j++) {
+        const ya = y0 + ((y1 - y0) * j) / ny, yb = y0 + ((y1 - y0) * (j + 1)) / ny;
+        const uv = [a * r, ya, b * r, ya, b * r, yb, a * r, yb];
+        g.quadOut(P(a, ro, ya), P(b, ro, ya), P(b, ro, yb), P(a, ro, yb), c, 0, s, uv);
+        g.quadOut(P(a, ri, ya), P(b, ri, ya), P(b, ri, yb), P(a, ri, yb), -c, 0, -s, uv);
+      }
+      g.quadOut(P(a, ri, y1), P(b, ri, y1), P(b, ro, y1), P(a, ro, y1), 0, 1, 0, [a * r, 0, b * r, 0, b * r, t, a * r, t]);
+      if (y0 > 0.3) g.quadOut(P(a, ri, y0), P(b, ri, y0), P(b, ro, y0), P(a, ro, y0), 0, -1, 0, [a * r, 0, b * r, 0, b * r, t, a * r, t]);
+      if (i === 0) g.quadOut(P(a, ri, y0), P(a, ro, y0), P(a, ro, y1), P(a, ri, y1), Math.sin(a) * Math.sign(a1 - a0), 0, -Math.cos(a) * Math.sign(a1 - a0));
+      if (i === n - 1) g.quadOut(P(b, ri, y0), P(b, ro, y0), P(b, ro, y1), P(b, ri, y1), -Math.sin(b) * Math.sign(a1 - a0), 0, Math.cos(b) * Math.sign(a1 - a0));
+      if (solid) {
+        const pa = P(a, r, 0), pb = P(b, r, 0), e = t / 2;
+        this.collide(Math.min(pa[0], pb[0]) - e, Math.max(pa[0], pb[0]) + e, y0, y1, Math.min(pa[2], pb[2]) - e, Math.max(pa[2], pb[2]) + e);
+      }
+    }
+  }
+  /** Flat disc (floor inlay), or a ring when ri > 0. */
+  disc(k: IMat, col: string, cx: number, cz: number, r: number, y: number, ri = 0, up = true, seg = 28) {
+    const g = this.m(k, col);
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * Math.PI * 2, b = ((i + 1) / seg) * Math.PI * 2;
+      const P = (q: number, rr: number): V3 => [cx + Math.cos(q) * rr, y, cz + Math.sin(q) * rr];
+      const A = P(a, ri), B = P(b, ri), C = P(b, r), D = P(a, r);
+      const u = [A[0], A[2], B[0], B[2], C[0], C[2], D[0], D[2]];
+      if (ri > 0) g.quadOut(A, B, C, D, 0, up ? 1 : -1, 0, u);
+      else g.triOut(A, C, D, 0, up ? 1 : -1, 0, [A[0], A[2], C[0], C[2], D[0], D[2]]);
+    }
+  }
+  /** A straight member from A to B, w wide and h deep. */
+  beam(k: IMat, col: string, A: V3, B: V3, w: number, h = w) {
+    const g = this.m(k, col);
+    const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+    const L = Math.hypot(d[0], d[1], d[2]) || 1;
+    for (let i = 0; i < 3; i++) d[i] /= L;
+    let s = [d[2], 0, -d[0]]; // horizontal side
+    const sl = Math.hypot(s[0], s[2]);
+    s = sl < 1e-3 ? [1, 0, 0] : [s[0] / sl, 0, s[2] / sl];
+    const u = [s[1] * d[2] - s[2] * d[1], s[2] * d[0] - s[0] * d[2], s[0] * d[1] - s[1] * d[0]];
+    const P = (E: V3, p: number, q: number): V3 => [E[0] + s[0] * p * w * 0.5 + u[0] * q * h * 0.5, E[1] + s[1] * p * w * 0.5 + u[1] * q * h * 0.5, E[2] + s[2] * p * w * 0.5 + u[2] * q * h * 0.5];
+    for (const [p, q, p2, q2, o, sg] of [[1, -1, 1, 1, s, 1], [-1, -1, -1, 1, s, -1], [-1, 1, 1, 1, u, 1], [-1, -1, 1, -1, u, -1]] as [number, number, number, number, number[], number][])
+      g.quadOut(P(A, p, q), P(B, p, q), P(B, p2, q2), P(A, p2, q2), o[0] * sg, o[1] * sg, o[2] * sg, [0, 0, L, 0, L, h, 0, h]);
+  }
+  /** An arch rib across x from xa to xb at z: springs at ys, rises `rise`; pointed (Gothic) or round. */
+  archX(k: IMat, col: string, xa: number, xb: number, z: number, ys: number, rise: number, t: number, pointed = false, n = 10) {
+    let prev: V3 | null = null;
+    for (let i = 0; i <= n; i++) {
+      const p: V3 = [xa + ((xb - xa) * i) / n, ys + rise * arcY(i / n, pointed), z];
+      if (prev) this.beam(k, col, prev, p, t, t);
+      prev = p;
+    }
+  }
+  archZ(k: IMat, col: string, za: number, zb: number, x: number, ys: number, rise: number, t: number, pointed = false, n = 8) {
+    let prev: V3 | null = null;
+    for (let i = 0; i <= n; i++) {
+      const p: V3 = [x, ys + rise * arcY(i / n, pointed), za + ((zb - za) * i) / n];
+      if (prev) this.beam(k, col, prev, p, t, t);
+      prev = p;
+    }
+  }
+  /** Curved ceiling spanning x (seen from below), extruded along z. */
+  vault(k: IMat, col: string, xa: number, xb: number, z0: number, z1: number, ys: number, rise: number, pointed = false, n = 12, cell = 2.5) {
+    const g = this.m(k, col);
+    const nz = Math.max(1, Math.ceil((z1 - z0) / cell));
+    for (let i = 0; i < n; i++) {
+      const xA = xa + ((xb - xa) * i) / n, xB = xa + ((xb - xa) * (i + 1)) / n;
+      const yA = ys + rise * arcY(i / n, pointed), yB = ys + rise * arcY((i + 1) / n, pointed);
+      for (let j = 0; j < nz; j++) {
+        const a = z0 + ((z1 - z0) * j) / nz, b = z0 + ((z1 - z0) * (j + 1)) / nz;
+        g.quadOut([xA, yA, a], [xB, yB, a], [xB, yB, b], [xA, yA, b], 0, -1, 0, [xA, a, xB, a, xB, b, xA, b]);
+      }
+    }
+  }
+  /** The wall above a springing line under a vault/arch (a lunette), on plane z, facing dir. */
+  lunette(k: IMat, col: string, xa: number, xb: number, z: number, dir: 0 | 1, ys: number, rise: number, pointed = false, n = 12) {
+    const g = this.m(k, col);
+    for (let i = 0; i < n; i++) {
+      const a = xa + ((xb - xa) * i) / n, b = xa + ((xb - xa) * (i + 1)) / n;
+      const ya = ys + rise * arcY(i / n, pointed), yb = ys + rise * arcY((i + 1) / n, pointed);
+      g.quadOut([a, ys, z], [b, ys, z], [b, yb, z], [a, ya, z], 0, 0, dir === 0 ? 1 : -1, [a, ys, b, ys, b, yb, a, ya]);
+    }
+  }
+  /** A floor plate you can walk on and under. */
+  slab(k: IMat, col: string, x0: number, z0: number, x1: number, z1: number, y: number, th = 0.35, edge = "#efeeea", under = edge) {
+    this.rectH(k, col, x0, z0, x1, z1, y);
+    this.rectH("plaster", under, x0, z0, x1, z1, y - th, false);
+    this.wallV("plaster", edge, x0, x1, y - th, y, z1, 0);
+    this.wallV("plaster", edge, x0, x1, y - th, y, z0, 1);
+    this.wallV("plaster", edge, z0, z1, y - th, y, x1, 2);
+    this.wallV("plaster", edge, z0, z1, y - th, y, x0, 3);
+    this.collide(x0, x1, y - th, y, z0, z1);
+  }
+  /** Railing along an axis-aligned line. */
+  rail(xa: number, za: number, xb: number, zb: number, y: number, kind: "glass" | "bars" | "wall" = "glass", col = "#c8ccd0", h = 1.05) {
+    const ax = Math.abs(xb - xa) > Math.abs(zb - za);
+    const a0 = ax ? Math.min(xa, xb) : Math.min(za, zb), a1 = ax ? Math.max(xa, xb) : Math.max(za, zb);
+    const c = ax ? za : xa, L = a1 - a0, m = (a0 + a1) / 2;
+    const put = (k: IMat, cl: string, at: number, y0: number, w: number, hh: number, t: number) => (ax ? this.m(k, cl).box(at, y0, c, w, hh, t) : this.m(k, cl).box(c, y0, at, t, hh, w));
+    if (kind === "wall") put("plaster", col, m, y, L, h, 0.14);
+    else {
+      put("metal", col, m, y + h - 0.05, L, 0.05, 0.07);
+      if (kind === "glass") {
+        if (ax) this.rectV("glass", "#cfe4ea", m, y + 0.06, c, L, h - 0.12, 0);
+        else this.rectV("glass", "#cfe4ea", m, y + 0.06, c, L, h - 0.12, 2);
+      } else put("metal", col, m, y + 0.1, L, 0.03, 0.04);
+      const n = Math.max(1, Math.round(L / (kind === "bars" ? 0.35 : 1.6)));
+      for (let i = 0; i <= n; i++) put("metal", col, a0 + (L * i) / n, y, kind === "bars" ? 0.025 : 0.05, h - 0.05, kind === "bars" ? 0.025 : 0.05);
+    }
+    if (ax) this.collide(a0, a1, y, y + h + 0.2, c - 0.06, c + 0.06);
+    else this.collide(c - 0.06, c + 0.06, y, y + h + 0.2, a0, a1);
+  }
+  /** Straight stairs in the rectangle, climbing toward dir (0 +z, 1 -z, 2 +x, 3 -x). Walkable (a ramp collider). */
+  stairs(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, dir: Dir, k: IMat = "tile", col = "#d9d6d0", sides: "" | "wall" | "bars" | "glass" = "bars", sideCol = "#c8ccd0") {
+    const n = Math.max(2, Math.round((y1 - y0) / 0.17)), rise = (y1 - y0) / n;
+    const alongX = dir >= 2;
+    const L0 = alongX ? x0 : z0, L1 = alongX ? x1 : z1, run = (L1 - L0) / n;
+    const up = dir === 0 || dir === 2;
+    for (let i = 0; i < n; i++) {
+      const a = up ? L0 + i * run : L1 - (i + 1) * run; // low edge of tread i
+      const h = (i + 1) * rise;
+      const m = a + run / 2;
+      if (alongX) this.m(k, col).box(m, y0, (z0 + z1) / 2, run, h, z1 - z0);
+      else this.m(k, col).box((x0 + x1) / 2, y0, m, x1 - x0, h, run);
+      // nosing
+      const e = up ? a : a + run;
+      if (alongX) this.m("furn", "#77716a").box(e, y0 + h - 0.03, (z0 + z1) / 2, 0.05, 0.035, z1 - z0);
+      else this.m("furn", "#77716a").box((x0 + x1) / 2, y0 + h - 0.03, e, x1 - x0, 0.035, 0.05);
+    }
+    const lo = y0 + rise * 0.6, hi = y1;
+    this.boxes.push({ x0, x1, y0, y1: hi, z0, z1, ramp: { axis: alongX ? "x" : "z", a: up ? lo : hi, b: up ? hi : lo } });
+    if (sides)
+      for (const s of [0, 1]) {
+        const c = alongX ? (s ? z1 : z0) : s ? x1 : x0;
+        const pa: V3 = alongX ? [up ? x0 : x1, y0 + rise, c] : [c, y0 + rise, up ? z0 : z1];
+        const pb: V3 = alongX ? [up ? x1 : x0, y1, c] : [c, y1, up ? z1 : z0];
+        const lift = (p: V3, q: number): V3 => [p[0], p[1] + q, p[2]];
+        if (sides === "wall") this.beam("plaster", sideCol, lift(pa, 0.35), lift(pb, 0.35), 0.12, 1.1);
+        else {
+          this.beam("metal", sideCol, lift(pa, 0.95), lift(pb, 0.95), 0.06, 0.06);
+          const pn = Math.max(2, Math.round((L1 - L0) / (sides === "bars" ? 0.5 : 1.2)));
+          for (let i = 0; i <= pn; i++) {
+            const t = i / pn;
+            const p: V3 = [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t - 0.1, pa[2] + (pb[2] - pa[2]) * t];
+            this.m("metal", sideCol).box(p[0], p[1], p[2], 0.04, 1.03, 0.04);
+          }
+          if (sides === "glass") this.g.glass.setCol("#cfe4ea").quad(lift(pa, 0.05), lift(pb, 0.05), lift(pb, 0.9), lift(pa, 0.9));
+        }
+        // the side is a wall up to the handrail so you cannot step off half way
+        const N = 4;
+        for (let i = 0; i < N; i++) {
+          const t0 = i / N, t1 = (i + 1) / N;
+          const ya = pa[1] + (pb[1] - pa[1]) * t1 + 0.9;
+          if (alongX) this.collide(pa[0] + (pb[0] - pa[0]) * t0, pa[0] + (pb[0] - pa[0]) * t1, y0, ya, c - 0.04, c + 0.04);
+          else this.collide(c - 0.04, c + 0.04, y0, ya, pa[2] + (pb[2] - pa[2]) * t0, pa[2] + (pb[2] - pa[2]) * t1);
+        }
+      }
+  }
+  /** A sign hung from the ceiling, readable from both sides. axis "x": it runs along x. */
+  hang(text: string, sub: string, x: number, y: number, z: number, w: number, axis: "x" | "z" = "x", fg = "#ffffff", bg = "#0a304e", top = this.H) {
+    const a = axis === "x" ? x : z, c = axis === "x" ? z : x;
+    this.sign(text, sub, fg, bg, a, y, c, w, axis === "x" ? 0 : 2);
+    this.reSign(a, y, c, w, axis === "x" ? 1 : 3);
+    const h = y + w / 8;
+    for (const o of [-w * 0.42, w * 0.42]) this.m("metal", "#3a3d40").box(axis === "x" ? x + o : x, h, axis === "x" ? z : z + o, 0.025, Math.max(0.05, top - h), 0.025);
+  }
+  /** Put the sign made by the last sign() call up again somewhere else (one texture row). */
+  reSign(a: number, y: number, c: number, w: number, dir: Dir, i = this.signs.length - 1) {
+    this.signQ.push({ i, cx: a, y, cz: c, w, dir });
+  }
+  /** A picture from the art atlas on a wall plane. */
+  art(cell: number, a: number, y: number, c: number, w: number, h: number, dir: Dir, frame = "") {
+    const s = dir === 0 || dir === 2 ? 1 : -1;
+    if (frame) {
+      if (dir < 2) this.m("furn", frame).box(a, y - 0.05, c + s * 0.015, w + 0.1, h + 0.1, 0.03);
+      else this.m("furn", frame).box(c + s * 0.015, y - 0.05, a, 0.03, h + 0.1, w + 0.1);
+    }
+    this.rectV("art", "#ffffff", a, y, c + s * 0.04, w, h, dir, artUV(cell));
+  }
+  /** Daylight through a wall of glass, with mullions. `eye` is the floor you look from. */
+  curtain(a0: number, a1: number, c: number, dir: Dir, y0: number, y1: number, step = 1.6, mull = "#e4e7e9", rowH = 2.6, eye = 0) {
+    const s = dir === 0 || dir === 2 ? 1 : -1;
+    const n = Math.max(1, Math.round((a1 - a0) / step));
+    const vv = (y: number) => Math.max(0.004, Math.min(0.996, ((y - eye) * 0.3) / 1.75));
+    for (let i = 0; i < n; i++) {
+      const a = a0 + ((a1 - a0) * i) / n, b = a0 + ((a1 - a0) * (i + 1)) / n;
+      for (const [p, q] of [[y0, Math.min(y1, eye + 5.8)], [eye + 5.8, y1]]) if (q - p > 0.05) this.rectV("view", "#ffffff", (a + b) / 2, p, c + s * 0.02, b - a, q - p, dir, [a / 22, vv(p), b / 22, vv(q)]);
+    }
+    const bar = (at: number, y: number, w: number, h: number) => (dir < 2 ? this.m("metal", mull).box(at, y, c + s * 0.06, w, h, 0.1) : this.m("metal", mull).box(c + s * 0.06, y, at, 0.1, h, w));
+    for (let i = 0; i <= n; i++) bar(a0 + ((a1 - a0) * i) / n, y0, 0.07, y1 - y0);
+    const m = Math.max(1, Math.round((y1 - y0) / rowH));
+    for (let j = 0; j <= m; j++) bar((a0 + a1) / 2, Math.min(y1 - 0.06, y0 + ((y1 - y0) * j) / m), a1 - a0, 0.07);
+    // daylight on the floor beside it
+    for (let a = a0 + 2; a < a1; a += 4) this.lights.push(dir < 2 ? { x: a, z: c + s * 2, y: eye + 4, r: 4.5, k: 0.22 } : { x: c + s * 2, z: a, y: eye + 4, r: 4.5, k: 0.22 });
+  }
+  /** Glass entrance doors with daylight behind, an EXIT sign above and a mat inside. */
+  doors(a: number, c: number, dir: Dir, w = 2.6, h = 2.5, frame = "#3c4248", matCol = "#44484e") {
+    const s = dir === 0 || dir === 2 ? 1 : -1;
+    const put = (k: IMat, col: string, at: number, y: number, off: number, ww: number, hh: number, t: number) => (dir < 2 ? this.m(k, col).box(at, y, c + s * off, ww, hh, t) : this.m(k, col).box(c + s * off, y, at, t, hh, ww));
+    const n = Math.max(2, Math.round(w / 1.2)), lw = w / n;
+    this.rectV("view", "#ffffff", a, 0, c + s * 0.05, w, h, dir, [a / 22, 0.004, (a + w) / 22, (h * 0.3) / 1.75]);
+    for (let i = 0; i <= n; i++) put("metal", frame, a - w / 2 + i * lw, 0, 0.09, i === 0 || i === n ? 0.14 : 0.09, h, 0.12);
+    put("metal", frame, a, h - 0.02, 0.09, w + 0.14, 0.16, 0.14);
+    put("metal", frame, a, 0, 0.085, w, 0.14, 0.09);
+    for (let i = 0; i < n; i++) put("metal", "#d4d8dc", a - w / 2 + (i + 0.5) * lw, 1.0, 0.16, lw * 0.72, 0.05, 0.05); // push bars
+    if (this.exitSign < 0) {
+      this.exitSign = this.signs.length;
+      this.signs.push({ text: "EXIT", fg: "#ffffff", bg: "#b3261e" });
+    }
+    this.signQ.push({ i: this.exitSign, cx: a, y: h + 0.3, cz: c + s * 0.02, w: 1.2, dir });
+    if (dir < 2) this.m("carpet", matCol).box(a, 0, c + s * 1.1, w, 0.012, 1.8);
+    else this.m("carpet", matCol).box(c + s * 1.1, 0, a, 1.8, 0.012, w);
+  }
+  exitSign = -1;
+  /** Doors (and exits) for the building's other real entrances, on the wall each one faces. */
+  otherExits(out: OutDoor[]) {
+    const { x0, x1, d } = this;
+    const free = (ax: number, bx: number, az: number, bz: number) => !this.boxes.some((o) => !o.ramp && o.y1 > 0.3 && o.y0 < 2.2 && o.x1 > ax && o.x0 < bx && o.z1 > az && o.z0 < bz);
+    const near = (x: number, z: number) => this.exits.some((e) => Math.hypot(e.x - x, e.z - z) < 4.2);
+    for (let i = 1; i < out.length && this.exits.length < 8; i++) {
+      const o = out[i];
+      const alongX = Math.abs(o.nz) >= Math.abs(o.nx);
+      const c = alongX ? (o.nz > 0 ? d : 0) : o.nx > 0 ? x1 : x0;
+      const dir: Dir = alongX ? (o.nz > 0 ? 1 : 0) : o.nx > 0 ? 3 : 2;
+      const lo = (alongX ? x0 : 0) + 1.8, hi = (alongX ? x1 : d) - 1.8;
+      const want = Math.max(lo, Math.min(hi, alongX ? o.x : o.z));
+      for (let k = 0; k < 60; k++) {
+        const a = want + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5;
+        if (a < lo || a > hi) continue;
+        const x = alongX ? a : c, z = alongX ? c : a;
+        const s = dir === 0 || dir === 2 ? 1 : -1;
+        const ok = alongX ? free(a - 1.2, a + 1.2, Math.min(c + s * 0.1, c + s * 2.2), Math.max(c + s * 0.1, c + s * 2.2)) : free(Math.min(c + s * 0.1, c + s * 2.2), Math.max(c + s * 0.1, c + s * 2.2), a - 1.2, a + 1.2);
+        if (!ok || near(x, z)) continue;
+        this.doors(a, c, dir, 2.2);
+        this.exits.push({ door: i, x, z, nx: dir === 2 ? 1 : dir === 3 ? -1 : 0, nz: dir === 0 ? 1 : dir === 1 ? -1 : 0, y: 0, w: 2.2 });
+        break;
+      }
+    }
+  }
+  /** Wooden door with a lite, or lift doors, on a wall. */
+  woodDoor(a: number, c: number, dir: Dir, w = 1, h = 2.15, y = 0) {
+    this.art(9, a, y, c, w, h, dir);
+  }
+  lift(a: number, c: number, dir: Dir, y = 0) {
+    this.art(10, a, y, c, 1.3, 2.2, dir, "#4a4e53");
+  }
+  /** A light chair on legs. */
+  chair(x: number, z: number, face: Dir, col = "#2b4a8b", y = 0, station = true, leg = "#8a9096", solid = true) {
+    const fx = face === 2 ? 1 : face === 3 ? -1 : 0, fz = face === 0 ? 1 : face === 1 ? -1 : 0;
+    this.m("fabric", col).box(x, y + 0.42, z, 0.46, 0.06, 0.46);
+    this.m("fabric", col, 0.9).box(x - fx * 0.22, y + 0.56, z - fz * 0.22, fz ? 0.46 : 0.05, 0.36, fz ? 0.05 : 0.46);
+    for (const s of [-0.2, 0.2]) {
+      this.m("metal", leg).box(x + (fz ? s : 0), y, z + (fz ? 0 : s), fz ? 0.03 : 0.42, 0.03, fz ? 0.42 : 0.03);
+      this.m("metal", leg).box(x + (fz ? s : 0.18), y, z + (fz ? 0.18 : s), 0.03, 0.42, 0.03);
+      this.m("metal", leg).box(x + (fz ? s : -0.18), y, z + (fz ? -0.18 : s), 0.03, fz ? 0.42 : 0.42, 0.03);
+    }
+    if (solid) this.collide(x - 0.22, x + 0.22, y, y + 0.46, z - 0.22, z + 0.22);
+    if (station) this.stations.push({ kind: "sit", x: x + fx * 0.3, z: z + fz * 0.3, y, r: 0.75, label: "Sit", yaw: FACE_YAW[face] });
+  }
+  /** Round table on a pedestal. */
+  rtable(x: number, z: number, r = 0.55, h = 0.74, col = "#f2f0ea", y = 0) {
+    this.cyl("plaster", col, x, y + h - 0.05, z, r, 0.05, r, 16, false);
+    this.cyl("metal", "#5a5f66", x, y, z, 0.05, h - 0.05, 0.05, 6, false);
+    this.cyl("metal", "#5a5f66", x, y, z, r * 0.55, 0.03, r * 0.55, 12, false);
+    this.collide(x - r * 0.8, x + r * 0.8, y, y + h, z - r * 0.8, z + r * 0.8);
+  }
+  /** Cafe set: a round or square table with n chairs around it. */
+  cafe(x: number, z: number, chairCol: string, top = "#f2f0ea", n = 4, sq = false) {
+    if (sq) this.table(x, z, 0.95, 0.95, 0.74, top, "plaster");
+    else this.rtable(x, z, 0.55, 0.74, top);
+    const at: [number, number, Dir][] = [[-0.85, 0, 2], [0.85, 0, 3], [0, -0.85, 0], [0, 0.85, 1]];
+    for (let i = 0; i < n; i++) this.chair(x + at[i][0], z + at[i][1], at[i][2], chairCol);
+  }
+  /** Upholstered lounge chair. */
+  easy(x: number, z: number, face: Dir, col: string) {
+    this.sofa(x, z, 0.85, face, col);
+  }
+  potted(x: number, z: number, s = 1, pot = "#d9d6d0") {
+    this.cyl("plaster", pot, x, 0, z, 0.24 * s, 0.5 * s, 0.32 * s, 12);
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.9, r = 0.35 * s;
+      this.beam("fabric", i % 2 ? "#4b8a43" : "#3b7538", [x, 0.5 * s, z], [x + Math.cos(a) * r, (1.0 + (i % 3) * 0.22) * s, z + Math.sin(a) * r], 0.13 * s, 0.03);
+    }
+    this.ball("fabric", "#47863f", x, 1.15 * s, z, 0.36 * s, 0.42 * s, 0.36 * s, 8);
+  }
+  /** Theatre seat row along x (seats face dir 0 or 1) or z (2 or 3), with one collider per run. */
+  row(a0: number, a1: number, c: number, face: Dir, y: number, col: string, sp = 0.58, every = 1) {
+    const n = Math.floor((a1 - a0) / sp);
+    if (n < 1) return;
+    const fx = face === 2 ? 1 : face === 3 ? -1 : 0, fz = face === 0 ? 1 : face === 1 ? -1 : 0;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + ((i + 0.5) * (a1 - a0)) / n;
+      const x = fz ? a : c, z = fz ? c : a;
+      this.m("fabric", col).box(x, y + 0.34, z, fz ? sp * 0.84 : 0.46, 0.12, fz ? 0.46 : sp * 0.84);
+      this.m("fabric", col, 0.82).box(x - fx * 0.24, y + 0.4, z - fz * 0.24, fz ? sp * 0.88 : 0.09, 0.52, fz ? 0.09 : sp * 0.88);
+      this.m("metal", "#3a3d42").box(x + (fz ? sp * 0.46 : 0), y, z + (fz ? 0 : sp * 0.46), fz ? 0.05 : 0.4, 0.6, fz ? 0.4 : 0.05);
+      if (i % every === 0) this.stations.push({ kind: "sit", x: x + fx * 0.34, z: z + fz * 0.34, y, r: 0.7, label: "Sit", yaw: FACE_YAW[face] });
+    }
+    if (fz) this.collide(a0, a1, y, y + 0.46, c - 0.22, c + 0.22);
+    else this.collide(c - 0.22, c + 0.22, y, y + 0.46, a0, a1);
+  }
+  /** A small plaque by the door with a sentence or two about the building. */
+  about(text: string, x = this.x0 < -4.5 ? -2.9 : 2.9, z = 0) {
+    this.sign("About this place", "", "#ffffff", "#51606b", x, 1.45, z + 0.02, 0.95, 0);
+    this.stations.push({ kind: "toast", x, z: z + 0.9, y: 0, r: 1.15, label: "About this place", text, icon: "🏛️" });
+  }
+
+  // ---- finish: bake light into vertex colors, merge per material ----
+  finish(): THREE.Group {
+    const group = new THREE.Group();
+    const { x0, x1, d, H, lights } = this;
+    // lights by 4 m cell, so a big room with many lamps still bakes quickly
+    const bins = new Map<number, Light[]>();
+    const ck = (i: number, j: number) => i * 1000 + j;
+    for (const L of lights)
+      for (let i = Math.floor((L.x - L.r) / 4); i <= Math.floor((L.x + L.r) / 4); i++)
+        for (let j = Math.floor((L.z - L.r) / 4); j <= Math.floor((L.z + L.r) / 4); j++) {
+          const b = bins.get(ck(i, j));
+          if (b) b.push(L);
+          else bins.set(ck(i, j), [L]);
+        }
+    const none: Light[] = [];
+    const shade = (x: number, y: number, z: number, ny: number) => {
+      // unlit materials go through the same ACES/exposure as outdoors: keep the ambient base and the cap low enough
+      // that pale floors and walls stay below white (0.6 base / 1.3 cap washed rooms out to a flat cream)
+      let k = this.base + 0.08 * Math.min(1, y / H);
+      if (ny < -0.5) k = this.base + 0.1; // ceilings: evenly lit
+      for (const L of bins.get(ck(Math.floor(x / 4), Math.floor(z / 4))) ?? none) {
+        const dx = x - L.x, dz = z - L.z, dy = Math.max(0, L.y - y);
+        if (dx > L.r || dx < -L.r || dz > L.r || dz < -L.r) continue;
+        const r2 = L.r * L.r;
+        const q = (dx * dx + dz * dz + dy * dy * 0.25) / r2;
+        if (q >= 1) continue;
+        const f = (1 - q) * (1 - q);
+        k += L.k * f * (ny > 0.5 ? 1 : ny < -0.5 ? 0.15 : 0.7);
+      }
+      // ambient occlusion: darker toward the outer walls near the floor, and in corners
+      const e = Math.min(x - x0, x1 - x, z, d - z);
+      const low = 1 - Math.min(1, y / 2.2);
+      k *= 1 - 0.28 * Math.exp(-e / 0.8) * (0.4 + 0.6 * low);
+      if (ny > 0.5 && y < 0.05) k *= 0.97;
+      return Math.max(0.26, Math.min(1.1, k));
+    };
+    for (const key of IMATS) {
+      const g = this.g[key];
+      if (!g.count) continue;
+      if (!RAW.has(key)) {
+        for (let i = 0; i < g.count; i++) {
+          const k = shade(g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2], g.n[i * 3 + 1]);
+          g.c[i * 3] *= k;
+          g.c[i * 3 + 1] *= k;
+          g.c[i * 3 + 2] *= k;
+        }
+      }
+      const mesh = new THREE.Mesh(g.build(), interiorMat(key));
+      mesh.name = "int-" + key;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+    if (this.signs.length) {
+      const at = signAtlas(this.signs);
+      const g = this.sg;
+      g.groundFn = null;
+      for (const q of this.signQ) {
+        const h = q.w / at.aspect;
+        const off = q.dir === 0 || q.dir === 2 ? 0.035 : -0.035;
+        const t = at.uv(q.i);
+        g.setCol("#ffffff");
+        const A = q.cx - q.w / 2, B = q.cx + q.w / 2, y = q.y, c = q.cz + off;
+        const uv = [t[0], t[1], t[2], t[1], t[2], t[3], t[0], t[3]];
+        if (q.dir === 0) g.quad([A, y, c], [B, y, c], [B, y + h, c], [A, y + h, c], uv);
+        else if (q.dir === 1) g.quad([B, y, c], [A, y, c], [A, y + h, c], [B, y + h, c], uv);
+        else if (q.dir === 2) g.quad([c, y, B], [c, y, A], [c, y + h, A], [c, y + h, B], uv);
+        else g.quad([c, y, A], [c, y, B], [c, y + h, B], [c, y + h, A], uv);
+      }
+      const mesh = new THREE.Mesh(g.build(), at.mat);
+      mesh.name = "int-signs";
+      mesh.matrixAutoUpdate = false;
+      mesh.userData.ownMat = true;
+      group.add(mesh);
+    }
+    return group;
+  }
+}
+
+const STUDENTS = ["Priya", "Marcus", "Aisha", "Tom", "Lena", "Diego", "Mei", "Sam", "Noor", "Jake", "Ana", "Kofi", "Hana", "Ravi", "Zoe"];
+const MAJORS = ["BME", "CS", "Nursing", "MechE", "Econ", "Biology", "Music", "Chemistry", "Physics", "Art History"];
+
+export function student(b: Builder) {
+  return `${STUDENTS[Math.floor(b.r() * STUDENTS.length)]} · ${MAJORS[Math.floor(b.r() * MAJORS.length)]}`;
+}
+
