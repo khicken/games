@@ -4,7 +4,6 @@ import type { Building, XZ } from "./contracts";
 import { Frame, type V3 } from "./buildings-geo";
 import { cap, groundRange, type Kit } from "./buildings-kit";
 import { centroid, offset, positive } from "./buildings-shape";
-import { colBox } from "./landmarks-kit";
 import { course, face, flat, lights, mass, massCol, nameAt, post, slab, type Wall } from "./north2-kit";
 
 /** Every wall of a ring as a frame: local x along it, -z outward. */
@@ -21,7 +20,6 @@ export const sideAt = (ring: XZ[], x: number, z: number) =>
 /** Local x on a wall of the point nearest to (x, z). */
 const along = (w: Wall, x: number, z: number) => (x - w.a[0]) * w.F.c - (z - w.a[1]) * w.F.s;
 /** Out from a wall by d, as world x z. */
-const out = (w: Wall, p: XZ, d: number): XZ => [p[0] - w.F.s * d, p[1] - w.F.c * d];
 const glass = (k: Kit, w: Wall, x0: number, x1: number, y0: number, y1: number, o: { col?: string; frame?: string; step?: number; z?: number } = {}) => {
   const z = o.z ?? -0.06;
   face(k.g.dark.setCol(o.col ?? "#31414d"), w.F, x0, x1, y0 - 1.6, y1, z);
@@ -60,14 +58,13 @@ export function leutner(k: Kit, b: Building) {
   }
   flat(k, offset(O, 0.3), top, 0.25, W, "#efe6d3", "plain");
   // the raised spine with the kitchen machines on it, two thirds of the way back
-  const back = sideAt(O, 169, -1094), m = S.L / 2, F = S.F;
+  const m = S.L / 2, F = S.F;
   for (const z of [34, 38]) F.box(k.g.plain.setCol(W), m, top, z, S.L * 0.82, 0.8, 0.4);
   F.box(k.g.plain.setCol(W), m - S.L * 0.36, top, 36, 4.2, 2.1, 3);
   for (const [x, w, h] of [[-9, 3, 1.3], [-3, 2.2, 1], [5, 4.4, 1.5], [11, 2, 1.1]]) F.box(k.g.seam.setCol("#b9bdc0"), m + x, top, 36, w, h, 2.2);
   F.box(k.g.seam.setCol("#a9adb0"), m, top + 0.3, 42, 0.8, 0.8, 12);
   F.box(k.g.plain.setCol(W), m + S.L * 0.33, top, 5, 9, 1.1, 2.4);
   nameAt(k, S.F, "LEUTNER COMMONS", S.L / 2 + 4, top - 0.55, -OV - 0.08, 7, 0.62, "#3c4650", "#efe9dc", false, 0.7);
-  void back;
 }
 
 /** Low pale walls with tall fins of window, brown gravel roof, dark skylight strips (Wade Commons, Denison Hall). */
@@ -107,8 +104,7 @@ export const denison = (k: Kit, b: Building) => gravel(k, b, [[262, -1021, 6.5, 
 
 /** The white stretched-fabric hall behind Wade Commons: an arch with ribs. */
 export function sprung(k: Kit, b: Building) {
-  const A: XZ = [245.6, -1035.1], C: XZ = [251.9, -1042.9], D: XZ = [240.4, -1052.7], E: XZ = [224.5, -1036.2], G: XZ = [242.8, -1032.1];
-  void A; void G;
+  const C: XZ = [251.9, -1042.9], D: XZ = [240.4, -1052.7], E: XZ = [224.5, -1036.2];
   const lo = groundRange(k.world, b.poly).lo, P0: XZ = [236.8, -1025.4], n = 10, m = 10;
   // ridge along P0-E side direction; the span between E-D and P0-C
   const at = (u: number, v: number): XZ => {
@@ -119,10 +115,8 @@ export function sprung(k: Kit, b: Building) {
   const c = centroid([P0, C, D, E]);
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     const u0 = i / n, u1 = (i + 1) / n, v0 = j / m, v1 = (j + 1) / m, q = (u: number, v: number): V3 => { const p = at(u, v); return [p[0], Y(v), p[1]]; };
-    const mid = at((u0 + u1) / 2, (v0 + v1) / 2), ax = at(0.5, 0.5);
     const p0 = at(0.5, 0), p1 = at(0.5, 1), s = (v0 + v1) / 2 - 0.5;
     g.setCol("#f3f3ef", i % 2 ? 1 : 0.97).quadOut(q(u0, v0), q(u1, v0), q(u1, v1), q(u0, v1), (p1[0] - p0[0]) * s * 0.2, 1, (p1[1] - p0[1]) * s * 0.2);
-    void mid; void ax;
   }
   for (const u of [0, 1]) {
     const e = at(u, 0.5);
@@ -218,11 +212,9 @@ export function tubbsJones(k: Kit, b: Building) {
   const top = Math.max(lo + b.height, gs + 15.6), y1 = gs + 4.7, BR = "#f0ab92", WH = "#efece4";
   const up = positive(T);
   // everything but the open ground floor of the south wing
-  const G1: XZ[] = [...p.slice(0, 9), [229, -1194], [243, -1194], [243, -1208.2], p[20], ...p.slice(21)];
   // ring order follows the footprint: the east leg is its own piece
   const i20 = p.findIndex((q) => Math.hypot(q[0] - 238.3, q[1] + 1208.1) < 1);
   const main: XZ[] = [...p.slice(0, 9), [229, -1194], [243, -1194], [243, -1208.2], ...p.slice(i20)];
-  void G1;
   const east: XZ[] = [[261, -1192.5], [276.1, -1192.5], p[13], p[14], p[15], p[16], [266.6, -1208.7], [261, -1208.6]];
   for (const r of [main, east]) {
     mass(k, r, lo - 1.5, y1 + 0.02, "buff", BR);
@@ -245,7 +237,7 @@ export function tubbsJones(k: Kit, b: Building) {
   }
   k.lights.push({ x: 252, y: y1 - 0.6, z: -1200, r: 4, color: "#fff0d8" }, { x: 237, y: y1 - 1, z: -1192, r: 3.4, color: "#e6fff2" });
   // windows: ribbons of three lights and two brown panels, staggered floor by floor
-  const n = 4, fh = (top - 0.9 - y1) / Math.round((top - 0.9 - y1) / 3.3), rows = Math.round((top - 0.9 - y1) / fh);
+  const fh = (top - 0.9 - y1) / Math.round((top - 0.9 - y1) / 3.3), rows = Math.round((top - 0.9 - y1) / fh);
   for (const w of sides(up)) {
     if (w.L < 5) continue;
     const c = Math.max(1, Math.floor((w.L - 1) / 8.4)), span = (w.L - 1) / c;
@@ -269,7 +261,6 @@ export function tubbsJones(k: Kit, b: Building) {
       }
     }
   }
-  void n;
   const f = sideAt(up, 247, -1192.5);
   nameAt(k, f.F, "STEPHANIE TUBBS JONES HALL", f.L * 0.5, y1 + 0.75, -0.1, 10, 0.55, "#4a3a34", "#c08a6c", true, 0.7);
   // tall green glass bay in the court
@@ -296,5 +287,4 @@ export function tubbsJones(k: Kit, b: Building) {
       lights(k, w.F, x, k.world.heightAt(q[0], q[2]) + 0.9, 1, 1.3, 1.8, { frame: "#e9e5da", trim: "#5a524c" });
     }
   }
-  void colBox;
 }
