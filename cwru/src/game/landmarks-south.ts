@@ -2,6 +2,7 @@
 // the Cleveland Museum of Art (1916 marble building, Breuer wing, Vinoly wings and atrium), MOCA Cleveland,
 // the Natural History museum and the Botanical Garden, plus Severance Hall in its real grey limestone.
 // Everything goes into the shared per-material geometry (no new draw calls).
+import { heroDoor } from "./doors";
 import * as THREE from "three";
 import type { Building, XZ } from "./contracts";
 import { Frame, type Geo, type V3 } from "./buildings-geo";
@@ -331,8 +332,7 @@ export function severanceSouth(k: Kit, b: Building, euclid: (k: Kit, f: Fit) => 
   pediment(k, F, PW / 2 + 0.8, zf - 0.75, -hz + 1, ent + 2.9, 3.6, stone, "#9fa7a4");
   signAt(k, F, 0, ent + 1.75, zf - 0.26, PW * 0.6, 1.0, [{ text: "SEVERANCE  HALL", size: 0.72, y: 0.52, family: "Georgia, 'Times New Roman', serif" }], "#55524b", "#e9e5dc");
   for (const x of [-PW * 0.28, 0, PW * 0.28]) {
-    F.box(k.g.dark.setCol("#2a2320"), x, lo + plat, -hz - 0.2, 2.6, 5.2, 0.6);
-    F.box(g.setCol("#dedad0"), x, lo + plat + 5.2, -hz - 0.25, 3.4, 0.8, 0.7);
+    heroDoor(k, F, x, lo + plat, -hz - 1.0, "wood2", 2.4, "#c9b58a");
     k.lights.push({ ...xyz(F.p(x, lo + plat + 3, -hz - 1.2)), r: 3, color: "#ffd8a0" });
   }
   landmarkDoor(k, F, b, 0, -hz - 1, lo + plat);

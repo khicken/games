@@ -16,9 +16,9 @@ export const HAND = {
   w108358309: { doors: [{ x: -3.5, z: -359.5, dir: [0.71, 0.71], main: true, kind: "glass2", w: 2.4 }, { x: -37.3, z: -396.3, dir: [-0.7, -0.71], kind: "glass2", acc: true }], drop: [[-3.6, -359.3], [-6.4, -358.8], [-37.3, -396.3]] },
   w409566395: { doors: [{ x: 77.5, z: -439.5, dir: [0.72, 0.69], main: true, kind: "wood2", w: 2.4 }], drop: [[75.4, -439.2]] },
   // Kelvin Smith: one public entrance, the curved glass corner facing the Thwing walk; the rest are alarmed fire exits
-  w108400840: { doors: [{ x: -103.9, z: -358.7, dir: [0.8, 0.6], free: true, main: true, kind: "glass4", w: 4.2, acc: true }, { x: -136.1, z: -396.9, dir: [0.1, -1], kind: "steel", exit: true }], drop: [[-104.5, -359.1], [-136.1, -396.9]] },
+  w108400840: { doors: [{ x: -102.6, z: -360.1, dir: [0.8, 0.6], free: true, main: true, kind: "model", w: 4.2, acc: true }, { x: -136.1, z: -396.9, dir: [0.1, -1], kind: "steel", exit: true }], drop: [[-104.5, -359.1], [-136.1, -396.9]] },
   // Severance: the Euclid Avenue portico 
-  w108400841: { doors: [{ x: -119.6, z: -226.4, dir: [0.3, 0.95], main: true, kind: "wood2", w: 2.4 }], drop: [[-119.6, -226.4]] },
+  w108400841: { doors: [{ x: -98.8, z: -233, dir: [0.17, 0.98], main: true, kind: "model" }, { x: -119.6, z: -226.4, dir: [0.3, 0.95], kind: "wood2" }], drop: [[-119.6, -226.4], [-98.8, -233]] },
   // Mather Memorial: Ford Drive side by the bus stop is the accessible one; Bellflower arch is the front
   r18151393: { drop: [[123.5, -613.1]], doors: [{ x: 123.5, z: -613.1, dir: [0.68, -0.73], acc: true, kind: "wood2" }, { x: 64.3, z: -614.2, dir: [-0.68, 0.73], main: true, kind: "wood2" }] },
   // Rockefeller: stone steps on the quad are the front; a second door on the Morley alley
@@ -35,6 +35,7 @@ export const HAND = {
   w1389656150: { skip: true }, // the pool hall is inside Veale: in through Veale
   // Art museum: 1916 bronze doors up the Wade Lagoon stairs, and the everyday north lobby
   // (north lobby is main: East Boulevard, where everybody goes in)
+  w109114109: { doors: [{ x: -298, z: -612.4, dir: [0, -1], main: true, free: true, kind: "glass4", w: 4.4, acc: true }] },
   w981454862: { drop: [[286.5, -805.4]] }, // Bon Appetit: a full parking row stands against that door
   w1298210488: { skip: true }, // sheds along the railway, no way up to them
   w1318243651: { skip: true },

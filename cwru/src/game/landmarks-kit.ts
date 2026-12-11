@@ -70,6 +70,16 @@ export function zoneOr(world: World, ids: string[], fallback: XZ): XZ {
 
 // World AABB collider for a local box (center lx, lz; size w x d; y range).
 export function colBox(k: Kit, F: Frame, lx: number, lz: number, w: number, d: number, y0: number, y1: number) {
+  // A big turned box as one AABB would stand metres outside its own walls (and wall off the doors): tile it instead.
+  if (Math.abs(Math.sin(2 * F.yaw)) > 0.15 && Math.min(w, d) > 2.4) {
+    const n = Math.ceil(w / 1.2), m = Math.ceil(d / 1.2);
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < m; j++) {
+        if (y1 - y0 > 3.5 && i > 1 && j > 1 && i < n - 2 && j < m - 2) continue; // inside a solid mass
+        colBox(k, F, lx + ((i + 0.5) / n - 0.5) * w, lz + ((j + 0.5) / m - 0.5) * d, w / n, d / m, y0, y1);
+      }
+    return;
+  }
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     const p = F.p(lx + (sx * w) / 2, 0, lz + (sz * d) / 2);

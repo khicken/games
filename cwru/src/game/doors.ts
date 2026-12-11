@@ -188,7 +188,7 @@ function guess(world: World, b: Building): DoorSpec | null {
 const WOODS = ["#5a3a25", "#4a3226", "#6b4a2e", "#3c4a3e", "#4b2a26"];
 
 /** The door itself, on a frame at the wall (local +x along the wall, -z outward), floor at local y = 0. */
-export function drawDoor(k: Kit, F: Frame, d: { kind: DoorKind; w: number; main?: boolean }, o: { trim?: string; seed?: number } = {}) {
+export function drawDoor(k: Kit, F: Frame, d: { kind: DoorKind; w: number; main?: boolean }, o: { trim?: string; frame?: string; seed?: number } = {}) {
   const G = k.g, w = d.w;
   if (d.kind === "model") return;
   if (d.kind === "wood1" || d.kind === "wood2") {
@@ -215,7 +215,7 @@ export function drawDoor(k: Kit, F: Frame, d: { kind: DoorKind; w: number; main?
     return;
   }
   // glass and aluminum
-  const H = 2.85, frame = "#43494f", n = Math.max(1, Math.round(w / 1.05)), lw = w / n;
+  const H = 2.85, frame = o.frame ?? "#43494f", n = Math.max(1, Math.round(w / 1.05)), lw = w / n;
   F.box(G.dark.setCol("#1c2c3a"), 0, 0, -0.13, w, H, 0.26);
   const bar = (x: number, y: number, bw: number, bh: number, dep = 0.32) => F.box(G.plain.setCol(frame), x, y, -dep / 2, bw, bh, dep);
   for (const s of [-1, 1]) bar((s * (w + 0.12)) / 2, 0, 0.16, H + 0.12, 0.36);
@@ -223,7 +223,7 @@ export function drawDoor(k: Kit, F: Frame, d: { kind: DoorKind; w: number; main?
   bar(0, 2.14, w, 0.09);
   bar(0, 0, w, 0.16);
   for (let i = 1; i < n; i++) bar(-w / 2 + i * lw, 0, 0.09, H);
-  const steel = G.steel.setCol("#d4d8dc");
+  const steel = G.steel.setCol(o.frame ? "#3a3f44" : "#d4d8dc");
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + (i + 0.5) * lw;
     const side = n === 1 ? 1 : i % 2 === 0 ? 1 : -1;
@@ -298,6 +298,12 @@ export function buildingDoors(k: Kit, b: Building, o: { look?: boolean; fk?: Fac
 
 /** After a hand-built landmark drew itself (its own doors are in k.doors from index i0): add the real entrances it
  *  lacks, and let data/doors.ts say which one is the main door. */
+/** A real door drawn on a landmark's wall: local x, wall plane z (facing -z), floor y. */
+export function heroDoor(k: Kit, F: Frame, x: number, y: number, z: number, kind: DoorKind, w: number, trim?: string) {
+  const p = F.p(x, y, z);
+  drawDoor(k, new Frame(p[0], p[1], p[2], F.yaw), { kind, w, main: true }, { trim, frame: trim });
+}
+
 export function landmarkDoors(k: Kit, b: Building, i0: number) {
   const own: KitDoor[] = k.doors.slice(i0).filter((d) => d.bid === b.id);
   const specs = doorsOf(k.world, b);
@@ -311,7 +317,7 @@ export function landmarkDoors(k: Kit, b: Building, i0: number) {
   for (const m of own) {
     if (m.kind) continue;
     for (const d of own) {
-      if (!d.kind || m.nx * d.nx + m.nz * d.nz < 0.8) continue;
+      if (d === m || !d.kind || m.nx * d.nx + m.nz * d.nz < 0.8) continue;
       const rx = m.x - d.x, rz = m.z - d.z;
       const out = rx * d.nx + rz * d.nz, side = Math.abs(rx * d.nz - rz * d.nx);
       if (out < -2 || out > 12 || side > 5) continue;
@@ -320,14 +326,14 @@ export function landmarkDoors(k: Kit, b: Building, i0: number) {
       m.w = Math.max(m.w ?? 0, d.w ?? 0);
     }
     // a monument sign or the like, well below the ground
-    if (m.y < m.ground - 1.1) gone.add(m);
+    if (!m.kind && m.y < m.ground - 1.1) gone.add(m);
   }
   let main: KitDoor | null = null;
   for (const s of specs) {
     const near = (d: KitDoor) => !gone.has(d) && d.nx * s.nx + d.nz * s.nz > 0.3;
     let hit = own.find((d) => near(d) && Math.hypot(d.x - s.x, d.z - s.z) < Math.max(3.5, s.w));
     // the model's own front door stands in for a mapped one behind it
-    hit ??= own.find((d) => near(d) && d.kind === "model" && Math.hypot(d.x - s.x, d.z - s.z) < 14);
+    hit ??= own.find((d) => near(d) && (!d.kind || d.kind === "model") && Math.hypot(d.x - s.x, d.z - s.z) < 14);
     if (hit) hit.w = Math.max(hit.w ?? 0, s.w);
     else {
       buildDoor(k, b, s);
@@ -402,7 +408,9 @@ export function drawnDoors(k: Kit): { x: number; z: number }[] {
     const w = Math.hypot(x1 - x0, z1 - z0), h = y1 - y0, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
     if (w < 0.8 || w > 5.5 || h < 2 || h > 6.5 || h < w * 0.6 || Math.abs(y0 - k.world.heightAt(x + n[i] * 0.6, z + n[i + 2] * 0.6)) > 1.4) continue;
     if (k.doors.some((d) => d.bid && Math.hypot(d.x - x, d.z - z) < 2 + (d.w ?? 2) / 2)) continue;
+    if (w > 1.6 && h < 2.6) continue;
     if (!out.some((d) => Math.hypot(d.x - x, d.z - z) < 1.5)) out.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
   }
-  return out;
+  // a row of them is glazing
+  return out.filter((a) => out.filter((c) => Math.hypot(c.x - a.x, c.z - a.z) < 4.5).length < 3);
 }
