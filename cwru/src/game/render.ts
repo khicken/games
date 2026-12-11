@@ -300,7 +300,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       // also multiplied every lit window, lamp and sign into a white blowout. Snow is bright: pull it down a bit.
       // A low winter sun gives the ground little light, so the exposure opens up a bit then too, like a camera's.
       const low = 1 - THREE.MathUtils.smoothstep(sunDir.y, 0.05, 0.5);
-      const exposure = inside ? 1.08 : 1.04 + low * 0.2 + pal.night * 0.1 + (weather === "snow" ? -0.16 * (1 - pal.night) : 0);
+      const exposure = inside ? 1.08 : 1.1 + low * 0.16 + pal.night * 0.08 + (weather === "snow" ? -0.16 * (1 - pal.night) : 0);
       renderer.toneMappingExposure = exposure;
       if (post) {
         const u = post.u;
