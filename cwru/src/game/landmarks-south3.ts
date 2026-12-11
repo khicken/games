@@ -52,7 +52,7 @@ interface Deck {
   col: string; // spandrels and parapet
   post?: string;
   gap?: number; // column spacing
-  brick?: boolean; // brick spandrels instead of concrete
+  brick?: boolean; dark?: boolean; // brick spandrels instead of concrete
   tint?: string; // of the painted decks behind
   blank?: (e: Edge) => boolean; // solid walls
   foot?: { col: string; h: number };
@@ -77,6 +77,7 @@ function decks(k: Kit, b: Building, d: Deck, only?: (e: Edge) => boolean) {
       if (y1 < gy + 0.5) continue;
       if (d.brick) brickPanel(k, e, x0, x1, y0, Math.min(y1, top), o, d.col);
       else panel(k, e, x0, x1, y0, Math.min(y1, top), d.col, o);
+      if (d.dark && y1 < top - 0.8) panel(k, e, x0, x1, y1, Math.min(top, lo + (i + 1) * step - 0.35 / vs), "#26282a", 0.05);
       const P = (x: number, oo: number): V3 => e.F.p(x, y1, -oo);
       k.g.plain.setCol(pc).quadOut(P(x0, 0), P(x1, 0), P(x1, o), P(x0, o), 0, 1, 0);
     }
@@ -144,11 +145,15 @@ function uhGarage(k: Kit, b: Building) {
 const rainbowGarage = (k: Kit, b: Building) => decks(k, b, { levels: 6, col: "#8d908c", gap: 4.2 });
 
 // Cornell Road and Lakeside garages: cream precast frames, glass stair heads.
-const cornellGarage = (k: Kit, b: Building) => decks(k, b, { levels: 8, col: "#cbc6b6", gap: 8.5 });
+function cornellGarage(k: Kit, b: Building) {
+  decks(k, b, { levels: 8, col: "#d6d3c8", gap: 17, dark: true });
+  // dark glass stair at the Cornell Road corner of the north garage
+  if (b.id === "w135837224") stairTower(k, b, "t", [[470.6, -216.75], [477.5, -213.9], [480.1, -220.4], [473.4, -223.7]], b.height + 4.5, "#d6d3c8", (e) => e.nx > 0.5 || e.nz < -0.5, 3.1, "#46566a");
+}
 
 // UH employee garage: tan brick spandrels in white concrete frames, dark glass stair at the Courtyard corner.
 function employeeGarage(k: Kit, b: Building) {
-  decks(k, b, { levels: 6, col: "#c9a994", post: "#c9c6be", tint: "#d8d4ca", gap: 9, brick: true }, (e) => !(e.a[0] > 288 && e.a[0] < 298.5 && e.a[1] > -376 && e.L < 9));
+  decks(k, b, { levels: 6, col: "#b7a291", post: "#c2beb5", tint: "#d8d4ca", gap: 9, brick: true }, (e) => !(e.a[0] > 288 && e.a[0] < 298.5 && e.a[1] > -376 && e.L < 9));
   stairTower(k, b, "t", [[288.2, -370.7], [292.5, -366.5], [298.2, -372], [292.4, -374.8]], 24, "#4b5357", () => false, 3.3, "#5f7076");
 }
 
@@ -366,12 +371,70 @@ function gazebo(k: Kit, b: Building) {
 
 const bridge = (tint: string, trim: string) => (k: Kit, b: Building) => buildGeneric(k, { ...b, style: undefined, tint, trim }, "concrete", { noRoofDetail: "bare" });
 
+// ------------------------------------------------------------------------------------------------
+// Little Italy: the map calls every house "brick". Street View of Murray Hill Road shows wooden gabled houses in pale
+// paint with brick ones in between, and flat brick flats without a white parapet. Which house gets which is invented.
+// ------------------------------------------------------------------------------------------------
+const PAINT = ["#ffffff", "#efe4c4", "#d9dde0", "#c3cfc0", "#e2d3ae", "#b9c4cf", "#d8c9b4", "#efece4"];
+const BRICKS = ["#ffffff", "#d8b8a2", "#e8d2bd", "#c9a893"];
+export function littleItaly(b: Building) {
+  if (b.kind !== "brick" || b.name || b.style || b.minHeight || b.poly.length < 4) return undefined;
+  let A = 0, cx = 0, cz = 0;
+  b.poly.forEach((p, i) => { const q = b.poly[(i + 1) % b.poly.length]; A += (p[0] * q[1] - q[0] * p[1]) / 2; cx += p[0] / b.poly.length; cz += p[1] / b.poly.length; });
+  A = Math.abs(A);
+  if (cx < 535 || cz < -500 || cz > 230 || A > 1500) return undefined;
+  const h = [...b.id].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) >>> 0, 7) >>> 4, wood = A < 260 && b.height < 9.5 && h % 10 < 7;
+  return (k: Kit, B: Building) => {
+    const flat = !B.roof || B.roof === "flat", low = flat && A > 45 && A < 220 && B.height < 10.5;
+    const n: Building = { ...B, tint: wood ? PAINT[(h >> 3) % PAINT.length] : BRICKS[(h >> 3) % BRICKS.length], trim: wood ? undefined : "#7d6a59" };
+    if (low && (wood || h % 3)) { n.roof = "gable"; n.roofHeight = 2.6; n.height = Math.max(3, B.height - 1); }
+    if (!wood && n.roof !== "flat") n.style = "georgian"; // a style only picks the paler slate here
+    buildGeneric(k, n, wood ? "house" : "brick");
+  };
+}
+
+// Fayne Building on Cornell Road: brick apartments with a row of pointed gables along the street.
+function fayne(k: Kit, b: Building) {
+  buildGeneric(k, { ...b, style: undefined, levels: 4, trim: "#c9bda8" }, "brick");
+  const ring = positive(clean(b.poly)), top = groundRange(k.world, ring).lo + b.height;
+  for (const e of edgesOf(ring)) {
+    if (e.L < 10) continue;
+    const n = Math.max(2, Math.round(e.L / 7)), P = (x: number, y: number, o: number): V3 => e.F.p(x, y, -o);
+    for (let i = 0; i < n; i++) {
+      const x = (e.L * (i + 0.5)) / n, w = 1.9, y = top - 0.1;
+      k.g.modbrick.setCol("#ffffff").quadOut(P(x - w, y, 0.22), P(x + w, y, 0.22), P(x, y + 3, 0.22), P(x, y + 3, 0.22), e.nx, 0, e.nz);
+      k.g.modbrick.quadOut(P(x - w, y, -0.2), P(x + w, y, -0.2), P(x, y + 3, -0.2), P(x, y + 3, -0.2), -e.nx, 0, -e.nz);
+      for (const s of [-1, 1]) k.g.plain.setCol("#c9bda8").quadOut(P(x + s * (w + 0.15), y - 0.1, 0.32), P(x, y + 3.2, 0.32), P(x, y + 3.2, -0.3), P(x + s * (w + 0.15), y - 0.1, -0.3), s * 0.5, 1, 0);
+    }
+  }
+}
+
+// Mayfield Station Apartments: white panels over a dark glass ground floor, a rust end bay.
+function mayfieldStation(k: Kit, b: Building) {
+  buildGeneric(k, { ...b, style: undefined, tint: "#ffffff", trim: "#e4e4e0", parts: undefined }, "punched");
+  const ring = positive(clean(b.poly)), gr = groundRange(k.world, ring).lo;
+  for (const e of edgesOf(ring)) {
+    if (e.L < 4 || (e.nz < 0.5 && e.a[1] < -540 && e.q[1] < -540)) continue;
+    const doors = doorsOf(k, b).map((d) => [(d.x - e.a[0]) * ((e.q[0] - e.a[0]) / e.L) + (d.z - e.a[1]) * ((e.q[1] - e.a[1]) / e.L), Math.abs((d.x - e.a[0]) * e.nx + (d.z - e.a[1]) * e.nz)]).filter((d) => d[1] < 2);
+    for (let x = 0.2; x + 2.4 < e.L; x += 2.6) {
+      if (doors.some((d) => Math.abs(d[0] - x - 1.2) < 2.4)) continue;
+      const y = ground(k, e, x + 1.2);
+      panel(k, e, x - 0.2, x + 2.6, y - 0.3, y + 0.6, "#4b4d50", 0.06);
+      curtain(k, e, x, x + 2.4, y + 0.6, y + 3, { o: 0.07, vx: 2.4, frame: "#2c2e30" });
+      panel(k, e, x - 0.2, x + 2.6, y + 3, y + 3.7, "#4b4d50", 0.06);
+    }
+    if (e.nz > 0.8) panel(k, e, 0, 3.2, gr + 4, gr + b.height, "#a5562f", 0.2);
+  }
+}
+
 export const SOUTH3: Record<string, (k: Kit, b: Building) => void> = {
   w108481333: vealeGarage,
   w108756519: uhGarage,
   w193677078: rainbowGarage,
   w95234103: employeeGarage,
   w130761999: cornellGarage,
+  w981903520: fayne,
+  w737611228: mayfieldStation,
   w135837224: cornellGarage,
   w984700209: randomRoad,
   w108629787: carltonCommons,
