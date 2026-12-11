@@ -390,7 +390,6 @@ export interface RemotePlayer extends NetPlayerSnap {
   look: AvatarLook;
   talking: boolean; // voice activity
   ping: number; // ms, -1 unknown
-  verified?: boolean; // says it signed in with a Case account. Cosmetic only: a P2P peer can lie about it
 }
 
 export type NetEvent =
@@ -399,7 +398,7 @@ export type NetEvent =
   | { t: "throw"; kind: "frisbee" | "snowball"; x: number; y: number; z: number; vx: number; vy: number; vz: number; seq: number }
   | { t: "jab"; target: string; x: number; z: number } // attacker claims a hit; victim applies knock
   | { t: "catch"; seq: number; owner: string } // someone caught a frisbee
-  | { t: "look"; look: AvatarLook; name: string; cv?: boolean } // cv: Case-verified badge (self-reported)
+  | { t: "look"; look: AvatarLook; name: string }
   // Activities. Every one is validated in net-wire.ts cleanEvent.
   | { t: "near"; text: string } // nearby chat: sent only to peers within NEAR_CHAT_M; receivers check the distance again
   | { t: "bell"; x: number; z: number } // bike bell, heard nearby
@@ -434,7 +433,7 @@ export interface Net {
   send(ev: NetEvent): void;
   onEvent: ((from: string, name: string, ev: NetEvent) => void) | null;
   onJoin: ((id: string, name: string, joined: boolean) => void) | null;
-  setProfile(name: string, look: AvatarLook, verified?: boolean): void;
+  setProfile(name: string, look: AvatarLook): void;
   // Proximity voice: mic stream to every peer; receivers pan + attenuate by distance (0 at 30 m).
   voice: {
     enable(): Promise<boolean>; // asks for mic permission; false if denied
@@ -572,7 +571,7 @@ export interface HudState {
   stamina: number;
   held: Held;
   device: InputState["device"];
-  people?: { name: string; verified: boolean; me?: boolean }[]; // who is in my shard, for the people list
+  people?: { name: string; me?: boolean }[]; // who is in my shard, for the people list
   act?: ActivityHud; // bike / Spartan Dash / tag / nearby chat; drawn by src/ui/activities.tsx
 }
 
@@ -643,7 +642,7 @@ export type ActivityCmd =
 // Name tags and speech bubbles above heads. Updated every frame by game.ts, written straight to DOM.
 export interface Labels {
   // key: player id or npc id. Pass null bubble for none. Call for every visible label each frame, then commit().
-  set(key: string, world: THREE.Vector3, name: string, opts?: { bubble?: string | null; talking?: boolean; npc?: boolean; level?: number; verified?: boolean }): void;
+  set(key: string, world: THREE.Vector3, name: string, opts?: { bubble?: string | null; talking?: boolean; npc?: boolean; level?: number }): void;
   commit(camera: THREE.Camera, w: number, h: number): void; // hides labels not set this frame
   dispose(): void;
 }
@@ -659,8 +658,6 @@ export interface GameOptions {
   quality: Quality;
   testWorld?: string; // dev test scripts only: keeps a test away from real players
   offline?: boolean;
-  verified?: boolean; // signed in with a Case account: shows the Case badge (only the name and this flag go on the wire)
-  caseCard?: boolean; // false: a guest while sign-in is set up, only public buildings open. Absent or true: every door
 }
 
 export interface Game {
@@ -678,8 +675,6 @@ export interface Game {
   emote(e: EmoteId): void;
   travel(zoneId: string): void; // fast travel from the big map
   touch: Pick<Input, "setTouchStick" | "setTouchButton">;
-  setCase?(c: { verified: boolean; caseCard: boolean }): void; // signed in or out mid-game
-  onLocked?: ((building: string) => void) | null; // a guest tried a CaseCard door
   act?(cmd: ActivityCmd): void; // activities UI buttons: tag Accept / Not now, start or quit the dash, bike
   dispose(): void;
 }

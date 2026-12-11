@@ -25,7 +25,6 @@ import type {
   Weather,
 } from "./contracts";
 import { NEAR_CHAT_M } from "./contracts";
-import { isPublicBuilding } from "./access";
 import { CAMPUS } from "./data/campus";
 import { createInput } from "./input";
 import { createInteract, createRideMenu } from "./interact";
@@ -370,10 +369,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
 
   let name = opts.name;
   let look = opts.look;
-  // Case sign-in: the badge flag goes on the wire (never the email); caseCard false = a guest, public buildings only
-  let verified = !!opts.verified;
-  let caseCard = opts.caseCard !== false;
-  const net: NetPlus | null = opts.offline ? null : createNet({ name, look, testWorld: opts.testWorld, verified });
+  const net: NetPlus | null = opts.offline ? null : createNet({ name, look, testWorld: opts.testWorld });
   if (net) life.setSelfId(net.selfId);
   await pause();
 
@@ -403,11 +399,6 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     ui: (k) => audio.ui(k),
     award: (n, s) => life.award(n, s),
     mkAvatar: (l) => createAvatar(l),
-    canEnter: (b) => caseCard || isPublicBuilding(b),
-    locked: (b) => {
-      audio.ui("close");
-      game.onLocked?.(b);
-    },
   });
   life.setActHook(() => interiors.actHook());
   let chatMode: "campus" | "near" = "campus";
@@ -596,14 +587,6 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     onChatFocus: null,
     onMenu: null,
     onMap: null,
-    onLocked: null,
-    setCase(c) {
-      caseCard = c.caseCard;
-      if (c.verified !== verified) {
-        verified = c.verified;
-        net?.setProfile(name, look, verified);
-      }
-    },
     sendChat(text: string) {
       const clean = cleanChat(text);
       if (!clean) return;
@@ -933,7 +916,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     const h = host.clientHeight || window.innerHeight;
     if (myBubble && now - myBubbleAt > BUBBLE_MS) myBubble = null;
     tagPos.set(ps.x, ps.y + player.avatar.height + 0.35, ps.z);
-    if (myBubble) labels.set("me", tagPos, name, { bubble: myBubble, level: life.progress().level, talking: !!net?.voice.on && net.voice.selfLevel() > 0.08, verified });
+    if (myBubble) labels.set("me", tagPos, name, { bubble: myBubble, level: life.progress().level, talking: !!net?.voice.on && net.voice.selfLevel() > 0.08 });
     for (const p of rp.values()) {
       const dx = p.x - ps.x, dz = p.z - ps.z;
       if (dx * dx + dz * dz > REMOTE_LABEL_D * REMOTE_LABEL_D) continue;
@@ -941,7 +924,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       if (!r || !r.avatar.root.visible) continue;
       if (r.bubble && now - r.bubbleAt > BUBBLE_MS) r.bubble = null;
       tagPos.set(p.x, p.y + r.avatar.height + 0.35, p.z);
-      labels.set(p.id, tagPos, p.name, { bubble: r.bubble, talking: p.talking, verified: !!p.verified });
+      labels.set(p.id, tagPos, p.name, { bubble: r.bubble, talking: p.talking });
     }
     if (interiors.inside) for (const t of interiors.npcTags(12)) labels.set(t.key, t.pos, t.name, { bubble: t.bubble, npc: true });
     else {
@@ -964,11 +947,11 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       dots.length = 0;
       dots.push({ id: "me", x: ps.x, z: ps.z, yaw: ps.yaw, name, kind: "me" });
       const talking: string[] = [];
-      const people: NonNullable<HudState["people"]> = [{ name, verified, me: true }];
+      const people: NonNullable<HudState["people"]> = [{ name, me: true }];
       for (const p of rp.values()) {
         dots.push({ id: p.id, x: p.x, z: p.z, yaw: p.yaw, name: p.name, kind: "player" });
         if (p.talking) talking.push(p.name);
-        people.push({ name: p.name, verified: !!p.verified });
+        people.push({ name: p.name });
       }
       // bike racks and scooter docks with something in them (drawn under the people)
       for (const r of bikes.racks.list) {

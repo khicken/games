@@ -146,8 +146,14 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
 
   // ---------------------------------------------------------------------------------------------
   const heightAt = (x: number, z: number) => {
-    const s = stairs.at(x, z);
-    const g = Number.isNaN(s) ? terrain.at(x, z) : Math.max(s, terrain.at(x, z)); // stair treads are walkable ground
+    // the ground as it looks: the terrain, the paving laid over it, or a stair tread (walkable ground too)
+    const s = stairs.at(x, z), t = terrain.at(x, z);
+    let g = t;
+    if (!Number.isNaN(s)) g = Math.max(s, t);
+    else {
+      const p = paths.paving.at(x, z);
+      if (p > g) g = p;
+    }
     const w = water.levelAt(x, z);
     // wading: the lagoon is shallow at the edges and frozen when the snow is deep
     return Number.isNaN(w) ? g : Math.max(g, w - (ENV.snow.value > 0.6 ? 0 : 0.3));

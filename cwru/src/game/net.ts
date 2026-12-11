@@ -146,14 +146,13 @@ const safe = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => {
 const fire = (p: Promise<unknown> | undefined) => { p?.catch?.(() => {}); };
 
 // testWorld: dev test scripts only, so a test never shows up in front of real players.
-export function createNet(opts: { name: string; look: AvatarLook; testWorld?: string; verified?: boolean }): NetPlus {
+export function createNet(opts: { name: string; look: AvatarLook; testWorld?: string }): NetPlus {
   const test = (opts.testWorld ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
   const started = performance.now();
   const forced = typeof location !== "undefined" && new URLSearchParams(location.search).get("relay") === "1";
   let id = "";
   let name = cleanName(opts.name);
   let look = cleanLook(opts.look);
-  let cv = opts.verified === true; // Case badge; never the email, just this flag
   let status: Net["status"] = "connecting";
   let left = false;
   let session: Session | null = null;
@@ -269,7 +268,7 @@ export function createNet(opts: { name: string; look: AvatarLook; testWorld?: st
   // ---------------------------------------------------------------------------------------------
 
   function hello(): Hello {
-    return { v: PROTOCOL, name, look, ago: 0, ...(cv ? { cv } : {}) };
+    return { v: PROTOCOL, name, look, ago: 0 };
   }
 
   function emitJoin(pid: string, n: string, joined: boolean) {
@@ -303,7 +302,7 @@ export function createNet(opts: { name: string; look: AvatarLook; testWorld?: st
     if (!p) {
       p = {
         id: pid, name: h.name, look: h.look, seen: now, buf: createInterp(), sentAt: -1e9, stale: true, rtts: [],
-        rp: { id: pid, name: h.name, look: h.look, verified: !!h.cv, talking: false, ping: -1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", veh: "none" },
+        rp: { id: pid, name: h.name, look: h.look, talking: false, ping: -1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", held: "none", veh: "none" },
         chat: createLimiter(6, 5000),
         events: createLimiter(40, 1000),
       };
@@ -312,14 +311,13 @@ export function createNet(opts: { name: string; look: AvatarLook; testWorld?: st
       force = true;
       emitJoin(pid, p.name, true);
     } else {
-      setPeerProfile(p, h.name, h.look, !!h.cv);
+      setPeerProfile(p, h.name, h.look);
     }
   }
 
-  function setPeerProfile(p: Peer, n: string, l: AvatarLook, verified: boolean) {
+  function setPeerProfile(p: Peer, n: string, l: AvatarLook) {
     p.name = n;
     p.rp.name = n;
-    p.rp.verified = verified;
     // keep the look object stable unless it changed, so the game can compare by reference
     if (JSON.stringify(p.look) !== JSON.stringify(l)) {
       p.look = l;
@@ -333,7 +331,7 @@ export function createNet(opts: { name: string; look: AvatarLook; testWorld?: st
     const ev = cleanEvent(raw);
     if (!ev) return;
     if ((ev.t === "chat" || ev.t === "near") && !p.chat.take(now)) return;
-    if (ev.t === "look") setPeerProfile(p, ev.name, ev.look, !!ev.cv);
+    if (ev.t === "look") setPeerProfile(p, ev.name, ev.look);
     emitEvent(p.id, p.name, ev);
   }
 
@@ -521,11 +519,10 @@ export function createNet(opts: { name: string; look: AvatarLook; testWorld?: st
     );
   }
 
-  function setProfile(n: string, l: AvatarLook, verified?: boolean) {
+  function setProfile(n: string, l: AvatarLook) {
     name = cleanName(n);
     look = cleanLook(l);
-    if (verified !== undefined) cv = verified;
-    out(K.event, { t: "look", look, name, ...(cv ? { cv } : {}) });
+    out(K.event, { t: "look", look, name });
   }
 
   const api: NetPlus = {
@@ -581,7 +578,7 @@ export function createNet(opts: { name: string; look: AvatarLook; testWorld?: st
     },
     send(ev) {
       try {
-        if (ev.t === "look") return setProfile(ev.name, ev.look, ev.cv);
+        if (ev.t === "look") return setProfile(ev.name, ev.look);
         const now = performance.now();
         if (ev.t === "chat") {
           const text = cleanChat(ev.text);

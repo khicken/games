@@ -159,7 +159,8 @@ void main() {
   // saturation and a soft S-curve around mid grey
   l = dot(c, vec3(0.299, 0.587, 0.114));
   c = mix(vec3(l), c, uSat);
-  c = (c - 0.5) * uContrast + 0.5;
+  // an S-curve that keeps black and white where they are (a straight gain crushed the dark end to nothing at night)
+  c += (uContrast - 1.0) * 4.0 * c * (1.0 - c) * (c - 0.5);
   c += uLift * (1.0 - c);
   // vignette
   vec2 d = vUv - 0.5;

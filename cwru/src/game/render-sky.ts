@@ -45,11 +45,12 @@ type Key = [alt: number, zenith: number, horizon: number, sun: number, sunI: num
 // Sun altitude (deg) keyframes, tuned so every hour reads well: saturated blue day sky, a long warm golden
 // hour, a violet dusk and a deep blue (never black) night. Low winter sun gives golden light most of the day.
 const KEYS: Key[] = [
-  [-18, 0x070c1c, 0x16203a, 0x9fb4e6, 0.6, 0.3],
-  [-9, 0x0e1838, 0x2c3560, 0xa8bbec, 0.55, 0.32],
-  [-3, 0x24306a, 0xa86a72, 0xff9a6a, 0.4, 0.36],
-  [2, 0x3a5ca0, 0xffb07a, 0xffa860, 1.7, 0.56],
-  [8, 0x3a74c4, 0xf6cfa0, 0xffc890, 2.8, 0.64],
+  // night: a city sky, never black (Cleveland's glow on the haze), and a moon bright enough to model walls and trees
+  [-18, 0x131b33, 0x3a3d50, 0xb4c4ea, 1.05, 1.5],
+  [-9, 0x1a2548, 0x4a4862, 0xb4c4ea, 1.0, 1.45],
+  [-3, 0x31407a, 0xb07f82, 0xd8b4b8, 0.7, 1.25],
+  [2, 0x3f62a6, 0xf4b288, 0xffb070, 1.8, 0.98],
+  [8, 0x3a74c4, 0xf4d2aa, 0xffcc98, 2.9, 0.8],
   [16, 0x2f78d0, 0xcfe2f2, 0xffe8cc, 3.3, 0.64],
   [30, 0x2a74d2, 0xbfdcf4, 0xfff2e2, 3.6, 0.6],
 ];
@@ -90,7 +91,7 @@ export function skyPalette(sunDir: THREE.Vector3, weather: Weather, out?: SkyPal
   // overcast: soft blue-grey, keep a weak sun so forms still read; snow brightens everything from below
   const over = weather === "clear" ? 0 : weather === "cloudy" ? 0.7 : 0.82;
   if (over > 0) {
-    const day = 1 - p.night;
+    const day = 1 - p.night; // at night the cloud base shows the city's glow
     p.zenith.lerp(_a.setRGB(0.5, 0.58, 0.68).multiplyScalar(0.22 + 0.78 * day), over * 0.85);
     p.horizon.lerp(_b.setRGB(0.8, 0.83, 0.87).multiplyScalar(0.18 + 0.82 * day), over * 0.85);
     p.sun.lerp(_a.setRGB(1, 0.97, 0.94), over * 0.6);
@@ -108,12 +109,14 @@ export function skyPalette(sunDir: THREE.Vector3, weather: Weather, out?: SkyPal
   }
   if (weather === "snow") p.hemiGround.setRGB(0.66, 0.7, 0.76);
   // moonlit floor so night stays readable (the sky colours themselves go deep blue)
-  p.hemiSky.lerp(_b.setRGB(0.26, 0.34, 0.6), p.night * 0.75);
-  p.hemiI += p.night * 0.6;
-  p.hemiGround.multiplyScalar(0.3 + 0.7 * (1 - p.night));
+  // moonlight plus city skyglow: cool but not saturated, or every lawn turns teal and every brick black
+  p.hemiSky.lerp(_b.setRGB(0.4, 0.46, 0.62), p.night * 0.85);
+  p.hemiGround.lerp(_b.setRGB(0.2, 0.19, 0.18), p.night);
+  // snow throws the skyglow back up: the brightest nights of the year
+  if (weather === "snow") p.hemiGround.lerp(_b.setRGB(0.34, 0.35, 0.4), p.night);
   // aerial haze: horizon colour pulled a little toward the zenith blue so distance reads blue, not grey
   p.fog.copy(p.horizon).lerp(p.zenith, 0.16 * (1 - over * 0.6));
-  p.env = 0.3 + 0.7 * (1 - p.night);
+  p.env = 0.6 + 0.4 * (1 - p.night);
   return p;
 }
 
