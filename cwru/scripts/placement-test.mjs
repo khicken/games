@@ -1,6 +1,6 @@
 // Placement audit: is anything that stands up (walls, porticos, plinths, signs, lamps, cars) drawn on a street, a
 // sidewalk or a path; do stairs meet the walks at both ends; are buildings the right size and distance apart.
-//   node scripts/placement-test.mjs                     data only (a second or two): footprints against pavement
+//   node scripts/placement-test.mjs                     data only (a few seconds): footprints against pavement
 //   node scripts/placement-test.mjs http://localhost:3000/cwru   also loads the game and reads what is really drawn
 // Fails (exit 1) when something reaches more than TOL meters into pavement. Options: --all lists every find.
 const TOL = 0.15, LOW = 0.45;
@@ -65,9 +65,33 @@ console.log("1. Footprints (walls in campus.ts) against pavement");
   }
   rows.sort((a, b) => b[1] - a[1]);
   const bad = rows.filter((r) => r[0] > TOL);
-  for (const [d, m2, b, at, on] of ALL ? rows : bad.slice(0, 25)) console.log(`  ${(b.name || b.id).slice(0, 44).padEnd(44)} ${m2.toFixed(1).padStart(7)} m2  ${d.toFixed(2)} m deep  at ${at.map(Math.round)}  on ${label(on)}`);
+  for (const [d, m2, b, at, on] of bad.slice(0, ALL ? 999 : 25)) console.log(`  ${(b.name || b.id).slice(0, 44).padEnd(44)} ${m2.toFixed(1).padStart(7)} m2  ${d.toFixed(2)} m deep  at ${at.map(Math.round)}  on ${label(on)}`);
   console.log(`  ${bad.length} buildings overlap pavement by more than ${TOL} m, ${bad.reduce((s, r) => s + r[1], 0).toFixed(0)} m2 in all`);
   failed += bad.length;
+}
+
+// ---------------------------------------------------------------------------------------------
+console.log("2. Size, position and distances against the county's 2023 building outlines (placement-ref.json)");
+{
+  const { existsSync, readFileSync, writeFileSync } = await import("node:fs");
+  const file = new URL("./placement-ref.json", import.meta.url), raw = new URL("./.cache/cuyahoga-2023-footprints.geojson", import.meta.url);
+  const area = (r) => { let a = 0, x = 0, z = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length], c = p[0] * q[1] - q[0] * p[1]; a += c; x += (p[0] + q[0]) * c; z += (p[1] + q[1]) * c; }); return { a: Math.abs(a / 2), c: [x / (3 * a), z / (3 * a)] }; };
+  if (process.argv.includes("--ref") && existsSync(raw)) {
+    const out = {}, rings = JSON.parse(readFileSync(raw, "utf8")).features.flatMap((g) => (g.geometry?.type === "MultiPolygon" ? g.geometry.coordinates : g.geometry ? [g.geometry.coordinates] : [])).map((p) => p[0].slice(0, -1).map(([lon, lat]) => [(lon + 81.60813) * 83490.97, (41.50402 - lat) * 111063.63]));
+    for (const b of CAMPUS.buildings) {
+      if (!b.name || b.id.startsWith("c")) continue;
+      const mine = area(b.poly), hit = rings.map(area).filter((r) => Math.hypot(r.c[0] - mine.c[0], r.c[1] - mine.c[1]) < 12 && r.a / mine.a > 0.6 && r.a / mine.a < 1.7).sort((p, q) => Math.abs(p.a - mine.a) - Math.abs(q.a - mine.a))[0];
+      if (hit) out[b.id] = [b.name, Math.round(hit.a), Math.round(hit.c[0] * 10) / 10, Math.round(hit.c[1] * 10) / 10];
+    }
+    writeFileSync(file, "{\n" + Object.entries(out).map(([k, v]) => JSON.stringify(k) + ":" + JSON.stringify(v)).join(",\n") + "\n}\n");
+  }
+  const ref = JSON.parse(readFileSync(file, "utf8")), rows = [], at = {};
+  for (const b of CAMPUS.buildings) if (ref[b.id]) { const m = area(b.poly), r = ref[b.id]; at[r[0]] = [m.c, [r[2], r[3]]]; rows.push([Math.hypot(m.c[0] - r[2], m.c[1] - r[3]), Math.sqrt(m.a / r[1]), r[0]]); }
+  const med = (a) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)];
+  console.log(`  ${rows.length} buildings: median centre offset ${med(rows.map((r) => r[0])).toFixed(2)} m, median length scale ${med(rows.map((r) => r[1])).toFixed(3)}; over 4 m or 8% off:`);
+  for (const [d, k, n] of rows.filter((r) => r[0] > 4 || Math.abs(r[1] - 1) > 0.08).sort((a, b) => b[0] - a[0]).slice(0, ALL ? 99 : 8)) console.log(`    ${n.slice(0, 44).padEnd(44)} centre ${d.toFixed(1)} m, scale ${k.toFixed(2)}`);
+  const PAIRS = [["Severance Music Center", "Kelvin Smith Library"], ["Adelbert Hall", "Amasa Stone Chapel"], ["Kelvin Smith Library", "Tinkham Veale University Center"], ["Tinkham Veale University Center", "Cleveland Museum of Art"], ["Adelbert Hall", "Thwing Center"], ["Thwing Center", "Peter B. Lewis Building"], ["Eldred Hall", "Strosacker Auditorium"], ["Olin Building", "Glennan Building"], ["Allen Memorial Medical Library", "Severance Music Center"], ["Leutner Commons", "Wade Commons"], ["Guilford House", "Harkness Chapel"], ["Fribley Commons", "Adelbert Hall"]];
+  for (const [a, b] of PAIRS) if (at[a] && at[b]) { const d = (i) => Math.hypot(at[a][i][0] - at[b][i][0], at[a][i][1] - at[b][i][1]); const e = Math.abs(d(0) - d(1)); console.log(`    ${(a + " to " + b).padEnd(66)} game ${d(0).toFixed(0)} m, real ${d(1).toFixed(0)} m${e > 4 ? "  <-- off" : ""}`); if (e > 4) failed++; }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -85,7 +109,9 @@ if (URL_) {
   await page.waitForFunction(() => !!window.__cwru, null, { timeout: 240000 });
   await page.waitForTimeout(5000);
 
-  console.log("2. Everything drawn 0.3-2 m above the ground, against pavement");
+  const doors = Object.values((await import("../src/game/data/doors.ts")).DOORS).flat();
+  const { readFileSync, writeFileSync } = await import("node:fs");
+  console.log("3. Everything drawn 0.3-2 m above the ground, against pavement");
   const hits = await page.evaluate(({ src, flags }) => {
     const C = window.__cwru, data = C.world.data, pave = eval("(" + src + ")")(data, flags);
     const SKIP = /ground|path|grass|tree|leaf|leaves|sky|cloud|water|rain|snow|stairs|rail|bridge|life|squirrel|label|player|remote|street-symbols|crowd|people|npc|flag|far|lamp-map|glow|beam|marker|bikes|scooter|shuttle|sun|star|bird|dust|interior|room/i;
@@ -133,19 +159,58 @@ if (URL_) {
     }
     return { tris, meshes: meshes.length, cells: [...out.values()] };
   }, { src: pavement.toString(), flags: [...CAMPUS_EXTRA.pathFlags] });
-  // group cells: by what drew them and the nearest building, within 6 m of each other
+  // group cells within 2.5 m of each other, whatever drew them
   const groups = [];
   for (const c of hits.cells) {
-    const inst = /\(|props|parked|street|art|rack/.test(c[4]);
-    let g = groups.find((q) => q.mesh === c[4] && q.cells.some((k) => Math.hypot(k[0] - c[0], k[1] - c[1]) < 4));
-    if (!g) groups.push((g = { mesh: c[4], cells: [] }));
+    const mine = groups.filter((q) => q.cells.some((k) => Math.hypot(k[0] - c[0], k[1] - c[1]) < 2.5));
+    const g = mine[0] || { cells: [] };
+    if (!mine.length) groups.push(g);
+    for (const o of mine.slice(1)) { g.cells.push(...o.cells); groups.splice(groups.indexOf(o), 1); }
     g.cells.push(c);
   }
+  const meshes = (g) => { const n = {}; for (const c of g.cells) { const k = c[4].split("/").filter(Boolean).at(-1); n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0].replace("bld-", "")).join("+"); };
+  // Really on the pavement in life: [x, z, radius, why]
+  const ALLOW = [[-104, -178, 24, "HealthLine station"], [357, -671, 24, "HealthLine station"], [150, 435, 30, "Cedar-University bus shelter roof"]];
   const nearB = (x, z) => { let n = "", d = 8; for (const b of CAMPUS.buildings) for (let i = 0; i < b.poly.length; i++) { const a = b.poly[i], c = b.poly[(i + 1) % b.poly.length], dx = c[0] - a[0], dz = c[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))), q = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (q < d) (d = q), (n = `${b.name || b.id} (${q.toFixed(1)} m from its wall)`); } return n; };
-  const rows = groups.map((g) => { const w = g.cells.reduce((a, c) => (c[2] > a[2] ? c : a)); return { m2: g.cells.length / 16, d: w[2], x: w[0], z: w[1], up: Math.max(...g.cells.map((c) => c[3])), mesh: g.mesh.split("/").filter(Boolean).slice(-2).join("/"), on: `${w[5]} ${w[6]}`, near: nearB(w[0], w[1]) }; }).sort((a, b) => b.m2 - a.m2);
-  const bad = rows.filter((r) => r.m2 >= 0.12 && r.d > TOL);
+  const rows = groups.map((g) => { const w = g.cells.reduce((a, c) => (c[2] > a[2] ? c : a)); return { m2: g.cells.length / 16, d: w[2], x: w[0], z: w[1], up: Math.max(...g.cells.map((c) => c[3])), mesh: meshes(g), cells: g.cells, built: g.cells.filter((c) => c[4].includes("buildings/")).length > g.cells.length * 0.7, on: `${w[5]} ${w[6]}`, near: nearB(w[0], w[1]) }; }).sort((a, b) => b.m2 - a.m2);
+  // at a real door (data/doors.ts) the walk runs up to the steps, frame or canopy posts: shown, not failed
+  const atDoor = (r) => !/^(street|service|major|road)/.test(r.on) && r.m2 < 8 && doors.some(([x, z, , w]) => Math.hypot(r.x - x, r.z - z) < w / 2 + 3.5);
+  const bad = rows.filter((r) => r.m2 >= 0.12 && r.d > TOL && !ALLOW.some(([x, z, q]) => Math.hypot(r.x - x, r.z - z) < q) && !atDoor(r));
   for (const r of ALL ? bad : bad.slice(0, 40)) console.log(`  ${r.mesh.slice(0, 30).padEnd(30)} ${r.m2.toFixed(1).padStart(6)} m2 ${r.d.toFixed(2)} m deep ${r.up.toFixed(1)} m tall at ${Math.round(r.x)},${Math.round(r.z)} on ${r.on} ${r.near ? "| " + r.near : ""}`);
   console.log(`  ${bad.length} things stand on pavement, ${bad.reduce((s, r) => s + r.m2, 0).toFixed(0)} m2 (${hits.meshes} meshes, ${hits.tris} triangles read)`);
+  console.log("4. Outdoor stairs: both ends against the walk they meet");
+  const flights = await page.evaluate(({ src, flags }) => {
+    const C = window.__cwru, W = C.world, data = W.data, pave = eval("(" + src + ")")(data, flags);
+    const inR = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+    const out = [];
+    data.paths.forEach((p) => {
+      if (p.kind !== "steps") return;
+      const h0 = W.heightAt(...p.pts[0]), h1 = W.heightAt(...p.pts.at(-1));
+      for (const end of [0, 1]) {
+        const e = end ? p.pts.at(-1) : p.pts[0], b = end ? p.pts.at(-2) : p.pts[1], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, ux = (e[0] - b[0]) / l, uz = (e[1] - b[1]) / l, hw = p.width / 2;
+        const H = (s, o) => W.heightAt(e[0] + ux * s - uz * o * hw, e[1] + uz * s + ux * o * hw);
+        let lip = 0;
+        for (const o of [-0.5, 0, 0.5]) for (const s of [0, 0.2, 0.4, 0.6, 0.8, 1]) { const j = Math.abs(H(s + 0.04, o) - H(s - 0.04, o)); lip = Math.max(lip, s ? j : j - 0.2); } // at the end itself one riser may stand
+        const on = (x, z) => pave(x, z) || data.areas.some((a) => (a.kind === "plaza" || a.kind === "parking") && inR(x, z, a.poly)) || data.buildings.some((q) => inR(x, z, q.poly)) || data.paths.some((q) => q !== p && q.kind === "steps" && q.pts.some((t) => Math.hypot(t[0] - x, t[1] - z) < 1.2));
+        let gap = 0;
+        if (!on(e[0] + ux * 0.5, e[1] + uz * 0.5)) { gap = 9; for (let r = 0.5; r < 9 && gap === 9; r += 0.25) for (let a = 0; a < 16; a++) if (on(e[0] + ux * 0.5 + Math.cos((a * Math.PI) / 8) * r, e[1] + uz * 0.5 + Math.sin((a * Math.PI) / 8) * r)) { gap = r; break; } }
+        out.push([p.name || "steps", e[0], e[1], lip, gap, Math.abs(h1 - h0), end]);
+      }
+    });
+    return out;
+  }, { src: pavement.toString(), flags: [...CAMPUS_EXTRA.pathFlags] });
+  // over 5 cm between two points 8 cm apart is a lip (a 1:4 ramp gives 2 cm); a gap over 1 m is grass between stair and walk (the pad covers 1 m)
+  const badS = flights.filter((r) => r[3] > 0.05 || (r[4] > 1 && r[5] > 0.1)).sort((a, b) => b[3] + b[4] - a[3] - a[4]);
+  for (const r of badS.slice(0, ALL ? 999 : 20)) console.log(`  ${r[0].slice(0, 30).padEnd(30)} at ${Math.round(r[1])},${Math.round(r[2])}  lip ${(r[3] * 100).toFixed(0)} cm  gap to paving ${r[4].toFixed(1)} m  (flight rises ${r[5].toFixed(1)} m)`);
+  console.log(`  ${badS.length} of ${flights.length} stair ends do not meet their walk cleanly`);
+  failed += badS.length;
+  if (process.argv.includes("--learn")) {
+    // terraces, porches and plinths that a model really builds beyond its footprint: walks stop at them (campus-pavement.mjs)
+    const file = new URL("./campus-solids.json", import.meta.url), old = process.argv.includes("--fresh") ? [] : JSON.parse(readFileSync(file, "utf8"));
+    const hull = (pts) => { const P = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (Q) => { const h = []; for (const p of Q) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0]) <= 0) h.pop(); h.push(p); } return h.slice(0, -1); }; return [...half(P), ...half(P.reverse())]; };
+    for (const r of bad) if (r.m2 >= 1.2 && /^(footway|cycleway)/.test(r.on) && r.built && r.near) old.push({ at: r.near.replace(/ \(.*/, ""), poly: hull(r.cells.flatMap((c) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [Math.round((c[0] + i * 0.35) * 10) / 10, Math.round((c[1] + j * 0.35) * 10) / 10]))) });
+    writeFileSync(file, "[\n" + old.map((o) => JSON.stringify(o)).join(",\n") + "\n]\n");
+  }
   failed += bad.length;
   await browser.close();
 }

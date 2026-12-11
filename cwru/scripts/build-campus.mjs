@@ -11,7 +11,7 @@ import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildin
 import { groundStructures } from "./campus-ground.mjs";
 import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } from "./spatial-ref.mjs";
 import { lidarMassing } from "./campus-lidar.mjs";
-import { fitPavement, fitWidths } from "./campus-pavement.mjs";
+import { clearProps, fitPavement, fitWidths } from "./campus-pavement.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -551,7 +551,7 @@ console.log(`  ${paths.length} paths`);
 // ---------------------------------------------------------------------------------------------
 // Pavement: real widths, then trimmed so no street, walk or drive runs through a wall (campus-pavement.mjs)
 for (const l of await fitWidths(paths, { ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) console.log("  " + l);
-for (const l of fitPavement(paths, buildings, { pip, bbox })) console.log("  " + l);
+for (const l of fitPavement(paths, buildings, { pip, bbox, areas })) console.log("  " + l);
 
 // ---------------------------------------------------------------------------------------------
 // Spatial indexes for placement checks
@@ -1185,6 +1185,7 @@ for (const b of props.filter((q) => q.kind === "bench")) {
   const x = b.x + Math.cos(b.yaw) * 1.4, z = b.z - Math.sin(b.yaw) * 1.4;
   if (!inBuilding(x, z, 0.3) && pathClear(x, z, 0.1)) props.push({ kind: "bin", x, z });
 }
+console.log("  " + clearProps(props, paths, (x, z, r) => !inBuilding(x, z, r)));
 const pc = {};
 for (const p of props) pc[p.kind] = (pc[p.kind] || 0) + 1;
 console.log("  props", pc, `(${osmLamps} OSM lamps + ${lampsAdded} placed)`);

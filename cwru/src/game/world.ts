@@ -160,6 +160,8 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
     else {
       const p = paths.paving.at(x, z);
       if (p > g) g = p;
+      const pad = stairs.pad(x, z);
+      if (pad > g) g = pad;
     }
     const w = water.levelAt(x, z);
     // wading: the lagoon is shallow at the edges and frozen when the snow is deep

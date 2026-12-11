@@ -12,8 +12,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FILE = join(HERE, "campus-pavement.json");
-const WALL = 0.12; // m between a wall and the paving beside it (points are stored to 0.1 m)
+const FILE = join(HERE, "campus-pavement.json"), SOLIDS = join(HERE, "campus-solids.json");
+const WALL = 0.4; // m between a wall and the paving beside it: room for the base course, downspouts and door frames
 const CURB = 0.33; // m: the drawn curb strip outside the asphalt
 const r1 = (v) => Math.round(v * 10) / 10;
 const isStreet = (p) => p.kind === "major" || p.kind === "road";
@@ -138,7 +138,9 @@ async function measure(paths, ll) {
 
 // ---------------------------------------------------------------------------------------------
 /** Mutates `paths` (moves points, splits, adds p.w = [left, right] half-widths per point). Returns log lines. */
-export function fitPavement(paths, buildings, { pip, bbox }) {
+export function fitPavement(paths, buildings, { pip, bbox, areas = [] }) {
+  const hard = areas.filter((a) => a.kind === "plaza" || a.kind === "parking");
+  const open = (x, z) => hard.some((a) => pip(x, z, a.poly) && !(a.holes || []).some((h) => pip(x, z, h)));
   // walls a person would bump into: whole footprints, and not the parts held up in the air
   const solids = buildings.filter((b) => !(b.minHeight >= 2.5));
   const inside = (b, x, z) => pip(x, z, b.poly) && !(b.holes || []).some((h) => pip(x, z, h));
@@ -149,10 +151,26 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
     for (let i = Math.floor(x0 / 16); i <= Math.floor(x1 / 16); i++) for (let j = Math.floor(z0 / 16); j <= Math.floor(z1 / 16); j++) { const k = i * 8192 + j; (B.get(k) || B.set(k, []).get(k)).push(b); }
   }
   const inBld = (x, z) => (B.get(Math.floor(x / 16) * 8192 + Math.floor(z / 16)) || []).find((b) => inside(b, x, z));
+  // terraces and porches of hand-built models that stand outside the footprint (placement-test.mjs --learn)
+  const add = existsSync(SOLIDS) ? JSON.parse(readFileSync(SOLIDS, "utf8")).map((s) => s.poly) : [];
+  const inAdd = (x, z) => add.some((p) => Math.abs(x - p[0][0]) < 60 && Math.abs(z - p[0][1]) < 60 && pip(x, z, p));
   const St = segGrid();
   for (const p of paths) if (isStreet(p) && !bridge(p)) for (let i = 1; i < p.pts.length; i++) St.add({ ax: p.pts[i - 1][0], az: p.pts[i - 1][1], bx: p.pts[i][0], bz: p.pts[i][1], hw: p.width / 2 }, 14);
   const inStreet = (x, z, m = 0) => St.near(x, z).some((s) => dSeg(x, z, s) < s.hw + m);
-  const stat = { cutWall: 0, cutCurb: 0, slid: 0, narrowed: 0, moved: 0, walls: 0 };
+  // flights of stairs: no walk is drawn over the treads (it may reach the first 0.5 m at either end)
+  const Fl = segGrid(8);
+  for (const p of paths) if (p.kind === "steps") {
+    const L = p.pts.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p.pts[i - 1][0], q[1] - p.pts[i - 1][1]) : 0), 0);
+    let s = 0;
+    for (let i = 1; i < p.pts.length; i++) { const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], l = Math.hypot(bx - ax, bz - az); Fl.add({ ax, az, bx, bz, hw: p.width / 2, s, l, L }, 3); s += l; }
+  }
+  const onFlight = (x, z) => Fl.near(x, z).some((f) => {
+    const dx = f.bx - f.ax, dz = f.bz - f.az, t = f.l ? ((x - f.ax) * dx + (z - f.az) * dz) / f.l / f.l : 0;
+    if (t < 0 || t > 1) return false;
+    const s = f.s + t * f.l;
+    return s > 0.5 && s < f.L - 0.5 && Math.abs(-(x - f.ax) * dz + (z - f.az) * dx) / f.l < f.hw - 0.1;
+  });
+  const stat = { cutStairs: 0, cutWall: 0, cutCurb: 0, slid: 0, narrowed: 0, moved: 0, walls: 0 };
 
   // --- b: walks along a street go outside its curb
   for (const p of paths) {
@@ -186,7 +204,7 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
     // class of each point: 0 gone (inside a wall, or a walk on the street), 1 drawn, 2 crossing on the street
     let hit = false;
     const cl = pts.map(([x, z]) => {
-      if (!street && p.kind !== "steps" && inBld(x, z)) { hit = true; return 0; }
+      if (!street && p.kind !== "steps" && (inBld(x, z) || (walk && (inAdd(x, z) || onFlight(x, z))))) { hit = true; return 0; }
       if (walk && inStreet(x, z, 0.1)) { hit = true; return 3; }
       if (cross) { if (inStreet(x, z, 0.1)) return 2; hit = true; }
       return 1;
@@ -260,6 +278,29 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
       stat.walls++;
     }
   }
+  // --- stairs: a paved link from each end to the walk it belongs to, where trimming or the map left a gap
+  const links = [];
+  let lone = [];
+  {
+    const R = segGrid(8);
+    for (const p of paths) if (p.kind !== "rail" && !bridge(p)) for (let i = 1; i < p.pts.length; i++) R.add({ ax: p.pts[i - 1][0], az: p.pts[i - 1][1], bx: p.pts[i][0], bz: p.pts[i][1], p, hw: p.w ? Math.min(p.w[i * 2 - 2], p.w[i * 2 - 1], p.w[i * 2], p.w[i * 2 + 1]) : p.width / 2 }, 8);
+    for (const p of paths) if (p.kind === "steps") for (const top of [0, 1]) {
+      const e = top ? p.pts.at(-1) : p.pts[0], b = top ? p.pts.at(-2) : p.pts[1], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, ux = (e[0] - b[0]) / l, uz = (e[1] - b[1]) / l;
+      const x = e[0] + ux * 0.5, z = e[1] + uz * 0.5;
+      if (R.near(x, z).some((s) => s.p !== p && dSeg(x, z, s) < s.hw) || open(x, z) || inBld(e[0] + ux, e[1] + uz) || inBld(e[0], e[1]) || inAdd(x, z)) continue;
+      let best = null, bd = 7.5;
+      for (const s of R.near(x, z)) {
+        if (s.p === p) continue;
+        const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))), q = [s.ax + dx * t, s.az + dz * t], d = Math.hypot(q[0] - x, q[1] - z) - s.hw;
+        const back = (q[0] - e[0]) * ux + (q[1] - e[1]) * uz < -0.3 && Math.abs(-(q[0] - e[0]) * uz + (q[1] - e[1]) * ux) < p.width / 2 + 0.6; // never back under the flight
+        if (d < bd && !back) (bd = d), (best = q);
+      }
+      if (best && !inBld((best[0] + e[0]) / 2, (best[1] + e[1]) / 2)) links.push({ pts: [[e[0], e[1]], best], width: Math.max(1.5, p.width), kind: "footway", _f: 0, _t: {} });
+      else lone.push(e.map(Math.round).join(","));
+    }
+    paths.push(...links);
+  }
+
   // --- one street mapped as several ways of different widths: the widths blend over 14 m instead of jumping
   const ends = new Map();
   for (const p of paths) if (isStreet(p) && !bridge(p)) for (const e of [0, 1]) {
@@ -284,7 +325,35 @@ export function fitPavement(paths, buildings, { pip, bbox }) {
     p.w = keep.w;
     blended++;
   }
-  return [`pavement: ${blended} street pieces blend into a neighbour of another width`, `pavement fitted: ${stat.moved} walks moved outside a curb, ${stat.cutCurb} walk ends cut at a curb, ${stat.cutWall} pieces cut at walls, ${stat.walls} ways trimmed along walls (${stat.slid} points slid, ${stat.narrowed} narrowed)`];
+  return [`stairs: ${links.length} links paved to the nearest walk; no walk within 7.5 m of ${lone.length} ends: ${lone.join(" ")}`, `pavement: ${blended} street pieces blend into a neighbour of another width`, `pavement fitted: ${stat.moved} walks moved outside a curb, ${stat.cutCurb} walk ends cut at a curb, ${stat.cutWall} pieces cut at walls, ${stat.walls} ways trimmed along walls (${stat.slid} points slid, ${stat.narrowed} narrowed)`];
+}
+
+/** Moves street furniture off the streets, walks and stairs it stands on (to the nearest clear spot within 4 m). */
+export function clearProps(props, paths, free) {
+  const R = { lamp: 0.3, bench: 0.55, bin: 0.45, statue: 0.7, bikerack: 0.8 };
+  const G = segGrid(8);
+  for (const p of paths) if (p.kind !== "rail" && !bridge(p)) for (let i = 1; i < p.pts.length; i++) {
+    const h = p.width / 2, w = p.w;
+    G.add({ ax: p.pts[i - 1][0], az: p.pts[i - 1][1], bx: p.pts[i][0], bz: p.pts[i][1], l0: w ? w[i * 2 - 2] : h, r0: w ? w[i * 2 - 1] : h, l1: w ? w[i * 2] : h, r1: w ? w[i * 2 + 1] : h }, h + 1.5);
+  }
+  const on = (x, z, r) => G.near(x, z).some((s) => {
+    const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz) || 1, t = ((x - s.ax) * dx + (z - s.az) * dz) / L / L;
+    if (t < 0 || t > 1) return false;
+    const o = (-(x - s.ax) * dz + (z - s.az) * dx) / L;
+    return o >= 0 ? o < s.r0 + (s.r1 - s.r0) * t + r : -o < s.l0 + (s.l1 - s.l0) * t + r;
+  });
+  let moved = 0, stuck = 0;
+  for (const p of props) {
+    const r = R[p.kind];
+    if (!r || !on(p.x, p.z, r - 0.15)) continue;
+    let hit = null;
+    for (let d = 0.25; d <= 4 && !hit; d += 0.25) for (let a = 0; a < 24 && !hit; a++) {
+      const x = p.x + Math.cos((a * Math.PI) / 12) * d, z = p.z + Math.sin((a * Math.PI) / 12) * d;
+      if (!on(x, z, r) && free(x, z, r + 0.2)) hit = [x, z];
+    }
+    if (hit) { p.x = hit[0]; p.z = hit[1]; moved++; } else stuck++;
+  }
+  return `street furniture: ${moved} moved off pavement, ${stuck} left`;
 }
 
 function dense(pts, step) {
