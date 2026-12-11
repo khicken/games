@@ -85,6 +85,11 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   const envSky = new THREE.Mesh(sky.mesh.geometry, sky.mesh.material);
   envSky.scale.setScalar(50);
   envScene.add(envSky);
+  // The real sky is half hidden by trees, walls and ground, which a bare dome leaves out: a grey veil over it stands
+  // in for them, or everything in shade takes the zenith's blue (navy asphalt, purple brick).
+  const envVeil = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, transparent: true, opacity: 0.45, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+  envVeil.renderOrder = 1;
+  envScene.add(envVeil);
   let envRT: THREE.WebGLRenderTarget | null = null;
   let envSunY = -9, envWeather = "", envTimer = 0;
 
@@ -376,6 +381,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
         envTimer = 0.5;
         envSunY = sunDir.y;
         envWeather = weather;
+        const ev = 0.5 * (0.3 * pal.zenith.r + 0.55 * pal.zenith.g + 0.15 * pal.zenith.b) + 0.5 * (0.3 * pal.horizon.r + 0.55 * pal.horizon.g + 0.15 * pal.horizon.b);
+        envVeil.material.color.setRGB(ev * 1.03, ev, ev * 0.95);
         const rt = pmrem.fromScene(envScene, 0.02, 0.1, 200);
         envRT?.dispose();
         envRT = rt;
@@ -406,6 +413,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       culler.dispose();
       post?.dispose();
       envRT?.dispose();
+      envVeil.geometry.dispose();
+      envVeil.material.dispose();
       pmrem.dispose();
       sky.dispose();
       precip.dispose();

@@ -4,6 +4,7 @@
 // usage: node scripts/interior-test.mjs [baseUrl] [shotDir]   (default http://localhost:3204/cwru shots/interiors)
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
+import { auditAll } from "./interior-audit.mjs";
 
 const BASE = process.argv[2] || "http://localhost:3204/cwru";
 const OUT = process.argv[3] || "shots/interiors";
@@ -283,6 +284,12 @@ for (const [lm, name, lx, lz, secs, top] of [["adelbert", "", 0, 5.5, 5, 3.8], [
   await A.page.keyboard.up("w");
   check(`${lm || name}: stairs go up`, hi > top - 0.3, `${hi.toFixed(2)} m`);
 }
+
+// ---- nothing just stops: every room walked on its colliders (scripts/interior-audit.mjs says what it looks for) ----
+const audit = await auditAll(A.page);
+const bad = audit.filter((r) => r.issues.length);
+for (const r of bad) for (const [k, x, z, y, note] of r.issues) console.log(`  ${r.name || r.bid}: ${k} at ${x}, ${z}, y ${y}: ${note}`);
+check(`${audit.length} rooms: no dead ends, dead doors, drops or rooms out of reach`, bad.length === 0, `${bad.length} with something to fix`);
 
 // ---- screenshots of the landmark interiors ----
 const tours = [

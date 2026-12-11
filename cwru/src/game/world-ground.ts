@@ -259,7 +259,12 @@ ${SUBURB_GLSL}
   gr *= mix(vec3(0.9, 0.96, 0.86), vec3(1.07, 1.05, 0.9), smoothstep(0.3, 0.72, macro));
   gr = mix(gr, gr * vec3(1.06, 1.03, 0.82), smoothstep(0.62, 0.88, macro2) * 0.3);
   gr *= uSeason.rgb;
+  // thin, worn and dormant patches a few metres across: the lawn's straw shows through
+  float worn = smoothstep(0.5, 0.78, texture2D(tNoise, vGW.xz / 37.0 + 0.71).r * 0.65 + texture2D(tNoise, vGW.xz / 7.3).r * 0.35);
+  gr = mix(gr, dot(gr, vec3(0.4, 0.5, 0.1)) * vec3(1.22, 1.0, 0.56), worn * 0.4);
   vec3 col = gr;
+  // paving weathers in patches too: stains, wear, repairs
+  float stain = 0.8 + 0.4 * mix(macro2, texture2D(tNoise, vGW.xz / 5.7 + 0.13).r, 0.45);
   float farCover = 0.0;
 #ifdef FAR_FIELD
   // Cleveland Heights from afar: a city of trees. Streets, house lots and yards follow the same warped grid as the
@@ -311,8 +316,8 @@ ${SUBURB_GLSL}
   col = mix(gr, fcol, seam);
   farCover = cover * seam;
 #endif
-  col = mix(col, texture2D(tPlaza, vGW.xz / 4.0).rgb, sa.r);
-  col = mix(col, texture2D(tAsphalt, vGW.xz / 6.0).rgb * 0.95, sa.g);
+  col = mix(col, texture2D(tPlaza, vGW.xz / 4.0).rgb * stain, sa.r);
+  col = mix(col, texture2D(tAsphalt, vGW.xz / 6.0).rgb * 0.95 * stain, sa.g);
   // under trees / planting beds: deeper, cooler grass with a little leaf litter or mulch, never bare mud
   vec3 shadeGr = gr * vec3(0.92, 0.94, 0.86);
   vec3 litter = texture2D(tDirt, vGW.xz / 4.0).rgb;

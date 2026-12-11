@@ -444,9 +444,8 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     render.setWeather(sky.weather);
   });
 
-  // Spawn on the Case Quad, a little scattered so players don't stack.
+  // Players arrive on Freiberger Field, spread along the front of the fair so they don't stack.
   const sp = CAMPUS.spawn;
-  const jitter = () => (Math.random() - 0.5) * 6;
   // Travel: stand in the open within `spread` m of (x, z), facing (lx, lz).
   const land = (x: number, z: number, lx: number, lz: number, spread: number, pitch = 0.25) => {
     if (interiors.inside) interiors.exit();
@@ -456,7 +455,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     player.teleport(p.x, p.z, yaw);
     cam.snap(yaw, pitch);
   };
-  player.teleport(sp.x + jitter(), sp.z + jitter(), sp.yaw);
+  player.teleport(sp.x + (Math.random() - 0.5) * 13, sp.z + (Math.random() - 0.5) * 5, sp.yaw);
   cam.snap(sp.yaw, 0.25);
 
   // State
@@ -472,7 +471,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   let myBubble: string | null = null;
   let myBubbleAt = 0;
   let zoneId = "";
-  let zoneName = "Case Quad";
+  let zoneName = "Freiberger Field";
 
   const pushChat = (from: string, nm: string, text: string, near = false) => {
     chat.push({ id: chatId++, from, name: nm, text, at: Date.now(), ...(near ? { near: true } : {}) });

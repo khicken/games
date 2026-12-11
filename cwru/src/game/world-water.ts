@@ -176,7 +176,7 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
     refl.on.value = 1;
   };
 
-  const mat = new THREE.MeshStandardMaterial({ color: 0x284a52, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.2 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x2c3424, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.0 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = ENV.time;
     sh.uniforms.uSnow = ENV.snow;
@@ -237,7 +237,7 @@ float wH(vec2 p) {
     // mirrored scene instead of the sky-only env map; ripples shift the lookup, streams at other levels keep the sky
     vec4 rp = uReflMtx * vec4(vWW, 1.0);
     vec2 ruv = rp.xy / rp.w + waterWN.xz * 0.06 / (1.0 + length(vViewPosition) * 0.04);
-    vec3 rc = texture2D(tRefl, clamp(ruv, vec2(0.001), vec2(0.999))).rgb;
+    vec3 rc = texture2D(tRefl, clamp(ruv, vec2(0.001), vec2(0.999))).rgb * vec3(0.88, 0.9, 0.82); // silty pond, not a mirror
     float k = (1.0 - smoothstep(0.15, 0.4, abs(vWW.y - uReflY))) * (1.0 - smoothstep(0.45, 0.8, uSnow));
     radiance = mix(radiance, rc, k);
   }

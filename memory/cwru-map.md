@@ -7,6 +7,7 @@ Positions are game metres: x east, z south, origin near Case Quad.
 |---|---|
 | Where a building, street, sidewalk or stair sits | [cwru-placement.md](cwru-placement.md) |
 | Which buildings are new, renamed or gone | [cwru-newest.md](cwru-newest.md) |
+| How any building is made, or a new one | [cwru-buildings-system.md](cwru-buildings-system.md) |
 | Case Quad buildings | [cwru-buildings-quad.md](cwru-buildings-quad.md) |
 | Buildings north of Euclid, and the museums | [cwru-buildings-north.md](cwru-buildings-north.md) |
 | Dorms, hospital, Little Italy, Greek houses | [cwru-buildings-south.md](cwru-buildings-south.md) |
@@ -15,6 +16,7 @@ Positions are game metres: x east, z south, origin near Case Quad.
 | Windows and glass | [cwru-glass.md](cwru-glass.md) |
 | Signs, lamps, benches, small things, sports fields | [cwru-details.md](cwru-details.md) |
 | Trees and seasons | [cwru-trees.md](cwru-trees.md) |
+| Brick, stone, grass, road and roof colours | [cwru-materials.md](cwru-materials.md) |
 | Day and night light | [cwru-lighting.md](cwru-lighting.md) |
 | Students, the E key, jab | [cwru-people.md](cwru-people.md) |
 | Pause menu and quests | [cwru-menu.md](cwru-menu.md) |
@@ -43,4 +45,5 @@ Positions are game metres: x east, z south, origin near Case Quad.
 
 `node scripts/<name>-test.mjs http://localhost:PORT/cwru`: `ground`, `stairs`, `interior`, `act`, `menu`, `doors`, and
 `placement` (add `--all`). `doors-test` ends in FAIL over buildings that truly have no door; read the count of failing doors instead.
+`node scripts/building-audit.mjs` checks every building in 4 seconds with no server.
 A check that fails once may be load: rerun before you dig.
