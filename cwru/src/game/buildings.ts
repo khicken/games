@@ -1,7 +1,7 @@
 // Buildings: every OSM footprint extruded into walls + roofs, merged into one mesh per material (~16 draw calls),
 // with procedural facades whose windows glow at night, snow on roofs, AABB colliders, and hand-built landmarks.
 import * as THREE from "three";
-import type { Building, BuildingStyle, Buildings, Collider, Quality, World, XZ } from "./contracts";
+import type { Building, BuildingStyle, Buildings, Collider, LandmarkId, Quality, World, XZ } from "./contracts";
 import { buildFeatures, nameSign, type DoorSpot } from "./buildings-features";
 import { Frame, Geo } from "./buildings-geo";
 import { glassTick, RoomBook } from "./buildings-glass";
@@ -12,7 +12,7 @@ import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
 import { buildStreetDetails } from "./landmarks-street";
-import { ENV } from "./render-env";
+import { addLampLight, bakeLampMap } from "./render-lamps";
 
 export type { Buildings };
 
@@ -452,6 +452,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
 
   setWallGround(null);
   yield;
+  yield* bakeNightLight(kit, world);
   for (const k of MAT_KEYS) {
     if ((FACADES as string[]).includes(k)) facadeTex(k as FacadeKind); // paint each facade in its own step
     yield;
@@ -544,6 +545,26 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     },
     colliderCount: kit.colliders.length,
   } as Buildings & { setSnow(s: number): void; colliderCount: number };
+}
+
+// Fronts that are floodlit at night; every other building only spills a little window light on the ground beside it.
+const FLOODLIT: Partial<Record<LandmarkId, number>> = { severance: 2.6, cma: 2.2, amasa: 1.8, adelbert: 1.5, ksl: 1, allen: 1.3, thwing: 0.8, moca: 0.7, cmnh: 0.8, cbg: 0.8, harcourt: 0.6, guilford: 0.6, tink: 0.8, pbl: 1.1 };
+
+function* bakeNightLight(kit: Kit, world: World): Generator<void, void, void> {
+  for (const l of kit.lights) addLampLight({ x: l.x, z: l.z, ch: 0, e: 3, h: 3, r: 8 + l.r });
+  for (const b of world.data.buildings) {
+    const flood = (b.landmark && FLOODLIT[b.landmark]) || 0;
+    const n = b.poly.length;
+    for (let i = 0; i < n; i++) {
+      const p = b.poly[i], q = b.poly[(i + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.round(L / 4));
+      for (let s = 0; s < m; s++) {
+        const x = p[0] + ((q[0] - p[0]) * s) / m, z = p[1] + ((q[1] - p[1]) * s) / m;
+        addLampLight({ x, z, ch: 2, e: flood || 0.22, h: 4, r: 7 });
+      }
+    }
+  }
+  yield;
+  yield* bakeLampMap(world);
 }
 
 let spriteTex: THREE.CanvasTexture | null = null;

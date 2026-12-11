@@ -140,7 +140,6 @@ export function PauseMenu({
   onMap,
   onDash,
   onLeave,
-  account,
 }: {
   hud: HudState;
   prefs: Prefs;
@@ -152,7 +151,6 @@ export function PauseMenu({
   onDash?: () => void;
   onControls?: () => void;
   onLeave: () => void;
-  account?: ReactNode; // Case sign-in state (only when sign-in is set up)
 }) {
   const [page, setPage] = useState<Page>("you");
   return (
@@ -179,7 +177,6 @@ export function PauseMenu({
               Leave
             </Row>
           </div>
-          {account && <div className="mt-auto flex justify-center border-t border-white/10 pt-[1rem] max-sm:mt-[.7rem] max-sm:pt-[.7rem] sm:mt-[1.2rem]">{account}</div>}
         </nav>
         <div className="cwru-scroll min-h-0 min-w-0 flex-1 overflow-y-auto sm:max-h-[min(38rem,calc(100vh-2rem))]">
           <div className="flex items-center justify-between px-[1.5rem] pt-[1.4rem]">

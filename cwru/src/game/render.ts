@@ -8,6 +8,7 @@ import * as THREE from "three";
 import type { Quality, Render, Weather } from "./contracts";
 import { ENV } from "./render-env";
 import { createCuller } from "./render-cull";
+import { lampsOn, setLampLight } from "./render-lamps";
 import { createPost, type Post } from "./render-post";
 import { createPrecip } from "./render-weather";
 import { createSkyDome, skyPalette, sunDirection, type SkyPalette } from "./render-sky";
@@ -261,6 +262,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       ENV.night.value = pal.night;
       ENV.hours = hours;
       ENV.low = q === QUALITY.low;
+      setLampLight(lampsOn(pal.night));
       ENV.reflect.value = q.reflect && q.post ? 1 : 0;
       const hazeT = weather === "clear" ? 0 : weather === "cloudy" ? 0.55 : weather === "rain" ? 0.85 : 0.92;
       ENV.haze.value += (hazeT - ENV.haze.value) * Math.min(1, dt * 0.5);
