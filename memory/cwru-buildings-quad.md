@@ -113,4 +113,4 @@ Code: landmarks-quad-list.ts (one entry per building), landmarks-quad-halls.ts (
   the new curved bench wall (fall 2026 aerial). Pillar height 8.4 m is worked out from Street View.
 - think[box]: no outside photo found (Street View is all indoors); unchanged. Kelvin Smith Library: matches its photo; unchanged.
 - Night look at Strosacker and Nord, 21:00: entrances lit and readable. Raised Strosacker's letters clear of the canopy; counted
-  Nord as a laboratory building so more of its windows are lit at night.
+  Nord as a laboratory building, and gave each hand-built window its own room (landmarks-kit.ts windowQ) so lit windows are mixed.
