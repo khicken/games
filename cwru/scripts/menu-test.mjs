@@ -61,7 +61,7 @@ const OLD = { v: 1, xp: 30, level: 4, coins: 120, unlocked: ["hat-cap"], done: [
 if (parts.includes("menu")) {
   const p = await join(OLD);
   let s = await S(p);
-  check("old save keeps level and quests", s.lvl >= 4 && s.done.includes("coffee") && s.quest?.id === "fountain", `level ${s.lvl}, next ${s.quest?.id}`);
+  check("old save keeps level and quests", s.lvl >= 4 && s.done.includes("coffee") && s.quest?.id === "fair", `level ${s.lvl}, next ${s.quest?.id}`);
   await p.bringToFront();
   await p.keyboard.press("Escape");
   await sleep(600);
@@ -122,7 +122,7 @@ if (parts.includes("menu")) {
   await btn(p, "Stop").click();
   await sleep(400);
   s = await S(p);
-  check("Stop goes back to the quest", s.quest?.id === "fountain", s.quest?.id);
+  check("Stop goes back to the quest", s.quest?.id === "fair", s.quest?.id);
   // settings
   await btn(p, /settings/i).click();
   await sleep(300);
@@ -183,7 +183,7 @@ if (parts.includes("quests")) {
     await p.keyboard.up("e");
   };
   const start = { id: null };
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 15; i++) {
     const s = await S(p);
     const id = s.quest?.id;
     if (!id || id.startsWith("d-")) break;
@@ -193,7 +193,7 @@ if (parts.includes("quests")) {
       const q = (await S(p)).quest;
       if (q?.id !== id) { ok = true; break; }
       if (q.target && k % 4 === 0) {
-        if (["welcome", "squirrel", "spartie", "wheels"].includes(id)) await p.evaluate(() => { const c = window.__cwru, t = c.life.quest().target; const dx = c.player.state.x - t.x, dz = c.player.state.z - t.z, d = Math.hypot(dx, dz) || 1; c.player.teleport(t.x + (dx / d) * 1.3, t.z + (dz / d) * 1.3, Math.atan2(dx, dz)); });
+        if (["welcome", "fair", "squirrel", "spartie", "wheels"].includes(id)) await p.evaluate(() => { const c = window.__cwru, t = c.life.quest().target; const dx = c.player.state.x - t.x, dz = c.player.state.z - t.z, d = Math.hypot(dx, dz) || 1; c.player.teleport(t.x + (dx / d) * 1.3, t.z + (dz / d) * 1.3, Math.atan2(dx, dz)); });
         else await p.evaluate(() => { const c = window.__cwru, t = c.life.quest().target; c.player.teleport(t.x, t.z, 0); });
       }
       await sleep(700);

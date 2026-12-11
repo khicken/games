@@ -74,6 +74,8 @@ function severance(b: Builder) {
     const xa = s < 0 ? x0 + 1.4 : x1 - 4.4;
     b.stairs(xa, xa + 3, cz - 1.9, cz + 1.9, 0, 1.5, s < 0 ? 3 : 2, "marble", "#e8b48c", "bars", GOLD);
     b.box("marble", "#e0a87c", s < 0 ? x0 + 0.7 : x1 - 0.7, 0, cz, 1.4, 1.5, 3.8);
+    for (const o of [-1.85, 1.85]) b.rail(s < 0 ? x0 : x1 - 1.4, cz + o, s < 0 ? x0 + 1.4 : x1, cz + o, 1.5, "bars", GOLD);
+    b.stations.push({ kind: "toast", x: s * 13.9, z: cz, y: 1.5, r: 1.1, label: "Look at the vase", text: "The boxes upstairs open half an hour before the concert.", icon: "🏺" });
     const wx = s < 0 ? x0 : x1, dir = s < 0 ? 2 : 3;
     b.rectV("light", "#f3c14a", cz, 2.4, wx - s * 0.03, 1.7, 2.6, dir);
     b.archZ("metal", GOLD, cz - 1.1, cz + 1.1, wx - s * 0.12, 4.6, 1.2, 0.3);
@@ -139,6 +141,11 @@ function severance(b: Builder) {
   for (const s of [-1, 1]) {
     const a: V3 = [s * 11.6, 1, sz + 0.8], e: V3 = [s * 7.2, 1, d - 0.8];
     b.m("plaster", "#d9c59a").quadOut(a, e, [e[0], H - 3, e[2]], [a[0], H - 3, a[2]], -s, 0, -0.4, [0, 0, 11, 0, 11, 9, 0, 9]);
+    for (let k = 0; k < 12; k++) {
+      const w = a[0] + ((e[0] - a[0]) * (k + 0.5)) / 12, z0 = a[2] + ((e[2] - a[2]) * k) / 12;
+      b.collide(Math.min(w, s * x1), Math.max(w, s * x1), 1, 5, z0, z0 + (e[2] - a[2]) / 12);
+    }
+    b.stairs(s < 0 ? -11.4 : 9.8, s < 0 ? -9.8 : 11.4, sz - 1.5, sz, 0, 1, 0, "wood", "#c08f5c", "");
     for (let k = 0; k < 5; k++) {
       const t0 = 0.06 + k * 0.19, t1 = t0 + 0.11;
       const q = (t: number, y: number): V3 => [a[0] + (e[0] - a[0]) * t - s * 0.06, y, a[2] + (e[2] - a[2]) * t - 0.02];
@@ -172,6 +179,8 @@ function severance(b: Builder) {
       if ((k + row) % 4 === 1) b.npc(x, z - 0.1, 1, "Musician", true, 1.02);
     }
   }
+  b.offLimits(-13.4, 42.4, 6, 2);
+  b.offLimits(13.4, 42.4, 6, 2);
   b.box("wood", "#5c3a22", 0, 1, sz + 1.6, 1.3, 0.22, 1.1, false);
   b.npc(0, sz + 1.6, 0, "Conductor", false, 1.22);
   b.stations.push({ kind: "toast", x: 0, z: sz - 1.2, y: 0, r: 2, label: "Applaud", text: "Bravo! The orchestra takes a bow.", icon: "👏" });
@@ -187,19 +196,34 @@ function strosacker(b: Builder) {
   b.shell("carpet", "#8f4a32", "slat", "#a8552c", "plaster", "#efe6d4");
   // you come in under the balcony, at the back; the stage is straight ahead
   b.doors(0, 0, 0, 3, 2.4, "#4a2c1c", "#5b2c1e");
-  const bz = 7.2, by = 3.1;
-  b.rectH("plaster", "#e9dec8", x0, 0, x1, bz, by, false);
-  b.rectH("carpet", "#8f4a32", x0, 0, x1, bz, by + 0.5);
-  b.collide(x0, x1, by, by + 0.5, 0, bz);
-  b.arc("wood", "#d8ad74", 0, bz - 30, 30, Math.PI / 2 - 0.46, Math.PI / 2 + 0.46, by - 0.1, by + 1.15, 0.24, false, 14);
-  for (let z = 1.2; z < bz - 1; z += 1.1) for (let x = x0 + 1; x < x1 - 0.6; x += 0.62) b.m("fabric", "#3f5a6c").box(x, by + 0.5 + (bz - z) * 0.22, z, 0.5, 0.8, 0.45);
+  const bz = 7.2, by = 3.1, top = by + 0.5, S0 = 5.6, S1 = 12; // the balcony, and its stairs behind the booth walls
+  for (const [xa, xb, za, zb] of [[x0, x1, 1.6, bz], [-S0, S0, 0, 1.6], [x0, -S1, 0, 1.6], [S1, x1, 0, 1.6]]) b.slab("carpet", "#8f4a32", xa, za, xb, zb, top, 0.5, "#e9dec8");
+  b.box("wood", "#d8ad74", 0, by - 0.1, bz, b.W, 1.6, 0.24);
+  for (const s of [-1, 1]) {
+    b.stairs(s < 0 ? -S1 : S0, s < 0 ? -S0 : S1, 0.12, 1.5, 0, top, s < 0 ? 3 : 2, "carpet", "#a05a3e", "");
+    b.rail(s * S0, 1.55, s * S1, 1.55, top, "bars", "#3c2a20");
+    b.light(s * 9, 1, 5, 0.3, false, 3);
+    b.sign(s < 0 ? "← Balcony" : "Balcony →", "", "#ffffff", "#4a2c1c", s * 4.4, 2.2, 0.03, 1.4, 0);
+  }
+  for (let i = 0; i < 4; i++) {
+    // balcony rows step down to the front; the side aisles stay level
+    const z = 2.6 + i * 1.05, y = top + (3 - i) * 0.3;
+    if (i < 3) b.box("carpet", "#7d4029", 0, top, (1.9 + z + 0.5) / 2, 22.4, y - top, z + 0.5 - 1.9);
+    b.row(-11, -0.7, z, 0, y, "#3f5a6c", 0.58, 2);
+    b.row(0.7, 11, z, 0, y, "#3f5a6c", 0.58, 2);
+  }
+  b.npc(4.2, 5.75, 0, student(b), true, top, ["Best seats for a movie. Nobody comes up here.", "I can see everyone who's asleep."]);
   for (let x = -9; x <= 9; x += 3) {
     b.ball("light", "#ffdca0", x, by - 0.05, bz - 0.8, 0.18, 0.07);
     b.light(x, bz - 1, 4, 0.34, false, by);
   }
   // the booth wall at the back
-  b.box("slat", "#8a4323", x0 + 3.6, 0, 1.6, 7, by, 0.2);
-  b.box("slat", "#8a4323", x1 - 3.6, 0, 1.6, 7, by, 0.2);
+  b.box("slat", "#8a4323", x0 + 3.7, 0, 1.6, 7.4, by, 0.2);
+  b.box("slat", "#8a4323", x1 - 3.7, 0, 1.6, 7.4, by, 0.2);
+  // the projection booth up behind the balcony
+  b.box("slat", "#8a4323", 0, top, 0.8, S0 * 2, 2.8, 1.6);
+  for (const x of [-2, 2]) b.rectV("light", "#cfe0ff", x, top + 1.9, 1.62, 0.5, 0.35, 0);
+  b.rail(-11.2, 1.96, 11.2, 1.96, top + 0.9, "wall", "#8a4323", 0.8);
   b.sign("Strosacker Auditorium", "", "#ffffff", "#4a2c1c", x1 - 4.6, 1.9, 1.7, 2.8, 0);
   // pendant cans and downlights
   for (const [x, z] of [[-8, 10], [-3, 11.4], [3, 11.4], [8, 10], [-6, 15], [6, 15]]) {
@@ -231,7 +255,7 @@ function strosacker(b: Builder) {
   for (const s of [-1, 1]) {
     const a: V3 = [s * x1, 0.9, sz], e: V3 = [s * 5.6, 0.9, d - 0.1];
     b.m("slat", "#8f4522").quadOut(a, e, [e[0], H, e[2]], [a[0], H, a[2]], -s, 0, -0.4, [0, 0, 9, 0, 9, 7, 0, 7]);
-    b.collide(s * 8.4, s * x1, 0.9, 4, sz + 2, d);
+    b.collide(Math.min(s * 8.4, s * x1), Math.max(s * 8.4, s * x1), 0.9, H, sz + 2, d);
     b.box("metal", "#202326", s * 5.4, 3.4, d - 0.4, 0.4, 1.1, 0.3, false);
   }
   b.m("plaster", "#f4ead6").quadOut([x0, H - 0.02, sz - 4], [x1, H - 0.02, sz - 4], [x1 - 6, H - 1.1, d], [x0 + 6, H - 1.1, d], 0, -1, 0);
@@ -279,6 +303,10 @@ function schmitt(b: Builder) {
     b.row(d / 2 + 1.3, d - 0.8, x + 0.1, 3, y, "#1f4a50", 0.58, 2);
     if (b.r() < 0.6) b.npc(x - 0.25, 4.3 + Math.floor(b.r() * 8) * 0.58, 3, student(b), true, y, ["Is this seat taken?", "Did you do the reading?", "It's only week three."]);
   }
+  for (let i = 3; i < n; i++) b.rail(sx + i * w - 0.5, 3.2, i < n - 1 ? sx + i * w + 0.5 : x1, 3.2, Math.round(i * 0.2 * 100) / 100, "bars", "#3a3d40", 0.95);
+  b.late.push(() => {
+    if (!b.doorNear(1.6, x1, 3, 1.6)) b.woodDoor(1.6, x1, 3, 1.1, 2.2, 0, "Locked. It goes up to the projection booth.");
+  });
   // the side of the raked floor, brick
   for (let i = 1; i < n; i++) b.rectV("brick", "#b98f74", sx + i * w, 0, 3.2 - 0.005, w, i * 0.2, 1);
   for (let x = -6; x < x1; x += 3.6) for (const z of [4, 9, 14, 19]) {
@@ -325,7 +353,8 @@ function rockefeller(b: Builder) {
         b.collide(a, e, 0, y, L + 0.1, z + 0.6);
         b.rectV("plaster", "#8a6a44", (L + z) / 2 + 0.3, 0, s < 0 ? -1.295 : 1.295, z + 0.6 - L, y, s < 0 ? 2 : 3);
       }
-      b.row(s < 0 ? x0 + 1.4 : 1.6, s < 0 ? -1.6 : x1 - 1.4, z, 0, y, "#5d6468", 0.58, 2);
+      if (y > 0.6) b.rail(s * 1.36, i === n - 1 ? L + 0.1 : z - 0.575, s * 1.36, z + 0.575, y, "bars", "#4a3626", 0.95);
+      b.row(s < 0 ? x0 + 1.4 : 1.75, s < 0 ? -1.75 : x1 - 1.4, z, 0, y, "#5d6468", 0.58, 2);
     }
     if (b.r() < 0.5) b.npc((b.r() < 0.5 ? -1 : 1) * (2.2 + Math.floor(b.r() * 6) * 0.58), z + 0.3, 0, student(b), true, y, ["Physics 121 at 9 AM. Why.", "Einstein's whole thing started with an experiment right here.", "Can I borrow a pencil?"]);
   }

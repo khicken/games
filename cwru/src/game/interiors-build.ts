@@ -538,7 +538,8 @@ function gym(b: Builder, name: string) {
   }
   // bleachers along the back
   for (let i = 0; i < 5; i++) {
-    const z = d - 1 - i * 0.9, y = (4 - i) * 0.4;
+    const z = d - 0.45 - i * 0.9, y = (4 - i) * 0.4;
+    if (i < 2) for (const x of [x0 + 2, x1 - 2]) b.rail(x, z - 0.45, x, z + 0.45, y + 0.4, "bars", "#2d3136", 0.9);
     b.box("wood", "#b08a5a", b.cx, 0, z, b.W - 4, y + 0.4, 0.9);
     for (let x = x0 + 3; x < x1 - 3; x += 1.5) b.stations.push({ kind: "sit", x, z: z - 0.55, y, r: 0.7, label: "Sit", yaw: 0 });
   }
@@ -565,10 +566,12 @@ function academic(b: Builder, name: string) {
   if (d - lob < 5) return;
   // corridor down the middle (or along one side when narrow)
   const narrow = b.W < 13;
-  const ca = narrow ? x0 + 1 : -1.4, cb = narrow ? x0 + 3.6 : 1.4;
+  let ca = narrow ? x0 : -1.4, cb = narrow ? x0 + 2.6 : 1.4;
+  if (ca - x0 < 4) ca = x0; // too thin for a room: the corridor has it
+  if (x1 - cb < 4) cb = x1;
   const rooms: [number, number][] = [];
-  if (!narrow) rooms.push([x0, ca]);
-  rooms.push([cb, x1]);
+  if (ca > x0) rooms.push([x0, ca]);
+  if (cb < x1) rooms.push([cb, x1]);
   b.partX(lob, x0, x1, [[(ca + cb) / 2, cb - ca]]);
   // lobby face of that partition: wayfinding sign, a TV with a bench, a notice board
   const fz = lob - 0.12;
@@ -578,7 +581,7 @@ function academic(b: Builder, name: string) {
     b.panel(3, mR, 1.35, fz, 1.8, 1.05, 1, "#222");
     if (lob >= 6.4) b.box("furn", "#5a4636", mR, 0, lob - 0.75, 1.8, 0.45, 0.5); // clear of the sofa
   }
-  if (!narrow && ca - x0 > 3) b.panel(14, (x0 + ca) / 2, 1.1, fz, 2, 1.4, 1, "#555");
+  if (ca - x0 > 3) b.panel(14, (x0 + ca) / 2, 1.1, fz, 2, 1.4, 1, "#555");
   // big generic buildings get a lecture room at the back
   let back = d;
   if (b.W >= 24 && d - lob >= 22) {
@@ -592,13 +595,13 @@ function academic(b: Builder, name: string) {
       b.collide(x0 + 1.2, x1 - 1.2, y, y + 0.45, z - 0.25, z + 0.25);
       b.box("wood", "#a07a52", b.cx, y, z - 0.42, b.W - 3, 0.75, 0.3, false);
     }
-    b.rectV("panel", "#ffffff", b.cx, 1.0, back + 0.13, 4.6, 2.6, 0, panelUV(2));
+    b.rectV("panel", "#ffffff", (ca + cb) / 2 + (x1 > -x0 ? 3.9 : -3.9), 1.0, back + 0.13, 4.6, 2.6, 0, panelUV(2)); // beside the way in
   }
   const kinds = ["classroom", "lab", "lounge", "office", "classroom", "lab"];
   let ki = Math.floor(b.r() * 3);
   let num = 101 + Math.floor(b.r() * 3) * 100;
   for (const [ra, rb] of rooms) {
-    const side = ra < 0 ? -1 : 1; // which wall of the room faces the corridor
+    const side = rb <= ca ? -1 : 1; // the room is right (-1) or left of the corridor
     const wallX = side < 0 ? rb : ra;
     const len = back - lob;
     const n = Math.max(1, Math.round(len / 7));
@@ -641,6 +644,8 @@ function academic(b: Builder, name: string) {
     }
     b.partZ(wallX, lob, back, doors);
   }
+  if (back === d) b.corridorEnd((ca + cb) / 2, d, 1, cb - ca);
+  for (const [x, dir] of [[ca, 2], [cb, 3]] as const) if (x === (dir === 2 ? x0 : x1)) b.late.push(() => { if (!b.doorNear((lob + back) / 2, x, dir, (back - lob) / 2)) b.windows(lob + 1, back - 1, x, dir, 1, 1.9, 1.4, 4.5); });
 }
 
 /** Build the interior of building b (rect from fitRect) in its local frame. */
@@ -672,6 +677,7 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
       } else academic(B, name);
   }
   B.otherExits(outDoors);
+  B.finishWalls();
   const group = B.finish();
   const SUB: Record<Theme, string> = {
     library: "Library", student: "Student center", concert: "Concert hall", gallery: "Gallery", lecture: "Lecture hall", chapel: "Chapel",
@@ -679,6 +685,8 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
   };
   return {
     group,
+    marks: B.marks,
+    own: !!plan,
     boxes: B.boxes,
     stations: B.stations,
     npcs: B.npcs,

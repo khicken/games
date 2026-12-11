@@ -17,7 +17,10 @@ import { frontPorch, history, instituteOfMusic } from "./north2-museum";
 import { greyHouse, tanHouse } from "./north2-dorms";
 import { clark, guilford, harkness, haydn, matherHouse, memorial } from "./north2-mather";
 
+import { den } from "./north2-den";
+
 export const NORTH2: Record<string, ((k: Kit, b: Building) => void) | undefined> = {
+  w108349142: den,
   w108358309: thwing,
   w409566395: covenant,
   r13244243: tinkham,

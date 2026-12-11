@@ -9,6 +9,8 @@ import { foliage, overYear, seasonAt } from "./season";
 import { asphaltTexture, brickPathTexture, dirtTexture, grassTexture, noiseTexture, plazaTexture, snowTexture } from "./textures";
 import { ringArea, type Terrain } from "./world-geom";
 import { SUBURB_GLSL } from "./world-horizon";
+import { CAMPUS } from "./data/campus";
+import { SPORT_GROUND } from "./sports-data";
 
 // Surface ids in the CPU map (also the splat channel order).
 export const SURF = { grass: 0, plaza: 1, parking: 2, dirt: 3, track: 4, turf: 5, brick: 6, water: 7 } as const;
@@ -33,7 +35,8 @@ function areaSurface(a: Area): number {
       return SURF.dirt;
     case "sports": {
       const n = (a.name || "").toLowerCase();
-      return /track/.test(n) ? SURF.track : /court|tennis|basketball/.test(n) ? SURF.parking : SURF.turf;
+      // real grass, unless SPORT_GROUND paints something else on top
+      return /disanto/.test(n) ? SURF.turf : /track/.test(n) ? SURF.track : SURF.grass;
     }
     case "water":
       return SURF.water;
@@ -122,6 +125,10 @@ export function* createGround(data: CampusData, terrain: Terrain, quality: strin
     gA.fill("evenodd");
     trace(gB, a);
     gB.fill("evenodd");
+  }
+  if (data === CAMPUS) for (const { k, poly } of SPORT_GROUND) {
+    [gA.fillStyle, gB.fillStyle] = COL[SURF[k]];
+    for (const g of [gA, gB]) trace(g, { poly, kind: "sports" }), g.fill("evenodd");
   }
   yield;
   {
@@ -251,7 +258,12 @@ ${SUBURB_GLSL}
   gr *= mix(vec3(0.9, 0.96, 0.86), vec3(1.07, 1.05, 0.9), smoothstep(0.3, 0.72, macro));
   gr = mix(gr, gr * vec3(1.06, 1.03, 0.82), smoothstep(0.62, 0.88, macro2) * 0.3);
   gr *= uSeason.rgb;
+  // thin, worn and dormant patches a few metres across: the lawn's straw shows through
+  float worn = smoothstep(0.5, 0.78, texture2D(tNoise, vGW.xz / 37.0 + 0.71).r * 0.65 + texture2D(tNoise, vGW.xz / 7.3).r * 0.35);
+  gr = mix(gr, dot(gr, vec3(0.4, 0.5, 0.1)) * vec3(1.22, 1.0, 0.56), worn * 0.4);
   vec3 col = gr;
+  // paving weathers in patches too: stains, wear, repairs
+  float stain = 0.8 + 0.4 * mix(macro2, texture2D(tNoise, vGW.xz / 5.7 + 0.13).r, 0.45);
   float farCover = 0.0;
 #ifdef FAR_FIELD
   // Cleveland Heights from afar: a city of trees. Streets, house lots and yards follow the same warped grid as the
@@ -303,15 +315,19 @@ ${SUBURB_GLSL}
   col = mix(gr, fcol, seam);
   farCover = cover * seam;
 #endif
-  col = mix(col, texture2D(tPlaza, vGW.xz / 4.0).rgb, sa.r);
-  col = mix(col, texture2D(tAsphalt, vGW.xz / 6.0).rgb * 0.95, sa.g);
+  col = mix(col, texture2D(tPlaza, vGW.xz / 4.0).rgb * stain, sa.r);
+  col = mix(col, texture2D(tAsphalt, vGW.xz / 6.0).rgb * 0.95 * stain, sa.g);
   // under trees / planting beds: deeper, cooler grass with a little leaf litter or mulch, never bare mud
   vec3 shadeGr = gr * vec3(0.92, 0.94, 0.86);
   vec3 litter = texture2D(tDirt, vGW.xz / 4.0).rgb;
   float lit = uSeason.a * smoothstep(0.45, 0.75, texture2D(tNoise, vGW.xz / 3.0).r);
   col = mix(col, mix(shadeGr, litter, lit), sa.b);
-  col = mix(col, vec3(0.62, 0.27, 0.20) * (0.85 + 0.3 * macro2), sb.r);
-  col = mix(col, vec3(0.26, 0.45, 0.22) * (0.9 + 0.2 * macro), sb.g);
+  // running track (brick-red rubber) and synthetic turf: colours off the county's 2026 aerial, with a fine grain
+  if (sb.r + sb.g > 0.0) {
+    float grain = texture2D(tNoise, vGW.xz / 0.9).r * 0.5 + texture2D(tNoise, vGW.xz / 5.3 + 0.2).r * 0.5;
+    col = mix(col, vec3(0.255, 0.075, 0.042) * (0.7 + 0.35 * grain + 0.25 * macro2), sb.r);
+    col = mix(col, vec3(0.05, 0.142, 0.056) * (0.65 + 0.45 * grain + 0.25 * macro), sb.g);
+  }
   vec3 bk = texture2D(tBrick, vGW.xz / 2.0).rgb;
   col = mix(col, mix(vec3(dot(bk, vec3(0.3, 0.59, 0.11))), bk, 0.72) * 1.05, sb.b);
   float paved = clamp(sa.r + sa.g + sb.b, 0.0, 1.0);

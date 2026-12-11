@@ -1,6 +1,7 @@
 // Who people are when you look at them: what they are doing right now (from what they are really doing in the game),
 // and one thing they love about campus. Names only float over heads; this is for the card (person-card.ts).
 
+import { CLUBS } from "./club-list";
 import type { Zone } from "./contracts";
 import type { Npc } from "./life-npcs";
 import { FIRST_NAMES, TIPS } from "./life-dialogue";
@@ -70,7 +71,7 @@ export function doing(n: Npc, list: readonly Npc[], hours: number): string {
     case "frisbee":
       return friend ? `Playing frisbee with ${friend}` : "Playing frisbee";
     case "club":
-      return `Wants you in ${n.meta}`;
+      return CLUBS.find((c) => c.id === n.meta)?.who ?? "";
     case "barista":
       return "Makes your coffee, gets your name wrong";
     case "ol":

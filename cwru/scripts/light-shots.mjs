@@ -1,6 +1,7 @@
 // Lighting check: fixed cameras x hours x weather, with luminance statistics of every shot (no HUD).
 // usage: node scripts/light-shots.mjs [baseUrl] [outDir] [tag] [spots] [times] [quality]
-//   times: hour[weather letter c/o/r/s][*] e.g. 22,5,13o,22s ; spots: see SPOTS plus in:<building id or name part>
+//   times: hour[weather letter c/o/r/s][*] e.g. 22,5,13o,22s ; spots: see SPOTS, plus in:<building id or name part>,
+//   d:<building name part>[@metres] (eye height in front of its main door) and p:<x>/<z>/<compass heading>[/<look down, deg>]
 // Prints, over the whole picture and over its lower part (ground, walls, people): median, 5th percentile,
 // % of pixels darker than 12/255, % clipped (> 250). URL overrides ?t= and ?w= are checked once against the HUD clock.
 // Targets for a clear night: lower-part median 45-75, under 10% below 12, under 1% clipped.
@@ -74,6 +75,16 @@ const stats = async (buf) =>
 const fmt = (s) => `med ${s.med} p5 ${s.p5} p95 ${s.p95} <12 ${s.dark}% >250 ${s.clip}% r/b ${s.rb}`;
 for (const name of (ONLY || Object.keys(SPOTS).join(",")).split(",")) {
   const inn = name.startsWith("in:");
+  if (name.startsWith("d:")) {
+    const [n, dist = "16"] = name.slice(2).split("@");
+    const d = await page.evaluate((n) => { const g = window.__cwru, all = g.interiors.doors(); const d = all.find((d) => d.name && d.name.toLowerCase().includes(n)); return d ? { x: d.x, z: d.z, nx: d.nx, nz: d.nz } : all.map((d) => d.name).filter((v, i, a) => v && a.indexOf(v) === i).join("|"); }, n.toLowerCase());
+    if (typeof d === "string") { console.log("no door", n, d); continue; }
+    const D = +dist, sx = -d.nz, sz = d.nx;
+    SPOTS[name] = { eye: [d.x + d.nx * D + sx * D * 0.45, 1.7, d.z + d.nz * D + sz * D * 0.45], at: [d.x, 3.4, d.z] };
+  } else if (name.startsWith("p:")) {
+    const [x, z, h, dn = 4] = name.slice(2).split("/").map(Number), a = (h * Math.PI) / 180;
+    SPOTS[name] = { eye: [x, 1.7, z], at: [x + Math.sin(a) * 10, 1.7 - 10 * Math.tan((dn * Math.PI) / 180), z - Math.cos(a) * 10] };
+  }
   if (inn) {
     const ok = await page.evaluate(async (n) => {
       const g = window.__cwru;
@@ -95,7 +106,7 @@ for (const name of (ONLY || Object.keys(SPOTS).join(",")).split(",")) {
         if (c) { g.player.teleport(s.eye[0], s.eye[2], 0); window.__last = s.eye.join(); }
         const wl = g.world.waterAt ? g.world.waterAt(s.eye[0], s.eye[2]) : NaN;
         const ey = Math.max(g.world.heightAt(s.eye[0], s.eye[2]), Number.isNaN(wl) ? -1e9 : wl) + s.eye[1];
-        R.__shot = { e: [s.eye[0], ey, s.eye[2]], a: [s.at[0], g.world.heightAt(s.at[0], s.at[2]) + s.at[1], s.at[2]], me: s.me };
+        R.__shot = { e: [s.eye[0], ey, s.eye[2]], a: [s.at[0], (s.eye[1] === 1.7 && s.at[1] < 1.7 ? g.world.heightAt(s.eye[0], s.eye[2]) : g.world.heightAt(s.at[0], s.at[2])) + s.at[1], s.at[2]], me: s.me };
       }
       await new Promise((r) => setTimeout(r, w === "clear" ? 2600 : 5000));
     }, { s: SPOTS[name], h: t.h, w: t.w, inn });

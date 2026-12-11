@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { CampusData, Collider, Quality, World, Zone } from "./contracts";
 import { CAMPUS, CAMPUS_EXTRA, type CampusExtra } from "./data/campus";
 import { TREES } from "./data/trees";
+import { SPORT_STANDS } from "./sports-data";
 import { ENV } from "./render-env";
 import { QUALITY } from "./render";
 import { createGround, SURF } from "./world-ground";
@@ -52,7 +53,10 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   const group = new THREE.Group();
   group.name = "world";
   resetHedges();
-  if (data === CAMPUS) data.trees = TREES; // the surveyed trees (scripts/build-trees.mjs), not campus.ts's
+  if (data === CAMPUS) {
+    data.trees = TREES; // the surveyed trees (scripts/build-trees.mjs), not campus.ts's
+    data.buildings = data.buildings.filter((b) => !SPORT_STANDS.has(b.id)); // bleachers, dugouts: details-sports.ts
+  }
   // The data grid is 5 m: mesh it 1:1 (10 m on low), the same triangle counts as the old 10 m grid at 2x / 1x.
   const terrain = createTerrain(data, data.terrain.step <= 5 ? (quality === "low" ? 0.5 : 1) : quality === "low" ? 1 : 2);
   const extra: WorldDataExtra = data === CAMPUS ? CAMPUS_EXTRA : synthExtra(data);

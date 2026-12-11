@@ -8,7 +8,24 @@ live in `data/doors.ts`. Newest buildings: `cwru-newest.md`.
 "3D" below means Google Earth web at the building's own position:
 `https://earth.google.com/web/@LAT,LON,...` with LAT = 41.50402 - z/111063.63, LON = -81.60813 + x/83490.97.
 
+## What works
+- Google Earth 3D from four sides at the building's own spot, then one street photo of the front. Roof shape and wall colour
+  carry the likeness.
+- Comparing at eye height (2 m) by day and at night: `scripts/building-shots.mjs` with a SPOTS_FILE.
+- doors-test after any lobby glass; trees-built, build-trees and tree-audit after a model grows past its outline.
+
+## What failed
+- Map outlines that bulge round porticos put a wall in front of the real doors (Art Museum). Leave the bulge out.
+- `colBox` is hollow when turned and taller than 3.5 m: people fall through a landing made of it.
+- Doors or panels drawn on blank walls: people try to walk in. Only draw a door where `doors.ts` has one.
+
 ## Built by hand
+
+### The Den by Denny's (w108349142), 11419 Bellflower
+- The old Silver Spartan Diner: chrome dining car, red neon line, sunburst panels over the windows, taller porch with bulb
+  letters DEN on a white board, white double doors. Photos: universitycircle.org listing. Open in fall 2026: Mon to Wed
+  4 pm to midnight, Thu to Sun 4 pm to 2 am (case.edu/dining hours sheet, 8 August 2026). Code: `north2-den.ts`.
+  Guess: the back wall, the two pink posters' positions.
 
 ### Thwing Center (w108358309) and Hitchcock House
 - Two older red-brick clubhouses with a glass atrium between them, not one roof. South-east part: striped red brick and
@@ -117,10 +134,6 @@ OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level f
   the railway side, two black banners on the south end ("Richey Mixon Building", "Sears think[box]"). Photo.
   The exact panel pattern is made up.
 
-Checks: all 37 of the glass walls that the door test used to flag (Uptown, Art Museum, Natural History, Gund) were
-walked up to: plain glass, no handle or mat except at working doors. A real drawn door that leads nowhere is on the
-Celeste building at (294,-130), which is on the south side's list.
-
 ## What is still wrong
 - The old slate, garage and house roofs north of Hessler and in the Village are general models.
 - Maltz Performing Arts Center (about -980,-856) is outside the map.
@@ -130,8 +143,3 @@ Celeste building at (294,-130), which is on the south side's list.
 All north-side buildings share the campus's merged meshes, so they add no draw calls. The one expensive thing near
 Severance was the lagoon's mirror redrawing the whole campus from up to 150 m away: now 90 m, and it leaves out small
 detail (430 to about 290 draw calls at Severance; 389 at the lagoon's own edge).
-
-## Art Museum south doors (fixed in the last round)
-The map outline bulges round the south portico, so a wall stood in front of the bronze doors, and the landing's solid
-boxes were hollow in the middle (`colBox` skips the inside of turned boxes taller than 3.5 m) so people fell through.
-Now the bulge is left out, three pairs of bronze doors show behind the columns, and the walk up the steps works.

@@ -1,14 +1,40 @@
-# CWRU Simulator: people, E to interact, jab
+# CWRU Simulator: start point, club fair, people, E to interact, jab
 
-Updated 2026-12-10. Code: `cwru/src/game/{interact,people-lines,person-card,life-dialogue,life-npcs,life}.ts`, wiring in `game.ts`.
+Updated 2026-12-11. Code: `cwru/src/game/{club-list,club-fair,club-props,interact,people-lines,person-card,life-dialogue,life-npcs,life-quests,life}.ts`, wiring in `game.ts`.
 
-## How it works now
-- **E is one thing at a time.** Each system offers what E would do (door, person, ride, bench, squirrel, dash pad) with a place; `interact.ts` scores distance x how far off your view x a bias, lowest wins. The winner alone gets the key and the prompt. A ride you just got off has bias 1.8 until you step away, so it does not steal E from a door. New things for E: `ix.offer(...)` in game.ts, never read `input.interact` directly.
-- **Calling a ride:** hold E (pad: hold X, touch: Ride button) outdoors with nothing in front. A two-way pick (bike / skateboard) opens after 0.3 s; left / right changes it, letting go calls it. B and K are gone. Why: nobody guessed B or K, and E with nothing in front did nothing.
-- **Names only over heads.** Look at someone (crosshair, free mouse, or nearest in front on touch) and one card opens beside them: name + what they are really doing. Talk and it adds their favorite spot. A wall hides it. Plain DOM, no React.
-- Walkers now pick a destination that makes sense for the hour and within about 600 m, really walk toward it, and the card says so (`goingTo` in people-lines.ts).
-- Remote players: name + what they are doing; E waves.
-- **Jab:** the slide was a full-body planted boxing pose over a body still moving at 55% speed. Now the legs come from walking / running / falling and only the upper body punches, at 85% speed.
+## What works
+- **A crowd for one draw call:** pose a real avatar, bake its skinned vertices into one mesh, and show the live avatar only within 8 m (its baked twin's indices fold to one point). 24 booths and 40 students are four meshes; views of the fair are 229 to 344 draws.
+- **One merged vertex-colored mesh plus one sign sheet** for all tents, tables, props and signs. Adding a club is one line in `club-list.ts`.
+- **E as one scored pick:** every system offers (what, where), distance x angle x bias, lowest wins. No system reads `input.interact`.
+- **Moving the start point:** change the spawn line in `build-campus.mjs`, then everything that used `world.data.spawn` for "Case Quad" (Dash pad, racks' keep-out, Spartie, quests' order).
+- **Jab:** legs from walking or running, only the upper body punches, 85% speed (act-test measures it).
+
+## What failed
+- Five separate club tables plus five full avatars cost about 35 draws; that way 24 booths would not fit under 400.
+- Fair centred at x -118: it sat on the field's floodlight at (-136,-454) and off the painted lines. The marked field's middle is (-104,-447); lay things out from that.
+- Racks snap to the flattest spot: with the spawn gone from Case Quad one moved to the middle of the lawn (0,12). `life-racks.ts` now keeps 14 m off both.
+- Jab as a full-body planted pose: it slid. B and K keys for riding: nobody guessed them.
+
+## Start point and club fair
+- Players arrive at (-104,-434) on **Freiberger Field**, yaw 0 (north: the fair, then Tink), spread 13 x 5 m; Priya is 5 m ahead. North side of the field at 1 PM in winter is past KSL's shadow (edge about z -437).
+- CWRU really holds its fall **Student Activities Fair** on Freiberger Field, Tink as the rain plan (Aug 23, 2026): case.edu/orientation 2026 Discover Week schedule (PDF); case.edu/news/meet-individuals-behind-cwrus-student-organizations (Aug 21, 2026). The banner says so.
+- Rows at z -447 (facing players), -452.6 (facing Tink), -464.8 (facing the 9 m aisle), x -121 to -87, 8 m down the middle. Room for a fourth row: none to the north (walk at about z -474); put it east or west.
+- Save ids are `club:<id>`; the first six names never change. Quest order is near to far from the field; new quest `fair` ("Join a club") is second.
+- The Spartan Dash still starts on Case Quad (0,12).
+
+Clubs, all current in 2026 and none on CWRU's inactive list (case.edu/studentlife/services/campusgroups/inactive-student-groups; Boxing Club is, so it is out):
+| Clubs | Source |
+|---|---|
+| Motorsports (Baja win), Dhamakapella (eight releases), Big Games (Humans vs. Zombies), Crew (Dad Vail bronze, 20 h a week), Club Swim, Footlighters, Players' Theatre Group, African Student Association, Undergraduate Research Society, STUDIO300 | case.edu/news article above (Aug 21, 2026) |
+| Rocket Team, CWRUbotix, HackCWRU, cyberCWRU, Steel Bridge, Amateur Radio W8EDU, Society of Women Engineers | case.edu/engineering/student-life/student-groups |
+| Food Recovery Network | case.edu/sustainability clubs page |
+| The Observer (since 1969), Mahjong Club (Dec 4, 2026 story) | observer.case.edu |
+| Film Society, Hacker Society, Salsa Club, A Cappella | in the game already, or found by search (medium) |
+
+## How the rest works
+- **Calling a ride:** hold E (pad: hold X, touch: Ride button) outdoors with nothing in front; pick bike or skateboard, let go.
+- **Names only over heads.** Look at someone and one card opens: name + what they are really doing. Talk adds their favorite spot.
+- Walkers pick a destination that makes sense for the hour, within about 600 m, and the card says so (`goingTo`).
 
 ## Facts used in what people say
 High = official page read or returned by search; medium = one secondary source.
@@ -37,4 +63,4 @@ Yost Hall (torn down for ISEB), "KSL Starbucks", Melt at Tink, SAGES, "Spartan R
 First-years live on the north side, second-years on the south (case.edu/housing first-year buildings).
 
 ## Guesses
-Goose and squirrel jokes, "Strosacker is cold", which hours people go where.
+Goose and squirrel jokes, "Strosacker is cold", which hours people go where. Booth colors, props and what students say (the facts in them are sourced). The fair never closes; the real one is one afternoon.
