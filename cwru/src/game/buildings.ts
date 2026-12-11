@@ -19,6 +19,7 @@ import { QUAD_HALLS } from "./landmarks-quad-list";
 import { finishQuadGlass } from "./landmarks-quad-kit";
 import { buildingDoors, drawnDoors, landmarkDoors, settleDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
+import { FAIR_LAMPS } from "./club-list";
 import { addLampLight, bakeLampMap } from "./render-lamps";
 
 export type { Buildings };
@@ -497,6 +498,7 @@ const FLOODLIT: Partial<Record<LandmarkId, number>> = { severance: 2.6, cma: 2.2
 
 function* bakeNightLight(kit: Kit, world: World): Generator<void, void, void> {
   for (const l of kit.lights) addLampLight({ x: l.x, z: l.z, ch: 0, e: 3, h: 3, r: 8 + l.r });
+  for (const l of FAIR_LAMPS) addLampLight({ ...l, ch: 0, h: 3.2 });
   for (const b of world.data.buildings) {
     const flood = (b.landmark && FLOODLIT[b.landmark]) || 0;
     const n = b.poly.length;
