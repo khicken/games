@@ -6,8 +6,9 @@
 // coarser with distance from the map edge so the fog swallows the far end.
 
 import * as THREE from "three";
-import type { Quality } from "./contracts";
-import { addSnow, currentSeason, ENV, type Season } from "./render-env";
+import type { Quality, TreeSpecies } from "./contracts";
+import { addSnow, ENV } from "./render-env";
+import { foliage, seasonAt } from "./season";
 import type { FarField } from "./world-ground";
 import { rng, type Terrain } from "./world-geom";
 
@@ -124,13 +125,9 @@ const BUDGET: Record<Quality, { trees: number; houses: number; houseD: number; t
   ultra: { trees: 4900, houses: 1500, houseD: 400, treeD: 3400, sky: true },
 };
 
-// Clump colours (sRGB), per season: [colour, weight]
-const CLUMP_PAL: Record<Season, [number, number][]> = {
-  summer: [[0x2f6224, 3], [0x3a7028, 3], [0x2a5420, 3], [0x4a7a2c, 2], [0x24461f, 2], [0x56783a, 1]],
-  spring: [[0x4a8030, 3], [0x5f9a3a, 2], [0x3e6a28, 3], [0x76a446, 1], [0xc890a8, 0.5]],
-  fall: [[0xc4622a, 3], [0xb8402a, 2], [0xc89a28, 3], [0x9a8a32, 2], [0x5a7a2c, 2], [0xd07a30, 2]],
-  winter: [[0x7a6e66, 5], [0x857870, 4], [0x6e645e, 3], [0x8e8076, 2]], // bare twig haze: warm brown-grey
-};
+// What grows out there (season.ts colours each for today's date), and the warm brown-grey haze of bare twigs.
+const FAR_MIX: TreeSpecies[] = ["oak", "maple", "norway", "oak", "linden", "maple", "norway", "honeylocust", "oak", "elm", "plane", "crabapple"];
+const TWIG = [0x7a6e66, 0x857870, 0x6e645e, 0x8e8076];
 const WALLS = [0xe8e2d4, 0xd9cdb0, 0xc9c3b8, 0xb8a27a, 0xe0d39a, 0x9a5a44, 0x8fa0a8, 0x8a9a74, 0xf0ece4, 0xa8846a];
 const ROOFS = [0x3a3a3e, 0x4a3e36, 0x5a3a2e, 0x2e3238, 0x6a625a, 0x46423e];
 
@@ -141,7 +138,7 @@ const ROOFS = [0x3a3a3e, 0x4a3e36, 0x5a3a2e, 0x2e3238, 0x6a625a, 0x46423e];
 export function createHorizon(terrain: Terrain, far: FarField | null, farAt: (x: number, z: number) => number, quality: Quality): Horizon {
   const group = new THREE.Group();
   group.name = "horizon";
-  const season = currentSeason();
+  const bare = seasonAt().bare, wintry = bare > 0.5;
   const B = BUDGET[quality];
   const r = rng(90210);
   const { minX, maxX, minZ, maxZ } = terrain;
@@ -270,14 +267,14 @@ export function createHorizon(terrain: Terrain, far: FarField | null, farAt: (x:
 
   // ---- Tree clumps --------------------------------------------------------------------------------
   const clumpGeo = clumpGeometry();
-  const clumpMat = addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.35 }), season === "winter" ? 0.2 : 0.8, "hzclump");
+  const clumpMat = addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.35 }), wintry ? 0.2 : 0.8, "hzclump");
   {
     const prev = clumpMat.onBeforeCompile;
     clumpMat.onBeforeCompile = (sh, rr) => {
       prev.call(clumpMat, sh, rr);
       // lumpy, per-instance silhouettes from one blob: push vertices in and out by an instance-seeded wobble
       // bare crowns are a see-through tangle of twigs: light them almost flat, like the near trees' twig haze
-      if (season === "winter")
+      if (wintry)
         sh.vertexShader = sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n  objectNormal = normalize(mix(objectNormal, vec3(0.0, 1.0, 0.0), 0.7));");
       sh.vertexShader = sh.vertexShader.replace(
         "#include <begin_vertex>",
@@ -295,15 +292,9 @@ export function createHorizon(terrain: Terrain, far: FarField | null, farAt: (x:
       );
     };
     const pk = clumpMat.customProgramCacheKey.bind(clumpMat);
-    clumpMat.customProgramCacheKey = () => pk() + "wob" + season;
+    clumpMat.customProgramCacheKey = () => pk() + "wob" + wintry;
   }
-  const pal = CLUMP_PAL[season];
-  const palW = pal.reduce((s, p) => s + p[1], 0);
-  const pick = (u: number) => {
-    let a = u * palW;
-    for (const [c, w] of pal) if ((a -= w) <= 0) return c;
-    return pal[0][0];
-  };
+  const _f = foliage("maple", 0.5), _hz = new THREE.Color();
   const clumps = new THREE.InstancedMesh(clumpGeo, clumpMat, Math.max(1, kept.length));
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
   let nT = 0;
@@ -311,16 +302,21 @@ export function createHorizon(terrain: Terrain, far: FarField | null, farAt: (x:
     const y = farAt(t.x, t.z);
     if (!Number.isFinite(y)) continue;
     const grow = Math.min(3.2, (1 + t.d / 420) ** 0.72);
-    const evergreen = season === "winter" && r() < 0.14;
+    const evergreen = r() < 0.12;
     // mature street and yard trees: 11-20 m tall, crowns 11-19 m across
-    const rad = (5.5 + r() * 4) * grow * (season === "winter" ? 0.92 : 1);
+    const rad = (5.5 + r() * 4) * grow * (1 - 0.08 * bare);
     const ht = (11 + r() * 9) * Math.min(1.9, grow ** 0.55) * (evergreen ? 1.1 : 1);
     _p.set(t.x, y - 0.4, t.z);
     _q.setFromAxisAngle(_y, r() * Math.PI * 2);
     _s.set(rad * (evergreen ? 0.55 : 1), ht, rad * (0.85 + r() * 0.3) * (evergreen ? 0.55 : 1));
     _m.compose(_p, _q, _s);
     clumps.setMatrixAt(nT, _m);
-    _c.setHex(evergreen ? 0x2c4a2c : pick(r()));
+    if (evergreen) _c.setHex(0x2c4a2c);
+    else {
+      // a street tree's own leaves today, over the brown-grey haze of its bare twigs
+      const u = r(), f = foliage(FAR_MIX[Math.floor(u * FAR_MIX.length)], r(), undefined, _f);
+      _c.copy(_hz.setHex(TWIG[Math.floor(u * 37) % TWIG.length])).lerp(_f.a.lerp(_f.b, 0.5).multiplyScalar(0.6), Math.min(1, f.density * 1.15));
+    }
     _c.multiplyScalar(0.82 + r() * 0.3);
     clumps.setColorAt(nT, _c);
     nT++;
