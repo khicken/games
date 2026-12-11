@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AnimState, Avatar, AvatarLook, Held, HairStyle, TopStyle, BottomStyle, HatStyle, World } from "./contracts";
 import { FIRST_NAMES, MAJORS } from "./life-dialogue";
+import { goingTo } from "./people-lines";
 import type { Proj } from "./life-throwables";
 
 export type NpcRole = "walk" | "sit" | "chat" | "phone" | "frisbee" | "club" | "barista" | "ol" | "perform" | "audience" | "spartie";
@@ -12,7 +13,7 @@ export type NpcRole = "walk" | "sit" | "chat" | "phone" | "frisbee" | "club" | "
 export interface NpcTag {
   key: string;
   pos: THREE.Vector3; // label anchor (above head)
-  name: string; // "Kevin · BME Major"
+  name: string; // just the name; the rest is on the card you get by looking (person-card.ts)
   bubble: string | null;
 }
 
@@ -20,8 +21,9 @@ export interface Npc {
   readonly idx: number;
   readonly key: string;
   name: string;
-  major: string;
-  label: string;
+  major: string; // picks what they talk about; never shown
+  seed: number; // stable while they are this person
+  going: string; // "Getting lunch at Tink" ("" = just out walking)
   readonly avatar: Avatar;
   readonly role: NpcRole;
   active: boolean;
@@ -274,8 +276,8 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
     }
     n.name = name;
     n.major = majors[Math.floor(Math.random() * majors.length)];
-    n.label = `${n.name} · ${n.major}`;
-    n.tag.name = n.label;
+    n.seed = Math.floor(Math.random() * 1e6);
+    n.tag.name = n.name;
     n.met = false;
     n.lineSeed = Math.floor(Math.random() * 1000);
   };
@@ -286,7 +288,7 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
     group.add(avatar.root);
     const idx = list.length;
     const n: Npc = {
-      idx, key: `npc-${idx}`, name: "", major: "", label: "", avatar, role, active: false, visible: false,
+      idx, key: `npc-${idx}`, name: "", major: "", seed: 0, going: "", avatar, role, active: false, visible: false,
       x: 0, y: 0, z: 0, yaw: 0, speed: 0, anim: "idle", baseAnim: "idle", held: "none", baseHeld: "none",
       a: 0, b: 0, prev: -1, goal: 0, off: 0, walkSpeed: 1.35, pause: 0,
       homeX: 0, homeZ: 0, homeYaw: 0, partner: -1,
@@ -303,8 +305,7 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
   const spartie = make("spartie", SPARTIE_LOOK);
   spartie.name = "Spartie";
   spartie.major = "Mascot";
-  spartie.label = "Spartie · Mascot";
-  spartie.tag.name = spartie.label;
+  spartie.tag.name = spartie.name;
   spartie.avatar.root.scale.setScalar(1.08);
   const helmet = buildHelmet(spartie.avatar.height - 0.13);
   spartie.avatar.root.add(helmet);
@@ -342,19 +343,31 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
     }
     return best;
   };
+  // Somewhere they would really go at this hour, not too far off, and say so on their card.
+  const zoneNode = new Map<string, number>();
+  let hour = 12;
   const pickGoal = (n: Npc) => {
     const zs = world.data.zones;
-    if (zs.length && Math.random() < 0.7) {
-      const z = zs[Math.floor(Math.random() * zs.length)];
-      // nearest node to the zone (sampled)
-      let bi = n.a, bd = Infinity;
-      for (let k = 0; k < 40; k++) {
-        const i = Math.floor(Math.random() * N);
-        const d = dist2(i, z.x, z.z);
-        if (d < bd) { bd = d; bi = i; }
+    n.going = "";
+    if (zs.length && Math.random() < 0.85) {
+      for (let k = 0; k < 14; k++) {
+        const z = zs[Math.floor(Math.random() * zs.length)];
+        const d = Math.hypot(z.x - n.x, z.z - n.z);
+        if (d < 60 || d > 620) continue;
+        const going = goingTo(z, hour, n.seed);
+        if (!going) continue;
+        let node = zoneNode.get(z.id);
+        if (node === undefined) {
+          node = 0;
+          for (let i = 1; i < N; i++) if (dist2(i, z.x, z.z) < dist2(node, z.x, z.z)) node = i;
+          zoneNode.set(z.id, node);
+        }
+        n.goal = node;
+        n.going = going;
+        return;
       }
-      n.goal = bi;
-    } else n.goal = Math.floor(Math.random() * N);
+    }
+    n.goal = Math.floor(Math.random() * N);
   };
   const spawnWalker = (n: Npc, node: number) => {
     n.a = node;
@@ -378,7 +391,7 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
     }
     let choice = -1;
     if (nb.length === 1) choice = nb[0];
-    else if (Math.random() < 0.72) {
+    else if (Math.random() < 0.82) {
       let bd = Infinity;
       for (const j of nb) {
         if (j === n.a) continue;
@@ -427,8 +440,7 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
       newIdentity(n);
       if (opts.name) n.name = opts.name;
       if (opts.major) n.major = opts.major;
-      n.label = `${n.name} · ${n.major}`;
-      n.tag.name = n.label;
+      n.tag.name = n.name;
       n.homeX = n.x = x;
       n.homeZ = n.z = z;
       n.homeYaw = n.yaw = yaw;
@@ -447,6 +459,7 @@ export function* createNpcs(group: THREE.Group, world: World, mkAvatar: (look: A
     say,
     faceTo,
     update(dt, px, pz, pyaw, hours) {
+      hour = hours;
       // ---- walker budget by schedule ----
       const min = (hours % 1) * 60;
       const classChange = hours >= 8 && hours < 18 && (min >= 48 || min < 4);
