@@ -1,0 +1,47 @@
+# How buildings are made, and how to add one
+
+## What works
+- **A row of data, not a file.** `building-specs.ts` holds one row per real building, keyed by footprint id; `building-from-spec.ts`
+  turns any row into geometry. A correct building is 5 to 10 lines. Start from a preset (`kind`) and say only what differs.
+- **Look from above first** (Google Earth 3D at the building's own spot) for shape and roof, then one street photo for the
+  front. Wall colour, window rhythm and roof shape are what people recognise; window counts are not.
+- **`node scripts/building-audit.mjs`** builds all 1,642 footprints in node in 4 seconds, no browser: broken numbers, floating
+  or buried walls, windows off a wall, footprints that drew nothing, triangle and mesh budgets. `--list` shows what is
+  still generic, `--heavy` the triangle hogs. Run it before every push.
+- **Merged meshes.** Push into `k.g.<material>` and a building costs no draw call. `k.extra` costs one each: avoid it.
+
+## What failed
+- Two kits with the same helpers under the same names (`win`, `wallAt`, `flat`) drifted apart. All helpers now live in
+  `building-kit.ts`; `north2-kit.ts` and `landmarks-quad-kit.ts` only re-export it. Add new helpers there.
+- Glass that stops at the floor line reads as a fake door in doors-test (dark panel, bottom within 1.4 m of the ground).
+  Run shop and lobby glass about 2.8 m below ground. `shopfront` does.
+- Bright chrome: a near-white colour blows out to flat white in the sun. Stay under about 75% for polished metal and
+  alternate dark and light strips; that is what reads as a mirror.
+- A `quad` facing the wrong way is invisible. Use `quadOut`/`triOut` with the outward direction.
+
+## Add a building
+```ts
+w108349147: { is: "Clarke Tower, 11-storey dorm", kind: "tower", year: 1968, src: "case.edu/housing", sure: "photo",
+  wall: "midcentury", col: "#e0c0a0", floors: 11, win: "slider", sign: { text: "Clarke Tower", on: "door" } },
+```
+Every field is described in the `Look` and `Spec` types at the top of `building-from-spec.ts`. The ones you will want:
+- `wall`/`col` material and tint, `upper` another material from a storey up, `base`, `belts`, `quoin`, `cornice`, `cope`.
+- `win`, `ground`, `top`: a window preset (`sash pair triple slider big ribbon curtain slot steel arch lancet hotel`) or
+  `{ as, every, w, h }`. `sides` changes one side: `{ on: "N", blank: true }`.
+- `shop`, `porch`, `bays`, `balconies`, `sign`, `dormers`, `chimneys`, `roof`, `units`, `penthouse`.
+- `parts` for wings and towers (else the heights measured by LiDAR are used). `print` for huge far buildings: windows
+  printed on the wall. `extra(c)` for one-off geometry.
+- `on` picks walls: `"door"`, `"front"`, `"back"`, a compass side, or a point `[x, z]` (nearest wall).
+It keeps windows on their wall, apart, above ground, clear of doors and not facing a neighbour by itself. Doors come from
+`data/doors.ts`; never place one in a row. No row: a named or unnamed building falls back by kind, age and size.
+A building too odd for a row (the Den, Gehry, museums) gets a function registered in `landmarks-north2.ts`.
+
+## Libraries looked at (npm, December 2026): none added
+Only three.js is used. Roofs and caps already go through earcut, which is inside three.
+
+| For | Looked at | Verdict |
+|---|---|---|
+| Hip roofs (straight skeleton) | straight-skeleton 3.0 (2.1 MB WASM), str8 0.5 (CGAL WASM), straight-skeleton-geojson 0.1 , skeletons 0.2 (2022) | Left. Of 906 pitched roofs, 767 are one ridge, 135 split into wings, and only 4 unnamed ones need more. Not worth 2 MB |
+| Polygon clipping and offset | clipper2-ts 3.0 (BSL, 1.6 MB), martinez 0.9 (MIT, 50 KB), polygon-clipping 0.15 (2023), polyclip-ts 0.16 | Left. Our `offset` and `wings` pass the audit on every footprint. If one ever fails, take martinez at build time |
+| Cutting solids | three-bvh-csg 0.0 | Left. Windows are drawn on walls, so nothing needs cutting; it also breaks merged meshes |
+| General geometry | @flatten-js/core 1.7 (1.4 MB) | Left. Too big for what we would use |

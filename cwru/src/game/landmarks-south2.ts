@@ -793,8 +793,10 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
 };
 
 /** Builds `b` if this file models it. */
+/** The hand-built model of a building south of Euclid, if it has one. */
+export const south2 = (b: Building) => SKINS[b.id] ?? SOUTH3[b.id] ?? littleItaly(b);
 export function buildSouth2(k: Kit, b: Building): boolean {
-  const f = SKINS[b.id] ?? SOUTH3[b.id] ?? littleItaly(b);
+  const f = south2(b);
   if (!f) return false;
   f(k, b);
   return true;

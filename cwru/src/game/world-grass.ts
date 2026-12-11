@@ -210,9 +210,11 @@ float gTerrain(vec2 p) {
       );
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vGrassCol;")
-      .replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb = vGrassCol;");
+      .replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb = vGrassCol;")
+      // both sides of a blade are lit from above like the lawn: flipping the back faces left half of them near black
+      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);");
   };
-  mat.customProgramCacheKey = () => "cwru-grass3";
+  mat.customProgramCacheKey = () => "cwru-grass4";
   mat.defines = { ...mat.defines, GRID: TILE, STRIDE: 1 };
 
   const R = (n * spacing) / 2;

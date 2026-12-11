@@ -39,6 +39,15 @@ export function softBeam<T extends THREE.MeshBasicMaterial>(mat: T): T {
   return mat;
 }
 
+/** GLSL: value noise for weathering (buildings, paths). */
+export const NOISE_GLSL = /* glsl */ `
+float facHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float facNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(facHash(i), facHash(i + vec2(1.0, 0.0)), f.x), mix(facHash(i + vec2(0.0, 1.0)), facHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`;
+
 /** GLSL snippet: snow factor for a world-space normal (call in fragment). Needs `uniform float uSnow;` */
 export const SNOW_GLSL = /* glsl */ `
 float snowAmount(vec3 wn, vec3 wp) {
