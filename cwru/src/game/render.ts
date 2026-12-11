@@ -275,14 +275,16 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       lightDir.copy(useMoon ? moonDir : sunDir);
       ENV.sunDir.value.copy(lightDir);
       sun.color.copy(pal.sun);
-      sun.intensity = useMoon ? pal.sunI * 0.9 : pal.sunI * THREE.MathUtils.smoothstep(sunDir.y, 0.0, 0.06);
+      sun.intensity = useMoon ? pal.sunI : pal.sunI * THREE.MathUtils.smoothstep(sunDir.y, 0.0, 0.06);
       hemi.color.copy(pal.hemiSky);
       hemi.groundColor.copy(pal.hemiGround);
       hemi.intensity = pal.hemiI;
       scene.environmentIntensity = pal.env * (useMoon ? 0.6 : 0.5);
       // Night gets only a small lift: the moonlit fill (render-sky) keeps it readable, and a big exposure push
       // also multiplied every lit window, lamp and sign into a white blowout. Snow is bright: pull it down a bit.
-      const exposure = 1.0 + pal.night * 0.25 + (weather === "snow" ? -0.14 * (1 - pal.night) : 0);
+      // A low winter sun gives the ground little light, so the exposure opens up a bit then too, like a camera's.
+      const low = 1 - THREE.MathUtils.smoothstep(sunDir.y, 0.05, 0.5);
+      const exposure = 1.04 + low * 0.2 + pal.night * 0.1 + (weather === "snow" ? -0.16 * (1 - pal.night) : 0);
       renderer.toneMappingExposure = exposure;
       if (post) {
         const u = post.u;
@@ -291,11 +293,12 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
         // 1.16 saturation and strong blue shadows read as a cartoon next to campus photos), cooler at night, soft
         // in snow/overcast. Night values are unchanged from the lighting pass (e81ac67).
         const n = pal.night, grey = weather === "clear" ? 0 : weather === "snow" ? 0.5 : 0.7;
-        u.uSat.value = THREE.MathUtils.lerp(1.03 - grey * 0.05, 1.04 - grey * 0.06, n);
+        u.uSat.value = THREE.MathUtils.lerp(1.03 - grey * 0.05, 0.84 - grey * 0.04, n);
         u.uWarm.value.setRGB(1.03 + pal.gold * 0.05, 1.0, 0.95 - pal.gold * 0.05).lerp(_rainCol.setRGB(1.04, 0.98, 0.9), n);
-        u.uCool.value.setRGB(0.96 - n * 0.1, 0.985 - n * 0.015, 1.03 + n * 0.11);
-        u.uContrast.value = 1.08 - grey * 0.04 - n * 0.02;
-        u.uVignette.value = 0.16 + n * 0.16;
+        u.uCool.value.setRGB(0.97 - n * 0.04, 0.985 - n * 0.005, 1.02 + n * 0.06);
+        u.uContrast.value = 1.1 - grey * 0.04 - n * 0.06;
+        u.uVignette.value = 0.14 + n * 0.04;
+        u.uLift.value = 0.01 + n * 0.012;
         // contact shadows: full by day and under overcast (where they are most of the shading), softer at night
         post.setAO(level === SCALES.length - 1 ? 0 : 1 - n * 0.35);
         if (post.bloom) {
