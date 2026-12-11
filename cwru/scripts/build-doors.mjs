@@ -144,7 +144,7 @@ for (const a of ada()) {
     near.d.score += 2;
     if (!near.d.src.includes("map")) near.d.src += "+map";
     near.d.name ??= m.name;
-  } else if (!HAND[id]?.only) add(id, best.s, { main: false, acc: true, src: "map", name: m.name }).score += 2;
+  } else if (!HAND[id]?.only && !(HAND[id]?.drop ?? []).some(([u, v]) => Math.hypot(best.s.x - u, best.s.z - v) < 1.5)) add(id, best.s, { main: false, acc: true, src: "map", name: m.name }).score += 2;
 }
 // ---- 4. footways that end at a wall
 const ends = [];

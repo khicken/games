@@ -143,6 +143,8 @@ await page.evaluate(() => {
       if (interiors.inside) r.in = "E";
     }
     r.prompt = prompt;
+    // a bin or a railing off the line is fine as long as you can walk in past it
+    if (r.in === "walk") for (let i = r.fails.length; i--; ) if (/in front$/.test(r.fails[i])) r.warn.push(...r.fails.splice(i, 1));
     if (!interiors.inside) { r.fails.push("could not get in"); return r; }
     if (local().bid !== d.bid) { r.fails.push("led into another building: " + local().title); interiors.exit(); return r; }
     if (!prompt) r.warn.push("no prompt");

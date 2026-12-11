@@ -89,9 +89,9 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
   let tick = 0, lastY = NaN;
   const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _box = new THREE.Box3();
   const lakeNear = (x: number, z: number, cam: THREE.Camera): number => {
-    // water level of the nearest on-screen lake (not a stream) whose box is within 150 m (farther, it is a sliver), or NaN
+    // water level of the nearest on-screen lake (not a stream) whose box is within 90 m (farther, it is a sliver and not worth drawing the campus twice), or NaN
     _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    let best = NaN, bd = 150;
+    let best = NaN, bd = 90;
     for (const w of list) {
       _box.min.set(w.box[0], w.y - 0.1, w.box[1]);
       _box.max.set(w.box[2], w.y + 0.1, w.box[3]);
@@ -153,7 +153,7 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
     if (!hidden) {
       hidden = [];
       scene.traverse((o) => {
-        if (o.name === "grass" || o.name === "grass-flowers" || o.name === "props" || o.name === "racks" || o.name === "rail-ties") hidden!.push(o);
+        if (o.name === "grass" || o.name === "grass-flowers" || o.name === "props" || o.name === "racks" || o.name === "rail-ties" || o.name === "paths" || o.name === "stairs" || o.name === "details" || o.name === "rail" || o.name === "dash") hidden!.push(o);
       });
     }
     const vis = hidden.map((o) => o.visible);
