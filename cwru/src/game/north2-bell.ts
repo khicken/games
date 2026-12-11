@@ -106,7 +106,7 @@ export function gund(k: Kit, b: Building) {
   for (const [a, d, x, z] of [[O[16], O[17], -44, -702.8], [O[4], O[5], -49.2, -707.4]] as const) {
     const Wl = wallAt(a, d, center(lk)), y = realDoor(k, b, x, z, g0 + 0.2);
     mass(k, lk, g0 - 1, y, "concrete", "#bdb7ab");
-    slab(k.g.dark.setCol("#2d3b46"), Wl.F, 0, Wl.L, y, g0 + 4.3, 0.06);
+    slab(k.g.dark.setCol("#2d3b46"), Wl.F, 0, Wl.L, y - 2, g0 + 4.3, 0.06);
     glassDoors(k, Wl.F, Wl.L / 2, y, 2, { w: 1, h: 2.35, transom: 0.6, z: -0.08 });
     for (let t = 0; t <= Wl.L; t += Wl.L / 6) Wl.F.box(k.g.plain.setCol("#45413d"), t, y, -0.1, 0.09, g0 + 4.3 - y, 0.12);
     slab(k.g.plain.setCol("#7d7873"), Wl.F, -0.2, Wl.L + 0.2, g0 + 3.5, g0 + 3.8, 2.2);

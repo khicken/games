@@ -45,7 +45,7 @@ export function natural(k: Kit, b: Building) {
     const R = 5, off = (i: number, f: number) => 0.5 + 1.5 * Math.sin(f * 2.4 + 0.2) + rip(S[i].s, f);
     for (let i = 0; i + 1 < S.length; i++) {
       const j = i + 1, ox = N[i][0] * sg, oz = N[i][1] * sg;
-      k.g.dark.setCol("#31424e").quadOut(V(i, 0.3, g[i] - 0.4), V(j, 0.3, g[j] - 0.4), V(j, 0.3, foot(j) + 0.2), V(i, 0.3, foot(i) + 0.2), ox, 0, oz);
+      k.g.dark.setCol("#31424e").quadOut(V(i, 0.3, g[i] - 2), V(j, 0.3, g[j] - 2), V(j, 0.3, foot(j) + 0.2), V(i, 0.3, foot(i) + 0.2), ox, 0, oz);
       if (i % 2 === 0) k.g.plain.setCol("#c9cdce").box(V(i, 0.42, 0)[0], g[i] - 0.4, V(i, 0.42, 0)[2], 0.1, foot(i) - g[i] + 0.5, 0.2, Math.atan2(ox, oz));
       const w = k.g.plain;
       for (let r = 0; r < R; r++) {
@@ -68,7 +68,7 @@ export function natural(k: Kit, b: Building) {
     }
   }
   // Shafran Planetarium (2002): a leaning plum-brown metal drum cut off at a slant
-  const r = 9.5, gx = k.world.heightAt(-390, -848.3), h = top - gx + 5;
+  const r = 9.5, gx = k.world.heightAt(-390, -848.3), h = top - gx + 6.6;
   const cyl = new THREE.CylinderGeometry(r * 0.95, r, h, 28, 1, false), pos = cyl.getAttribute("position");
   for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0) pos.setY(i, pos.getY(i) - 1 - (pos.getX(i) + pos.getZ(i)) * 0.23);
   cyl.computeVertexNormals();
