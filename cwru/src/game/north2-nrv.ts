@@ -22,7 +22,7 @@ const along = (w: Wall, x: number, z: number) => (x - w.a[0]) * w.F.c - (z - w.a
 /** Out from a wall by d, as world x z. */
 const glass = (k: Kit, w: Wall, x0: number, x1: number, y0: number, y1: number, o: { col?: string; frame?: string; step?: number; z?: number } = {}) => {
   const z = o.z ?? -0.06;
-  face(k.g.dark.setCol(o.col ?? "#31414d"), w.F, x0, x1, y0 - 1.6, y1, z);
+  face(k.g.dark.setCol(o.col ?? "#31414d"), w.F, x0, x1, y0 - 2.8, y1, z);
   const n = Math.max(1, Math.round((x1 - x0) / (o.step ?? 1.6))), f = k.g.plain.setCol(o.frame ?? "#e8e6e0");
   for (let i = 0; i <= n; i++) slab(f, w.F, x0 + ((x1 - x0) * i) / n - 0.05, x0 + ((x1 - x0) * i) / n + 0.05, y0 - 0.6, y1, 0.09, z);
   slab(f, w.F, x0, x1, y1 - 0.1, y1 + 0.06, 0.09, z);
@@ -82,7 +82,7 @@ function gravel(k: Kit, b: Building, strips: [number, number, number, number, nu
       const x = (w.L * (i + 0.5)) / n, p = w.F.p(x, 0, -0.5), y = k.world.heightAt(p[0], p[2]);
       if (i % 3 === 1) {
         // a bank of fins
-        face(k.g.dark.setCol("#2f3d48"), w.F, x - 1.7, x + 1.7, y + 0.3, top - 0.8, -0.03);
+        face(k.g.dark.setCol("#2f3d48"), w.F, x - 1.7, x + 1.7, y - 1.8, top - 0.8, -0.03);
         for (let q = 0; q < 7; q++) slab(k.g.plain.setCol("#cfc8ba"), w.F, x - 1.7 + q * 0.53, x - 1.55 + q * 0.53, y + 0.2, top - 0.6, 0.3);
       } else lights(k, w.F, x, y + 1.1, 2, 1.1, Math.max(1.2, top - 1 - (y + 1.1) - 0.3), { frame: "#5d544b", trim: "#cfc8ba" });
     }

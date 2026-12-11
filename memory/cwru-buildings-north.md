@@ -86,19 +86,52 @@ All from 3D; photo unless said. Order: what it is made of, then what stands out.
 - Four storeys, tan brick, ribbon windows, white roof edge, flat roofs. Source: 3D. Photo. The game had dark red brick.
   Still missing: the little stacked balconies, blank end walls.
 
-## Seen but not built by hand yet (what to fix next)
-- Leutner Commons (w108335021): cream roof, striped white wall, tall glass on the corner. Game: plain brick box.
-- Wade Commons (w108334914): low, dark brown roofs. Game: plain brick box.
-- Stephanie Tubbs Jones Hall (w463523417): orange brick with strip windows, first floor on columns over a glass lobby.
-- Wyant (w463523483): pale curved barrel roof. Game: slate hip roof.
-- CIM (w109339732): flat slab roof with a tall blank stage block and a glass colonnade. Game: plain box.
-- Mandel School (w108349153): brick and glass, solar panels all over the roof.
-- Western Reserve Historical Society: mansion with a green-domed car museum wing.
-- Glidden House, Linsalata, Wolstein and the Bellflower houses use the general house builder.
-- CIA (w408883602/3/4) and the Botanical Garden: older models, not checked closely.
+## Built by hand in the last round (Google Earth 3D, 2023 imagery; window counts are guesses unless noted)
+Source for all: Google Earth's 3D view (earth.google.com) looked at from several sides, plus the 2019 LiDAR heights and
+OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level fronts under trees are mostly guesses.
+
+- **Leutner Commons** (w108335021): pale gravel roof with a deep cream overhang, white wall with ribs, tall corner
+  glass, tan brick behind. Photo. Window spacing: guess.
+- **Wade Commons** (w108334914) and Denison (w108334918): low tan brick, dark brown roofs stepping up. Photo.
+- **Wyant Field House** (w463523483): long hall with a pale curved roof, brick and glass block at the east end. Photo.
+  The east block's roof should be a little whiter.
+- **Stephanie Tubbs Jones Hall** (w463523417): orange-buff brick, strip windows, upper floors on columns over a glass
+  ground floor. Photo.
+- **Mandel School** (w108349153): red brick, white frame, angled glass corner over the plaza, white stone wall with the
+  school's name, solar panels on the roof. Photo; storefront layout guess.
+- **Cleveland Institute of Art**: old Ford factory (w408883602) with red brick, white-tile arches and gable on Euclid;
+  2015 Gund building (w408883603) with white panels, black slots, the big screen, solar roof; theatre (w408883604). Photo.
+- **Botanical Garden** (r14277162): faceted crystal glasshouse, black-roofed hall, white-roofed hall. Photo.
+- **Glidden House** (w109733156): French-style house with a steep tan-slate roof plus the flat brick hotel wing. Photo.
+- **Alumni House / Linsalata** (w109733154), **Wolstein** (w108358036), **Mandel Center** (w108349158), the **Bellflower
+  houses** (w109394543-47), [U]Tech (w152411126), Coffee House (w109733147), L'Albatros (w109766612): real roof shapes,
+  brick or stucco colours and dormers from above (photo); porches, window counts and timbering are guesses.
+  Bellflower House's flat front porch is mapped as its own building (w992585398): it is now an open porch on posts
+  (guess). Open porches go in OPEN in landmarks-north2.ts so no door is invented for them.
+- **Western Reserve Historical Society** (r6346803): cream stone halls, green copper dome, round glass carousel hall,
+  Hay mansion with brown hip roof, brick car museum with a teal curved roof and round towers, white Hay-McKinney house,
+  garden court. Photo. The mansion fronts are plainer than the real ones.
+- **Cleveland Institute of Music** (w109339732): wide white slab roof, two storeys of glass between white columns, blank
+  stage tower, Mixon Hall's curved white wall and glass front. Photo; the name on the roof edge is a guess.
+- **think[box]** (r13212834, outside only): north stair tower in black and white upright panels, nearly blank wall on
+  the railway side, two black banners on the south end ("Richey Mixon Building", "Sears think[box]"). Photo.
+  The exact panel pattern is made up.
+
+Checks: all 37 of the glass walls that the door test used to flag (Uptown, Art Museum, Natural History, Gund) were
+walked up to: plain glass, no handle or mat except at working doors. A real drawn door that leads nowhere is on the
+Celeste building at (294,-130), which is on the south side's list.
+
+## What is still wrong
+- The old slate, garage and house roofs north of Hessler and in the Village are general models.
 - Maltz Performing Arts Center (about -980,-856) is outside the map.
+- East wings of the Historical Society and the CIM north wing have guessed windows.
 
 ## Speed
 All north-side buildings share the campus's merged meshes, so they add no draw calls. The one expensive thing near
 Severance was the lagoon's mirror redrawing the whole campus from up to 150 m away: now 90 m, and it leaves out small
 detail (430 to about 290 draw calls at Severance; 389 at the lagoon's own edge).
+
+## Art Museum south doors (fixed in the last round)
+The map outline bulges round the south portico, so a wall stood in front of the bronze doors, and the landing's solid
+boxes were hollow in the middle (`colBox` skips the inside of turned boxes taller than 3.5 m) so people fell through.
+Now the bulge is left out, three pairs of bronze doors show behind the columns, and the walk up the steps works.
