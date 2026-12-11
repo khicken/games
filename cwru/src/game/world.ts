@@ -12,6 +12,7 @@ import { createHorizon } from "./world-horizon";
 import { createBridges } from "./world-bridges";
 import { createPaths } from "./world-paths";
 import { createRail } from "./world-rail";
+import { createDetails } from "./details";
 import { createProps } from "./world-props";
 import { createStairs } from "./world-stairs";
 import { createTerrain, pointInPoly } from "./world-geom";
@@ -66,6 +67,8 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   yield trees.group;
   const props = yield* createProps(data.props, terrain, quality);
   yield props.group;
+  const details = data === CAMPUS ? yield* createDetails(data, terrain) : null; // signs and small things
+  yield details?.group;
   const qq = QUALITY[quality];
   const grass = createGrass(data, terrain, ground, qq.grass, qq.grassSpacing);
   yield grass.mesh ?? undefined;
@@ -73,6 +76,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   yield horizon.group;
   group.add(ground.group, paths.group, stairs.group, rail.group, bridges.group, water.group, trees.group, props.group, horizon.group);
   if (grass.mesh) group.add(grass.mesh);
+  if (details) group.add(details.group);
   scene.add(group);
 
   // ---------------------------------------------------------------------------------------------
@@ -121,6 +125,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   };
 
   addColliders(props.colliders);
+  if (details) addColliders(details.colliders);
   addColliders(rail.colliders);
   addColliders(bridges.colliders);
   // tree trunks
@@ -333,6 +338,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
     update(_dt, focus) {
       trees.update(focus);
       props.update(focus);
+      details?.update();
       grass.update(focus);
     },
     dispose() {
@@ -345,6 +351,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
       water.dispose();
       trees.dispose();
       props.dispose();
+      details?.dispose();
       grass.dispose();
       horizon.dispose();
     },

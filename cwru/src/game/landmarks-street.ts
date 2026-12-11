@@ -10,7 +10,6 @@ import { colBox, nearestOnPath, signAt } from "./landmarks-kit";
 import { ATLAS_W, freeCanvas, packSigns, signPx } from "./sign-pack";
 
 export function buildStreetDetails(k: Kit) {
-  cwruSigns(k);
   healthLine(k);
   buildSignAtlas(k);
 }
@@ -53,56 +52,6 @@ function crossing(k: Kit, a: RegExp, b: RegExp): XZ | null {
     }
   }
   return bd < 30 ? best : null;
-}
-
-function monument(k: Kit, x: number, z: number, faceX: number, faceZ: number) {
-  const lo = k.world.heightAt(x, z);
-  // local -z faces (faceX, faceZ): -(sin yaw, cos yaw) = dir
-  const yaw = Math.atan2(-(faceX - x), -(faceZ - z));
-  const F = new Frame(x, lo, z, yaw);
-  const g = k.g.ashlar;
-  F.box(g.setCol("#a99f90"), 0, -0.3, 0, 9.4, 0.6, 2.4); // planter curb
-  F.box(k.g.plain.setCol("#5d7a45"), 0, 0.3, 0, 9.0, 0.08, 2.0);
-  F.box(g.setCol("#e6ddcc"), 0, -0.2, 0, 8.0, 1.9, 0.9);
-  F.box(g.setCol("#f1eadc"), 0, 1.7, 0, 8.3, 0.25, 1.1);
-  for (const sx of [-1, 1]) F.box(k.g.plain.setCol("#8c3b2e"), sx * 4.4, -0.2, 0, 0.9, 2.3, 1.1); // brick piers
-  colBox(k, F, 0, 0, 9.4, 2.4, lo - 0.5, lo + 1.95);
-  for (const side of [-1, 1]) {
-    const Fs = side < 0 ? F : new Frame(x, lo, z, yaw + Math.PI);
-    signAt(k, Fs, 0, 0.95, -0.47, 7.4, 1.4, [
-      { text: "CASE WESTERN RESERVE", size: 0.34, y: 0.33, weight: "700", family: "Georgia, 'Times New Roman', serif" },
-      { text: "UNIVERSITY", size: 0.27, y: 0.68, weight: "700", family: "Georgia, 'Times New Roman', serif" },
-    ], "#0a2f5c", "#e6ddcc");
-  }
-  k.lights.push({ x: x - Math.sin(yaw) * 2, y: lo + 0.4, z: z - Math.cos(yaw) * 2, r: 2, color: "#fff2d8" });
-}
-
-function place(k: Kit, cx: number, cz: number, prefer: XZ, r0: number, r1: number): XZ | null {
-  const pa = Math.atan2(prefer[1] - cz, prefer[0] - cx);
-  for (let r = r0; r <= r1; r += 3)
-    for (let i = 0; i < 24; i++) {
-      const a = pa + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12);
-      const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
-      if (clear(k, x, z, 6)) return [x, z];
-    }
-  return null;
-}
-
-function cwruSigns(k: Kit) {
-  const sp: XZ = [k.world.data.spawn.x, k.world.data.spawn.z];
-  const x = crossing(k, /Euclid/i, /Adelbert/i);
-  if (x) {
-    const p = place(k, x[0], x[1], sp, 16, 40);
-    if (p) {
-      const e = nearestOnPath(k.world, /Euclid/i, p[0], p[1]) ?? x;
-      monument(k, p[0], p[1], e[0], e[1]);
-    }
-  }
-  // One on the quad near spawn, facing the spawn point (first thing new players see).
-  const yaw = k.world.data.spawn.yaw;
-  const fx = sp[0] - Math.sin(yaw) * 16, fz = sp[1] - Math.cos(yaw) * 16;
-  const p = place(k, fx, fz, sp, 0, 18);
-  if (p) monument(k, p[0], p[1], sp[0], sp[1]);
 }
 
 // ------------------------------------------------------------------------------------------------
