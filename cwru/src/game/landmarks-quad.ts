@@ -7,6 +7,8 @@ import { polyColliders, positive } from "./buildings-shape";
 import type { Frame, V3 } from "./buildings-geo";
 import { landmarkDoor } from "./interiors-doors";
 import { colStrip, fit } from "./landmarks-kit";
+import { adelbertHall } from "./landmarks-quad-adelbert";
+import { amasaChapel } from "./landmarks-quad-amasa";
 import { nord } from "./landmarks-quad-nord";
 import { susi } from "./landmarks-quad-susi";
 import { bare, doorLight, edgeNear, flatTop, glassFront, letters, pane, paneSide, panel, profile, sameEdge, wallAt, wallRing, win, type Hole } from "./landmarks-quad-kit";
@@ -15,6 +17,8 @@ import { bare, doorLight, edgeNear, flatTop, glassFront, letters, pane, paneSide
 export function buildQuadLandmark(k: Kit, b: Building): boolean {
   if (b.id === "w108526427") return strosacker(k, b), true;
   if (b.id === "w108445963") return nord(k, b), true;
+  if (b.id === "r16162840") return adelbertHall(k, b), true;
+  if (b.id === "w108445644") return amasaChapel(k, b), true;
   if (b.id === "w1563671790") return susi(k, b), true;
   return false;
 }
