@@ -27,6 +27,34 @@ let shapes: { hedge: THREE.BufferGeometry; shrub: THREE.BufferGeometry[] } | nul
 interface Lane { a: XZ; b: XZ; w: number }
 interface Route { m: XZ; n: XZ; u: XZ; w: number; lanes: Lane[]; o: number; d: number }
 const routes = new Map<string, Route | null>();
+// Every walk the yards lay, and the pieces that stand up (fences, hedges, carts, shrubs), held back until every house
+// is built: yardsFlush() then keeps each piece off every walk and out of the way in front of every door, a
+// neighbour's included (a cart on the walk between two houses shut a side door in: doors-test w546927021)
+let walks: Lane[] = [], later: (() => void)[] = [], keep: Map<string, Lane[]> | null = null;
+const KC = 16;
+/** Is (x, z) within pad of a walk or of the way out of a door (yardsFlush builds the index)? */
+function kept(x: number, z: number, pad: number) {
+  return !!keep && onLane(x, z, keep.get(Math.floor(x / KC) + "," + Math.floor(z / KC)) ?? [], pad);
+}
+/** Run the held-back yard pieces (buildings.ts, after every building and door is in). */
+export function yardsFlush(k: Kit) {
+  keep = new Map();
+  const put = (l: Lane) => {
+    const r = l.w / 2 + 2, x0 = Math.floor((Math.min(l.a[0], l.b[0]) - r) / KC), x1 = Math.floor((Math.max(l.a[0], l.b[0]) + r) / KC);
+    const z0 = Math.floor((Math.min(l.a[1], l.b[1]) - r) / KC), z1 = Math.floor((Math.max(l.a[1], l.b[1]) + r) / KC);
+    for (let i = x0; i <= x1; i++)
+      for (let j = z0; j <= z1; j++) {
+        const key = i + "," + j, list = keep!.get(key) ?? [];
+        list.push(l);
+        keep!.set(key, list);
+      }
+  };
+  for (const l of walks) put(l);
+  // straight out of every door: 3 m, 2 m wide
+  for (const d of k.doors) put({ a: [d.x - d.nx * 0.5, d.z - d.nz * 0.5], b: [d.x + d.nx * 2.5, d.z + d.nz * 2.5], w: 2 });
+  for (const f of later) f();
+  (walks = []), (later = []), (keep = null);
+}
 let laneGrid: Map<string, Lane[]> | null = null; // 30 m squares
 
 /** The small detached garages behind the houses (landmarks-south3 garage() draws them). */
@@ -214,7 +242,11 @@ export function yard(k: Kit, near: Kit, b: Building, porchD: number, heights: bo
     if (inAny(x, z, others)) break;
   }
   let walkS = 0, porch = porchD;
-  if (side) strip(k, g.setCol(WALK), P(porchD > 0 ? 0.6 : 0.9, 0), P(side + 0.1, 0), 1.1);
+  const walk = (a: XZ, c: XZ) => {
+    strip(k, g.setCol(WALK), a, c, 1.1);
+    walks.push({ a, b: c, w: 1.1 });
+  };
+  if (side) walk(P(porchD > 0 ? 0.6 : 0.9, 0), P(side + 0.1, 0));
   else {
     // the door is on the side of the house (or faces the neighbours): the yard is on whichever other face looks onto a
     // sidewalk, and the walk comes round from the door
@@ -251,8 +283,8 @@ export function yard(k: Kit, near: Kit, b: Building, porchD: number, heights: bo
         if (pointInPoly(x, z, b.poly) || inAny(x, z, others) || (t < side - 0.6 && pav.depth(x, z) > 0)) ok = false;
       }
       if (ok) {
-        strip(k, g.setCol(WALK), [door.x, door.z], D, 1.1);
-        strip(k, g, P(tD - 0.55, walkS), P(side + 0.1, walkS), 1.1);
+        walk([door.x, door.z], D);
+        walk(P(tD - 0.55, walkS), P(side + 0.1, walkS));
       } else walkS = 1e3;
     }
   }
@@ -261,7 +293,7 @@ export function yard(k: Kit, near: Kit, b: Building, porchD: number, heights: bo
   const lot = side - 0.55, kind = side < 3.5 ? 0 : heights ? [0, 1, 1, 1, 4, 0][Math.floor(r(3) * 6)] : [0, 0, 1, 2, 2, 3, 4][Math.floor(r(3) * 7)];
   const yaw = Math.atan2(-tz, tx); // Geo.box and a y rotation: local x along the front
   const drives = lanesNear(k, wall[0], wall[1]);
-  const free = (x: number, z: number) => pav.clear(x, z, 0.45) && !inAny(x, z, others) && !pointInPoly(x, z, b.poly) && !onLane(x, z, drives, 0.3);
+  const free = (x: number, z: number) => pav.clear(x, z, 0.45) && !inAny(x, z, others) && !pointInPoly(x, z, b.poly) && !onLane(x, z, drives, 0.3) && !kept(x, z, 0.45);
 
   // how far the house reaches back from its front wall
   let depth = 0;
@@ -307,18 +339,19 @@ export function yard(k: Kit, near: Kit, b: Building, porchD: number, heights: bo
       for (let i = 0; i < 1 + (h % 2); i++) {
         const out = s > 0 ? 1 : -1, [x, z] = atKerb ? P((t2 + t3) / 2 - 0.15, s - out * (2.1 + i * 0.75)) : P(side - 1.0 - i * 0.75, s + out * 1.85);
         if (!pav.clear(x, z, atKerb ? 0.38 : 0.5) || inAny(x, z, others) || pointInPoly(x, z, b.poly)) continue;
-        cart(k, g, x, H(x, z), z, yaw, CARTS[(h >>> (19 + i)) % 3]);
+        later.push(() => cartAt(k, g, x, z, yaw, CARTS[(h >>> (19 + i)) % 3], [...others, b]));
       }
   } else if (r(21) < 0.55)
     // no drive: the carts stand beside the house, just behind its front
     for (let i = 0; i < 2; i++) {
       const sg = r(22) < 0.5 ? 1 : -1, [x, z] = P(-0.8 - i * 0.75, sg * (W / 2 + 0.15));
       if (!pav.clear(x, z, 0.5) || inAny(x, z, others) || pointInPoly(x, z, b.poly) || pointInPoly(x + nx * 0.4, z + nz * 0.4, b.poly)) continue;
-      cart(k, g, x, H(x, z), z, yaw, CARTS[(h >>> (19 + i)) % 3]);
+      later.push(() => cartAt(k, g, x, z, yaw, CARTS[(h >>> (19 + i)) % 3], [...others, b]));
     }
 
   // the front fence or hedge, with gaps for the walk and the drive
-  if (kind) fence(k, g, kind, P(lot, -W / 2 - 1.2), P(lot, W / 2 + 1.2), (x, z, t) => Math.abs(t - W / 2 - 1.2 - walkS) > 0.9 && (driveS === null || Math.abs(t - W / 2 - 1.2 - driveS) > 1.75) && free(x, z));
+  // (none when no walk reaches the sidewalk: it would shut the yard)
+  if (kind && walkS !== 1e3) later.push(() => fence(k, g, kind, P(lot, -W / 2 - 1.2), P(lot, W / 2 + 1.2), (x, z, t) => Math.abs(t - W / 2 - 1.2 - walkS) > 0.9 && (driveS === null || Math.abs(t - W / 2 - 1.2 - driveS) > 1.75) && free(x, z)));
 
   // one side lot line per house (its right-hand side, so a line is drawn once): the front fence carried back, or a
   // chain-link or board fence from beside the house to the back
@@ -326,20 +359,20 @@ export function yard(k: Kit, near: Kit, b: Building, porchD: number, heights: bo
   const sS = driveS === null ? (r(30) < 0.5 ? 1 : -1) * (hw + 1.4) : driveS + (driveS > 0 ? 1.75 : -1.75);
   if (sideKind) {
     const t0 = kind && side ? lot : -1.2, t1 = -depth - 4;
-    fence(k, g, sideKind, P(t0, sS), P(t1, sS), (x, z) => free(x, z));
+    later.push(() => fence(k, g, sideKind, P(t0, sS), P(t1, sS), (x, z) => free(x, z)));
   }
 
   // evergreen shrubs either side of the porch steps
   const shrubs = heights ? 4 : Math.floor(r(9) * 4);
-  for (let i = 0; i < shrubs; i++) {
+  for (let i = 0; i < shrubs; i++) later.push(() => {
     const s = (i % 2 ? 1 : -1) * (1.5 + Math.floor(i / 2) * 1.2 + r(11 + i) * 0.4), [x, z] = P((porch > 0 ? porch : 0.2) + 0.55, s);
-    if (Math.abs(s) > W / 2 - 0.6 || !pav.clear(x, z, 0.8) || inAny(x, z, others) || (side && porch + 0.55 > side - 0.8)) continue;
-    const n0 = g.count, sh = shapes.shrub[(h >>> (13 + i)) % 3], y = H(x, z) - 0.05;
+    if (Math.abs(s) > W / 2 - 0.6 || !pav.clear(x, z, 0.8) || inAny(x, z, others) || (side && porch + 0.55 > side - 0.8) || kept(x, z, 0.7)) return;
+    const n0 = g.count, sh = shapes!.shrub[(h >>> (13 + i)) % 3], y = H(x, z) - 0.05;
     g.setCol("#ffffff").add(sh, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 1.7), new THREE.Vector3(1, 1, 1)), "geo");
     tint(g, n0, seasonAt().hedge.clone().lerp(new THREE.Color(i % 3 ? 0x4c6a3a : 0x35503a), 0.4));
     limpFrom(g, n0);
     addHedge({ x, z, tx, tz, hl: 0.5, hw: 0.5, y, top: 0.9, k: 1 });
-  }
+  });
 
   // a chair or two on the porch
   // (only where the porch was not cut short for the sidewalk: building-from-spec.ts room())
@@ -437,6 +470,16 @@ function fence(k: Kit, g: Geo, kind: number, A: XZ, B: XZ, ok: (x: number, z: nu
       }
     } else rail(0.05, top - 0.05, true); // boards
   }
+}
+
+/** A cart where it keeps off every walk and door way and leaves 1.2 m to pass a house beside it. */
+function cartAt(k: Kit, g: Geo, x: number, z: number, yaw: number, col: string, near: Building[]) {
+  if (kept(x, z, 0.6)) return;
+  for (let a = 0; a < 8; a++) {
+    const c = Math.cos((a * Math.PI) / 4) * 1.55, s = Math.sin((a * Math.PI) / 4) * 1.55;
+    if (inAny(x + c, z + s, near) && inAny(x - c, z - s, near)) return;
+  }
+  cart(k, g, x, k.world.heightAt(x, z), z, yaw, col);
 }
 
 /** A wheeled trash cart, lid shut. */
