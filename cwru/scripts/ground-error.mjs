@@ -84,3 +84,31 @@ if (process.argv.includes("--map")) {
   await sharp(px, { raw: { width: w, height: h, channels: 3 } }).png().toFile("shots/ground-error.png");
   console.log("map: shots/ground-error.png, x " + b.minX + ".." + b.maxX + ", z " + b.minZ + ".." + b.maxZ + " at 2 m a pixel");
 }
+if (process.argv.includes("--shade")) {
+  // shots/ground-shade.png: hillshade of the game's ground (left) and the lidar (right), --px m a pixel (default 1)
+  // over --box (default the whole map): steps, ridges, terraces and pits show as lines the lidar does not have.
+  // Walks tinted, buildings dark.
+  const { default: sharp } = await import("sharp");
+  // --tiles 3x4: the box cut into tiles, shots/ground-shade-<row><col>.png
+  const P = +arg("--px", 1), [X0, Z0, X1, Z1] = BOX?.length === 4 ? BOX : [b.minX, b.minZ, b.maxX, b.maxZ];
+  const [TX, TZ] = arg("--tiles", "1x1").split("x").map(Number);
+  for (let tj = 0; tj < TZ; tj++) for (let ti = 0; ti < TX; ti++) {
+  const x0 = X0 + ((X1 - X0) * ti) / TX, x1 = X0 + ((X1 - X0) * (ti + 1)) / TX, z0 = Z0 + ((Z1 - Z0) * tj) / TZ, z1 = Z0 + ((Z1 - Z0) * (tj + 1)) / TZ;
+  const out = TX * TZ > 1 ? `shots/ground-shade-${tj}${ti}.png` : "shots/ground-shade.png";
+  const w = Math.floor((x1 - x0) / P), h = Math.floor((z1 - z0) / P), px = Buffer.alloc(w * 2 * h * 3, 255);
+  const lid = (x, z) => dem.at(...ll(x, z)) - e0;
+  const L = [-0.5, 0.7, -0.5], ln = Math.hypot(...L);
+  for (const [side, f] of [[0, (x, z) => T.at(x, z)], [1, lid]])
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x = x0 + (i + 0.5) * P, z = z0 + (j + 0.5) * P, e = 0.5;
+      const gx = (f(x + e, z) - f(x - e, z)) / (2 * e), gz = (f(x, z + e) - f(x, z - e)) / (2 * e);
+      const nl = Math.hypot(gx * 2, 1, gz * 2), sh = Math.max(0, (-gx * 2 * L[0] + L[1] - gz * 2 * L[2]) / (nl * ln));
+      const k = Math.round(x) - b.minX + (Math.round(z) - b.minZ) * W, inb = x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
+      const v = 40 + 215 * sh, o = (j * w * 2 + side * w + i) * 3;
+      const bld = inb && mask[k] && !walk[k] && D.buildings.length && false;
+      px[o] = inb && walk[k] ? Math.min(255, v * 1.08) : v; px[o + 1] = v; px[o + 2] = inb && walk[k] ? v * 0.82 : bld ? v * 0.5 : v;
+    }
+  await sharp(px, { raw: { width: w * 2, height: h, channels: 3 } }).png().toFile(out);
+  console.log(`shade: ${out}, game left, lidar right, x ${x0}..${x1}, z ${z0}..${z1} at ${P} m a pixel`);
+  }
+}

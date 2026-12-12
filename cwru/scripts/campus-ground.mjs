@@ -64,7 +64,7 @@ const railLine = (t) => {
 };
 
 export function groundStructures(ctx) {
-  const { paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB } = ctx;
+  const { paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB, held } = ctx;
   const log = [];
   const cellXZ = (i, j) => [BOUNDS.minX + i * STEP, BOUNDS.minZ + j * STEP];
   const H0 = H.slice();
@@ -184,7 +184,7 @@ export function groundStructures(ctx) {
       const bed = best.y - RAIL_UP, sh = Math.min(SH_MAX, Math.max(2, SIDE * Math.abs(H0[k] - bed)));
       if (bd > HW + sh) return;
       // (the side slope stops at a street or walk beside the line: there the bank is a wall, as the lidar shows)
-      if (bd > 2 && onWay(x, z)) return;
+      if (bd > 2 && (onWay(x, z) || held?.[k])) return;
       const v = bd <= HW ? bed : bed + (H0[k] - bed) * smooth01((bd - HW) / sh);
       H[k] = v;
       bedCells++;
