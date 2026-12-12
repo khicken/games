@@ -1,4 +1,16 @@
-# South campus buildings: what they really look like, and what the game has (as of Dec 2026)
+# South campus and the neighbourhoods off campus: what they really look like, and what the game has (Dec 2026)
+
+## What works
+- Unnamed houses anywhere on the map are rows: `houseRow` in building-specs-town.ts picks cottage / two-family double / foursquare / frame house / big Heights house from footprint size, height and a well-mixed hash of the id; `homes()` (landmarks-south3.ts) draws it with `buildFromSpec` + printed facade (`print`), so a house costs about 145 + 60 (porch) triangles.
+- Porch `fill: true` (building-from-spec.ts): the whole front wall, on a skirt, solid knee wall upstairs, room left for the steps. The print path now passes the porch floor to doors.ts (`buildGeneric(..., { landing })`); doors.ts `mainDoor()` finds a guessed door before it is built.
+- Wooden utility poles with wires: a street joins `WOOD_STREETS` in details-lamps.ts (only where Street View shows them).
+- Street View pairs: sv.mjs at the game spot, then the same spot with building-shots.mjs; 59 spots, one per street.
+
+## What failed
+- Full (non-print) house rows: 1.35k triangles each, 2.7M in all. Only printed facades fit the 1.5M budget.
+- A hash of the id that only shifts: neighbours (ids one apart) all came out the same house. Mix it (two multiplies).
+- The map's house height is the roof top: walls of that height plus a roof made tall boxes. Walls are now the height minus 0.6 of the rise.
+- The two-storey porch rail with balusters: 300 triangles a porch. A solid knee wall instead.
 
 Sources: Google Street View (2026 watermark), Google Earth 3D (flown fall 2023), county 2025/2026 aerials. Nothing seen in person.
 Code: `cwru/src/game/landmarks-south2.ts` and `landmarks-south3.ts` (garages, commons, stations). `SKINS` maps a building id to a builder; `buildings.ts` calls `buildSouth2` before `buildGeneric`.
@@ -29,7 +41,7 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 ## Little Italy
 - **Holy Rosary** (w531468207): brown-red brick, stone base and round arches, taller domed tower on the Coltman corner (east), shorter one west. Tower heights guessed.
 - **Presti's Bakery** (w202864696): grey clapboard house above a glass shopfront.
-- Murray Hill Road there is red brick. Mayfield shops get a glass front, awning and name board (`shop`); tints are invented. The map calls every house "brick"; `littleItaly` in landmarks-south3.ts turns about two thirds of the small ones into painted clapboard gables (which house gets which is invented). No porches yet.
+- Murray Hill Road there is red brick. Mayfield shops get a glass front, awning and name board (`shop`); tints are invented. Pitched houses are `houseRow` rows now (above); `littleItaly` only paints the small flat brick blocks and flats.
 
 ## Garages, stations, the rest (landmarks-south3.ts)
 - **Garages**: `decks()` = painted garage facade plus real spandrels and columns. Veale: grey concrete on the rail side, tan brick and white louvers on the field, glass stair tower at Adelbert (Street View). UH visitor (w108756519): white precast, round stair turret. UH employee (w95234103): tan brick spandrels, white frames, dark glass tower. Cornell pair: cream. Random Road (w984700209): old steel frame on a brick wall.
@@ -40,5 +52,10 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 - Skybridge over Cornell Road (world-bridges.ts): dark teal.
 - **Hearing & Speech Center** left University Circle for 6001 Euclid (chsc.org); off the map, nothing to build.
 
+## Off campus (Street View May 2026, one spot per street)
+- Houses: two and a half storeys, gable to the street, most with a porch across the front (two storeys on the doubles of Coltman, East 120th, Wade Park Avenue, East 103rd, Hough); painted white, cream, grey, pale blue, yellow, green, dark shingle; some brick. Heights (Harcourt, Chestnut Hills, South Overlook): bigger brick, stucco and frame houses behind lawns. Which house is which: invented.
+- Wooden poles and wires: Cedar Avenue, Coltman, Mayfield, Wade Park Avenue, Overlook, Frank, Fairview, Paul, East 103rd, East 108th, Ambleside, Wilbur, Arthur, Deering, Chestnut Hills, Harcourt. Steel street lights only: Euclid, Carnegie, East 105th south of Wade Park, Chester. The poles stand where the map has lamps (every 35 to 80 m), sparser than the real ones.
+
 ## Still generic or wrong
-Porches on the Little Italy houses, the hospital's east side, Cedar station house.
+The hospital's east side, Cedar station house. Off campus: no shrubs or hedges at the houses, no fences, no parked cars (details), trees bare; the side streets' poles are too few.
+
