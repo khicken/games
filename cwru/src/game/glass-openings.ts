@@ -173,6 +173,81 @@ export function panesOf(id: string): Pane[] {
   return out;
 }
 
+const med = (v: number[]) => v.slice().sort((p, q) => p - q)[v.length >> 1];
+
+/** Merge overlapping openings into one each (the pieces of one pane: triangles, an arched head, glass seen twice). */
+function mergeOpenings(got: Opening[]) {
+  got.sort((p, q) => p.a0 - q.a0 || p.y0 - q.y0);
+  let res = got;
+  for (let n = -1; n !== res.length; ) {
+    n = res.length; // until nothing merges: a grown opening can reach one it had passed
+    const next: Opening[] = [];
+    for (const g of res) {
+      const m = next.find((r) => r.a0 < g.a1 - 0.05 && g.a0 < r.a1 - 0.05 && r.y0 < g.y1 - 0.05 && g.y0 < r.y1 - 0.05);
+      if (m) {
+        m.a0 = Math.min(m.a0, g.a0);
+        m.a1 = Math.max(m.a1, g.a1);
+        m.y0 = Math.min(m.y0, g.y0);
+        m.y1 = Math.max(m.y1, g.y1);
+      } else next.push(g);
+    }
+    res = next;
+  }
+  return res;
+}
+
+/** The building's window columns on the side facing N, on a room wall (origin O, along T) at this floor: every pane
+ *  facing that way brought onto the wall's a, and moved whole storeys to the room's floor when it is on another one.
+ *  The room's own storey wins where both have a window in the same column. A room turned well off the building (its
+ *  door on a corner) has no side facing its wall: then the side with the most windows lends its windows, at their
+ *  own spacing, and only their size, sill and rhythm carry over. */
+function columns(all: Pane[], N: XZ, T: XZ, O: XZ, floorY: number, H: number): Opening[] {
+  // windows only: not a sliver, not a door's glass standing on the ground floor
+  let win = all.filter((q) => q.a1 - q.a0 > 0.4 && q.y1 - q.y0 > 0.5 && !(q.y0 - floorY < 0.25 && q.y1 - q.y0 > 1.8));
+  // a shop with nothing but its shopfront: that is the glass it has
+  const shop = !win.length;
+  if (shop) win = all.filter((q) => q.a1 - q.a0 > 0.4 && q.y1 - q.y0 > 0.5);
+  if (!win.length) return [];
+  const dot = (q: Pane) => q.nx * N[0] + q.nz * N[1], best = Math.max(...win.map(dot));
+  let ps: Pane[], proj = true;
+  if (best > 0.6) ps = win.filter((q) => dot(q) > Math.max(0.6, best - 0.1));
+  else {
+    const by = new Map<number, Pane[]>();
+    for (const q of win) {
+      const k = Math.round(Math.atan2(q.nz, q.nx) / (Math.PI / 8));
+      by.set(k, [...(by.get(k) ?? []), q]);
+    }
+    ps = [...by.values()].reduce((p, q) => (q.length > p.length ? q : p));
+    proj = false;
+  }
+  // storey height: the usual step between the sills seen on this side
+  const lv = [...new Set(ps.map((q) => Math.round((q.y0 - floorY) * 5) / 5))].sort((p, q) => p - q), st: number[] = [];
+  for (let i = 1; i < lv.length; i++) if (lv[i] - lv[i - 1] > 2.6 && lv[i] - lv[i - 1] < 6) st.push(lv[i] - lv[i - 1]);
+  const storey = st.length ? med(st) : Math.max(3, H);
+  // whole windows first (the pieces of one: sashes, an arched head), in the building's own heights
+  const got: Opening[] = [];
+  for (const q of ps) {
+    const pa = (a: number) => (proj ? (q.s * q.nx - q.nz * a - O[0]) * T[0] + (q.s * q.nz + q.nx * a - O[1]) * T[1] : a);
+    got.push({ a0: Math.min(pa(q.a0), pa(q.a1)), a1: Math.max(pa(q.a0), pa(q.a1)), y0: q.y0 - floorY, y1: q.y1 - floorY, big: false });
+  }
+  // then each to this floor: whole storeys up or down until its sill sits in the room (0.3 to H - 1.2 up); a building
+  // whose floors do not meet the room's keeps the sill nearest that, and the window its size
+  const own: Opening[] = [], other: Opening[] = [];
+  const lo = 0.3, hi = Math.max(lo, H - 1.2);
+  for (const g of mergeOpenings(got)) {
+    if (!shop && g.y0 < 0.25 && (g.a1 - g.a0 > 3.2 || g.y1 - g.y0 > 1.8)) continue; // a door run or a shopfront (a ribbon window up the wall is a window)
+    let k = Math.round((g.y0 - (lo + hi) / 2) / storey);
+    if (g.y0 - k * storey > hi && g.y0 - (k + 1) * storey >= lo - 0.5) k++;
+    if (g.y0 - k * storey < lo && g.y0 - (k - 1) * storey <= hi + 0.5) k--;
+    const h = Math.min(g.y1 - g.y0, H - 0.2 - lo), y0 = Math.min(hi, Math.max(lo, g.y0 - k * storey)), y1 = Math.min(H - 0.1, y0 + h);
+    if (y1 - y0 < 0.4) continue;
+    (k === 0 ? own : other).push({ a0: g.a0, a1: g.a1, y0, y1, big: false });
+  }
+  const res = mergeOpenings(own);
+  for (const o of mergeOpenings(other)) if (!res.some((r) => r.a0 < o.a1 && o.a0 < r.a1)) res.push(o);
+  return res.sort((p, q) => p.a0 - q.a0);
+}
+
 /** A window cut in one wall of a room, in the room's own frame: a along the wall, y up from its floor. */
 export interface Opening { a0: number; a1: number; y0: number; y1: number; big: boolean }
 /** dir 0 = front wall (z = c), 1 = back wall (z = c), 2 = left (x = c), 3 = right (x = c), as interiors/kit.ts.
@@ -234,22 +309,7 @@ export function glazeFor(b: Building, ox: number, oz: number, yaw: number, floor
       got.push({ a0: A0, a1: A1, y0: Y0, y1: Y1, big: false });
     }
     // one opening per window: the pieces of one pane (two triangles, an arched head, glass seen twice) become one
-    got.sort((p, q) => p.a0 - q.a0 || p.y0 - q.y0);
-    let res: Opening[] = got;
-    for (let n = -1; n !== res.length; ) {
-      n = res.length; // until nothing merges: a grown opening can reach one it had passed
-      const next: Opening[] = [];
-      for (const g of res) {
-        const m = next.find((r) => r.a0 < g.a1 - 0.05 && g.a0 < r.a1 - 0.05 && r.y0 < g.y1 - 0.05 && g.y0 < r.y1 - 0.05);
-        if (m) {
-          m.a0 = Math.min(m.a0, g.a0);
-          m.a1 = Math.max(m.a1, g.a1);
-          m.y0 = Math.min(m.y0, g.y0);
-          m.y1 = Math.max(m.y1, g.y1);
-        } else next.push(g);
-      }
-      res = next;
-    }
+    let res: Opening[] = mergeOpenings(got);
     // two that only just touch (a hair too little to merge) share the mullion: each stops short of it
     for (const p of res)
       for (const q of res)
@@ -259,35 +319,66 @@ export function glazeFor(b: Building, ox: number, oz: number, yaw: number, floor
           q.a0 = m + 0.03;
         }
     // The room is a box, the building is not: where this wall runs on the facade but the building's windows stand off
-    // it (a wing set back, a bay, another storey), the room would get none and its bedrooms would be dark. Fill those
-    // stretches with the building's own window, the one it shows on this side, at its spacing.
-    const ws = all.filter((q) => q.a1 - q.a0 > 0.4 && q.y1 - q.y0 > 0.6 && q.y1 - q.y0 < 4);
-    const side = ws.filter((q) => q.nx * N[0] + q.nz * N[1] > 0.9), pool = side.length ? side : ws;
-    if (pool.length && H > 2.4) {
-      const med = (v: number[]) => v.sort((p, q) => p - q)[v.length >> 1];
-      const w = Math.min(2, Math.max(0.7, med(pool.map((q) => q.a1 - q.a0)))), sp = Math.min(3.4, Math.max(2.4, w + 1.6));
-      const y0 = Math.min(0.9, H - 1.6), y1 = Math.min(H - 0.3, y0 + Math.min(2.2, Math.max(1.1, med(pool.map((q) => q.y1 - q.y0)))));
+    // it (a wing set back, a bay, a house deeper than the box), the room would get none and its bedrooms would be dark.
+    // Those stretches take the building's own windows on this side: every column of them, wherever it stands, brought
+    // onto this wall and down (or up) whole storeys to this floor, so size, sill, spacing and line match the outside.
+    // Past the last column the same rhythm carries on.
+    if (H > 2.4) {
       const runs: [number, number][] = [];
-      // a wall on the facade somewhere is the outer wall all along (a box room in a building that is not): the stretches
-      // a little inside the footprint get windows, and those past it, which can only be outside
+      // a wall on the facade somewhere is the outer wall all along: the stretches a little inside the footprint get
+      // windows, and those past it, which can only be outside
       const fill = [...onFace, ...inner, ...off].sort((p, q) => p - q);
       for (const a of fill) {
         const r = runs[runs.length - 1];
         if (r && a - 0.5 <= r[1] + 0.01) r[1] = a + 0.5;
         else runs.push([a - 0.5, a + 0.5]);
       }
-      const add: Opening[] = [];
+      const free: [number, number][] = [];
       for (const [r0, r1] of runs) {
-        let free: [number, number][] = [[Math.max(r0, a0 + 0.4), Math.min(r1, a1 - 0.4)]];
-        for (const o of res) free = free.flatMap(([f0, f1]): [number, number][] => [[f0, Math.min(f1, o.a0 - 0.4)], [Math.max(f0, o.a1 + 0.4), f1]]).filter(([f0, f1]) => f1 > f0);
+        let f: [number, number][] = [[Math.max(r0, a0 + 0.4), Math.min(r1, a1 - 0.4)]];
+        for (const o of res) f = f.flatMap(([f0, f1]): [number, number][] => [[f0, Math.min(f1, o.a0 - 0.4)], [Math.max(f0, o.a1 + 0.4), f1]]).filter(([f0, f1]) => f1 > f0);
+        free.push(...f);
+      }
+      // a long run of glass (a ribbon window) is the bays it is made of: so a door through it takes one bay, and the
+      // rhythm carries on bay by bay
+      const tpl = (free.some(([f0, f1]) => f1 - f0 > 1) ? columns(all, N, T, O, floorY, H) : []).flatMap((o) => {
+        const n = Math.ceil((o.a1 - o.a0) / 3.2), w = (o.a1 - o.a0) / n;
+        return Array.from({ length: n }, (_, i) => ({ ...o, a0: o.a0 + w * i + (i ? 0.04 : 0), a1: o.a0 + w * (i + 1) - (i < n - 1 ? 0.04 : 0) }));
+      });
+      const add: Opening[] = [];
+      if (tpl.length) {
+        const cs = tpl.map((t) => (t.a0 + t.a1) / 2), gaps: number[] = [];
+        for (let i = 1; i < cs.length; i++) if (cs[i] - cs[i - 1] > 0.8) gaps.push(cs[i] - cs[i - 1]);
+        // the spacing: the usual one between neighbours, not the blank stretches (a quarter of the way up the list)
+        const sp = Math.min(6, Math.max(1.4, gaps.length ? gaps.sort((p, q) => p - q)[gaps.length >> 2] : 3));
         for (const [f0, f1] of free) {
-          const L = f1 - f0;
-          if (L < w + 0.6) continue;
-          const n = Math.max(1, Math.round(L / sp)), ww = Math.min(w, L / n - 0.6);
-          for (let i = 0; i < n; i++) {
-            const c = f0 + ((i + 0.5) * L) / n;
-            add.push({ a0: c - ww / 2, a1: c + ww / 2, y0, y1, big: false });
+          const mine: Opening[] = [];
+          // one window of t's size centred at c; one cut by the stretch's end keeps the part inside when that is most of it
+          const put = (t: Opening, c: number) => {
+            const w = t.a1 - t.a0, c0 = Math.max(c - w / 2, f0), c1 = Math.min(c + w / 2, f1);
+            if (c1 - c0 < Math.max(0.6, 0.6 * w)) return;
+            if (mine.some((o) => o.a0 < c1 + 0.3 && c0 - 0.3 < o.a1 || Math.abs((o.a0 + o.a1) / 2 - c) < 0.75 * sp)) return;
+            mine.push({ a0: c0, a1: c1, y0: t.y0, y1: t.y1, big: false });
+          };
+          const step = (t: Opening) => Math.max(sp, t.a1 - t.a0 + 0.6);
+          // the columns that stand in this stretch outside, where they stand
+          for (const t of tpl) put(t, (t.a0 + t.a1) / 2);
+          // where the outside has none (a wing set back, the room past the footprint) the rhythm carries on from the
+          // column beside the gap; a stretch with none near takes the nearest one's size, evenly along it
+          const near = (a: number) => tpl.reduce((p, q) => (Math.abs((q.a0 + q.a1) / 2 - a) < Math.abs((p.a0 + p.a1) / 2 - a) ? q : p));
+          if (!mine.length) {
+            const t = near((f0 + f1) / 2), w = t.a1 - t.a0, d = step(t), n = Math.max(1, Math.floor((f1 - f0 - w) / d) + 1);
+            for (let i = 0; i < n; i++) put(t, (f0 + f1) / 2 + (i - (n - 1) / 2) * d);
           }
+          const seed = mine.slice().sort((p, q) => p.a0 - q.a0);
+          for (let i = 0; i <= seed.length && seed.length; i++) {
+            const L = seed[i - 1], R = seed[i], g0 = L ? L.a1 : f0, g1 = R ? R.a0 : f1;
+            if (L && R && (R.a0 + R.a1 - L.a0 - L.a1) / 2 < 1.6 * sp) continue; // the outside's own gap between two windows
+            const t = L ?? R, tc = (t.a0 + t.a1) / 2;
+            if (L) for (let c = tc + step(t); c - (t.a1 - t.a0) * 0.2 < g1; c += step(t)) put(t, c);
+            else for (let c = tc - step(t); c + (t.a1 - t.a0) * 0.2 > g0; c -= step(t)) put(t, c);
+          }
+          add.push(...mine);
         }
       }
       res = [...res, ...add].sort((p, q) => p.a0 - q.a0);

@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { Building, BuildingStyle, Buildings, Collider, LandmarkId, Quality, World, XZ } from "./contracts";
 import { buildFeatures, nameSign } from "./buildings-features";
+import { towerEdge } from "./thinkbox-stair";
 import { Frame, Geo } from "./buildings-geo";
 import { glassTick, RoomBook } from "./buildings-glass";
 import { clearOpenings, scanFacade, scanGlass, Src } from "./glass-openings";
@@ -141,7 +142,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   // matches the storey height (walls minus the parapet), within reason.
   const vs = part ? part.vs : b.levels && b.levels > 0 ? Math.min(1.35, Math.max(0.75, fac.floorH / Math.max(2.4, (H - (b.roof === "flat" || !b.roof ? 1.2 : 0.4)) / b.levels))) : 1;
   const vBase = part?.vBase ?? lo - (Math.floor(r() * fac.floors) * fac.floorH) / vs;
-  walls(canopy ? k.g.plain.setCol("#d6d2ca") : g, outer, y0, top, vBase, canopy ? null : fac, uOff, 3, vs);
+  walls(canopy ? k.g.plain.setCol("#d6d2ca") : g, outer, y0, top, vBase, canopy ? null : fac, uOff, 3, vs, b.features?.includes("stairtower") ? towerEdge : undefined);
   for (const h of holes) walls(g, h, y0, top, vBase, fac, uOff, 3, vs);
   if (b.minHeight) cap(k.g.plain.setCol("#6d6a66"), outer, holes, y0, false);
   if (canopy) {
