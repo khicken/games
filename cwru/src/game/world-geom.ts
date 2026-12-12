@@ -66,6 +66,8 @@ export function createTerrain(data: CampusData, sub: number) {
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) H[j * cols + i] = bil(b.minX + i * step, b.minZ + j * step);
   const x1 = b.minX + (cols - 1) * step, z1 = b.minZ + (rows - 1) * step;
   return {
+    /** Flat 2 x 2 blocks: see flatTriangles. */
+    flat: flatTriangles(H, cols, rows),
     step,
     cols,
     rows,
@@ -85,6 +87,27 @@ export function createTerrain(data: CampusData, sub: number) {
   };
 }
 export type Terrain = ReturnType<typeof createTerrain>;
+
+/**
+ * The ground is a grid of 2 x 2 blocks (5 m on the 2.5 m grid). Where a block's in-between nodes lie on its two big
+ * triangles (build-campus.mjs puts most of them there), each big triangle is flat and is drawn and draped as one piece.
+ * flat[(bj * bc + bi) * 2 + h]: h 0 = the triangle on the +x side of the block's diagonal, 1 = the +z side; bc = (cols - 1) / 2.
+ * Null when the grid has an odd number of cells either way.
+ */
+function flatTriangles(H: Float32Array, cols: number, rows: number): Uint8Array | null {
+  if ((cols - 1) & 1 || (rows - 1) & 1) return null;
+  const bc = (cols - 1) / 2, br = (rows - 1) / 2, f = new Uint8Array(bc * br * 2);
+  const on = (k: number, a: number, b: number) => Math.abs(H[k] - (H[a] + H[b]) / 2) < 1e-3;
+  for (let bj = 0; bj < br; bj++)
+    for (let bi = 0; bi < bc; bi++) {
+      const a = 2 * bj * cols + 2 * bi, b = a + 2, c = a + 2 * cols + 2, d = a + 2 * cols;
+      if (!on(a + cols + 1, a, c)) continue;
+      const q = (bj * bc + bi) * 2;
+      f[q] = +(on(a + 1, a, b) && on(a + cols + 2, b, c));
+      f[q + 1] = +(on(a + cols, a, d) && on(a + 2 * cols + 1, d, c));
+    }
+  return f;
+}
 
 /** Deterministic xorshift RNG. */
 export function rng(seed: number) {

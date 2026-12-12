@@ -404,3 +404,26 @@ export function roadTerms(paths, sample, { curve = 30, flat = 10, fall = 4, d = 
   }
   return out;
 }
+
+/**
+ * Two-level ground: every other node (even i and j) is a 5 m grid; the nodes in between hold the 2.5 m detail.
+ * (`tol`: metres, or a function of the node index.) Heights go to steps of `q` (build-campus.mjs: 5 cm, a 2.5 cm error, under the lidar's), and an in-between node within `tol` of the 5 m triangles' plane (the mean of its two
+ * 5 m neighbours along the edge or diagonal it sits on) is put on it, unless `keep(i, j)`. A 5 m triangle whose three
+ * in-between nodes all lie on it is one flat triangle: the game draws and drapes paving on it in one piece
+ * (world-ground.ts, world-drape.ts), and the data stores a zero for it (packTerrain). Edits H in place.
+ */
+export function flattenFine(H, cols, rows, tol, keep = () => false, q = 0.02) {
+  for (let j = 0; j < rows; j += 2) for (let i = 0; i < cols; i += 2) H[j * cols + i] = Math.round(H[j * cols + i] / q) * q;
+  let moved = 0, kept = 0, se = 0;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    if (!(i & 1) && !(j & 1)) continue;
+    const ip = fineBase(H, cols, i, j), k = j * cols + i, d = H[k] - ip;
+    if (Math.abs(d) <= (typeof tol === "number" ? tol : tol(k)) && !keep(i, j)) { H[k] = ip; se += d * d; moved++; }
+    else { H[k] = ip + Math.round(d / q) * q; kept++; }
+  }
+  return { moved, kept, rms: Math.sqrt(se / Math.max(1, moved + kept)) };
+}
+/** The plane of the 5 m triangles at an in-between node: the mean of its two 5 m neighbours (cell diagonal (i-1, j-1)-(i+1, j+1)). */
+export function fineBase(H, cols, i, j) {
+  return i & 1 && j & 1 ? (H[(j - 1) * cols + i - 1] + H[(j + 1) * cols + i + 1]) / 2 : i & 1 ? (H[j * cols + i - 1] + H[j * cols + i + 1]) / 2 : (H[(j - 1) * cols + i] + H[(j + 1) * cols + i]) / 2;
+}

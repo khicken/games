@@ -103,7 +103,7 @@ console.log("3. The walk network: gaps, pinches and dead ends (walk-network.mjs)
   // Walks that really end there: [x, z, why]. All compared with the county's Fall 2026 aerial.
   const REAL = [
     [-129, -153, "Euclid's median: the crossing's two halves meet on it"], [-525, -834, "Rockefeller Park trail ends in the woods"],
-    [-169, -792, "Botanical Garden bed"], [-185, -819, "garden ring, ends at the fountain bed"], [-232, -877, "garden"], [-278, -932, "garden"], [-410, -777, "garden"],
+    [-169, -792, "Botanical Garden bed"], [898, -37, "foot of a 3 m wall (lidar 35.9 to 39.1 m in 1.3 m), the walk above behind it; no flight mapped"], [-185, -819, "garden ring, ends at the fountain bed"], [-232, -877, "garden"], [-278, -932, "garden"], [-410, -777, "garden"],
     [305, -721, "stops at the hedge behind the lot"], [540, -1325, "lawn between it and the street"], [-628, -991, "lawn between two yards"],
     [591, 365, "the tennis courts' gate"], [234, 336, "service yard"], [269, 260, "service yard by the tracks"], [202, -1023, "spur to the dining hall's side door"],
     [401, -946, "the Village's bench court"], [-317, -616, "under the building's bridge"], [-363, -275, "woods over the lagoon"], [-117, -313, "Severance's loading dock"],

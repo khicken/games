@@ -138,7 +138,7 @@ export interface CampusData {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   // Terrain: row-major grid of ground heights (meters), spacing `step`, starting at (bounds.minX, bounds.minZ).
   // University Circle is mostly flat but rises toward Cedar Hill / SRV in the southeast.
-  terrain: { step: number; cols: number; rows: number; h: number[] };
+  terrain: { step: number; cols: number; rows: number; h: ArrayLike<number> };
   buildings: Building[];
   paths: Path[];
   areas: Area[];

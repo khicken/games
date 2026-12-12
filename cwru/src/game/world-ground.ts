@@ -414,14 +414,60 @@ ${SUBURB_GLSL}
           pos[k + 2] = terrain.minZ + gj * step;
         }
       const idx: number[] = [];
-      for (let j = 0; j < nz; j++)
-        for (let i = 0; i < nx; i++) {
-          const a = j * vx + i, bb = a + 1, c = a + vx + 1, d = a + vx;
-          // diagonal a-c, wound so normals face up (+y): (a, c, b) and (a, d, c)
-          idx.push(a, c, bb, a, d, c);
-        }
+      const flat = terrain.flat, bc = (cols - 1) / 2, br = (rows - 1) / 2;
+      if (flat && !(ci & 1) && !(cj & 1) && !(nx & 1) && !(nz & 1)) {
+        // 2 x 2 blocks (world-geom.ts flatTriangles): a flat big triangle is one triangle, or a fan where the block
+        // beside it is cut finer (its in-between node is then a corner here too, so no T-junction cracks)
+        const F = (bi: number, bj: number, h: number) => bi < 0 || bj < 0 || bi >= bc || bj >= br || flat[(bj * bc + bi) * 2 + h] === 1;
+        const ring: number[] = [];
+        const fan = () => {
+          let m = ring.findIndex((v, k) => k & 1 && v >= 0);
+          if (m < 0) return idx.push(ring[0], ring[4], ring[2]);
+          const r = [...ring.slice(m), ...ring.slice(0, m)].filter((v) => v >= 0);
+          for (let k = r.length - 1; k > 1; k--) idx.push(r[0], r[k], r[k - 1]);
+        };
+        for (let j = 0; j < nz; j += 2)
+          for (let i = 0; i < nx; i += 2) {
+            const bi = (ci + i) / 2, bj = (cj + j) / 2, q = (bj * bc + bi) * 2;
+            const v = (di: number, dj: number) => (j + dj) * vx + i + di;
+            for (const h of [0, 1]) {
+              if (flat[q + h]) {
+                // corners and edge middles in order a, (ab), b, (bc), c, (ca) (+x side) / a, (ac), c, (cd), d, (da);
+                // an edge middle is used when the triangle across that edge is not flat
+                ring.length = 0;
+                if (h === 0) ring.push(v(0, 0), F(bi, bj - 1, 1) ? -1 : v(1, 0), v(2, 0), F(bi + 1, bj, 1) ? -1 : v(2, 1), v(2, 2), flat[q + 1] ? -1 : v(1, 1));
+                else ring.push(v(0, 0), flat[q] ? -1 : v(1, 1), v(2, 2), F(bi, bj + 1, 0) ? -1 : v(1, 2), v(0, 2), F(bi - 1, bj, 0) ? -1 : v(0, 1));
+                fan();
+                continue;
+              }
+              // the four small triangles on this side of the block's diagonal, wound as below
+              for (const [di, dj] of h === 0 ? [[0, 0], [1, 0], [1, 1]] : [[0, 0], [0, 1], [1, 1]]) {
+                const a = v(di, dj), bb = a + 1, c = a + vx + 1, d = a + vx;
+                const both = di !== dj; // cells (1, 0) and (0, 1) lie wholly on one side
+                if (h === 0) { idx.push(a, c, bb); if (both) idx.push(a, d, c); }
+                else { idx.push(a, d, c); if (both) idx.push(a, c, bb); }
+              }
+            }
+          }
+      } else
+        for (let j = 0; j < nz; j++)
+          for (let i = 0; i < nx; i++) {
+            const a = j * vx + i, bb = a + 1, c = a + vx + 1, d = a + vx;
+            // diagonal a-c, wound so normals face up (+y): (a, c, b) and (a, d, c)
+            idx.push(a, c, bb, a, d, c);
+          }
+      // only the vertices the triangles use
+      const used = new Int32Array(vx * vz).fill(-1);
+      let nv = 0;
+      for (let k = 0; k < idx.length; k++) {
+        const o = idx[k];
+        if (used[o] < 0) used[o] = nv++;
+        idx[k] = used[o];
+      }
+      const pk = new Float32Array(nv * 3);
+      for (let o = 0; o < vx * vz; o++) if (used[o] >= 0) pk.set(pos.subarray(o * 3, o * 3 + 3), used[o] * 3);
       const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      g.setAttribute("position", new THREE.BufferAttribute(pk, 3));
       g.setIndex(idx);
       g.computeVertexNormals();
       g.computeBoundingSphere();
