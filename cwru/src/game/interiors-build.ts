@@ -688,6 +688,7 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     marks: B.marks,
     own: !!plan,
     boxes: B.boxes,
+    water: B.water,
     stations: B.stations,
     npcs: B.npcs,
     exits: B.exits,

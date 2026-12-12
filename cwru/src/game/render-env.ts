@@ -48,6 +48,40 @@ float facNoise(vec2 p) {
   return mix(mix(facHash(i), facHash(i + vec2(1.0, 0.0)), f.x), mix(facHash(i + vec2(0.0, 1.0)), facHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }`;
 
+/**
+ * GLSL for wet paving (rain, and the hours after it): darker and glossier, with puddles that mirror the sky, and the
+ * lamps' reflections drawn as streaks toward the camera. A lamp of height h seen in wet ground from an eye at height
+ * e shows at the point (e / (e + h)) of the way from the eye to the lamp, so each pixel reads the lamp light map at
+ * eye + (pixel - eye) * (e + h) / e: no extra pass or light. Needs uWet, facNoise (NOISE_GLSL) and a world position.
+ * WET_ROUGH goes after roughnessmap_fragment, WET_EMIT after emissivemap_fragment; wp is the world position.
+ */
+export const WET_ROUGH = (wp: string) => /* glsl */ `
+  float wPud = uWet * smoothstep(0.6, 0.7, facNoise(${wp}.xz * 0.21) * 0.75 + facNoise(${wp}.xz * 1.3 + 5.0) * 0.25);
+  roughnessFactor = mix(roughnessFactor, 0.22, uWet);
+  roughnessFactor = mix(roughnessFactor, 0.03, wPud);
+  diffuseColor.rgb *= mix(1.0, 0.7, uWet) * mix(1.0, 0.65, wPud);
+`;
+export const WET_EMIT = (wp: string) => /* glsl */ `
+#ifdef STANDARD
+  if (uWet > 0.01 && uLampK.x > 0.001) {
+    float eh = max(cameraPosition.y - ${wp}.y, 0.6);
+    vec2 toP = ${wp}.xz - cameraPosition.xz;
+    // four heights: a glossy surface smears each lamp into a streak running toward the eye
+    vec3 wl = vec3(0.0);
+    for (int i = 0; i < 7; i++) {
+      float hh = 2.6 * pow(1.25, float(i)); // taps close enough that one lamp gives one unbroken streak
+      vec3 e = lampE(cameraPosition.xz + toP * (eh + hh) / eh);
+      e *= e;
+      e *= e; // only the lamp's own spot: the reflection is of the lamp head, not of the pool it lights
+      wl += vec3(1.0, 0.62, 0.3) * e.r * (i < 6 ? 1.0 : 0.3) + vec3(1.0, 0.8, 0.55) * e.g * (i > 2 ? 1.0 : 0.3);
+    }
+    float graze = 1.0 - abs(normalize(cameraPosition - ${wp}).y);
+    float k = uWet * (0.2 + 0.8 * wPud / max(uWet, 0.01)) * (0.3 + 0.7 * graze * graze) * uLampK.x;
+    totalEmissiveRadiance += wl * 7.0 * k;
+  }
+#endif
+`;
+
 /** GLSL snippet: snow factor for a world-space normal (call in fragment). Needs `uniform float uSnow;` */
 export const SNOW_GLSL = /* glsl */ `
 float snowAmount(vec3 wn, vec3 wp) {

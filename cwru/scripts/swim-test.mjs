@@ -1,0 +1,258 @@
+// End-to-end check of swimming: wade into Wade Lagoon, swim, speed with Shift, float, walk out, ride a bike into the
+// water, wade in a fountain, swim and climb out in the Veale pool; a second player sees the swimmer.
+// Screenshots go to shots/swim/.
+// usage: node scripts/swim-test.mjs [baseUrl]   (default http://localhost:3204/cwru)
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const BASE = process.argv[2] || "http://localhost:3204/cwru";
+const OUT = "shots/swim";
+mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, ok, info = "") => {
+  results.push({ name, ok: !!ok });
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${info ? "  " + info : ""}`);
+};
+
+const browser = await chromium.launch({
+  executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  headless: false,
+  args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11", "--autoplay-policy=no-user-gesture-required", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
+});
+
+async function player(name, room) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && !/WebSocket|relay|ERR_|404/.test(m.text()) && errors.push(m.text()));
+  await page.goto(`${BASE}?room=${room}&t=13&w=clear`, { timeout: 170000 });
+  await page.waitForTimeout(2500);
+  await page.locator("input").first().fill(name).catch(() => {});
+  await page.getByRole("button", { name: /play/i }).first().click();
+  await page.waitForFunction(() => !!window.__cwru, null, { timeout: 120000 });
+  await page.waitForTimeout(1500);
+  return { ctx, page, errors };
+}
+const W = (p, f, arg) => p.page.evaluate(f, arg);
+const state = (p) =>
+  W(p, () => {
+    const P = window.__cwru.player;
+    return { ...P.state, riding: P.riding, swim: P.swim.on, wade: P.swim.wade, level: P.swim.level };
+  });
+const front = async (p) => {
+  await p.page.bringToFront();
+  await sleep(250);
+  const r = p.page.getByRole("button", { name: /^resume$/i });
+  if (await r.count()) await r.click();
+  await sleep(250);
+};
+const shot = (p, n) => p.page.screenshot({ path: `${OUT}/${n}.png` });
+const tp = (p, x, z, yaw, y) =>
+  W(p, ([x, z, yaw, y]) => {
+    window.__cwru.player.teleport(x, z, yaw, y ?? undefined);
+    window.__cwru.cam.snap(yaw, 0.3);
+  }, [x, z, yaw, y ?? null]);
+const fmt = (s) => `x ${s.x.toFixed(1)} z ${s.z.toFixed(1)} y ${s.y.toFixed(2)} anim ${s.anim} speed ${s.speed.toFixed(2)} wade ${s.wade.toFixed(2)} swim ${s.swim}`;
+// hold keys for ms, sampling the state every 120 ms
+const hold = async (p, keys, ms, each) => {
+  for (const k of keys) await p.page.keyboard.down(k);
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    await sleep(120);
+    if (each && (await each(await state(p)))) break;
+  }
+  for (const k of keys) await p.page.keyboard.up(k);
+};
+// average horizontal speed over the last `ms` of a hold
+const speedOver = async (p, keys, ms, settle) => {
+  for (const k of keys) await p.page.keyboard.down(k);
+  await sleep(settle);
+  const a = await state(p);
+  const t0 = Date.now();
+  await sleep(ms);
+  const b = await state(p);
+  const dt = (Date.now() - t0) / 1000;
+  for (const k of keys) await p.page.keyboard.up(k);
+  return Math.hypot(b.x - a.x, b.z - a.z) / dt;
+};
+
+const room = "swim-" + Math.random().toString(36).slice(2, 7);
+const A = await player("Swimmer", room);
+const B = await player("Watcher", room);
+let seen = false;
+for (let i = 0; i < 40 && !seen; i++) {
+  await sleep(1000);
+  seen = (await W(A, () => window.__cwru.net.players().size)) > 0 && (await W(B, () => window.__cwru.net.players().size)) > 0;
+}
+check("peers connected", seen);
+const aId = await W(A, () => window.__cwru.net.selfId);
+
+// ---------------- 1. Wade into Wade Lagoon (west shore, heading east) ----------------
+const E = -Math.PI / 2; // yaw facing +x
+await front(A);
+await tp(A, -294, -254, E);
+await tp(B, -296, -250, E);
+await sleep(1500);
+const dry = await state(A);
+check("start on the dry west shore", !dry.swim && dry.wade === 0, fmt(dry));
+let maxWade = 0, wadeSpeeds = [], swamAt = null;
+await hold(A, ["w"], 16000, (s) => {
+  if (!s.swim) {
+    maxWade = Math.max(maxWade, s.wade);
+    if (s.wade > 0.45 && s.speed > 0.2) wadeSpeeds.push(s.speed);
+  }
+  if (s.swim && !swamAt) swamAt = s;
+  return s.swim && s.anim === "swim";
+});
+await sleep(300);
+let s = await state(A);
+const wv = wadeSpeeds.length ? wadeSpeeds.reduce((a, b) => a + b, 0) / wadeSpeeds.length : -1;
+check("walking in, you wade (water up the legs)", maxWade > 0.4, `max wade ${maxWade.toFixed(2)} m`);
+check("wading is slower than walking (1.8 m/s)", wv > 0 && wv < 1.45, `${wv.toFixed(2)} m/s over ${wadeSpeeds.length} samples`);
+check("past chest depth you swim", !!swamAt && s.swim, swamAt ? fmt(swamAt) : fmt(s));
+await shot(A, "1-swim-start");
+
+// ---------------- 2. Float: no input, tread water at the surface ----------------
+await sleep(2500);
+s = await state(A);
+const floatOk = s.swim && s.anim === "tread" && Math.abs(s.y - (s.level - 1.05)) < 0.12;
+check("still, you tread water at the surface (no sinking)", floatOk, fmt(s) + ` level ${s.level.toFixed(2)}`);
+await shot(A, "2-tread");
+
+// ---------------- 3. Speed: slow strokes, Shift for the crawl ----------------
+// swim along the lagoon (north = yaw 0 keeps us in deep water); the camera points where we swim
+await W(A, () => window.__cwru.cam.snap(0, 0.3));
+await sleep(300);
+const vSlow = await speedOver(A, ["w"], 1500, 1500);
+s = await state(A);
+check("swimming is slow (about 1 m/s)", vSlow > 0.75 && vSlow < 1.3 && s.anim === "swim", `${vSlow.toFixed(2)} m/s ${fmt(s)}`);
+await shot(A, "3-breaststroke");
+const vFast = await speedOver(A, ["w", "Shift"], 1500, 1500);
+s = await state(A);
+check("Shift swims faster (front crawl)", vFast > 1.6 && vFast > vSlow * 1.5, `${vFast.toFixed(2)} m/s vs ${vSlow.toFixed(2)}`);
+await shot(A, "3-crawl");
+
+// ---------------- 4. The other player sees the swimmer ----------------
+const aNow = await state(A);
+await front(B);
+await W(B, ([x, z]) => {
+  const P = window.__cwru.player;
+  // stand on the shore west of the swimmer, looking at them
+  P.teleport(-292, z, -Math.PI / 2);
+  window.__cwru.cam.snap(-Math.PI / 2, 0.15);
+}, [aNow.x, aNow.z]);
+await front(A);
+await hold(A, ["w"], 1500);
+await front(B);
+await sleep(1200);
+const remote = await W(B, (id) => {
+  const r = window.__cwru.net.players().get(id);
+  return r ? { anim: r.anim, x: r.x, y: r.y, z: r.z } : null;
+}, aId);
+const aS = await state(A);
+check("the other player sees you swim (synced state)", !!remote && (remote.anim === "swim" || remote.anim === "tread") && Math.abs(remote.y - aS.y) < 0.5, JSON.stringify(remote));
+await shot(B, "4-remote-view");
+
+// ---------------- 5. Swim back to the shore: stand up and wade out ----------------
+await front(A);
+await W(A, () => window.__cwru.cam.snap(Math.PI / 2, 0.3)); // camera facing -x: W swims west
+await sleep(300);
+let stood = null;
+await hold(A, ["w", "Shift"], 30000, (st) => {
+  if (!st.swim && !stood) stood = st;
+  return !st.swim && st.wade === 0;
+});
+s = await state(A);
+check("swimming into the shallows you stand up and walk out", !!stood && !s.swim && s.wade === 0 && s.grounded, `${stood ? fmt(stood) : "-"} -> ${fmt(s)}`);
+await shot(A, "5-walked-out");
+
+// ---------------- 6. Ride a bike into the lagoon ----------------
+await tp(A, -305, -254, E);
+await sleep(600);
+await W(A, () => window.__cwru.game.act({ t: "bike" }));
+let riding = false;
+for (let i = 0; i < 20 && !riding; i++) {
+  await sleep(300);
+  riding = (await state(A)).riding;
+}
+check("got on a bike on the shore", riding);
+let offAt = null;
+await hold(A, ["w"], 12000, (st) => {
+  if (!st.riding && !offAt) offAt = st;
+  return !!offAt && (st.swim || st.wade > 0.3);
+});
+await sleep(1800);
+s = await state(A);
+const bike = await W(A, () => {
+  const { bikes, player, world } = window.__cwru;
+  let best = null;
+  for (const o of bikes.group.children) {
+    if (!o.visible || o.isInstancedMesh) continue;
+    const d = Math.hypot(o.position.x - player.state.x, o.position.z - player.state.z);
+    if (o.position.lengthSq() > 0 && (!best || d < best.d)) best = { x: o.position.x, y: o.position.y, z: o.position.z, d };
+  }
+  if (best) {
+    const w = { level: NaN, bed: NaN };
+    best.wet = world.swimAt(best.x, best.z, best.y, w) ? w.level - best.y : 0;
+  }
+  return best;
+});
+check("riding into deep water drops you into it", !!offAt && !s.riding && (s.swim || s.wade > 0.3), `${offAt ? fmt(offAt) : "-"} -> ${fmt(s)}`);
+check("the bike stays at the edge", !!bike && bike.wet < 0.5 && bike.d > 1, JSON.stringify(bike));
+await shot(A, "6-bike-left-at-edge");
+
+// ---------------- 7. Fountain: wading only ----------------
+const fo = await W(A, () => window.__cwru.world.data.props.find((p) => p.kind === "fountain" && Math.hypot(p.x - 129.1, p.z + 391.4) < 1));
+await tp(A, fo.x + 1.6, fo.z, Math.PI / 2);
+await sleep(1200);
+await hold(A, ["w"], 1200);
+s = await state(A);
+check("a fountain basin is wading, not swimming", !s.swim && s.wade > 0.2 && s.wade < 0.5, fmt(s));
+await shot(A, "7-fountain");
+
+// ---------------- 8. The Veale pool: swim, then Space climbs out onto the deck ----------------
+const inV = await W(A, () => window.__cwru.interiors.enter("w108481330"));
+await sleep(2500);
+const pool = await W(A, () => {
+  const I = window.__cwru.interiors;
+  const a = I.toWorld(13, 72.5), b = I.toWorld(13, 73.5);
+  return { x: a[0], z: a[1], yaw: Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])), info: I.info() };
+});
+check("into Veale", inV && pool.info.inside, JSON.stringify(pool.info.title));
+await tp(A, pool.x, pool.z, pool.yaw, 420.2);
+await sleep(800);
+let inPool = null;
+await hold(A, ["w"], 6000, (st) => {
+  if (st.swim && !inPool) inPool = st;
+  return st.swim;
+});
+await sleep(1500);
+s = await state(A);
+check("jumping in the Veale pool you swim", s.swim && Math.abs(s.y - (419.7 - 1.05)) < 0.15, fmt(s));
+await shot(A, "8-veale-pool");
+// swim a few metres out, turn round, swim back to the deck edge and press Space
+await hold(A, ["w"], 2500);
+await W(A, (yaw) => window.__cwru.cam.snap(yaw + Math.PI, 0.3), pool.yaw);
+await sleep(300);
+const tBack = Date.now();
+await hold(A, ["w"], 6000, (st) => Date.now() - tBack > 1500 && st.speed < 0.2 && st.swim);
+await A.page.keyboard.down("Space");
+await sleep(200);
+await A.page.keyboard.up("Space");
+await sleep(1200);
+s = await state(A);
+check("Space at the pool edge climbs out onto the deck", !s.swim && s.grounded && Math.abs(s.y - 420) < 0.1, fmt(s));
+await shot(A, "8-climbed-out");
+const wet = await W(A, () => window.__cwru.player.avatar.root.children.some((m) => m.isSkinnedMesh && m.material.roughness < 0.5));
+check("you look wet after swimming", wet);
+await W(A, () => window.__cwru.interiors.exit());
+
+console.log("errors A", A.errors.slice(0, 5));
+console.log("errors B", B.errors.slice(0, 5));
+check("no page errors", !A.errors.length && !B.errors.length);
+const fails = results.filter((r) => !r.ok);
+console.log(`\n${results.length - fails.length}/${results.length} passed`);
+await browser.close();
+process.exit(fails.length ? 1 : 0);
