@@ -195,6 +195,18 @@ export function createInteriors(o: {
       }
       return hit;
     },
+    swimAt(x, z, y, out) {
+      const B = cur;
+      if (!B || !B.it.water.length || Math.abs(y - POCKET_Y) > 60) return false;
+      const [lx, lz] = toLocal(B, x, z);
+      for (const w of B.it.water)
+        if (lx > w.x0 && lx < w.x1 && lz > w.z0 && lz < w.z1 && y < POCKET_Y + w.y + 1.5) {
+          out.level = POCKET_Y + w.y;
+          out.bed = POCKET_Y + w.bed;
+          return true;
+        }
+      return false;
+    },
     floorAt(x, z, y, radius, f) {
       const B = cur;
       if (!B || Math.abs(y - POCKET_Y) > 60) return f;

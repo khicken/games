@@ -48,6 +48,8 @@ export interface Interior {
   own: boolean; // has a plan of its own
   group: THREE.Group; // local geometry (interiors.ts positions and rotates it)
   boxes: LBox[];
+  /** Pools you can swim in (Builder.water). */
+  water: { x0: number; x1: number; z0: number; z1: number; y: number; bed: number }[];
   stations: Station[];
   npcs: NpcSpec[];
   exits: RoomExit[];
@@ -120,6 +122,8 @@ export class Builder {
   signs: SignSpec[] = [];
   signQ: { i: number; cx: number; y: number; cz: number; w: number; dir: Dir }[] = [];
   lights: Light[] = [];
+  /** Swimming pools (interiors/pool.ts): the water surface y and the bottom under it, local rects. */
+  water: { x0: number; x1: number; z0: number; z1: number; y: number; bed: number }[] = [];
   /** Optional two-tone wall: a darker band from the floor up to `h`, topped by a chair rail. */
   base = 0.5; // ambient light
   wain: { k: IMat; col: string; h: number } | null = null;
