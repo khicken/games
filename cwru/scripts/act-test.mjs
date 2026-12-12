@@ -532,6 +532,35 @@ check("E picks the board up", !sa.riding && sa.kind === "none", JSON.stringify(s
   }
 }
 
+{
+  // a parked car (life-cars.ts): at the driver's door E says Drive car, E gets in, the HUD says how to get out, E gets out
+  const C = await W(A, () => {
+    const { cars, world, player } = window.__cwru;
+    const v = player.position.clone(), sp = world.data.spawn;
+    const list = cars.list.filter((c) => !c.driver).map((c) => ({ c, d: Math.hypot(c.x - sp.x, c.z - sp.z) })).sort((a, b) => a.d - b.d);
+    for (const { c } of list) {
+      const s = Math.sin(c.yaw), co = Math.cos(c.yaw), x = c.x - 1.5 * co, z = c.z + 1.5 * s;
+      v.set(x, world.heightAt(x, z) + 0.05, z);
+      if (!world.collide(v, 0.3, 1.6)) return { i: c.i, x, z, yaw: c.yaw - Math.PI / 2 };
+    }
+    return null;
+  });
+  if (!C) check("found a car to test E at", false);
+  else {
+    await tp(A, C.x, C.z, C.yaw);
+    await sleep(700);
+    const at = await W(A, () => window.__cwru.ix.now?.label ?? "");
+    await key(A, "e");
+    await sleep(600);
+    const inside = await W(A, () => ({ driving: window.__cwru.cars.driving, anim: window.__cwru.player.state.anim, out: document.body.innerText.includes("Get out") }));
+    await shot(A, "e-2-car");
+    await key(A, "e");
+    await sleep(700);
+    const out = await W(A, () => ({ driving: window.__cwru.cars.driving, seated: window.__cwru.player.seated }));
+    check("E at a car door: Drive car, E gets in (HUD: Get out), E gets out", at === "Drive car" && inside.driving && inside.anim === "sit" && inside.out && !out.driving && !out.seated, JSON.stringify({ at, inside, out }));
+  }
+}
+
 // ---------------- 1d. Jab on the move ----------------
 // Real player code, stepped at 60 fps outside the render loop, so the distances are exact.
 {
