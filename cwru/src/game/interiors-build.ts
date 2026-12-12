@@ -9,6 +9,7 @@ import { panelUV } from "./interiors-tex";
 import { anyHall } from "./interiors/class";
 import { house } from "./interiors/life";
 import { garage, home, shop } from "./interiors/places";
+import { monitor, vending } from "./interiors/props";
 import { osmUse } from "./interiors/uses";
 import { planFor } from "./interiors/plans";
 import type { Glaze } from "./glass-openings";
@@ -593,7 +594,8 @@ function academic(b: Builder, name: string, mode: Mode = "academic") {
   const lob = Math.min(6.5, d * 0.45);
   const clinic = mode === "clinic";
   b.wain = clinic ? null : { k: "wood", col: mode === "office" ? "#5d5f63" : "#7a5c40", h: 1.05 };
-  b.shell("tile", clinic ? "#dcdcd4" : "#cfc6b8", "plaster", clinic ? "#eef0ee" : mode === "office" ? "#e6e4df" : "#e9e2d4");
+  if (mode !== "office") b.wallK = "block"; // teaching and clinic corridors: painted block; offices are drywall
+  b.shell("tile", clinic ? "#dcdcd4" : "#cfc6b8", b.wallK, clinic ? "#eef0ee" : mode === "office" ? "#e6e4df" : "#e9e2d4");
   if (!clinic) b.rectH("carpet", mode === "office" ? "#4e555e" : "#7a6a5a", x0, lob, x1, d, 0.004);
   b.lightGrid(4, 4.5, 0.45);
   b.entrance(name, mode === "academic" ? "Case Western Reserve University" : "", "#ffffff", clinic ? "#1d5f7a" : "#0a304e", lob * 0.55);
@@ -702,8 +704,7 @@ function academic(b: Builder, name: string, mode: Mode = "academic") {
         b.table(mx, mz, 1.4, 0.8, 0.4, "#5a3d28", "wood");
         b.plant(side < 0 ? ra + 0.8 : rb - 0.8, z0 + 1, 1);
         b.rectH("fabric", ["#5f7f6b", "#b4675c", "#3f4a5c"][Math.floor(rc() * 3)], mx - 1.6, mz - 1.3, mx + 1.6, z1 - 0.6, 0.012);
-        b.box("metal", "#1f2a44", (side < 0 ? ra : rb) - side * 0.45, 0, mz, 0.8, 1.8, 0.9); // vending machine
-        b.m("light", "#cfe8ff").box((side < 0 ? ra : rb) - side * 0.86, 0.5, mz - 0.1, 0.02, 1.15, 0.55);
+        vending(b, (side < 0 ? ra : rb) - side * 0.43, mz, side < 0 ? 2 : 3, ["#1f2a44", "#7a1f24", "#202224"][Math.floor(rc() * 3)]);
         for (const zz of [z0 + 2.6, z1 - 2.2]) if (zz > z0 + 1.6 && zz < z1 - 1.6) b.art([6, 11, 4, 12][Math.floor(rc() * 4)], zz, 1.3, inX, 0.6, 0.85, inDir);
       } else if (kind === "meeting") {
         // a long table, a screen at the end, a whiteboard on the side
@@ -760,6 +761,7 @@ function academic(b: Builder, name: string, mode: Mode = "academic") {
       } else {
         b.table(mx, mz, 1.6, 0.8, 0.75, "#8a6040", "wood");
         b.seat(mx, mz + 0.8, 1, 0, "#202020", "fabric");
+        monitor(b, mx - 0.25, 0.75, mz - 0.12, 0, 0.52, 13);
         b.shelfZ(side < 0 ? ra + 0.35 : rb - 0.35, mz, Math.min(3, dd), 2, side < 0 ? 2 : 3);
         // diplomas by the door, a filing cabinet, a desk lamp
         for (const o of [-0.35, 0.35]) b.panel(4 + Math.floor(rc() * 8), mx + o, 1.45, z0 + 0.1, 0.45, 0.36, 0, "#3a2f26");

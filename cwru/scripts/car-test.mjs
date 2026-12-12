@@ -45,7 +45,7 @@ async function player(name, room) {
       return "";
     };
     window.__corners = (i) => {
-      const c = window.__cwru.cars.list[i], s = Math.sin(c.yaw), co = Math.cos(c.yaw), hw = 0.9, hl = c.body === "hatch" ? 2.1 : 2.36;
+      const c = window.__cwru.cars.list[i], s = Math.sin(c.yaw), co = Math.cos(c.yaw), hw = c.W / 2, hl = c.L / 2;
       return [[-hw, -hl], [hw, -hl], [-hw, hl], [hw, hl]].map(([lx, lz]) => [c.x + lx * co + lz * s, c.z - lx * s + lz * co]);
     };
     window.__carIn = (i) => window.__corners(i).map(([x, z]) => window.__inBuilding(x, z)).find((n) => n) || "";
@@ -84,7 +84,7 @@ const info = await W(A, () => {
   return { n: cars.list.length, meshes, inB };
 });
 check("cars wait in lots and parking lanes", info.n >= 30, `${info.n} cars`);
-check("all the cars cost four draws (one per body type, one for the wheels)", info.meshes.length === 4, info.meshes.join(" "));
+check("all the cars cost four draws (bodies, glass, wheels, far LOD; plus their shadows)", info.meshes.length === 4, info.meshes.join(" "));
 check("no car waits inside a building", info.inB.length === 0, JSON.stringify(info.inB));
 
 // the parked car nearest the spawn whose driver's door is open; the driving checks then move it (while you sit in it)

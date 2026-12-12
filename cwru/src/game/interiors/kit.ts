@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { Geo, type V3 } from "../buildings-geo";
 import { artUV, interiorMat, panelUV, signAtlas, type IMat, IMATS, type SignSpec } from "../interiors-tex";
 import type { Glaze } from "../glass-openings";
+import * as P from "./props";
 
 export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic" | "office" | "clinic" | "music" | "shop" | "home" | "garage";
 
@@ -138,6 +139,8 @@ export class Builder {
   base = 0.5; // ambient light
   /** Colour of the fixtures (TONES); lights without their own tint take it. */
   tone: Tint = TONES.neutral;
+  /** What partitions are made of unless a plan says: plaster (drywall), or painted concrete block. */
+  wallK: IMat = "plaster";
   wain: { k: IMat; col: string; h: number } | null = null;
   r: () => number;
   constructor(public x0: number, public x1: number, public d: number, public H: number, seed: number) {
@@ -512,9 +515,7 @@ export class Builder {
   }
   /** Table with four legs; top at h. */
   table(x: number, z: number, w: number, d: number, h = 0.75, col = "#b08a5a", k: IMat = "furn") {
-    this.m(k, col).box(x, h - 0.05, z, w, 0.05, d);
-    const lx = w / 2 - 0.06, lz = d / 2 - 0.06;
-    for (const [a, b] of [[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]]) this.m("metal", "#5a5f66").box(x + a, 0, z + b, 0.05, h - 0.05, 0.05);
+    P.table(this, x, z, w, d, h, col, k);
     this.collide(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2);
     if (h > 0.68 && h < 0.8 && w >= 0.6 && d >= 0.5 && w * d < 4) this.clutter(x, h, z, w, d);
   }
@@ -543,13 +544,10 @@ export class Builder {
   }
   /** Bookshelf run along x (books on both faces), centered at (x, z). */
   shelfX(x: number, z: number, len: number, h = 2.2, two = true) {
-    this.box("furn", "#6b4a32", x, 0, z, len, h, 0.6);
-    this.rectV("books", "#ffffff", x, 0.05, z + 0.305, len - 0.1, h - 0.15, 0, [0, 0, len, 1]);
-    if (two) this.rectV("books", "#ffffff", x, 0.05, z - 0.305, len - 0.1, h - 0.15, 1, [0, 0, len, 1]);
+    P.bookcase(this, x, z, len, h, true, two ? [1, -1] : [1]);
   }
   shelfZ(x: number, z: number, len: number, h: number, dir: 2 | 3) {
-    this.box("furn", "#6b4a32", x, 0, z, 0.6, h, len);
-    this.rectV("books", "#ffffff", z, 0.05, x + (dir === 2 ? 0.305 : -0.305), len - 0.1, h - 0.15, dir, [0, 0, len, 1]);
+    P.bookcase(this, x, z, len, h, false, [dir === 2 ? 1 : -1]);
   }
   sofa(x: number, z: number, len: number, face: Dir, col = "#3d5a80") {
     const along = face < 2;
@@ -583,7 +581,7 @@ export class Builder {
     this.potted(x, z, s, ["#5a5048", "#d9d6d0", "#2b2e33", "#b06a46"][Math.floor(this.rc() * 4)]);
   }
   /** Partition along x at z, from xa to xb, both faces, with doorway gaps [center, width]. */
-  partX(z: number, xa: number, xb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = "plaster", h = this.H) {
+  partX(z: number, xa: number, xb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = this.wallK, h = this.H) {
     const cuts = [xa];
     for (const [c, w] of gaps.slice().sort((p, q) => p[0] - q[0])) cuts.push(c - w / 2, c + w / 2);
     cuts.push(xb);
@@ -605,7 +603,7 @@ export class Builder {
     for (const [c, w] of gaps) if (h > 2.5) this.collide(c - w / 2, c + w / 2, 2.4, h, z - 0.1, z + 0.1);
     if (this.wain) for (const [c, w] of gaps) if (h > 2.5 && w < 3.2) this.frame(c, w, z, true);
   }
-  partZ(x: number, za: number, zb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = "plaster", h = this.H) {
+  partZ(x: number, za: number, zb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = this.wallK, h = this.H) {
     const cuts = [za];
     for (const [c, w] of gaps.slice().sort((p, q) => p[0] - q[0])) cuts.push(c - w / 2, c + w / 2);
     cuts.push(zb);
@@ -982,13 +980,7 @@ export class Builder {
   /** A light chair on legs. */
   chair(x: number, z: number, face: Dir, col = "#2b4a8b", y = 0, station = true, leg = "#8a9096", solid = true) {
     const fx = face === 2 ? 1 : face === 3 ? -1 : 0, fz = face === 0 ? 1 : face === 1 ? -1 : 0;
-    this.m("fabric", col).box(x, y + 0.42, z, 0.46, 0.06, 0.46);
-    this.m("fabric", col, 0.9).box(x - fx * 0.22, y + 0.56, z - fz * 0.22, fz ? 0.46 : 0.05, 0.36, fz ? 0.05 : 0.46);
-    for (const s of [-0.2, 0.2]) {
-      this.m("metal", leg).box(x + (fz ? s : 0), y, z + (fz ? 0 : s), fz ? 0.03 : 0.42, 0.03, fz ? 0.42 : 0.03);
-      this.m("metal", leg).box(x + (fz ? s : 0.18), y, z + (fz ? 0.18 : s), 0.03, 0.42, 0.03);
-      this.m("metal", leg).box(x + (fz ? s : -0.18), y, z + (fz ? -0.18 : s), 0.03, fz ? 0.42 : 0.42, 0.03);
-    }
+    P.chair(this, x, z, face, col, y, leg);
     if (solid) this.collide(x - 0.22, x + 0.22, y, y + 0.46, z - 0.22, z + 0.22);
     if (station) this.stations.push({ kind: "sit", x: x + fx * 0.3, z: z + fz * 0.3, y, r: 0.75, label: "Sit", yaw: FACE_YAW[face] });
   }
@@ -1011,12 +1003,7 @@ export class Builder {
     this.sofa(x, z, 0.85, face, col);
   }
   potted(x: number, z: number, s = 1, pot = "#d9d6d0") {
-    this.cyl("plaster", pot, x, 0, z, 0.24 * s, 0.5 * s, 0.32 * s, 12);
-    for (let i = 0; i < 7; i++) {
-      const a = i * 0.9, r = 0.35 * s;
-      this.beam("fabric", i % 2 ? "#4b8a43" : "#3b7538", [x, 0.5 * s, z], [x + Math.cos(a) * r, (1.0 + (i % 3) * 0.22) * s, z + Math.sin(a) * r], 0.13 * s, 0.03);
-    }
-    this.ball("fabric", "#47863f", x, 1.15 * s, z, 0.36 * s, 0.42 * s, 0.36 * s, 8);
+    P.potted(this, x, z, s, pot);
   }
   /** Theatre seat row along x (seats face dir 0 or 1) or z (2 or 3), with one collider per run. */
   row(a0: number, a1: number, c: number, face: Dir, y: number, col: string, sp = 0.58, every = 1) {

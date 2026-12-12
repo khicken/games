@@ -1,6 +1,6 @@
 # CWRU Simulator: cars you can drive
 
-Code: `cwru/src/game/life-cars.ts` (spots, models, driving, net), `player.ts` (`seat()`: the driver sits, nothing
+Code: `cwru/src/game/life-cars.ts` (spots, driving, net, instancing), `life-cars-model.ts` (bodies, wheels, materials), `player.ts` (`seat()`: the driver sits, nothing
 else moves the player), `world.ts` (`setMovers`: cars are walls for everyone else), `camera.ts` (`setMinDistance`),
 `audio-ride.ts` (engine). Test: `node scripts/car-test.mjs http://localhost:PORT/cwru`, and act-test's car E check.
 Bikes and scooters: [cwru-bikes.md](cwru-bikes.md).
@@ -23,9 +23,22 @@ Bikes and scooters: [cwru-bikes.md](cwru-bikes.md).
   collider, water, stairs or more than 0.6 m up or down. At speed E brakes first, then gets out.
 - **Net:** a remote driver is a remote player in anim "sit"; `{ t: "car", i, on, x, z, yaw }` says who got in and where
   the car was left. The car is put under the interpolated seat, so it moves as smoothly as bikes (0.4 s behind).
-- **Draw cost:** four InstancedMeshes (three bodies, one for wheels), `userData.noCull`, refilled with the cars within
-  260 m every 12 m of walking. Draw calls at the spawn 271 to 281 (275 before cars). Paint is per instance, but
-  only where the model is pure white (a line in the vertex shader), so lights, glass and trim keep their colours.
+- **Models (life-cars-model.ts):** each body is lofted from cross-sections (12-point outline: wheel wells, rocker,
+  side, shoulder, tumblehome greenhouse, rounded roof edge) at stations along Catmull-Rom curves for sill, shoulder
+  and roofline, so hood, windshield, roof and tail slope and the corners round off in plan. Seams, handles, mirrors,
+  bumpers, a blank plate, lamps wrapping the corners, seats, dash and wheel are merged in; the glass is a separate
+  tinted, Fresnel, premultiplied-alpha mesh, so the dark cabin and the driver show through. Wheels: lathed tyre,
+  rim lip, five spokes; they spin and steer per instance.
+- **One geometry for all three bodies:** vertices carry `aType`, instances `iType`; the vertex shader collapses the
+  other two bodies (`transformed = vec3(0)`). `aKind` per vertex picks paint, gloss, metal, lamp, tyre, plate, cabin
+  in the fragment shader (clear coat on paint only, `scene.environment` reflects the sky). `iLamp` (on, brake,
+  reverse): headlamps and tail lamps glow with a driver, much more at night (`ENV.night`); brake lamps when braking
+  or held still, reverse lamps when backing. Headlight pools are alpha-0 (additive) quads in the glass mesh.
+- **Draw cost:** four InstancedMeshes (bodies, glass, wheels, far LOD) plus shadow passes for bodies, wheels and LOD
+  (none on low quality). Detail (16 slots: drivers first, then nearest within 70 m), LOD (8-point outline, painted
+  wheels, 1 draw) out to 260 m. `userData.noCull`. Measured 2026-12: spawn 265 calls, the busiest car spot
+  (9 detail + 8 far) 151 calls, 16.7 ms frames (vsync). car-test checks the four meshes.
+- **Water:** a car driven into the lagoon stays on the bank and you swim (people's `plunge` in life-cars.ts; keep).
 
 ## What failed first
 - Letting `render-cull.ts` adopt the car meshes: it compacts the instance buffers to what is in view and sets `count`,
@@ -38,10 +51,12 @@ Bikes and scooters: [cwru-bikes.md](cwru-bikes.md).
   strips within 12 cm, so on slanted walls the collider face is up to 0.3 m inside the drawn wall (5 % of long edges
   over 0.26 m, measured with a 2 cm probe). The nose then stopped 1 to 4 cm from the UH garage wall and car-test failed
   1 of 21 on d9161ca when it ended a little further in.
+- A single extruded side profile with flat sides (the first model): read as a toy box; no arches, black glass.
 - Avatar's head through the roof with the seat 20 cm up: the sit pose adds 28 cm; the seat root is now at the floor.
 
 ## Facts
-- Body sizes: sedan 4.7 x 1.82 x 1.47 m (wheelbase 2.75), SUV 4.75 x 1.9 x 1.72 (2.84), hatch 4.2 x 1.78 x 1.47 (2.6).
+- Body sizes (2015 to 2025 Camry/Accord, RAV4/CR-V, Golf/Civic hatch): sedan 4.65 x 1.82 x 1.45 m (wheelbase 2.75),
+  SUV 4.6 x 1.86 x 1.69 (2.69), hatch 4.26 x 1.79 x 1.46 (2.62). Cars expose `L`, `W`; car-test uses them.
 - Colours: white, black, grey and silver are most cars in the US; then dark blue, red, green, beige. No makes, no logos.
 - 96 cars (the cap) on campus; lot spots first, then parking lanes.
 

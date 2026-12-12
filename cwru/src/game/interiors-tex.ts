@@ -4,11 +4,11 @@ import { campusFace, face } from "./type";
 import { drawArt, drawDecal, drawBrick, drawConcrete, drawSlat, drawStripe, drawTerrazzo, drawView } from "./interiors/tex-more";
 import * as THREE from "three";
 
-export type IMat = "wood" | "carpet" | "tile" | "marble" | "court" | "plaster" | "ceiling" | "furn" | "fabric" | "books" | "panel" | "window" | "light" | "metal" | "stripe" | "terrazzo" | "concrete" | "brick" | "slat" | "glass" | "view" | "art" | "decal";
-export const IMATS: IMat[] = ["wood", "carpet", "tile", "marble", "court", "plaster", "ceiling", "furn", "fabric", "books", "panel", "window", "light", "metal", "stripe", "terrazzo", "concrete", "brick", "slat", "view", "art", "glass", "decal"];
+export type IMat = "wood" | "carpet" | "tile" | "marble" | "court" | "plaster" | "ceiling" | "furn" | "fabric" | "books" | "panel" | "window" | "light" | "metal" | "stripe" | "terrazzo" | "concrete" | "brick" | "slat" | "glass" | "view" | "art" | "decal" | "leaf" | "block";
+export const IMATS: IMat[] = ["wood", "carpet", "tile", "marble", "court", "plaster", "ceiling", "furn", "fabric", "books", "panel", "window", "light", "metal", "stripe", "terrazzo", "concrete", "brick", "slat", "view", "art", "glass", "decal", "leaf", "block"];
 
 // meters of world covered by one texture repeat (0 = explicit 0..1 uv)
-const SPAN: Record<IMat, number> = { wood: 2, carpet: 1, tile: 1.2, marble: 2.4, court: 2, plaster: 2, ceiling: 1.2, furn: 1, fabric: 0.5, books: 0, panel: 0, window: 0, light: 0, metal: 1, stripe: 2, terrazzo: 1.5, concrete: 4, brick: 1.4, slat: 1.2, glass: 0, view: 0, art: 0, decal: 0 };
+const SPAN: Record<IMat, number> = { wood: 2, carpet: 1, tile: 1.2, marble: 2.4, court: 2, plaster: 2, ceiling: 1.2, furn: 1, fabric: 0.5, books: 0, panel: 0, window: 0, light: 0, metal: 1, stripe: 2, terrazzo: 1.5, concrete: 4, brick: 1.4, slat: 1.2, glass: 0, view: 0, art: 0, decal: 0, leaf: 0, block: 1.6 };
 
 type Draw = (g: CanvasRenderingContext2D, s: number, r: () => number) => void;
 
@@ -65,25 +65,57 @@ const DRAW: Partial<Record<IMat, Draw>> = {
       g.fillRect(0, i * h, s, 2);
     }
   },
+  // 50 cm carpet tiles laid quarter-turn: a loop pile whose rows run across one tile and along the next (1 m x 1 m)
   carpet(g, s, r) {
     g.fillStyle = "#c8c8c8";
     g.fillRect(0, 0, s, s);
-    noise(g, s, r, 9000, 0.14);
-    noise(g, s, r, 4000, 0.12, false);
-    g.strokeStyle = "rgba(0,0,0,0.06)";
-    g.lineWidth = 6;
-    g.strokeRect(s * 0.25, s * 0.25, s * 0.5, s * 0.5);
-  },
-  tile(g, s, r) {
-    g.fillStyle = "#d9d9d6";
-    g.fillRect(0, 0, s, s);
+    const t = s / 2;
     for (let i = 0; i < 2; i++)
       for (let j = 0; j < 2; j++) {
-        const v = 0.93 + r() * 0.07;
-        g.fillStyle = `rgb(${Math.round(240 * v)},${Math.round(240 * v)},${Math.round(236 * v)})`;
-        g.fillRect(i * s / 2 + 2, j * s / 2 + 2, s / 2 - 4, s / 2 - 4);
+        const v = 0.96 + r() * 0.06, across = (i + j) % 2 === 0;
+        g.fillStyle = `rgb(${Math.round(200 * v)},${Math.round(200 * v)},${Math.round(200 * v)})`;
+        g.fillRect(i * t, j * t, t, t);
+        for (let k = 0; k < t; k += 3) {
+          g.fillStyle = `rgba(0,0,0,${0.05 + 0.06 * r()})`;
+          if (across) g.fillRect(i * t, j * t + k, t, 1.2);
+          else g.fillRect(i * t + k, j * t, 1.2, t);
+        }
       }
-    noise(g, s, r, 1500, 0.08);
+    noise(g, s, r, 9000, 0.13);
+    noise(g, s, r, 4000, 0.1, false);
+    g.fillStyle = "rgba(0,0,0,0.16)";
+    for (const p of [0, t]) {
+      g.fillRect(p, 0, 1.5, s);
+      g.fillRect(0, p, s, 1.5);
+    }
+  },
+  // vinyl composition tile, 30 cm squares with directional chips, waxed but scuffed (1.2 m x 1.2 m)
+  tile(g, s, r) {
+    g.fillStyle = "#cfcfcb";
+    g.fillRect(0, 0, s, s);
+    const n = 4, t = s / n;
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const v = 0.94 + r() * 0.06, x = i * t, y = j * t, along = (i + j) % 2 === 0;
+        g.fillStyle = `rgb(${Math.round(238 * v)},${Math.round(238 * v)},${Math.round(233 * v)})`;
+        g.fillRect(x + 1, y + 1, t - 2, t - 2);
+        for (let k = 0; k < 70; k++) {
+          const c = r(), w = 2 + r() * 7, h = 1 + r() * 2;
+          g.fillStyle = c < 0.5 ? `rgba(120,118,110,${0.12 + 0.15 * r()})` : c < 0.8 ? "rgba(255,255,255,0.5)" : `rgba(160,150,130,${0.2 * r()})`;
+          g.fillRect(x + 1 + r() * (t - 8), y + 1 + r() * (t - 4), along ? w : h, along ? h : w);
+        }
+      }
+    // heel scuffs
+    g.strokeStyle = "rgba(40,38,34,0.22)";
+    for (let k = 0; k < 14; k++) {
+      g.lineWidth = 0.8 + r() * 1.5;
+      const x = r() * s, y = r() * s, a = r() * 6.28, L = 4 + r() * 14;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + Math.cos(a) * L * 0.6 + 3, y + Math.sin(a) * L * 0.6, x + Math.cos(a) * L, y + Math.sin(a) * L);
+      g.stroke();
+    }
+    noise(g, s, r, 1500, 0.07);
   },
   marble(g, s, r) {
     g.fillStyle = "#f1eee8";
@@ -122,17 +154,50 @@ const DRAW: Partial<Record<IMat, Draw>> = {
     g.fillRect(0, 0, s, s);
     noise(g, s, r, 3000, 0.05);
   },
+  // 2 ft acoustic tiles (fissured mineral fibre) in a white T-bar grid: 1.2 m x 1.2 m, four tiles
   ceiling(g, s, r) {
-    g.fillStyle = "#e9e9e6";
+    g.fillStyle = "#ecece8";
     g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 1400; i++) {
-      g.fillStyle = `rgba(0,0,0,${0.12 * r()})`;
-      g.fillRect(r() * s, r() * s, 1.5, 1.5);
+    const t = s / 2;
+    for (let i = 0; i < 2; i++)
+      for (let j = 0; j < 2; j++) {
+        const v = 0.975 + r() * 0.025;
+        g.fillStyle = `rgb(${Math.round(240 * v)},${Math.round(240 * v)},${Math.round(235 * v)})`;
+        g.fillRect(i * t, j * t, t, t);
+        // worm-like fissures and pinholes
+        g.strokeStyle = "rgba(90,88,80,0.28)";
+        g.lineWidth = 1;
+        for (let k = 0; k < 90; k++) {
+          let x = i * t + 4 + r() * (t - 8), y = j * t + 4 + r() * (t - 8);
+          g.beginPath();
+          g.moveTo(x, y);
+          for (let q = 0, m = 2 + Math.floor(r() * 3); q < m; q++) {
+            x = Math.min(i * t + t - 3, Math.max(i * t + 3, x + (r() - 0.5) * 9));
+            y = Math.min(j * t + t - 3, Math.max(j * t + 3, y + (r() - 0.5) * 9));
+            g.lineTo(x, y);
+          }
+          g.stroke();
+        }
+        for (let k = 0; k < 260; k++) {
+          g.fillStyle = `rgba(0,0,0,${0.1 + 0.2 * r()})`;
+          g.fillRect(i * t + 3 + r() * (t - 6), j * t + 3 + r() * (t - 6), 1.2, 1.2);
+        }
+        // the tile face sits above the grid: a soft shadow inside two edges
+        g.fillStyle = "rgba(0,0,0,0.08)";
+        g.fillRect(i * t + 3, j * t + 3, t - 6, 3);
+        g.fillRect(i * t + 3, j * t + 3, 3, t - 6);
+      }
+    g.fillStyle = "#f7f7f4";
+    for (const p of [0, t]) {
+      g.fillRect(p - 3, 0, 6, s);
+      g.fillRect(0, p - 3, s, 6);
     }
-    g.fillStyle = "#bdbdb8";
-    for (const p of [0, s / 2]) {
-      g.fillRect(p, 0, 3, s);
-      g.fillRect(0, p, s, 3);
+    g.fillRect(s - 3, 0, 3, s);
+    g.fillRect(0, s - 3, s, 3);
+    g.fillStyle = "rgba(0,0,0,0.1)";
+    for (const p of [3, t + 3]) {
+      g.fillRect(p, 0, 1, s);
+      g.fillRect(0, p, s, 1);
     }
   },
   furn(g, s, r) {
@@ -205,6 +270,136 @@ const DRAW: Partial<Record<IMat, Draw>> = {
     g.fillStyle = "#5a3d28";
     g.fillRect(0, 0, 6, s);
     g.fillRect(s - 6, 0, 6, s);
+  },
+  // 2x2 foliage cards on clear ground: 0 broad leaves (rubber plant, fiddle-leaf), 1 palm fronds, 2 snake plant,
+  // 3 pothos. Used as crossed cards (Builder.potted), cut out by alpha test.
+  leaf(g, s, r) {
+    g.clearRect(0, 0, s, s);
+    const c = s / 2;
+    const greens = ["#2f6b2c", "#3a7a34", "#285e2a", "#467f3a", "#335f26"];
+    const leafAt = (x: number, y: number, a: number, L: number, W: number, col: string, vein = true) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate(a);
+      const gr = g.createLinearGradient(-W, 0, W, 0);
+      gr.addColorStop(0, col);
+      gr.addColorStop(0.5, "#5f9e4c");
+      gr.addColorStop(1, col);
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.bezierCurveTo(W, -L * 0.25, W * 0.8, -L * 0.8, 0, -L);
+      g.bezierCurveTo(-W * 0.8, -L * 0.8, -W, -L * 0.25, 0, 0);
+      g.fill();
+      if (vein) {
+        g.strokeStyle = "rgba(220,240,190,0.5)";
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(0, -L * 0.95);
+        g.stroke();
+      }
+      g.restore();
+    };
+    const clip = (cx: number, cy: number) => {
+      g.save();
+      g.translate(cx, cy);
+      g.beginPath();
+      g.rect(0, 0, c, c);
+      g.clip();
+    };
+    // 0: stems from the bottom middle with big oval leaves along them
+    clip(0, 0);
+    for (let k = 0; k < 9; k++) {
+      const bx = c / 2 + (r() - 0.5) * 20, ex = c * (0.15 + 0.7 * r()), ey = c * (0.08 + 0.35 * r());
+      g.strokeStyle = "#4d5a2a";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(bx, c);
+      g.quadraticCurveTo((bx + ex) / 2, c * 0.6, ex, ey);
+      g.stroke();
+      for (let q = 0; q < 4; q++) {
+        const t = 0.35 + q * 0.2, x = bx + (ex - bx) * t, y = c + (ey - c) * t;
+        leafAt(x, y, (r() - 0.5) * 2.2, c * (0.16 + 0.08 * r()), c * (0.06 + 0.03 * r()), greens[(r() * 5) | 0]);
+      }
+    }
+    g.restore();
+    // 1: arching palm fronds of narrow leaflets
+    clip(c, 0);
+    for (let k = 0; k < 7; k++) {
+      const a = -1.2 + (k / 6) * 2.4 + (r() - 0.5) * 0.2, L = c * (0.75 + 0.2 * r());
+      const P = (t: number): [number, number] => [c / 2 + Math.sin(a) * L * t, c - Math.cos(a * 0.6) * L * t * (1 - 0.35 * t)];
+      g.strokeStyle = "#5a6b2a";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(...P(0));
+      for (let t = 0.1; t <= 1; t += 0.1) g.lineTo(...P(t));
+      g.stroke();
+      for (let t = 0.15; t < 1; t += 0.045) {
+        const [x, y] = P(t);
+        for (const sd of [-1, 1]) leafAt(x, y, a + sd * (1.0 + 0.3 * t), c * 0.12 * (1 - t * 0.5), 2.6, greens[(r() * 5) | 0], false);
+      }
+    }
+    g.restore();
+    // 2: upright sword leaves with pale bands and yellow edges
+    clip(0, c);
+    for (let k = 0; k < 13; k++) {
+      const x = c * (0.25 + 0.5 * r()), L = c * (0.55 + 0.4 * r()), W = c * (0.035 + 0.02 * r()), lean = (r() - 0.5) * 0.5;
+      g.save();
+      g.translate(x, c);
+      g.rotate(lean);
+      g.fillStyle = "#c9c25a";
+      g.beginPath();
+      g.moveTo(-W - 1.5, 0);
+      g.quadraticCurveTo(-W * 1.3, -L * 0.6, 0, -L - 2);
+      g.quadraticCurveTo(W * 1.3, -L * 0.6, W + 1.5, 0);
+      g.fill();
+      g.fillStyle = "#2f5a2c";
+      g.beginPath();
+      g.moveTo(-W, 0);
+      g.quadraticCurveTo(-W * 1.2, -L * 0.6, 0, -L);
+      g.quadraticCurveTo(W * 1.2, -L * 0.6, W, 0);
+      g.fill();
+      g.strokeStyle = "rgba(170,200,150,0.35)";
+      g.lineWidth = 2;
+      for (let y = -6; y > -L * 0.9; y -= 7 + r() * 6) {
+        g.beginPath();
+        g.moveTo(-W * 0.8, y);
+        g.lineTo(W * 0.8, y - 3);
+        g.stroke();
+      }
+      g.restore();
+    }
+    g.restore();
+    // 3: pothos, heart leaves in a mound
+    clip(c, c);
+    for (let k = 0; k < 70; k++) {
+      const a = (r() - 0.5) * 3.2, rr = c * 0.45 * Math.sqrt(r());
+      const x = c / 2 + Math.sin(a) * rr, y = c * 0.95 - Math.abs(Math.cos(a)) * rr * 1.4 - c * 0.05;
+      leafAt(x, y, a * 0.7 + (r() - 0.5), c * (0.09 + 0.04 * r()), c * (0.05 + 0.02 * r()), r() < 0.3 ? "#8aa84a" : greens[(r() * 5) | 0]);
+    }
+    g.restore();
+  },
+  // painted concrete block, 40 x 20 cm in running bond with struck joints (1.6 m x 1.6 m)
+  block(g, s, r) {
+    const bw = s / 4, bh = s / 8;
+    g.fillStyle = "#cfcfca";
+    g.fillRect(0, 0, s, s);
+    for (let j = 0; j < 8; j++)
+      for (let i = -1; i < 4; i++) {
+        const x = i * bw + (j % 2 ? bw / 2 : 0), y = j * bh, v = 0.975 + r() * 0.025;
+        g.fillStyle = `rgb(${Math.round(244 * v)},${Math.round(243 * v)},${Math.round(238 * v)})`;
+        g.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+        // the pores of the block still show through the paint
+        for (let k = 0; k < 120; k++) {
+          g.fillStyle = `rgba(0,0,0,${0.05 + 0.07 * r()})`;
+          g.fillRect(x + 3 + r() * (bw - 6), y + 3 + r() * (bh - 6), 1 + r() * 1.5, 1 + r() * 1.5);
+        }
+        g.fillStyle = "rgba(255,255,255,0.35)";
+        g.fillRect(x + 2, y + 2, bw - 4, 1.5);
+        g.fillStyle = "rgba(0,0,0,0.07)";
+        g.fillRect(x + 2, y + bh - 3.5, bw - 4, 1.5);
+      }
   },
   // 4x4 atlas of panels: 0 whiteboard, 1 chalkboard, 2 lecture slide, 3 TV, 4-11 paintings, 12 menu board,
   // 13 pegboard, 14 notice board, 15 door (glass leaves)
@@ -480,7 +675,7 @@ export function interiorMat(k: IMat): THREE.MeshBasicMaterial {
   const d = DRAW[k];
   let map: THREE.CanvasTexture | null = null;
   if (d) {
-    const s = k === "panel" || k === "books" || k === "window" || k === "view" || k === "art" || k === "decal" ? 1024 : k === "fabric" || k === "ceiling" || k === "terrazzo" || k === "slat" ? 256 : 512;
+    const s = k === "panel" || k === "books" || k === "window" || k === "view" || k === "art" || k === "decal" ? 1024 : k === "fabric" || k === "terrazzo" || k === "slat" ? 256 : 512;
     const c = document.createElement("canvas");
     c.width = c.height = s;
     d(c.getContext("2d")!, s, rnd(101 + IMATS.indexOf(k) * 977));
@@ -491,7 +686,8 @@ export function interiorMat(k: IMat): THREE.MeshBasicMaterial {
     map.anisotropy = 4;
     if (SPAN[k] > 0) map.repeat.set(1 / SPAN[k], 1 / SPAN[k]);
   }
-  const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false, side: k === "light" || k === "glass" ? THREE.DoubleSide : THREE.FrontSide });
+  const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false, side: k === "light" || k === "glass" || k === "leaf" ? THREE.DoubleSide : THREE.FrontSide });
+  if (k === "leaf") m.alphaTest = 0.5;
   if (k === "decal") {
     m.transparent = true;
     m.depthWrite = false;
