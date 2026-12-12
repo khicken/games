@@ -71,33 +71,80 @@ export function furColor(d: Dims) {
   };
 }
 
+// The Beast Titan's coat: a shaggy head and mane, a thick mantle over the shoulders, a ridge down
+// the back, and long fur hanging off the arms and legs. Tufts mix four tones so it reads as fur.
 export function beastFur({ add, B, d, one }: Gear, color: number) {
-  const { cw, cd, shY, hipY, hh, hw, hd, hb, ar, fa } = d;
+  const { cw, cd, shY, hipY, hh, hw, hd, hb, ar, fa, ua, lr, th, sh, nr } = d;
   const r = (i: number) => Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+  const base = new THREE.Color(color);
+  const tones = [0, 0.85, 1.15, 0.7].map((k) => (k ? base.clone().multiplyScalar(k).getHex() : color));
+  let n = 0;
   const tuft = (x: number, y: number, z: number, dx: number, dy: number, dz: number, len: number, rad: number, bone: number, limb?: Limb) => {
     const g = new THREE.ConeGeometry(rad, len, 5).translate(0, len / 2, 0);
     _q.setFromUnitVectors(UP, _v.set(dx, dy, dz).normalize());
-    add(g, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q, ONE), color, one(bone), limb);
+    add(g, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q, ONE), tones[n++ % tones.length], one(bone), limb);
   };
-  for (let i = 0; i < 14; i++) {
-    const a = Math.PI * (0.32 + (i / 13) * 1.36);
-    const y = hb + hh * (0.15 + 0.7 * r(i));
-    tuft(Math.cos(a) * hw * 0.92, y, -Math.sin(a) * hd * 0.85 + hd * 0.1, Math.cos(a), -0.35, -Math.sin(a), hh * 0.3, hw * 0.18, BN.head);
+  const body = (y: number) => (y > shY - 0.13 ? BN.chest : y > hipY + 0.06 ? BN.spine : BN.pelvis);
+
+  // Head: shaggy crown and a ring of fur that frames the face.
+  // Angle 0 is the back of the head; the front 100 degrees stay bare so the face shows.
+  for (let i = 0; i < 22; i++) {
+    const a = Math.PI * 0.72 * (i / 10.5 - 1);
+    const sa = Math.sin(a), ca = Math.cos(a);
+    const y = hb + hh * (0.1 + 0.8 * r(i));
+    tuft(sa * hw * 0.95, y, -ca * hd * 0.85 + hd * 0.05, sa * 0.6, -1, -ca * 0.6, hh * (0.3 + r(i + 7) * 0.15), hw * 0.22, BN.head);
   }
-  for (let i = 0; i < 18; i++) {
-    const x = (r(i + 40) * 2 - 1) * cw * 0.95, y = shY - 0.02 - r(i + 70) * 0.2;
-    tuft(x, y, -cd * 0.95, x * 3, 0.5, -1, 0.06 + r(i) * 0.03, cw * 0.12, y > shY - 0.13 ? BN.chest : BN.spine);
+  for (let i = 0; i < 7; i++) tuft((i / 6 - 0.5) * hw * 1.4, hb + hh * 0.98, -hd * (0.2 + r(i + 3) * 0.4), (i / 6 - 0.5), 1, -0.6, hh * 0.25, hw * 0.2, BN.head);
+  // Heavy brow ridge over deep-set eyes.
+  const eye = B(BN.eyeL);
+  add(new THREE.SphereGeometry(1, 10, 6).scale(hw * 0.92, hh * 0.07, hd * 0.22), at(0, eye.y + d.er * 1.25, eye.z + d.er * 0.2, 0.35), 0x5e4128, one(BN.head));
+
+  // Mantle: long fur draped over the shoulders and the top of the back, like a cape.
+  for (let i = 0; i < 26; i++) {
+    const a = Math.PI * (r(i + 200) * 1.25 - 0.125);
+    const x = Math.cos(a) * cw * 1.05, z = -Math.sin(a) * cd * 0.9 - cd * 0.1;
+    tuft(x, shY + 0.005, z, Math.cos(a) * 0.3, -1, -Math.sin(a) * 0.3 - 0.12, 0.11 + r(i) * 0.05, cw * 0.2, BN.chest);
+  }
+  // Mane around the neck and down the chest.
+  for (let i = 0; i < 14; i++) {
+    const x = (r(i + 300) * 2 - 1) * cw * 0.75, y = shY - r(i + 310) * 0.12;
+    tuft(x, y, cd * 0.9, x * 1.5, -1, 0.3, 0.07 + r(i + 320) * 0.04, cw * 0.14, BN.chest);
+  }
+  for (let i = 0; i < 6; i++) tuft(Math.cos(i) * nr * 1.1, shY + 0.02, Math.sin(i) * nr * 1.1, Math.cos(i), -0.6, Math.sin(i), 0.06, nr * 0.5, BN.chest);
+  // Back: a ridge along the spine and shag across the lower back.
+  for (let i = 0; i < 34; i++) {
+    const x = (r(i + 40) * 2 - 1) * cw * 0.95, y = shY - 0.02 - r(i + 70) * (shY - hipY);
+    tuft(x, y, -cd * 0.92, x * 1.5, -1, -0.35, 0.07 + r(i) * 0.04, cw * 0.14, body(y));
   }
   for (let i = 0; i < 8; i++) {
-    const x = (r(i + 90) * 2 - 1) * cw * 0.7, y = shY - 0.05 - r(i + 99) * (shY - hipY - 0.12);
-    tuft(x, y, cd * 0.9, x * 2, -0.8, 1, 0.045, cw * 0.1, y > shY - 0.13 ? BN.chest : BN.spine);
+    const y = shY - 0.02 - (i / 7) * (shY - hipY - 0.04);
+    tuft(0, y, -cd * 0.98, 0, -0.6, -0.8, 0.07, cw * 0.12, body(y));
   }
+  // Belly and flanks.
+  for (let i = 0; i < 12; i++) {
+    const x = (r(i + 90) * 2 - 1) * cw * 0.85, y = shY - 0.1 - r(i + 99) * (shY - hipY - 0.1);
+    tuft(x, y, cd * 0.82, x * 1.5, -1, 0.3, 0.06, cw * 0.12, body(y));
+  }
+
   for (const s of [1, -1]) {
-    const [ia, ifo] = s > 0 ? [BN.armL, BN.foreL] : [BN.armR, BN.foreR];
-    const limb: Limb = s > 0 ? "armL" : "armR";
+    const L = s > 0;
+    const [ia, ifo] = L ? [BN.armL, BN.foreL] : [BN.armR, BN.foreR];
+    const arm: Limb = L ? "armL" : "armR";
     const sp = B(ia), ep = B(ifo);
-    tuft(sp.x + s * ar * 0.6, sp.y + ar * 0.3, 0, s, 0.9, -0.2, ar * 2.4, ar * 0.9, BN.chest);
-    for (let k = 0; k < 4; k++) tuft(ep.x + s * ar * 0.7, ep.y - fa * (0.15 + k * 0.2), -ar * 0.3, s, -0.7, -0.3, ar * 1.6, ar * 0.45, ifo, limb);
-    for (let k = 0; k < 3; k++) tuft(sp.x + s * ar * 0.9, sp.y - d.ua * (0.25 + k * 0.25), -ar * 0.2, s, -0.6, -0.4, ar * 1.6, ar * 0.5, ia, limb);
+    // Long fur hangs off the back and outside of both arm segments.
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 5) * Math.PI;
+      tuft(sp.x + s * Math.sin(a) * ar * 0.95, sp.y - ua * (0.15 + (k / 5) * 0.7), -Math.cos(a) * ar * 0.4 - ar * 0.3, s * Math.sin(a) * 0.4, -1, -0.25, ar * 1.9, ar * 0.6, ia, arm);
+      tuft(ep.x + s * Math.sin(a) * ar * 0.8, ep.y - fa * (0.1 + (k / 5) * 0.7), -Math.cos(a) * ar * 0.35 - ar * 0.25, s * Math.sin(a) * 0.4, -1, -0.25, ar * 1.8, ar * 0.5, ifo, arm);
+    }
+
+    const [it, ish] = L ? [BN.thighL, BN.shinL] : [BN.thighR, BN.shinR];
+    const leg: Limb = L ? "legL" : "legR";
+    const hp = B(it), kp = B(ish);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + 0.4;
+      tuft(hp.x + Math.cos(a) * lr * 1.0, hp.y - th * (0.2 + r(k + 400) * 0.6), Math.sin(a) * lr * 1.0, Math.cos(a) * 0.35, -1, Math.sin(a) * 0.35, lr * 1.4, lr * 0.45, it);
+      if (k < 4) tuft(kp.x + Math.cos(a) * lr * 0.7, kp.y - sh * (0.15 + r(k + 410) * 0.4), Math.sin(a) * lr * 0.7, Math.cos(a) * 0.35, -1, Math.sin(a) * 0.35, lr * 1.1, lr * 0.38, ish, leg);
+    }
   }
 }

@@ -2,21 +2,26 @@ import type { TitanKind } from "./contracts";
 
 export type BossKind = "female" | "armored" | "beast" | "jaw";
 
+// Titans are drawn TITAN_SCALE times their canon height, so they tower over the houses as they do
+// on screen. Difficulty math divides it back out (`base()` in titans.ts), so fights stay as tuned.
+export const TITAN_SCALE = 1.3;
+const S = TITAN_SCALE;
+
 export const BOSS: Record<BossKind, { name: string; jp: string; height: number; text: string; points: number }> = {
-  female: { name: "Female Titan", jp: "女型の巨人", height: 14, text: "Cut two limbs, then her nape", points: 1500 },
-  armored: { name: "Armored Titan", jp: "鎧の巨人", height: 15, text: "Cut behind both knees, then the nape", points: 2000 },
-  beast: { name: "Beast Titan", jp: "獣の巨人", height: 17, text: "Close in through the rocks. Cut his nape", points: 2500 },
-  jaw: { name: "Jaw Titan", jp: "顎の巨人", height: 8, text: "Dodge his bite, then cut the nape", points: 1800 },
+  female: { name: "Female Titan", jp: "女型の巨人", height: 14 * S, text: "Cut two limbs, then her nape", points: 1500 },
+  armored: { name: "Armored Titan", jp: "鎧の巨人", height: 15 * S, text: "Cut behind both knees, then the nape", points: 2500 },
+  beast: { name: "Beast Titan", jp: "獣の巨人", height: 17 * S, text: "Close in through the rocks. Cut his nape", points: 2000 },
+  jaw: { name: "Jaw Titan", jp: "顎の巨人", height: 8 * S, text: "Dodge his bite, then cut the nape", points: 1800 },
 };
 
-const ROTATION: BossKind[] = ["jaw", "female", "armored", "beast"];
+const ROTATION: BossKind[] = ["jaw", "female", "beast", "armored"];
 
 export const isBoss = (k: TitanKind): k is BossKind => k === "female" || k === "armored" || k === "beast" || k === "jaw";
 
 export function bossFor(n: number): BossKind | null {
   if (n === 4) return "female";
-  if (n === 7) return "armored";
-  if (n === 10) return "beast";
+  if (n === 7) return "beast";
+  if (n === 10) return "armored";
   if (n > 10 && (n - 10) % 3 === 0) return ROTATION[((n - 10) / 3 - 1) % ROTATION.length];
   return null;
 }
@@ -27,7 +32,8 @@ export const quotaFor = (n: number, boss: boolean) => (boss ? 4 + Math.ceil(Math
 export const damageK = (n: number) => Math.min(1.8, 1 + heat(n) * 0.05);
 export const speedK = (n: number) => Math.min(1.45, 1 + heat(n) * 0.03);
 
-export function pickKind(n: number, r: number, R: (a: number, b: number) => number): [TitanKind, number] {
+export function pickKind(n: number, r: number, R0: (a: number, b: number) => number): [TitanKind, number] {
+  const R = (a: number, b: number) => R0(a, b) * S;
   const h = heat(n);
   const tall = Math.min(16, n >= 3 ? 15 + h * 0.1 : n === 2 ? 14 : 12);
   let c = 0;

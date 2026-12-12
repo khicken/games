@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { Allies, Boost, Fx, GameEvent, Objective, Player, RunHud, TitanKind, Titans, Upgrade, UpgradeId, World } from "./contracts";
 import { gearBoost } from "./progression";
-import { bossFor, isBoss, isHorde, quotaFor, type BossKind } from "./titan-waves";
+import { bossFor, isBoss, isHorde, quotaFor, TITAN_SCALE, type BossKind } from "./titan-waves";
 
 type Count = "hook" | "gas" | "kill" | "waveKill" | "abnormal" | "tendon" | "sever" | "limb" | "perfect" | "save" | "boss" | "fastKill" | "supply";
 type Spec = { text: string; hint?: string; need: number; count?: Count; kind?: TitanKind; until?: "noDeath" | "depot" };
@@ -190,7 +190,7 @@ export function createRun(o: { world: World; titans: Titans; player: Player; all
   const tickDepot = (dt: number) => {
     const p: THREE.Vector3 = world.supplies[depot];
     let hurt = 0;
-    for (const t of titans.list()) if (t.alive && !isBoss(t.kind) && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < 9 + t.height * 0.4) hurt += t.height / 10;
+    for (const t of titans.list()) if (t.alive && !isBoss(t.kind) && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < 9 + t.height * 0.4) hurt += t.height / TITAN_SCALE / 10;
     if (!hurt) return;
     depotHp = Math.max(0, depotHp - dt * 0.012 * hurt);
     const ob = objs.find((x) => x.spec.until === "depot");
@@ -250,7 +250,7 @@ export function createRun(o: { world: World; titans: Titans; player: Player; all
     },
     see(e: GameEvent) {
       if (e.type === "kill") {
-        let x = 15 + e.height * 1.5;
+        let x = 15 + (e.height / TITAN_SCALE) * 1.5;
         if (ABNORMAL.includes(e.kind)) x *= 1.5;
         if (isBoss(e.kind)) x += 250;
         if (e.speed >= FAST) x += 10;
