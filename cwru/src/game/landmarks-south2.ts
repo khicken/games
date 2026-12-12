@@ -12,7 +12,7 @@ import { textSign } from "./landmarks-quad-kit";
 import { colBox, colStrip, signAt, steps, windowQ } from "./landmarks-kit";
 import { railing } from "./building-kit";
 import type { DoorLook } from "./doors";
-import { homes, littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
+import { garage, homes, littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 
 const DARK = "#26292c", TIMBER = "#a8794e", TAN = "#cfae98", SLATE_STONE = "#4b4e52";
@@ -844,7 +844,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
 
 /** Builds `b` if this file models it. */
 /** The hand-built model of a building south of Euclid, if it has one. */
-export const south2 = (b: Building) => SKINS[b.id] ?? SOUTH3[b.id] ?? homes(b) ?? littleItaly(b);
+export const south2 = (b: Building) => SKINS[b.id] ?? SOUTH3[b.id] ?? homes(b) ?? garage(b) ?? littleItaly(b);
 export function buildSouth2(k: Kit, b: Building): boolean {
   const f = south2(b);
   if (!f) return false;
