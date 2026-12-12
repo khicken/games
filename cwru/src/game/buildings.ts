@@ -5,6 +5,7 @@ import type { Building, BuildingStyle, Buildings, Collider, LandmarkId, Quality,
 import { buildFeatures, nameSign } from "./buildings-features";
 import { Frame, Geo } from "./buildings-geo";
 import { glassTick, RoomBook } from "./buildings-glass";
+import { clearOpenings, scanFacade, scanGlass, Src } from "./glass-openings";
 import { band, cap, FACADES, groundRange, LOD_CELL, LOD_NEAR, makeMats, MAT_KEYS, newKit, patchSnow, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea, wings, type OBB, type Wing } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
@@ -16,7 +17,7 @@ import { buildFromSpec } from "./building-from-spec";
 import { SPECS } from "./building-specs";
 import { NORTH2, OPEN } from "./landmarks-north2";
 import { QUAD_HALLS } from "./landmarks-quad-list";
-import { finishQuadGlass } from "./landmarks-quad-kit";
+import { finishQuadGlass, quadGlass } from "./landmarks-quad-kit";
 import { bendMarked } from "./world-brush";
 import { buildingDoors, drawnDoors, landmarkDoors, settleDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
@@ -344,6 +345,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   group.name = "buildings";
   const kit = newKit(world, quality);
   const rooms = new RoomBook(Geo); // which building each window belongs to (buildings-glass.ts)
+  clearOpenings(); // and where its windows are, for the rooms inside (glass-openings.ts)
   setWallGround((x, z) => world.heightAt(x, z));
 
   // Landmarks: the largest footprint tagged with a hero id gets the hand-built model.
@@ -393,6 +395,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   } catch (e) {
     console.warn("street details failed", e);
   }
+  scanGlass(quadGlass(kit), Src.Lobby);
   finishQuadGlass(kit);
 
   settleDoors(kit);
@@ -410,6 +413,12 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   for (const key of MAT_KEYS) {
     const geo = kit.g[key];
     if (!geo.count) continue;
+    if (key === "window") scanGlass(geo, Src.Atlas);
+    else if (key === "dark") scanGlass(geo, Src.Clear, true);
+    else if ((FACADES as string[]).includes(key)) {
+      const f = facadeTex(key as FacadeKind);
+      scanFacade(geo, { tw: f.bayW * f.bays, th: f.floorH * f.floors, panes: f.panes });
+    }
     yield;
     const mesh = new THREE.Mesh(geo.build(key === "dark" || key === "window" || (FACADES as string[]).includes(key) ? rooms.at : undefined), mats.m[key]);
     mesh.name = "bld-" + key;
@@ -431,6 +440,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     for (const key of MAT_KEYS) {
       const geo = c.g[key];
       if (!geo.count) continue;
+      if (key === "dark") scanGlass(geo, Src.Clear, true); // door glass, as in the shared meshes
       const mesh = new THREE.Mesh(geo.build(key === "dark" || key === "window" || (FACADES as string[]).includes(key) ? rooms.at : undefined), key === "plain" ? nearPlain : mats.m[key]);
       mesh.name = "bld-near-" + key;
       mesh.castShadow = key !== "window";

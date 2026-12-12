@@ -11,6 +11,7 @@ import type { PlayerX } from "./player";
 import type { AvatarX } from "./avatar";
 import { pointIn } from "./buildings-shape";
 import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type OutDoor, type RoomExit, type Station } from "./interiors-build";
+import { glazeFor } from "./glass-openings";
 import type { OutsideView } from "./interiors-view";
 import { npcLook } from "./life-npcs";
 import { insidePerson, tipFor } from "./people-lines";
@@ -124,6 +125,8 @@ export function createInteriors(o: {
     return out;
   };
 
+  // the building's windows, seen from a room whose floor is the main door's sill (glass-openings.ts)
+  const glazeOf = (p: Place) => glazeFor(p.b, p.ox, p.oz, p.yaw, p.doors[0].d.y);
   // ---- built interiors (LRU) ----
   const built = new Map<string, Built>();
   let tick = 0;
@@ -132,7 +135,7 @@ export function createInteriors(o: {
     if (!B) {
       const theme = themeFor(D.b);
       const rect = rectFor(D.b, D.ox, D.oz, D.yaw, theme);
-      const it = buildInterior(D.b, theme, rect, D.out);
+      const it = buildInterior(D.b, theme, rect, D.out, glazeOf(D));
       it.group.position.set(D.ox, POCKET_Y, D.oz);
       it.group.rotation.y = D.yaw;
       it.group.updateMatrixWorld(true);
@@ -637,7 +640,7 @@ export function createInteriors(o: {
       const p = places.get(bid);
       if (!p) return null;
       const theme = themeFor(p.b);
-      return buildInterior(p.b, theme, rectFor(p.b, p.ox, p.oz, p.yaw, theme), p.out);
+      return buildInterior(p.b, theme, rectFor(p.b, p.ox, p.oz, p.yaw, theme), p.out, glazeOf(p));
     },
     toWorld(lx, lz) {
       return cur ? toWorld(cur, lx, lz) : null;

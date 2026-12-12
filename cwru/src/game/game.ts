@@ -37,6 +37,7 @@ import type { KitDoor } from "./buildings-kit";
 import { createLabels } from "./labels";
 import { createLife, type LifeOffer } from "./life";
 import { createBikes, type RideOffer } from "./life-bike";
+import { createCars, type CarOffer } from "./life-cars";
 import { wheelStance } from "./life-wheels"; // (for scripts/wheels-test.mjs)
 import { anchorNear, findOpen } from "./life-places";
 import { TOUR } from "./life-tour";
@@ -398,6 +399,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
 
   // Activities: bike, Spartan Dash, tag, nearby chat
   const bikes = createBikes(render.scene, world, player);
+  const cars = createCars(render.scene, world, player);
   const swimFx = createSwimFx(world, opts.quality);
   // first-run "how do I ride" toast (once per browser)
   const RIDE_TIP_KEY = "cwru-ride-tip-v1", RIDE_TIP_MS = 20e3;
@@ -563,6 +565,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       audio.ui(joined ? "join" : "leave");
       // a newcomer starts with full racks: tell them which ones are not
       if (joined) for (const r of bikes.racks.snapshot()) net.send({ t: "rack", i: r.i, full: r.full });
+      if (joined) for (const c of cars.snapshot()) net.send(c);
       if (!joined) {
         tag.onLeft(id);
         const r = remotes.get(id);
@@ -612,6 +615,10 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       if (ev.t === "bell") {
         const ps = player.state;
         if (Math.hypot(ev.x - ps.x, ev.z - ps.z) < 30) audio.play({ t: "bike", kind: "bell", x: ev.x, z: ev.z, far: true });
+        return;
+      }
+      if (ev.t === "car") {
+        cars.apply(from, ev);
         return;
       }
       if (ev.t === "rack") {
@@ -795,6 +802,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       interiors.dispose();
       tag.dispose();
       bikes.dispose();
+      cars.dispose();
       dash.dispose();
       net?.leave();
       for (const r of remotes.values()) {
@@ -866,8 +874,9 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     ix.begin(at.x, at.z, at.yaw, cam.yaw);
     const padPrompt = dash.prompt();
     if (padPrompt) ix.offer("dash", padPrompt, dash.pad.x, dash.pad.z, player.riding ? 0.05 : 0.5);
-    if (!interiors.inside) for (const o of bikes.offers()) ix.offer("ride", o.label, o.x, o.z, o.bias, o);
-    if (!player.riding) {
+    if (!interiors.inside && !cars.driving) for (const o of bikes.offers()) ix.offer("ride", o.label, o.x, o.z, o.bias, o);
+    if (!interiors.inside && !player.riding) for (const o of cars.offers(at.grounded && !dash.frozen && at.stunned <= 0)) ix.offer("car", o.label, o.x, o.z, o.bias, o);
+    if (!player.riding && !cars.driving) {
       const door = interiors.offer();
       if (door) ix.offer("door", interiors.prompt() ?? "", door.x, door.z, 0.75);
       for (const o of life.offers(at.held)) ix.offer("life", o.label, o.x, o.z, o.bias, o);
@@ -879,7 +888,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     life.take(eFor === "life" ? (ePick!.ref as LifeOffer) : null);
     if (pressE && eFor === "wave") game.emote("wave");
     // held with nothing in front: call a bike or skateboard
-    const canCall = !interiors.inside && !player.riding && !dash.frozen && at.grounded && at.stunned <= 0 && !player.crawling && at.anim !== "sit";
+    const canCall = !interiors.inside && !player.riding && !dash.frozen && at.grounded && at.stunned <= 0 && !player.crawling && at.anim !== "sit" && !cars.driving;
     if (!canCall) touchRide = false;
     const wasMenu = rideMenu.open ? rideMenu.pick : "";
     const call = rideMenu.update(dt, st, pressE && !ePick, canCall);
@@ -907,6 +916,17 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     st.interact = pressE && eFor === "ride";
     route(bikes.update(dt, st, false, eFor === "ride" ? (ePick!.ref as RideOffer).use : undefined));
     if (net) for (const r of bikes.racks.drain()) net.send({ t: "rack", i: r.i, full: r.full });
+    st.interact = pressE && eFor === "car";
+    const carThr = st.moveY;
+    route(cars.update(dt, st, net ? net.players() : NO_PLAYERS, life.people(), eFor === "car" ? (ePick!.ref as CarOffer) : undefined));
+    if (net) for (const c of cars.drain()) net.send(c);
+    if (cars.driving) {
+      // driving: no jabs, grabs, emotes or jumps (Space is the handbrake)
+      st.grab = false;
+      st.emote = null;
+      st.primary = false;
+      st.jump = false;
+    }
     if (player.riding) {
       // riding: no jabs, grabs or emotes
       st.grab = false;
@@ -926,12 +946,15 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     // Player + camera
     route(player.update(dt, st, cam.yaw));
     bikes.pose();
-    st.interact = pressE && eFor === "door" && !player.riding;
+    st.interact = pressE && eFor === "door" && !player.riding && !cars.driving;
     route(interiors.update(dt, st)); // doors, exits, indoor stations
     const ps = player.state;
-    cam.setFocusHeight(player.crawling ? 0.7 : player.swim.on ? 1.3 : 1.45);
-    cam.update(dt, player.position, st, ps.yaw, ps.speed > 0.3);
-    audio.ride?.(player.vehicle, player.riding ? Math.abs(player.bike.v) : 0, player.bike.grounded);
+    cam.setFocusHeight(cars.driving ? 1.7 : player.crawling ? 0.7 : player.swim.on ? 1.3 : 1.45);
+    cam.setMinDistance(cars.driving ? 8 : 0);
+    if (cars.driving) cam.update(dt, cars.focus, st, cars.speed < -0.5 ? cars.yaw + Math.PI : cars.yaw, Math.abs(cars.speed) > 0.5);
+    else cam.update(dt, player.position, st, ps.yaw, ps.speed > 0.3);
+    if (cars.driving) audio.ride?.("car", cars.speed, true, Math.abs(carThr));
+    else audio.ride?.(player.vehicle, player.riding ? Math.abs(player.bike.v) : 0, player.bike.grounded);
 
     // Network
     const rp: ReadonlyMap<string, RemotePlayer> = net ? net.players() : NO_PLAYERS;
@@ -955,6 +978,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         a.root.position.set(p.x, p.y, p.z);
         a.root.rotation.y = p.yaw;
         a.root.rotation.x = a.root.rotation.z = 0; // a rider's lean is set by bikes.syncRemotes below
+        a.setSitHeight(0); // a driver's seat is set by cars.syncRemotes below
         a.setHeld(p.held);
         a.setVoice(p.talking ? 0.5 + 0.5 * Math.abs(Math.sin(now * 0.02)) : 0);
         a.update(dt, p.anim, p.speed);
@@ -965,6 +989,13 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         if (!r) return;
         r.avatar.root.rotation.set(pitch, r.avatar.root.rotation.y, roll, "YXZ");
         r.avatar.root.position.y += dy;
+      });
+      cars.syncRemotes(dt, rp, (id, s) => {
+        const r = remotes.get(id);
+        if (!r || !s) return;
+        r.avatar.root.position.set(s.x, s.y, s.z);
+        r.avatar.root.rotation.set(s.pitch, s.yaw, s.roll, "YXZ");
+        r.avatar.setSitHeight(0.28);
       });
       for (const [id, r] of remotes) {
         if (!rp.has(id)) {
@@ -1114,7 +1145,8 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
             : { use: "E", ride: "Hold E", bell: "Q", tag: "T", hold: "Hold H" };
       const bh = bikes.hud();
       const chips: ActivityHud["chips"] = [];
-      if (bh.riding) {
+      if (cars.driving) chips.push({ key: K.use, label: Math.abs(cars.speed) > 1 ? "Stop and get out" : "Get out", act: "off" }, { key: K.bell, label: "Horn", act: "bell" });
+      else if (bh.riding) {
         // at a dock or the dash pad E does something else, and the prompt says so
         if (ix.now?.who === "ride" && (ix.now.ref as RideOffer).use === "off") chips.push({ key: K.use, label: ix.now.label, act: "off" });
         if (bh.kind !== "skate") chips.push({ key: K.bell, label: "Bell", act: "bell" });
@@ -1161,6 +1193,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       }
       const th = tag.hud(rp);
       const act: ActivityHud = {
+        car: cars.driving ? { speed: cars.speed } : null,
         bike: { riding: bh.riding, parkedNear: bh.parkedNear, speed: bh.speed, kind: bh.kind, near },
         chatMode,
         dash: dashHud,
@@ -1171,7 +1204,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       };
       // one prompt: what E does, or with nothing for E what R or F does (getting off is in the key chips)
       const e = ix.now;
-      const getOff = e?.who === "ride" && (e.ref as RideOffer).use === "off";
+      const getOff = (e?.who === "ride" && (e.ref as RideOffer).use === "off") || (e?.who === "car" && (e.ref as CarOffer).use === "out");
       game.onHud({
         act,
         zone: interiors.title ?? zoneName,
@@ -1215,7 +1248,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   setLoad(1, "Ready", true);
 
   if (process.env.NODE_ENV !== "production") {
-    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, dash, tag, interiors, ix, card, rideMenu, chatMode: () => chatMode, chatLines: () => chat, THREE, wheelStance };
+    (window as unknown as { __cwru?: unknown }).__cwru = { render, world, player, cam, life, net, input, labels, remotes, game, bikes, cars, dash, tag, interiors, ix, card, rideMenu, chatMode: () => chatMode, chatLines: () => chat, THREE, wheelStance };
   }
 
   return game;
