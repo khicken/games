@@ -451,7 +451,7 @@ function Hud({
       {/* Bottom-center: one prompt, first-minute control hints */}
       <div className={cx("absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-[1.1rem]", touch ? "bottom-[4rem]" : "bottom-[max(2rem,env(safe-area-inset-bottom))]")}>
         <PromptChip hud={h} />
-        <HintBar device={device} hidden={chatOpen} />
+        <HintBar device={device} hidden={chatOpen} swim={hud.swim} />
       </div>
       {/* Bottom-left: campus chat */}
       {!touch && (

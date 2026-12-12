@@ -113,7 +113,7 @@ export interface PlayerX extends Player {
   /** What is ridden ("none" on foot). */
   readonly vehicle: Vehicle;
   /** In the water: on = swimming (player-swim.ts), wade = water depth at the feet (0 dry), level = its surface. */
-  readonly swim: { readonly on: boolean; readonly wade: number; readonly level: number };
+  readonly swim: { readonly on: boolean; readonly wade: number; readonly level: number; canClimb(): boolean };
   /** Riding: signed forward speed m/s, lean (rad, + = left), true while braking, skateboard push-kicking, ollie pitch. */
   readonly bike: { readonly v: number; readonly lean: number; readonly braking: boolean; readonly crashed: boolean; readonly pushing: boolean; readonly grounded: boolean; readonly airT: number };
   /** Get on (at the current spot, facing yaw) or off. Off steps to the left side. */
@@ -185,12 +185,14 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
   const footFloor = (x: number, z: number, y: number, r: number) => {
     const f = world.floorAt(x, z, y, r);
     if (!world.swimAt || !world.swimAt(x, z, y, WF)) return f;
-    return f <= WF.level - 0.285 && WF.bed < f ? WF.bed : f;
+    return Math.abs(f - (WF.level - 0.3)) < 0.015 && WF.bed < f ? WF.bed : f; // heightAt's clamp over a lake
   };
   const swimInfo = {
     get on() { return swimming; },
     get wade() { return wade; },
     get level() { return WH.level; },
+    /** Would Space haul out here (a low bank or pool edge ahead)? For the hint bar, 10 Hz. */
+    canClimb: () => swimming && climbAt(WH.level) > -1e8,
   };
   const floorAt = (x: number, z: number, y: number) => footFloor(x, z, y, RADIUS * 0.6);
 
@@ -498,15 +500,22 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     state.stunned = stunned;
   };
 
-  // Space at a low bank or pool edge ahead: haul out onto it.
-  const tryClimb = (level: number) => {
+  // A low bank or pool edge ahead to haul out onto: its floor height (probe holds the spot), or -1e9.
+  const climbAt = (level: number) => {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     for (const d of [0.5, 0.8]) {
       const ax = pos.x + fx * d, az = pos.z + fz * d;
       const f = footFloor(ax, az, level + CLIMB_MAX, RADIUS * 0.6);
       if (f <= level - 0.4 || f > level + CLIMB_MAX) continue;
       probe.set(ax + fx * 0.15, f + 0.02, az + fz * 0.15);
-      if (world.collide(probe, RADIUS, HEIGHT)) continue;
+      if (!world.collide(probe, RADIUS, HEIGHT)) return f;
+    }
+    return -1e9;
+  };
+  // Space at a low bank or pool edge ahead: haul out onto it.
+  const tryClimb = (level: number) => {
+    const f = climbAt(level);
+    if (f > -1e8) {
       climb.t = 0;
       climb.x0 = pos.x;
       climb.y0 = pos.y;
