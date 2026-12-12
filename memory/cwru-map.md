@@ -20,6 +20,7 @@ Positions are game metres: x east, z south, origin near Case Quad.
 | Day and night light | [cwru-lighting.md](cwru-lighting.md) |
 | Students, the E key, jab | [cwru-people.md](cwru-people.md) |
 | Bikes, scooters, racks; wheels or feet that sink into the ground | [cwru-bikes.md](cwru-bikes.md) |
+| Cars you can drive | [cwru-vehicles.md](cwru-vehicles.md) |
 | Pause menu and quests | [cwru-menu.md](cwru-menu.md) |
 | Bugs that came back, and why | [cwru-bugs.md](cwru-bugs.md) |
 
@@ -44,7 +45,7 @@ Positions are game metres: x east, z south, origin near Case Quad.
 
 ## Tests (from `cwru/`, with a dev server running)
 
-`node scripts/<name>-test.mjs http://localhost:PORT/cwru`: `ground`, `stairs`, `interior`, `act`, `menu`, `doors`, and
+`node scripts/<name>-test.mjs http://localhost:PORT/cwru`: `ground`, `stairs`, `interior`, `act`, `car`, `wheels`, `menu`, `doors`, and
 `placement` (add `--all`). `doors-test` ends in FAIL over buildings that truly have no door; read the count of failing doors instead.
 `node scripts/building-audit.mjs` checks every building in 4 seconds with no server.
 A check that fails once may be load: rerun before you dig.

@@ -119,13 +119,13 @@ export function createAudio(): Audio {
       }
     },
     setVolume: setMasterVolume,
-    ride(veh, speed, grounded) {
+    ride(veh, speed, grounded, load) {
       try {
         if (veh === "none" && !rideOn) return; // nothing playing: no work on foot
         const c = core();
         if (!c) return;
         if (!rideLoop) rideLoop = createRideLoop(c);
-        rideLoop.set(veh, speed, grounded);
+        rideLoop.set(veh, speed, grounded, load);
         rideOn = veh !== "none";
       } catch {
         /* never throw */
