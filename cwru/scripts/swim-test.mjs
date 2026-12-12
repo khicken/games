@@ -119,6 +119,9 @@ await sleep(2500);
 s = await state(A);
 const floatOk = s.swim && s.anim === "tread" && Math.abs(s.y - (s.level - 1.05)) < 0.12;
 check("still, you tread water at the surface (no sinking)", floatOk, fmt(s) + ` level ${s.level.toFixed(2)}`);
+const hintText = (p) => W(p, () => [...document.querySelectorAll(".lbl.on-world")].map((e) => e.innerText.replace(/\s+/g, " ")).join(" | "));
+let hints = await hintText(A);
+check("swimming, the hint bar shows Crawl and nothing about running or jumping", /Crawl/.test(hints) && !/\b(Run|Jump)\b/.test(hints), hints);
 await shot(A, "2-tread");
 
 // ---------------- 3. Speed: slow strokes, Shift for the crawl ----------------
@@ -238,6 +241,16 @@ await W(A, (yaw) => window.__cwru.cam.snap(yaw + Math.PI, 0.3), pool.yaw);
 await sleep(300);
 const tBack = Date.now();
 await hold(A, ["w"], 6000, (st) => Date.now() - tBack > 1500 && st.speed < 0.2 && st.swim);
+hints = await hintText(A);
+check("at the pool edge the hint bar shows Climb out", /Climb out/.test(hints), hints);
+const poolWater = await W(A, () => {
+  let k = null;
+  window.__cwru.render.scene.traverse((o) => {
+    if (o.isMesh && o.visible && o.material?.customProgramCacheKey?.() === "cwru-water3-pool") k = o.material.customProgramCacheKey();
+  });
+  return k;
+});
+check("the pool is drawn with the lagoon's water shader", poolWater === "cwru-water3-pool");
 await A.page.keyboard.down("Space");
 await sleep(200);
 await A.page.keyboard.up("Space");
