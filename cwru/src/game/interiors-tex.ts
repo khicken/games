@@ -1,14 +1,14 @@
 // Interior materials: canvas textures drawn once (module cache), unlit MeshBasicMaterials with baked vertex light.
 // Tiling textures repeat per meter of uv; "panel" textures (boards, art, windows, signs) take explicit 0..1 uvs.
 import { campusFace, face } from "./type";
-import { drawArt, drawBrick, drawConcrete, drawSlat, drawStripe, drawTerrazzo, drawView } from "./interiors/tex-more";
+import { drawArt, drawDecal, drawBrick, drawConcrete, drawSlat, drawStripe, drawTerrazzo, drawView } from "./interiors/tex-more";
 import * as THREE from "three";
 
-export type IMat = "wood" | "carpet" | "tile" | "marble" | "court" | "plaster" | "ceiling" | "furn" | "fabric" | "books" | "panel" | "window" | "light" | "metal" | "stripe" | "terrazzo" | "concrete" | "brick" | "slat" | "glass" | "view" | "art";
-export const IMATS: IMat[] = ["wood", "carpet", "tile", "marble", "court", "plaster", "ceiling", "furn", "fabric", "books", "panel", "window", "light", "metal", "stripe", "terrazzo", "concrete", "brick", "slat", "view", "art", "glass"];
+export type IMat = "wood" | "carpet" | "tile" | "marble" | "court" | "plaster" | "ceiling" | "furn" | "fabric" | "books" | "panel" | "window" | "light" | "metal" | "stripe" | "terrazzo" | "concrete" | "brick" | "slat" | "glass" | "view" | "art" | "decal";
+export const IMATS: IMat[] = ["wood", "carpet", "tile", "marble", "court", "plaster", "ceiling", "furn", "fabric", "books", "panel", "window", "light", "metal", "stripe", "terrazzo", "concrete", "brick", "slat", "view", "art", "glass", "decal"];
 
 // meters of world covered by one texture repeat (0 = explicit 0..1 uv)
-const SPAN: Record<IMat, number> = { wood: 2, carpet: 1, tile: 1.2, marble: 2.4, court: 2, plaster: 2, ceiling: 1.2, furn: 1, fabric: 0.5, books: 0, panel: 0, window: 0, light: 0, metal: 1, stripe: 2, terrazzo: 1.5, concrete: 4, brick: 1.4, slat: 1.2, glass: 0, view: 0, art: 0 };
+const SPAN: Record<IMat, number> = { wood: 2, carpet: 1, tile: 1.2, marble: 2.4, court: 2, plaster: 2, ceiling: 1.2, furn: 1, fabric: 0.5, books: 0, panel: 0, window: 0, light: 0, metal: 1, stripe: 2, terrazzo: 1.5, concrete: 4, brick: 1.4, slat: 1.2, glass: 0, view: 0, art: 0, decal: 0 };
 
 type Draw = (g: CanvasRenderingContext2D, s: number, r: () => number) => void;
 
@@ -38,6 +38,7 @@ const DRAW: Partial<Record<IMat, Draw>> = {
   slat: drawSlat,
   view: drawView,
   art: drawArt,
+  decal: drawDecal,
   // honey oak planks, staggered joints (2 m x 2 m)
   wood(g, s, r) {
     const rows = 10, h = s / rows;
@@ -479,7 +480,7 @@ export function interiorMat(k: IMat): THREE.MeshBasicMaterial {
   const d = DRAW[k];
   let map: THREE.CanvasTexture | null = null;
   if (d) {
-    const s = k === "panel" || k === "books" || k === "window" || k === "view" || k === "art" ? 1024 : k === "fabric" || k === "ceiling" || k === "terrazzo" || k === "slat" ? 256 : 512;
+    const s = k === "panel" || k === "books" || k === "window" || k === "view" || k === "art" || k === "decal" ? 1024 : k === "fabric" || k === "ceiling" || k === "terrazzo" || k === "slat" ? 256 : 512;
     const c = document.createElement("canvas");
     c.width = c.height = s;
     d(c.getContext("2d")!, s, rnd(101 + IMATS.indexOf(k) * 977));
@@ -491,6 +492,13 @@ export function interiorMat(k: IMat): THREE.MeshBasicMaterial {
     if (SPAN[k] > 0) map.repeat.set(1 / SPAN[k], 1 / SPAN[k]);
   }
   const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false, side: k === "light" || k === "glass" ? THREE.DoubleSide : THREE.FrontSide });
+  if (k === "decal") {
+    m.transparent = true;
+    m.depthWrite = false;
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -2;
+    m.polygonOffsetUnits = -4;
+  }
   if (k === "glass") {
     m.transparent = true;
     m.opacity = 0.2;

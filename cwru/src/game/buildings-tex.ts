@@ -33,6 +33,9 @@ export interface Facade {
   floorH: number; // meters per floor
   bays: number; // bays per tile
   floors: number; // floors per tile
+  /** Every pane of glass in one tile, in metres [u0, u1, v0, v1] (v up from the tile's foot): where the rooms inside
+   *  put their windows (glass-openings.ts). */
+  panes: [number, number, number, number][];
 }
 
 const cache = new Map<string, unknown>();
@@ -169,8 +172,10 @@ let S: Ctx | null = null;
 const SPEC_FRAME = "rgb(0,130,196)", SPEC_GLASS = "rgb(255,12,215)", SPEC_PROUD = "rgb(0,215,0)", SPEC_RECESS = "rgb(0,200,165)";
 /** Meters of relief the spec map's B channel spans (0..255), and the wall face's place in it. */
 export const FACADE_DEPTH = 0.2, SPEC_WALL_B = 46;
+let PANES: number[][] | null = null; // glass() rects in canvas pixels while a facade is painted
 function specRect(x: number, y: number, w: number, h: number, style: string) {
   if (!S) return;
+  if (style === SPEC_GLASS) PANES?.push([x, y, w, h]);
   S.fillStyle = style;
   S.fillRect(x, y, w, h);
 }
@@ -467,6 +472,7 @@ function facade(kind: FacadeKind): Facade {
   sctx.fillStyle = `rgb(0,${Math.round(wallRough[kind] * 255)},${SPEC_WALL_B})`;
   sctx.fillRect(0, 0, W, H);
   S = sctx;
+  PANES = [];
   const r = rng(kind.length * 977 + kind.charCodeAt(0) * 13);
   // px per meter
   const sx = PW / bayW, sy = PH / floorH;
@@ -713,11 +719,13 @@ function facade(kind: FacadeKind): Facade {
   }
 
   S = null;
+  const panes = PANES!.map(([x, y, w, h]): [number, number, number, number] => [x / sx, (x + w) / sx, (H - y - h) / sy, (H - y) / sy]);
+  PANES = null;
   const map = tex(mc);
   const emissive = tex(ec);
   const specT = tex(scv, false);
   for (const t of [map, emissive, specT]) t.repeat.set(1 / (bayW * bays), 1 / (floorH * floors));
-  const f: Facade = { kind, map, emissive, spec: specT, bayW, floorH, bays, floors };
+  const f: Facade = { kind, map, emissive, spec: specT, bayW, floorH, bays, floors, panes };
   cache.set("f-" + kind, f);
   return f;
 }

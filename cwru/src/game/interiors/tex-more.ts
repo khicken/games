@@ -405,3 +405,149 @@ export function drawArt(g: G, s: number, r: R) {
       }
   });
 }
+
+// ---- 4x4 decal atlas, drawn with alpha over walls, floors and ceilings (one extra draw call per room):
+// 0 soft contact shadow, 1 shadow along the foot of a wall, 2 ceiling supply diffuser, 3 return grille,
+// 4 and 5 flyers, 6 fire extinguisher cabinet, 7 pull station and horn strobe, 8 floor wear, 9 daylight pool,
+// 10 smoke detector, 11 light switch and thermostat, 12 ceiling stain, 13 sprinkler head, 14 recycling label,
+// 15 scuffs at the foot of a wall
+export function drawDecal(g: G, s: number, r: R) {
+  const c = s / 4;
+  g.clearRect(0, 0, s, s);
+  const cell = (i: number, f: (w: number) => void) => {
+    g.save();
+    g.translate((i % 4) * c, Math.floor(i / 4) * c);
+    g.beginPath();
+    g.rect(0, 0, c, c);
+    g.clip();
+    f(c);
+    g.restore();
+  };
+  const alpha = (i: number, a: (u: number, v: number) => number, rgb = [0, 0, 0]) => {
+    const n = Math.round(c), im = g.createImageData(n, n);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const k = (y * n + x) * 4;
+        im.data[k] = rgb[0];
+        im.data[k + 1] = rgb[1];
+        im.data[k + 2] = rgb[2];
+        im.data[k + 3] = Math.max(0, Math.min(255, 255 * a((x + 0.5) / n, 1 - (y + 0.5) / n)));
+      }
+    g.putImageData(im, (i % 4) * c, Math.floor(i / 4) * c);
+  };
+  const ss = (a: number, b: number, t: number) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+  alpha(0, (u, v) => 0.6 * ss(0, 0.3, Math.min(u, 1 - u)) * ss(0, 0.3, Math.min(v, 1 - v)));
+  alpha(1, (u, v) => 0.62 * (1 - v) ** 1.6 * ss(0, 0.03, Math.min(u, 1 - u)));
+  alpha(8, (u, v) => { const d = Math.hypot(u - 0.5, (v - 0.5) * 1.3); return 0.22 * ss(0.5, 0.15, d) * (0.7 + 0.3 * Math.sin(u * 40 + v * 13) * Math.sin(v * 31)); }, [40, 34, 28]);
+  alpha(9, (u, v) => 0.3 * ss(0, 0.3, Math.min(u, 1 - u)) * ss(0, 0.05, v) * ss(1, 0.2, v), [255, 247, 226]);
+  alpha(12, (u, v) => { const d = Math.hypot(u - 0.48, v - 0.52); return 0.3 * ss(0.34, 0.1, d) * (0.6 + 0.4 * Math.sin(d * 60)); }, [150, 118, 60]);
+  cell(2, (w) => {
+    for (let k = 0; k < 5; k++) {
+      const m = w * (0.06 + k * 0.085);
+      g.fillStyle = k % 2 ? "#c9ccd0" : "#eef0f2";
+      g.fillRect(m, m, w - 2 * m, w - 2 * m);
+      g.strokeStyle = "rgba(0,0,0,0.25)";
+      g.lineWidth = 2;
+      g.strokeRect(m, m, w - 2 * m, w - 2 * m);
+    }
+    g.fillStyle = "#3b3f44";
+    g.fillRect(w * 0.44, w * 0.44, w * 0.12, w * 0.12);
+  });
+  cell(3, (w) => {
+    g.fillStyle = "#e8eaec";
+    g.fillRect(w * 0.04, w * 0.04, w * 0.92, w * 0.92);
+    g.fillStyle = "#3a3d41";
+    for (let k = 0; k < 14; k++) g.fillRect(w * 0.1, w * (0.1 + k * 0.058), w * 0.8, w * 0.03);
+  });
+  for (const i of [4, 5])
+    cell(i, (w) => {
+      const cols = ["#ffffff", "#fff3a8", "#ffd1dc", "#cfe8ff", "#d9f5c9", "#ffe0b8", "#f2f2f2"];
+      const n = 5 + Math.floor(r() * 3);
+      for (let k = 0; k < n; k++) {
+        const fw = w * (0.22 + r() * 0.16), fh = fw * (1.25 + r() * 0.2);
+        const x = w * 0.05 + r() * (w * 0.9 - fw), y = w * 0.05 + r() * (w * 0.9 - fh);
+        g.save();
+        g.translate(x + fw / 2, y + fh / 2);
+        g.rotate((r() - 0.5) * 0.18);
+        g.fillStyle = "rgba(0,0,0,0.25)";
+        g.fillRect(-fw / 2 + 2, -fh / 2 + 3, fw, fh);
+        g.fillStyle = cols[Math.floor(r() * cols.length)];
+        g.fillRect(-fw / 2, -fh / 2, fw, fh);
+        const hue = ["#0a304e", "#b3261e", "#2f6b4a", "#6a3d8f", "#e07a1f", "#222"][Math.floor(r() * 6)];
+        g.fillStyle = hue;
+        g.fillRect(-fw / 2 + fw * 0.08, -fh / 2 + fh * 0.08, fw * 0.84, fh * (0.12 + r() * 0.12));
+        if (r() < 0.5) { g.globalAlpha = 0.75; g.fillRect(-fw / 2 + fw * 0.15, -fh * 0.1, fw * 0.7, fh * 0.28); g.globalAlpha = 1; }
+        g.fillStyle = "rgba(40,40,40,0.55)";
+        for (let l = 0; l < 4; l++) g.fillRect(-fw / 2 + fw * 0.1, fh * (0.22 + l * 0.06), fw * (0.5 + r() * 0.3), 2);
+        if (r() < 0.5) for (let t = 0; t < 6; t++) g.fillRect(-fw / 2 + (t + 0.3) * (fw / 6), fh / 2 - fh * 0.14, 3, fh * 0.12); // tear-off tabs
+        g.fillStyle = "rgba(220,220,210,0.8)";
+        g.fillRect(-fw * 0.12, -fh / 2 - 4, fw * 0.24, 8); // tape
+        g.restore();
+      }
+    });
+  cell(6, (w) => {
+    g.fillStyle = "#e9e9e6";
+    g.fillRect(w * 0.18, w * 0.02, w * 0.64, w * 0.96);
+    g.fillStyle = "#c2c4c6";
+    g.fillRect(w * 0.24, w * 0.08, w * 0.52, w * 0.84);
+    g.fillStyle = "#b3261e";
+    g.beginPath();
+    g.roundRect(w * 0.38, w * 0.3, w * 0.24, w * 0.58, w * 0.08);
+    g.fill();
+    g.fillStyle = "#222";
+    g.fillRect(w * 0.44, w * 0.2, w * 0.12, w * 0.12);
+    g.fillStyle = "rgba(255,255,255,0.35)";
+    g.fillRect(w * 0.26, w * 0.1, w * 0.1, w * 0.8);
+    g.fillStyle = "#b3261e";
+    g.font = `bold ${w * 0.075}px sans-serif`;
+    g.textAlign = "center";
+    g.fillText("FIRE", w / 2, w * 0.18);
+  });
+  cell(7, (w) => {
+    g.fillStyle = "#c62a20";
+    g.beginPath();
+    g.roundRect(w * 0.3, w * 0.5, w * 0.4, w * 0.46, w * 0.04);
+    g.fill();
+    g.fillStyle = "#fff";
+    g.font = `bold ${w * 0.07}px sans-serif`;
+    g.textAlign = "center";
+    g.fillText("FIRE", w / 2, w * 0.62);
+    g.fillRect(w * 0.42, w * 0.7, w * 0.16, w * 0.12);
+    g.fillStyle = "#c62a20";
+    g.fillRect(w * 0.32, w * 0.04, w * 0.36, w * 0.26);
+    g.fillStyle = "#f4f4f4";
+    g.fillRect(w * 0.37, w * 0.08, w * 0.26, w * 0.1);
+    g.fillStyle = "#fff";
+    g.fillText("FIRE", w / 2, w * 0.27);
+  });
+  cell(10, (w) => {
+    g.fillStyle = "rgba(0,0,0,0.12)";
+    g.beginPath(); g.arc(w / 2, w / 2, w * 0.4, 0, 7); g.fill();
+    g.fillStyle = "#f3f2ee";
+    g.beginPath(); g.arc(w / 2, w / 2, w * 0.36, 0, 7); g.fill();
+    g.strokeStyle = "#c9c8c2"; g.lineWidth = w * 0.02;
+    for (const k of [0.26, 0.16]) { g.beginPath(); g.arc(w / 2, w / 2, w * k, 0, 7); g.stroke(); }
+    g.fillStyle = "#3fbf4f"; g.beginPath(); g.arc(w * 0.62, w * 0.5, w * 0.025, 0, 7); g.fill();
+  });
+  cell(11, (w) => {
+    g.fillStyle = "#f4f2ec";
+    g.fillRect(w * 0.08, w * 0.3, w * 0.22, w * 0.36);
+    g.strokeStyle = "rgba(0,0,0,0.25)"; g.lineWidth = 2; g.strokeRect(w * 0.08, w * 0.3, w * 0.22, w * 0.36);
+    g.fillStyle = "#e4e1d8"; g.fillRect(w * 0.16, w * 0.4, w * 0.06, w * 0.16);
+    g.fillStyle = "#f6f5f1"; g.fillRect(w * 0.55, w * 0.32, w * 0.36, w * 0.3);
+    g.strokeRect(w * 0.55, w * 0.32, w * 0.36, w * 0.3);
+    g.fillStyle = "#2a3a48"; g.fillRect(w * 0.6, w * 0.37, w * 0.26, w * 0.1);
+    g.fillStyle = "#9fe0ff"; g.font = `${w * 0.07}px sans-serif`; g.fillText("71", w * 0.65, w * 0.45);
+  });
+  cell(13, (w) => {
+    g.fillStyle = "#d9d9d6"; g.beginPath(); g.arc(w / 2, w / 2, w * 0.3, 0, 7); g.fill();
+    g.fillStyle = "#b9b3a6"; g.beginPath(); g.arc(w / 2, w / 2, w * 0.14, 0, 7); g.fill();
+    g.fillStyle = "#c0392b"; g.beginPath(); g.arc(w / 2, w / 2, w * 0.05, 0, 7); g.fill();
+  });
+  cell(14, (w) => {
+    g.fillStyle = "#1f6fb5"; g.fillRect(0, w * 0.25, w, w * 0.5);
+    g.fillStyle = "#fff"; g.font = `bold ${w * 0.16}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("RECYCLE", w / 2, w / 2);
+  });
+  alpha(15, (u, v) => { const t = Math.sin(u * 53) * Math.sin(u * 17 + 2) * Math.sin(u * 7 + 1); return 0.35 * Math.max(0, t) * ss(0.45, 0.05, v) * (0.5 + 0.5 * Math.sin(u * 300 + v * 40)); }, [30, 26, 22]);
+}

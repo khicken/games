@@ -223,6 +223,10 @@ export function classHall(spec: HallSpec): Plan {
       b.panel(14, z, 1.15, C - 0.12, 1.8, 1.1, 3, k.trim);
       b.art(6, z, 1.15, -C + 0.1, 1.5, 1.1, 2, k.trim);
     }
+    const gaps: [number, number][] = [[L + 1.5, 1.2], [M + 1.5, 1.2]];
+    b.dressWall(L, E, C - 0.1, 3, gaps);
+    b.dressWall(L, E, -C + 0.1, 2, gaps);
+    b.bins(C + 3.4, L - 0.35, 0, 1);
     if (Q) commons(b, E, k);
     else b.corridorEnd(0, d, 1, C * 2);
     // lobby: directory, bench, notice board; stairs and lift doors on the back wall

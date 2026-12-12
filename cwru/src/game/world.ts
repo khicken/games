@@ -41,6 +41,8 @@ export interface WorldExtra {
   mow(x: number, z: number, r: number): void;
   /** Extra collision geometry outside the static hash (building interiors, interiors.ts), or null. */
   setCollisionExt(ext: CollisionExt | null): void;
+  /** Things that move and stop you like walls (drivable cars, life-cars.ts): pushes pos out, true if it touched. */
+  setMovers(collide: ((pos: THREE.Vector3, radius: number, height: number) => boolean) | null): void;
   /** Swimmer i (0..3) ripples on the water: position, velocity m/s, strength 0..1; wakes(n) draws the first n. */
   wake(i: number, x: number, z: number, vx: number, vz: number, k: number): void;
   wakes(n: number): void;
@@ -230,6 +232,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
 
   const zoneById = new Map(data.zones.map((z) => [z.id, z]));
   let ext: CollisionExt | null = null;
+  let movers: ((pos: THREE.Vector3, radius: number, height: number) => boolean) | null = null;
   const _ro = new THREE.Vector3();
 
   const world: World & WorldExtra = {
@@ -279,6 +282,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
       }
       if (brush.collide(pos, radius, height)) hit = true;
       if (ext && ext.collide(pos, radius, height)) hit = true;
+      if (movers && movers(pos, radius, height)) hit = true;
       return hit;
     },
     floorAt(x, z, y, radius) {
@@ -437,6 +441,9 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
     },
     setCollisionExt(e) {
       ext = e;
+    },
+    setMovers(m) {
+      movers = m;
     },
   };
   return world;

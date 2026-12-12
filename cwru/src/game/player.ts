@@ -100,6 +100,17 @@ const RIDE_CLIMB: Record<Exclude<Vehicle, "none">, number> = { bike: 1.5, scoote
 
 const EMOTE_LEN: Partial<Record<AnimState, number>> = { wave: 2.6, cheer: 2.6, clap: 2.8, point: 2.2, laugh: 2.4, flex: 2.6 };
 
+/** Where a driver sits (life-cars.ts writes it every frame): the avatar root, and the car's pitch / yaw / roll. */
+export interface Seat {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+}
+const SEAT_H = 0.28; // seat over the car floor (the avatar's sit pose: thighs on the seat, feet on the floor)
+
 /** createPlayer returns these extras on top of the contracts Player. */
 export interface PlayerX extends Player {
   readonly avatar: AvatarX;
@@ -116,6 +127,10 @@ export interface PlayerX extends Player {
   readonly swim: { readonly on: boolean; readonly wade: number; readonly level: number; canClimb(): boolean };
   /** Riding: signed forward speed m/s, lean (rad, + = left), true while braking, skateboard push-kicking, ollie pitch. */
   readonly bike: { readonly v: number; readonly lean: number; readonly braking: boolean; readonly crashed: boolean; readonly pushing: boolean; readonly grounded: boolean; readonly airT: number };
+  /** In a car's driver seat (life-cars.ts moves the seat; nothing else moves the player). */
+  readonly seated: boolean;
+  /** Sit in (a seat object kept up to date by its owner) or leave the seat (then teleport to where you get out). */
+  seat(s: Seat | null): void;
   /** Get on (at the current spot, facing yaw) or off. Off steps to the left side. */
   ride(on: boolean, yaw?: number, kind?: Exclude<Vehicle, "none">): void;
   setLook(look: AvatarLook): void;
@@ -155,6 +170,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
   let anim: AnimState = "idle";
   const events: GameEvent[] = [];
   let riding = false;
+  let seatP: Seat | null = null;
   let veh: Vehicle = "none";
   let S: RideSpec = BIKE;
   let bikeV = 0, lean = 0, braking = false, crashed = false;
@@ -676,6 +692,26 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     get vehicle() {
       return veh;
     },
+    get seated() {
+      return seatP !== null;
+    },
+    seat(s) {
+      if (s) {
+        if (riding) getOff();
+        swimming = false;
+        climb.t = -1;
+        wade = 0;
+        crawling = false;
+        setOverride(null);
+        oneShot = null;
+        vx = vz = vy = 0;
+        avatar.setSitHeight(SEAT_H);
+      } else if (seatP) {
+        avatar.setSitHeight(0);
+        avatar.root.rotation.x = avatar.root.rotation.z = 0;
+      }
+      seatP = s;
+    },
     bike: bikeInfo,
     swim: swimInfo,
     ride(on, yw, kind = "bike") {
@@ -713,6 +749,31 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (pendingShake > 0) {
         events.push({ t: "shake", amount: pendingShake });
         pendingShake = 0;
+      }
+
+      if (seatP) {
+        // driving: the car moves; the avatar sits in it
+        const s = seatP;
+        pos.set(s.x, s.y, s.z);
+        yaw = yawGoal = s.yaw;
+        anim = "sit";
+        grounded = true;
+        visOff = 0;
+        avatar.root.position.copy(pos);
+        avatar.root.rotation.set(s.pitch, s.yaw, s.roll, "YXZ");
+        avatar.update(dt, anim, 0);
+        state.x = pos.x;
+        state.y = pos.y;
+        state.z = pos.z;
+        state.yaw = yaw;
+        state.vy = 0;
+        state.speed = 0;
+        state.anim = anim;
+        state.grounded = true;
+        state.held = held;
+        state.stamina = stamina;
+        state.stunned = 0;
+        return events;
       }
 
       if (riding) {
@@ -1082,6 +1143,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       swimming = false;
       climb.t = -1;
       wade = 0;
+      if (seatP) player.seat(null); // (the car notices: life-cars.ts parks it)
       place(x, z, y);
       vx = vz = vy = 0;
       bikeV = 0;

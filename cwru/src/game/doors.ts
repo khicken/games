@@ -111,6 +111,11 @@ export function doorsOf(world: World, b: Building): DoorSpec[] {
 }
 
 const NO_ROOM = /\b(shed|gate|gateway|shelter|parking|garage|lot [sn]?-?\d+|shuttle|titanic|dugout|pavilion)\b/i;
+/** The main entrance: the listed one, or the one buildingDoors would guess. */
+export function mainDoor(world: World, b: Building): DoorSpec | null {
+  return doorsOf(world, b).find((d) => d.main) ?? guess(world, b);
+}
+
 /** Is this a building you would expect to walk into (not a garage, canopy, garden shed...)? */
 export function hasInside(b: Building): boolean {
   if (b.minHeight || b.kind === "garage" || (b.height || 10) < 2.4) return false;
