@@ -396,13 +396,16 @@ export class Builder {
       // sill
       if (dir < 2) this.m("plaster", "#e4e0d8").box(a, y - 0.08, c + off * 4, w + 0.2, 0.08, 0.16);
       else this.m("plaster", "#e4e0d8").box(c + off * 4, y - 0.08, a, 0.16, 0.08, w + 0.2);
-      // daylight: a soft pool on the floor in front and a little light on the walls round it
-      if (y < 1.6) {
-        const s = off > 0 ? 1 : -1, deep = Math.min(2.4, 0.8 + h * 0.6);
-        this.decalH(9, dir < 2 ? a - w / 2 - 0.15 : Math.min(c, c + s * deep), dir < 2 ? Math.min(c, c + s * deep) : a - w / 2 - 0.15, dir < 2 ? a + w / 2 + 0.15 : Math.max(c, c + s * deep), dir < 2 ? Math.max(c, c + s * deep) : a + w / 2 + 0.15, 0.017, dir === 0 ? 0 : dir === 1 ? 2 : dir === 2 ? 3 : 1);
-        this.lights.push(dir < 2 ? { x: a, z: c + s * 1.2, y: y + h / 2, r: 2.8, k: 0.12 } : { x: c + s * 1.2, z: a, y: y + h / 2, r: 2.8, k: 0.12 });
-      }
+      this.daylight(a, c, dir, y, h, w);
     }
+  }
+  /** Daylight from a window w wide, sill y, h tall: a soft pool on the floor in front and a little light round it. */
+  daylight(a: number, c: number, dir: Dir, y: number, h: number, w: number) {
+    if (y > 1.6) return;
+    const s = dir === 0 || dir === 2 ? 1 : -1, deep = Math.min(2.4, 0.8 + h * 0.6), u = w / 2 + 0.15;
+    const n0 = Math.min(c, c + s * deep), n1 = Math.max(c, c + s * deep);
+    this.decalH(9, dir < 2 ? a - u : n0, dir < 2 ? n0 : a - u, dir < 2 ? a + u : n1, dir < 2 ? n1 : a + u, 0.017, dir === 0 ? 0 : dir === 1 ? 2 : dir === 2 ? 3 : 1);
+    this.lights.push(dir < 2 ? { x: a, z: c + s * 1.2, y: y + h / 2, r: 2.8, k: 0.12 } : { x: c + s * 1.2, z: a, y: y + h / 2, r: 2.8, k: 0.12 });
   }
   /** Windows cut by the building's glass (glass-openings.ts), one list per outer wall; ruled walls take no others. */
   glass: { dir: Dir; c: number; a0: number; a1: number; y0: number; y1: number; big?: boolean }[] = [];
@@ -442,6 +445,7 @@ export class Builder {
         if (g.big) this.curtain(g.a0, g.a1, c, dir, g.y0, g.y1, 1.6, "#d9dcdf", 2.6, 0);
         else {
           this.rectV("window", "#ffffff", a, g.y0, c + s * 0.05, w, h, dir, [0, 0, 0.498, 1]); // in front of a chair rail
+          this.daylight(a, c, dir, g.y0, h, w);
           if (dir < 2) this.m("plaster", "#e4e0d8").box(a, g.y0 - 0.08, c + s * 0.08, w + 0.2, 0.08, 0.16);
           else this.m("plaster", "#e4e0d8").box(c + s * 0.08, g.y0 - 0.08, a, 0.16, 0.08, w + 0.2);
         }

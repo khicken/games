@@ -39,7 +39,7 @@ const W = (p, f, arg) => p.page.evaluate(f, arg);
 const state = (p) =>
   W(p, () => {
     const P = window.__cwru.player;
-    return { ...P.state, riding: P.riding, swim: P.swim.on, wade: P.swim.wade, level: P.swim.level };
+    return { ...P.state, riding: P.riding, seated: !!P.seated, swim: P.swim.on, wade: P.swim.wade, level: P.swim.level };
   });
 const front = async (p) => {
   await p.page.bringToFront();
@@ -119,6 +119,9 @@ await sleep(2500);
 s = await state(A);
 const floatOk = s.swim && s.anim === "tread" && Math.abs(s.y - (s.level - 1.05)) < 0.12;
 check("still, you tread water at the surface (no sinking)", floatOk, fmt(s) + ` level ${s.level.toFixed(2)}`);
+const hintText = (p) => W(p, () => [...document.querySelectorAll(".lbl.on-world")].map((e) => e.innerText.replace(/\s+/g, " ")).join(" | "));
+let hints = await hintText(A);
+check("swimming, the hint bar shows Crawl and nothing about running or jumping", /Crawl/.test(hints) && !/\b(Run|Jump)\b/.test(hints), hints);
 await shot(A, "2-tread");
 
 // ---------------- 3. Speed: slow strokes, Shift for the crawl ----------------
@@ -203,6 +206,46 @@ check("riding into deep water drops you into it", !!offAt && !s.riding && (s.swi
 check("the bike stays at the edge", !!bike && bike.wet < 0.5 && bike.d > 1, JSON.stringify(bike));
 await shot(A, "6-bike-left-at-edge");
 
+// ---------------- 6b. Drive a car into the lagoon ----------------
+const ci = await W(A, () => {
+  const { cars, player } = window.__cwru;
+  const p = player.state;
+  return cars.list.map((c) => ({ i: c.i, d: Math.hypot(c.x - p.x, c.z - p.z), free: !c.driver })).filter((c) => c.free).sort((a, b) => a.d - b.d)[0]?.i ?? -1;
+});
+const cs = await W(A, (i) => { const c = window.__cwru.cars.list[i]; return { x: c.x, z: c.z, yaw: c.yaw }; }, ci);
+await W(A, ([x, z, yaw]) => {
+  const s = Math.sin(yaw), co = Math.cos(yaw), lx = -1.5; // the driver's door (left)
+  window.__cwru.player.teleport(x + lx * co, z - lx * s, yaw - Math.PI / 2);
+  window.__cwru.cam.snap(yaw + 0.7, 0.3);
+}, [cs.x, cs.z, cs.yaw]);
+await sleep(900);
+await A.page.keyboard.press("e");
+await sleep(800);
+const inCar = await W(A, () => window.__cwru.cars.driving);
+check("got in a car", inCar);
+await W(A, ([i, yaw]) => {
+  const c = window.__cwru.cars.list[i];
+  c.x = -306;
+  c.z = -258;
+  c.yaw = yaw;
+  window.__cwru.cam.snap(yaw, 0.3);
+}, [ci, E]);
+await sleep(800);
+let carOut = null;
+await hold(A, ["w"], 12000, (st) => {
+  if (!carOut && !st.seated) carOut = st;
+  return !!carOut && (st.swim || st.wade > 0.3);
+}).catch(() => {});
+await sleep(1800);
+s = await state(A);
+const carNow = await W(A, (i) => {
+  const c = window.__cwru.cars.list[i], w = { level: NaN, bed: NaN }, world = window.__cwru.world;
+  return { x: c.x, z: c.z, driver: c.driver, driving: window.__cwru.cars.driving, wet: world.swimAt(c.x, c.z, c.y, w) ? w.level - world.heightAt(c.x, c.z) : 0 };
+}, ci);
+check("driving into deep water drops you into it", !carNow.driving && (s.swim || s.wade > 0.3), `${fmt(s)} car ${JSON.stringify(carNow)}`);
+check("the car stays at the edge", !carNow.driver && carNow.wet < 0.3, JSON.stringify(carNow));
+await shot(A, "6b-car-left-at-edge");
+
 // ---------------- 7. Fountain: wading only ----------------
 const fo = await W(A, () => window.__cwru.world.data.props.find((p) => p.kind === "fountain" && Math.hypot(p.x - 129.1, p.z + 391.4) < 1));
 await tp(A, fo.x + 1.6, fo.z, Math.PI / 2);
@@ -238,6 +281,16 @@ await W(A, (yaw) => window.__cwru.cam.snap(yaw + Math.PI, 0.3), pool.yaw);
 await sleep(300);
 const tBack = Date.now();
 await hold(A, ["w"], 6000, (st) => Date.now() - tBack > 1500 && st.speed < 0.2 && st.swim);
+hints = await hintText(A);
+check("at the pool edge the hint bar shows Climb out", /Climb out/.test(hints), hints);
+const poolWater = await W(A, () => {
+  let k = null;
+  window.__cwru.render.scene.traverse((o) => {
+    if (o.isMesh && o.visible && o.material?.customProgramCacheKey?.() === "cwru-water3-pool") k = o.material.customProgramCacheKey();
+  });
+  return k;
+});
+check("the pool is drawn with the lagoon's water shader", poolWater === "cwru-water3-pool");
 await A.page.keyboard.down("Space");
 await sleep(200);
 await A.page.keyboard.up("Space");

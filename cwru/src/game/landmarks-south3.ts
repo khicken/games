@@ -4,11 +4,12 @@
 // into the shared per-material geometry.
 import type { Building, XZ } from "./contracts";
 import type { V3 } from "./buildings-geo";
-import { band, cap, groundRange, setWallGround, walls, type Kit } from "./buildings-kit";
+import { band, cap, groundRange, nearKit, setWallGround, walls, type Kit } from "./buildings-kit";
 import { clean, offset, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
 import { buildFromSpec } from "./building-from-spec";
 import { houseRow } from "./building-specs-town";
+import { yard } from "./town-yards";
 import { pavementOf } from "./pavement";
 import { facadeTex } from "./buildings-tex";
 import { colBox, signAt } from "./landmarks-kit";
@@ -393,10 +394,18 @@ const bridge = (tint: string, trim: string) => (k: Kit, b: Building) => buildGen
 // ------------------------------------------------------------------------------------------------
 const PAINT = ["#ffffff", "#efe4c4", "#d9dde0", "#c3cfc0", "#e2d3ae", "#b9c4cf", "#d8c9b4", "#efece4"];
 const BRICKS = ["#ffffff", "#d8b8a2", "#e8d2bd", "#c9a893"];
-/** Every unnamed house: a row from building-specs-town.ts (porch, roof, paint), drawn by the spec builder. */
+/**
+ * Every unnamed house: a row from building-specs-town.ts (porch, roof, paint), drawn by the spec builder. Walls,
+ * roof and colliders are always drawn; door, steps, porch and yard only near the camera (nearKit).
+ */
 export function homes(b: Building) {
   const row = houseRow(b);
-  return row && ((k: Kit, B: Building) => buildFromSpec(k, B, row, buildGeneric));
+  return row && ((k: Kit, B: Building) => {
+    const near = nearKit(k, B.poly[0][0], B.poly[0][1]);
+    buildFromSpec(near, B, row, (_, bb, fk, o) => buildGeneric(k, bb, fk, { ...o, near }));
+    const p = Array.isArray(row.porch) ? undefined : row.porch;
+    yard(k, near, B, p?.fill ? p.d ?? 2 : 0, row.is === "a big house");
+  });
 }
 
 export function littleItaly(b: Building) {

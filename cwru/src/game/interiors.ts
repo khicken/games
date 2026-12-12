@@ -136,6 +136,14 @@ export function createInteriors(o: {
       const theme = themeFor(D.b);
       const rect = rectFor(D.b, D.ox, D.oz, D.yaw, theme);
       const it = buildInterior(D.b, theme, rect, D.out, glazeOf(D));
+      // pools: the outdoor water shader, so ripples and swimmers' wakes look the same as on the lagoon
+      for (const w of it.water) {
+        const g = new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0).rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(g, world.poolMaterial());
+        m.position.set((w.x0 + w.x1) / 2, w.y, (w.z0 + w.z1) / 2);
+        m.renderOrder = 1;
+        it.group.add(m);
+      }
       it.group.position.set(D.ox, POCKET_Y, D.oz);
       it.group.rotation.y = D.yaw;
       it.group.updateMatrixWorld(true);

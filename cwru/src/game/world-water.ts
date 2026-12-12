@@ -17,6 +17,8 @@ export interface Water {
   wake(i: number, x: number, z: number, vx: number, vz: number, k: number): void;
   /** How many wakes to draw this frame (0 on low quality). */
   wakes(n: number): void;
+  /** The same water (ripples, swimmers' wakes) for an indoor pool: clear blue, no ice, no mirror. Shared; do not dispose. */
+  poolMaterial(): THREE.Material;
   dispose(): void;
 }
 
@@ -187,13 +189,14 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
   const wakeV = { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) };
   const wakeN = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ color: 0x2c3424, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.0 });
-  mat.onBeforeCompile = (sh) => {
+  const OFF = { value: 0 };
+  const compile = (indoor: boolean) => (sh: THREE.WebGLProgramParametersWithUniforms) => {
     sh.uniforms.uWake = wakeP;
     sh.uniforms.uWakeV = wakeV;
     sh.uniforms.uWakeN = wakeN;
     sh.uniforms.uTime = ENV.time;
-    sh.uniforms.uSnow = ENV.snow;
-    sh.uniforms.uReflOn = refl.on;
+    sh.uniforms.uSnow = indoor ? OFF : ENV.snow;
+    sh.uniforms.uReflOn = indoor ? OFF : refl.on;
     sh.uniforms.uReflY = refl.y;
     sh.uniforms.tRefl = refl.tex;
     sh.uniforms.uReflMtx = refl.mtx;
@@ -295,7 +298,9 @@ float wH(vec2 p) {
 #endif`,
       );
   };
+  mat.onBeforeCompile = compile(false);
   mat.customProgramCacheKey = () => "cwru-water3";
+  let pool: THREE.MeshStandardMaterial | null = null;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.renderOrder = 1;
@@ -332,9 +337,19 @@ float wH(vec2 p) {
     wakes(n) {
       wakeN.value = Math.max(0, Math.min(4, n | 0));
     },
+    poolMaterial() {
+      if (!pool) {
+        // chlorinated pool: light blue, see-through to the lane lines, a dim reflection of the hall
+        pool = new THREE.MeshStandardMaterial({ color: 0x3aa6d8, roughness: 0.08, metalness: 0, envMapIntensity: 0.35, transparent: true, opacity: 0.72, depthWrite: false });
+        pool.onBeforeCompile = compile(true);
+        pool.customProgramCacheKey = () => "cwru-water3-pool";
+      }
+      return pool;
+    },
     dispose() {
       geo.dispose();
       mat.dispose();
+      pool?.dispose();
       refl.rt?.dispose();
     },
   };
