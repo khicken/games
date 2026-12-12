@@ -2,7 +2,7 @@
 
 ## What works
 
-- **Walk every room with no player.** `node scripts/interior-audit.mjs http://localhost:PORT/cwru [name]` flood-fills all 1,333 rooms on their real colliders in about 60 s, from the main door and then each side door, and lists corridors that end in a bare wall, doors that do nothing, side doors into a closed-off room, drops, floor you see but can't reach, and gaps in the model. interior-test runs it. First run: 1,317 rooms with a fault; now 0.
+- **Walk every room with no player.** `node scripts/interior-audit.mjs http://localhost:PORT/cwru [name]` flood-fills all 1,333 rooms on their real colliders in about 60 s, from the main door and then each side door, and lists corridors that end in a bare wall, doors that do nothing, side doors into a closed-off room, drops, floor you see but can't reach, and gaps in the model. interior-test runs it. First run: 1,317 rooms with a fault; now 0. Its stair walks need a time that covers the whole flight at 1.8 m/s: PBL had 5 s for a 5.7 s walk and failed at 3.89 m whenever sampling ran fast (now 7 s).
 - **Side doors check they are reachable** (`otherExits` flood-fills the ground floor first): 21 houses had put their back door in a 12 m² closet.
 - **Fix the builder, not the building.** `woodDoor` and `lift` add a card reader and a "Locked" note by themselves. `corridorEnd()` puts a window and a bench where a corridor stops, unless a real door is there. `classHall` at 22 m or deeper ends in a commons across the back.
 - **Draw last what a side door may need** (`Builder.late`): side doors are placed after the plan, so a window drawn early can land on one.
