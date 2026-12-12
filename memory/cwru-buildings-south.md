@@ -3,6 +3,8 @@
 ## What works
 - Unnamed houses anywhere on the map are rows: `houseRow` in building-specs-town.ts picks cottage / two-family double / foursquare / frame house / big Heights house from footprint size, height and a well-mixed hash of the id; `homes()` (landmarks-south3.ts) draws it with `buildFromSpec` + printed facade (`print`), so a house costs about 145 + 60 (porch) triangles.
 - Porch `fill: true` (building-from-spec.ts): the whole front wall, on a skirt, solid knee wall upstairs, room left for the steps. The print path now passes the porch floor to doors.ts (`buildGeneric(..., { landing })`); doors.ts `mainDoor()` finds a guessed door before it is built.
+- Near detail (LOD): `nearKit(k, x, z)` (buildings-kit.ts) draws into the geometry of a 200 m square, shown only within 170 m of the camera (buildings.ts update). Houses: walls, roof and colliders always (`buildGeneric` opt `near` sends only the door there); door, steps, porch and yard near. 3 meshes a square (steel and slate drawn as plain). building-audit counts the worst camera spot, not all squares.
+- Yards (town-yards.ts, from houseRow houses): walk to the sidewalk, hedge or picket / chain-link / iron fence along it, evergreen shrubs, a driveway to the garage behind with trash carts, chairs on whole porches. Greenery is limp-marked in the near plain material (bendMarked) and an addHedge brush.
 - Wooden utility poles with wires: a street joins `WOOD_STREETS` in details-lamps.ts (only where Street View shows them).
 - Street View pairs: sv.mjs at the game spot, then the same spot with building-shots.mjs; 59 spots, one per street.
 
@@ -11,6 +13,8 @@
 - A hash of the id that only shifts: neighbours (ids one apart) all came out the same house. Mix it (two multiplies).
 - The map's house height is the roof top: walls of that height plus a roof made tall boxes. Walls are now the height minus 0.6 of the rise.
 - The two-storey porch rail with balusters: 300 triangles a porch. A solid knee wall instead.
+- A full near model plus a cheap far shell inside it: 13 meshes a square and saved little. Walls stay in the shared meshes; only the small parts go near.
+- Porch chairs from the row's porch depth: where the spec builder had cut the porch short they stood over the footway. Chairs only where the whole porch fits.
 
 Sources: Google Street View (2026 watermark), Google Earth 3D (flown fall 2023), county 2025/2026 aerials. Nothing seen in person.
 Code: `cwru/src/game/landmarks-south2.ts` and `landmarks-south3.ts` (garages, commons, stations). `SKINS` maps a building id to a builder; `buildings.ts` calls `buildSouth2` before `buildGeneric`.

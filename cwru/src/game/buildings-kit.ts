@@ -22,6 +22,8 @@ export interface Kit {
   lights: { x: number; y: number; z: number; r: number; color: string }[]; // fake glow sprites at night
   signs: Sign[]; // text panels, packed into one atlas texture + one mesh
   doors: KitDoor[]; // door sills (tests / audits) and building entrances (interiors.ts)
+  /** Detail drawn only near the camera, by LOD_CELL square (nearKit). */
+  cells: Map<string, { x0: number; z0: number; g: Record<MatKey, Geo> }>;
 }
 
 /** A door: (x, z) 0.5 m out from the facade, sill y, outward normal, building id (interiors.ts walks you in). */
@@ -39,7 +41,25 @@ export interface Sign {
 export function newKit(world: World, quality: Quality): Kit {
   const g = {} as Record<MatKey, Geo>;
   for (const k of MAT_KEYS) g[k] = new Geo();
-  return { g, world, quality, colliders: [], extra: [], lights: [], signs: [], doors: [] };
+  return { g, world, quality, colliders: [], extra: [], lights: [], signs: [], doors: [], cells: new Map() };
+}
+
+/** Side of the squares that near detail is drawn by, and how close (to the square) the camera must be to see it. */
+export const LOD_CELL = 200, LOD_NEAR = 170;
+/**
+ * The same kit, drawing into the geometry of the square round (x, z): shown only within LOD_NEAR m of the camera
+ * (buildings.ts). Doors, colliders, lights and signs still go to the kit. Pair it with a cheap shell in the kit itself.
+ */
+export function nearKit(k: Kit, x: number, z: number): Kit {
+  const i = Math.floor(x / LOD_CELL), j = Math.floor(z / LOD_CELL), id = i + "," + j;
+  let c = k.cells.get(id);
+  if (!c) {
+    const g = {} as Record<MatKey, Geo>;
+    for (const m of MAT_KEYS) g[m] = new Geo();
+    g.steel = g.slate = g.plain; // a few draw calls a square: small parts in plain colours
+    k.cells.set(id, (c = { x0: i * LOD_CELL, z0: j * LOD_CELL, g }));
+  }
+  return { ...k, g: c.g };
 }
 
 // ------------------------------------------------------------------------------------------------
