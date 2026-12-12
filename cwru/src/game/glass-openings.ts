@@ -192,21 +192,34 @@ export function glazeFor(b: Building, ox: number, oz: number, yaw: number, floor
     const N = dir === 0 ? V(0, -1) : dir === 1 ? V(0, 1) : dir === 2 ? V(-1, 0) : V(1, 0);
     // which kind of wall: on the facade, deep inside the building, or out past the footprint
     let face = 0, deep = 0, past = 0;
+    const onFace: number[] = [], inner: number[] = [], off: number[] = []; // the metres of this wall by kind
     for (let a = a0 + 0.5; a < a1 - 0.25; a += 1) {
       const x = O[0] + T[0] * a, z = O[1] + T[1] * a;
-      if (!inside(x - N[0] * 0.8, z - N[1] * 0.8)) past++;
-      else if (!inside(x + N[0] * 1.2, z + N[1] * 1.2)) face++;
-      else deep++;
+      if (!inside(x - N[0] * 0.8, z - N[1] * 0.8)) past++, off.push(a);
+      else if (!inside(x + N[0] * 1.2, z + N[1] * 1.2)) face++, onFace.push(a);
+      else deep++, inner.push(a);
     }
     if (past > face + deep) return null;
-    if (face === 0) return [];
     all ??= panesOf(b.id);
-    const o = O[0] * N[0] + O[1] * N[1]; // the wall's offset along its outward normal
+    if (face === 0) {
+      // all of it inside the footprint: an inner wall, unless the building's outer wall is just beyond it with windows
+      // facing this way (a house deeper than the room box: its back row of bedrooms looks out the back)
+      let gap = 1e9;
+      for (const a of inner) {
+        const x = O[0] + T[0] * a, z = O[1] + T[1] * a;
+        let k = 1.2;
+        while (k < 10 && inside(x + N[0] * k, z + N[1] * k)) k += 0.5;
+        gap = Math.min(gap, k);
+      }
+      if (gap > 9 || !all.some((q) => q.nx * N[0] + q.nz * N[1] > 0.9)) return [];
+    }
     const got: Opening[] = [];
     for (const q of all) {
       if (q.nx * N[0] + q.nz * N[1] < 0.9) continue;
-      const out = q.s - o;
-      if (out < -1 || out > 3) continue; // glass up to a metre into the wall (deep reveals) or 3 m out (a bay)
+      // how far the pane stands out of this wall, measured at the pane: its own plane offset (q.s) is along its own
+      // normal, a few degrees off a room wall turned to the door, and far from the origin that alone is tens of metres
+      const qm = (q.a0 + q.a1) / 2, out = (q.s * q.nx - q.nz * qm - O[0]) * N[0] + (q.s * q.nz + q.nx * qm - O[1]) * N[1];
+      if (out < -1 || out > 6) continue; // glass up to a metre into the wall (deep reveals) or 6 m out (a bay, a wing)
       // the pane's ends back on this wall's a
       const pa = (a: number) => {
         const x = q.s * q.nx - q.nz * a, z = q.s * q.nz + q.nx * a; // point on the pane's plane
@@ -236,6 +249,48 @@ export function glazeFor(b: Building, ox: number, oz: number, yaw: number, floor
         } else next.push(g);
       }
       res = next;
+    }
+    // two that only just touch (a hair too little to merge) share the mullion: each stops short of it
+    for (const p of res)
+      for (const q of res)
+        if (p !== q && p.a0 < q.a0 && p.a1 > q.a0 && p.y0 < q.y1 && q.y0 < p.y1) {
+          const m = (p.a1 + q.a0) / 2;
+          p.a1 = m - 0.03;
+          q.a0 = m + 0.03;
+        }
+    // The room is a box, the building is not: where this wall runs on the facade but the building's windows stand off
+    // it (a wing set back, a bay, another storey), the room would get none and its bedrooms would be dark. Fill those
+    // stretches with the building's own window, the one it shows on this side, at its spacing.
+    const ws = all.filter((q) => q.a1 - q.a0 > 0.4 && q.y1 - q.y0 > 0.6 && q.y1 - q.y0 < 4);
+    const side = ws.filter((q) => q.nx * N[0] + q.nz * N[1] > 0.9), pool = side.length ? side : ws;
+    if (pool.length && H > 2.4) {
+      const med = (v: number[]) => v.sort((p, q) => p - q)[v.length >> 1];
+      const w = Math.min(2, Math.max(0.7, med(pool.map((q) => q.a1 - q.a0)))), sp = Math.min(3.4, Math.max(2.4, w + 1.6));
+      const y0 = Math.min(0.9, H - 1.6), y1 = Math.min(H - 0.3, y0 + Math.min(2.2, Math.max(1.1, med(pool.map((q) => q.y1 - q.y0)))));
+      const runs: [number, number][] = [];
+      // a wall on the facade somewhere is the outer wall all along (a box room in a building that is not): the stretches
+      // a little inside the footprint get windows, and those past it, which can only be outside
+      const fill = [...onFace, ...inner, ...off].sort((p, q) => p - q);
+      for (const a of fill) {
+        const r = runs[runs.length - 1];
+        if (r && a - 0.5 <= r[1] + 0.01) r[1] = a + 0.5;
+        else runs.push([a - 0.5, a + 0.5]);
+      }
+      const add: Opening[] = [];
+      for (const [r0, r1] of runs) {
+        let free: [number, number][] = [[Math.max(r0, a0 + 0.4), Math.min(r1, a1 - 0.4)]];
+        for (const o of res) free = free.flatMap(([f0, f1]): [number, number][] => [[f0, Math.min(f1, o.a0 - 0.4)], [Math.max(f0, o.a1 + 0.4), f1]]).filter(([f0, f1]) => f1 > f0);
+        for (const [f0, f1] of free) {
+          const L = f1 - f0;
+          if (L < w + 0.6) continue;
+          const n = Math.max(1, Math.round(L / sp)), ww = Math.min(w, L / n - 0.6);
+          for (let i = 0; i < n; i++) {
+            const c = f0 + ((i + 0.5) * L) / n;
+            add.push({ a0: c - ww / 2, a1: c + ww / 2, y0, y1, big: false });
+          }
+        }
+      }
+      res = [...res, ...add].sort((p, q) => p.a0 - q.a0);
     }
     for (const r of res) r.big = r.a1 - r.a0 > 2.6 || r.y1 - r.y0 > 3.2;
     return res;
