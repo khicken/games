@@ -337,8 +337,16 @@ function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ
       // (a walk that stops at the kerb: its ramp reaches 0.6 m past the end of its line)
       const walk = p.kind === "footway" || p.kind === "cycleway", j = v % 4096, ext = walk && L ? 0.6 / Math.sqrt(L) : 0;
       if (t < (j === 1 ? -ext : 0) || t > (j === p.pts.length - 1 ? 1 + ext : 1)) continue;
-      // a walk cuts the kerb only where it runs across it, not where a sidewalk runs along it
-      if (walk && !((flags[i] || 0) & 2) && Math.abs(dx * ux + dz * uz) > 0.6 * Math.sqrt(L)) continue;
+      // a walk cuts the kerb only where it runs across it, not where a sidewalk runs along it: a slanting one counts
+      // when its ends lie on both sides of the kerb line (a stub out to the street at 40 degrees; a sidewalk keeps to one)
+      // (or where its own line jogs onto the kerb: an OSM kink the walk's trimmed sides hide, sides 0.9/0, and a
+      // person walking it would trip on the kerb top)
+      const onLine = walk && t >= 0 && t <= 1 && Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < 0.25;
+      if (walk && !onLine && !((flags[i] || 0) & 2) && Math.abs(dx * ux + dz * uz) > 0.6 * Math.sqrt(L)) {
+        const l = Math.sqrt(L), e0 = j === 1 ? 0.6 / l : 0, e1 = j === p.pts.length - 1 ? 0.6 / l : 0;
+        const s0 = (a[0] - dx * e0 - x) * uz - (a[1] - dz * e0 - z) * ux, s1 = (b[0] + dx * e1 - x) * uz - (b[1] + dz * e1 - z) * ux;
+        if (s0 * s1 >= 0) continue;
+      }
       if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < p.width / 2 - 0.02) return true;
     }
     return false;
