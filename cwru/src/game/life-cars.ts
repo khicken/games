@@ -3,34 +3,20 @@
 // (never into a wall). Arcade but believable: a bicycle model with speed-sensitive steering, brakes, reverse, about
 // 40 km/h on streets and 20 off them; each wheel stands on the drawn ground (heightAt), kerbs bump, stairs, water,
 // walls, trunks, poles and other cars stop you, and the car brakes for people: nobody is ever run over.
-// Draw cost: one InstancedMesh per body type and one for all the wheels, however many cars there are.
+// Models: life-cars-model.ts. Draw cost: four InstancedMeshes (near bodies, their glass, their wheels, a far LOD),
+// however many cars there are; low quality casts no car shadows.
 // Net: a driver's own position is the seat; { t: "car" } says who got in or where a car was left.
 
 import * as THREE from "three";
-import type { GameEvent, InputState, RemotePlayer, World } from "./contracts";
+import type { GameEvent, InputState, Quality, RemotePlayer, World } from "./contracts";
 import type { PlayerX, Seat } from "./player";
-import { Kit } from "./world-kit";
 import { STREET } from "./data/campus-street";
 import { CAMPUS, CAMPUS_EXTRA } from "./data/campus";
 import { parseSection } from "./world-markings";
-import { addSnow } from "./render-env";
+import { BODIES, carGeometries, carMaterials, SPECS, type CarBody } from "./life-cars-model";
 
-export type CarBody = "sedan" | "suv" | "hatch";
-interface Spec {
-  L: number; // length
-  W: number; // width
-  H: number; // roof
-  wb: number; // wheelbase (axles at -wb/2, +wb/2; front = -z)
-  track: number;
-  r: number; // wheel radius
-  seat: [number, number, number]; // driver's avatar root (left front seat), car space
-}
-const SPECS: Record<CarBody, Spec> = {
-  sedan: { L: 4.7, W: 1.82, H: 1.47, wb: 2.75, track: 1.56, r: 0.33, seat: [-0.38, 0.02, 0.1] },
-  suv: { L: 4.75, W: 1.9, H: 1.72, wb: 2.84, track: 1.62, r: 0.37, seat: [-0.4, 0.14, 0.05] },
-  hatch: { L: 4.2, W: 1.78, H: 1.47, wb: 2.6, track: 1.53, r: 0.32, seat: [-0.37, 0.02, 0.1] },
-};
-const BODIES: CarBody[] = ["sedan", "suv", "hatch"];
+export type { CarBody };
+
 // The colours cars come in (white, black, grey and silver are three quarters of them), no makes, no logos.
 const PAINT = [0xe8e8e4, 0xe8e8e4, 0x17181a, 0x17181a, 0x5f6368, 0x5f6368, 0xb2b6ba, 0xb2b6ba, 0x1d3866, 0x8a1a1c, 0x2b4536, 0x9c8f78, 0x3c4a5c];
 
@@ -89,78 +75,6 @@ export interface Cars {
   /** Leave the car where it is (a teleport, going indoors). */
   leave(): void;
   dispose(): void;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Models: front = local -z, origin on the ground between the axles. White = paint (tinted per car).
-
-function profileGeo(pts: number[][], width: number, bevel: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
-  s.closePath();
-  const g = new THREE.ExtrudeGeometry(s, { depth: width - 2 * bevel, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 2, curveSegments: 4 });
-  // shape (x = along the car, y = up), extruded along +z = across: car x = depth middle - z, car z = shape x
-  g.applyMatrix4(new THREE.Matrix4().set(0, 0, -1, width / 2 - bevel, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1));
-  return g;
-}
-
-function carGeo(b: CarBody): THREE.BufferGeometry {
-  const S = SPECS[b], k = new Kit(), W = 0xffffff, GLASS = 0x141a22, TRIM = 0x18191b;
-  const a = S.wb / 2, ar = S.r + 0.07, lo = b === "suv" ? 0.36 : 0.3;
-  // side outline with wheel arches, front (-z) first along the top, back along the bottom
-  const top =
-    b === "suv"
-      ? [[-2.37, lo], [-2.4, 0.7], [-2.3, 0.95], [-1.3, 1.06], [2.25, 1.1], [2.37, 0.72], [2.35, lo]]
-      : b === "hatch"
-        ? [[-2.08, lo], [-2.12, 0.56], [-2.0, 0.76], [-0.95, 0.88], [1.92, 0.95], [2.08, 0.62], [2.06, lo]]
-        : [[-2.33, lo], [-2.37, 0.55], [-2.25, 0.75], [-1.0, 0.86], [1.5, 0.93], [2.28, 0.9], [2.35, 0.62], [2.32, lo]];
-  const arch = (c: number) => {
-    const p: number[][] = [];
-    for (let i = 0; i <= 6; i++) {
-      const t = (i / 6) * Math.PI;
-      p.push([c + Math.cos(t) * ar, Math.max(lo, S.r + Math.sin(t) * ar)]);
-    }
-    return p;
-  };
-  const side = [...top, ...arch(a), ...arch(-a)];
-  k.add(profileGeo(side, S.W, 0.07), W);
-  // glass house and roof
-  const glass =
-    b === "suv"
-      ? [[-1.3, 1.05], [-0.55, 1.64], [2.12, 1.66], [2.26, 1.08]]
-      : b === "hatch"
-        ? [[-0.95, 0.87], [-0.15, 1.4], [1.62, 1.38], [1.93, 0.94]]
-        : [[-1.0, 0.85], [-0.22, 1.4], [0.92, 1.42], [1.62, 0.92]];
-  k.add(profileGeo(glass, S.W - 0.16, 0.03), GLASS);
-  const r0 = glass[1][0] + 0.06, r1 = glass[2][0] - 0.04, ry = Math.min(glass[1][1], glass[2][1]);
-  k.box(S.W - 0.24, 0.06, r1 - r0, 0, ry + 0.02, (r0 + r1) / 2, W);
-  // pillars between the windows
-  k.box(S.W - 0.13, ry - glass[0][1] - 0.04, 0.09, 0, (ry + glass[0][1]) / 2, (glass[1][0] + glass[2][0]) / 2 + 0.05, W);
-  if (b === "suv") for (const s of [-1, 1]) k.box(0.04, 0.04, r1 - r0, s * (S.W / 2 - 0.2), ry + 0.08, (r0 + r1) / 2, TRIM); // roof rails
-  // bumpers, lights, grille, a blank plate, mirrors, door seams
-  const fz = top[0][0], rz = top[top.length - 1][0], hl = b === "suv" ? 0.82 : 0.64;
-  k.box(S.W - 0.08, 0.16, 0.12, 0, lo + 0.1, fz - 0.02, TRIM);
-  k.box(S.W - 0.08, 0.16, 0.12, 0, lo + 0.1, rz + 0.02, TRIM);
-  k.box(S.W - 0.8, 0.14, 0.04, 0, hl - 0.06, fz - 0.06, 0x0b0c0d);
-  k.box(0.3, 0.14, 0.02, 0, lo + 0.3, rz + 0.06, 0xdedfe0);
-  for (const s of [-1, 1]) {
-    k.box(0.36, 0.1, 0.06, s * (S.W / 2 - 0.27), hl, fz - 0.06, 0xeef0f0);
-    k.box(0.3, 0.12, 0.06, s * (S.W / 2 - 0.22), hl + 0.06, rz + 0.04, 0xb3161b);
-    k.box(0.07, 0.1, 0.18, s * (S.W / 2 + 0.04), glass[0][1] + 0.08, glass[0][0] + 0.35, W);
-    k.box(0.012, 0.5, 0.012, s * (S.W / 2 + 0.002), glass[0][1] - 0.3, glass[1][0] + 1.1, TRIM);
-  }
-  const g = k.build();
-  g.computeBoundingSphere();
-  return g;
-}
-
-function wheelGeo(): THREE.BufferGeometry {
-  // radius 1 (scaled per car), axle along x
-  const k = new Kit(), m = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
-  k.add(new THREE.CylinderGeometry(1, 1, 0.22, 14), 0x141516, m);
-  k.add(new THREE.CylinderGeometry(0.56, 0.56, 0.232, 10), 0x6a6f75, m);
-  return k.build();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -235,52 +149,50 @@ const BIKE_MIX: CarBody[] = ["sedan", "suv", "sedan", "hatch", "suv", "sedan", "
 
 // ---------------------------------------------------------------------------------------------------------------
 
-export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((pos: THREE.Vector3, r: number, h: number) => boolean) | null): void }, player: PlayerX): Cars {
+export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((pos: THREE.Vector3, r: number, h: number) => boolean) | null): void }, player: PlayerX, quality: Quality = "high"): Cars {
   const group = new THREE.Group();
   group.name = "cars";
   scene.add(group);
   const places = spots(world);
-  const list: (Car & { paint: THREE.Color; v: number; steer: number; spin: number; vy: number; wy: number[]; dirty: boolean; slot: number; ws: number })[] = [];
+  const list: (Car & { paint: THREE.Color; v: number; steer: number; spin: number; vy: number; wy: number[]; dirty: boolean; slot: number; lod: number; t: number; d2: number; brake: number; rev: number; sv: number; L: number; W: number })[] = [];
   const count: Record<CarBody, number> = { sedan: 0, suv: 0, hatch: 0 };
   for (const p of places) {
     const c = {
       i: list.length, body: p.body, home: { x: p.x, z: p.z, yaw: p.yaw }, x: p.x, z: p.z, yaw: p.yaw, y: 0, pitch: 0, roll: 0, driver: null, idle: 0,
-      paint: new THREE.Color(p.paint), v: 0, steer: 0, spin: 0, vy: 0, wy: [0, 0, 0, 0], dirty: true, slot: -1, ws: -1,
+      paint: new THREE.Color(p.paint), v: 0, steer: 0, spin: 0, vy: 0, wy: [0, 0, 0, 0], dirty: true, slot: -1, lod: -1, t: BODIES.indexOf(p.body), d2: 0, brake: 0, rev: 0, sv: 0,
+      L: SPECS[p.body].L, W: SPECS[p.body].W,
     };
     count[p.body]++;
     list.push(c);
   }
-  // meshes
-  const bodyMat = addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.45 }), 0.6, "cars");
-  // paint only where the model is pure white: lights, glass, trim and plates keep their own colour
-  const snowCompile = bodyMat.onBeforeCompile;
-  bodyMat.onBeforeCompile = (sh, r) => {
-    snowCompile.call(bodyMat, sh, r);
-    sh.vertexShader = sh.vertexShader.replace(
-      "#include <color_vertex>",
-      "#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n  vColor.rgb = min(color.r, min(color.g, color.b)) > 0.99 ? instanceColor.rgb : color.rgb;\n#endif",
-    );
+  // meshes: near cars in detail (body, glass, wheels), the rest as the LOD; iType picks the body, iLamp lights it
+  const geo = carGeometries(), mats = carMaterials(), shadows = quality !== "low";
+  const DCAP = 16, DETAIL = 70;
+  const inst = (g: THREE.BufferGeometry, n: number) => {
+    g.setAttribute("iType", new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("iLamp", new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    return g;
   };
-  bodyMat.customProgramCacheKey = () => "cars-paint";
-  const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-  const geos = BODIES.map(carGeo), wgeo = wheelGeo();
-  const bodies = BODIES.map((b, n) => {
-    const im = new THREE.InstancedMesh(geos[n], bodyMat, Math.max(1, count[b]));
-    im.name = `drivable-${b}`;
-    im.castShadow = im.receiveShadow = true;
+  const mk = (name: string, g: THREE.BufferGeometry, m: THREE.Material, n: number, cast: boolean) => {
+    const im = new THREE.InstancedMesh(inst(g, n), m, n);
+    im.name = name;
+    im.castShadow = cast && shadows;
+    im.receiveShadow = m !== mats.glass;
+    if (im.castShadow) im.customDepthMaterial = mats.depth;
     im.frustumCulled = false;
     im.count = 0;
-    im.userData.noCull = true; // render-cull.ts compacts adopted buffers; cars keep their own near list (rebuild below)
+    im.visible = false;
+    im.userData.noCull = true; // render-cull.ts compacts adopted buffers; cars keep their own near list (refill below)
     group.add(im);
     return im;
-  });
-  const wheels = new THREE.InstancedMesh(wgeo, wheelMat, Math.max(1, list.length * 4));
-  wheels.name = "drivable-wheels";
-  wheels.castShadow = true;
-  wheels.frustumCulled = false;
-  wheels.count = 0;
-  wheels.userData.noCull = true;
-  group.add(wheels);
+  };
+  const bodies = mk("drivable-bodies", geo.body, mats.body, DCAP, true);
+  const glass = mk("drivable-glass", geo.glass, mats.glass, DCAP, false);
+  const wheels = mk("drivable-wheels", geo.wheel, mats.body, DCAP * 4, true);
+  const lods = mk("drivable-far", geo.lod, mats.body, Math.max(1, list.length), true);
+  glass.renderOrder = 1;
+  const typeAt = (m: THREE.InstancedMesh) => m.geometry.getAttribute("iType") as THREE.InstancedBufferAttribute;
+  const lampAt = (m: THREE.InstancedMesh) => m.geometry.getAttribute("iLamp") as THREE.InstancedBufferAttribute;
 
   // ground under a car: heights of the four wheels, and from them the body
   const wx = [0, 0, 0, 0], wz = [0, 0, 0, 0];
@@ -321,46 +233,65 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
     Q.setFromEuler(E);
     M.compose(V.set(c.x, c.y, c.z), Q, ONE);
     c.dirty = false;
+    const on = c.driver !== null ? 1 : 0;
+    if (c.lod >= 0) {
+      lods.setMatrixAt(c.lod, M);
+      lods.setColorAt(c.lod, c.paint);
+      typeAt(lods).setX(c.lod, c.t);
+      lampAt(lods).setXYZ(c.lod, on, c.brake, c.rev);
+    }
     if (c.slot < 0) return;
-    bodies[BODIES.indexOf(c.body)].setMatrixAt(c.slot, M);
-    bodies[BODIES.indexOf(c.body)].setColorAt(c.slot, c.paint);
+    for (const m of [bodies, glass]) {
+      m.setMatrixAt(c.slot, M);
+      typeAt(m).setX(c.slot, c.t);
+      lampAt(m).setXYZ(c.slot, on, c.brake, c.rev);
+    }
+    bodies.setColorAt(c.slot, c.paint);
     wheelsAt(c, c.x, c.z, c.yaw, c.wy);
     for (let k = 0; k < 4; k++) {
       E.set(c.spin, c.yaw + (k < 2 ? c.steer : 0), 0, "YXZ");
       Q.setFromEuler(E);
-      // each wheel on its own ground (wy), pushed out to the side of the body
+      // each wheel on its own ground (wy), its outer face 3 cm inside the body side
       const o = (k & 1 ? 1 : -1) * (S.W / 2 - 0.14) - (k & 1 ? 1 : -1) * (S.track / 2);
       M.compose(V.set(wx[k] + Math.cos(c.yaw) * o, c.wy[k] + S.r, wz[k] - Math.sin(c.yaw) * o), Q, SC.set(1, S.r, S.r));
-      wheels.setMatrixAt(c.ws * 4 + k, M);
+      wheels.setMatrixAt(c.slot * 4 + k, M);
     }
   };
   const flush = () => {
-    for (const b of bodies) {
-      b.instanceMatrix.needsUpdate = true;
-      if (b.instanceColor) b.instanceColor.needsUpdate = true;
+    for (const m of [bodies, glass, wheels, lods]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      typeAt(m).needsUpdate = true;
+      lampAt(m).needsUpdate = true;
     }
-    wheels.instanceMatrix.needsUpdate = true;
   };
-  // only cars within NEAR m of the player are in the buffers (refilled every REFILL m, or when one comes into range)
+  // cars within NEAR m of the player are in the buffers (refilled every REFILL m, or when one comes into range):
+  // drivers and the nearest DCAP within DETAIL m in detail, the others as the LOD
   const NEAR = 260, REFILL = 12;
-  let fx = 1e9, fz = 1e9;
+  let fx = 1e9, fz = 1e9, refillT = 0;
+  const near: (typeof list)[number][] = [];
   const refill = (x: number, z: number) => {
     fx = x;
     fz = z;
-    const n = [0, 0, 0];
-    let w = 0;
+    refillT = 0;
+    near.length = 0;
     for (const c of list) {
-      const near = c.driver !== null || Math.hypot(c.x - x, c.z - z) < NEAR;
-      if (!near) {
-        c.slot = c.ws = -1;
-        continue;
-      }
-      c.slot = n[BODIES.indexOf(c.body)]++;
-      c.ws = w++;
+      c.slot = c.lod = -1;
+      c.d2 = (c.x - x) ** 2 + (c.z - z) ** 2;
+      if (c.driver !== null || c.d2 < NEAR * NEAR) near.push(c);
+    }
+    near.sort((a, b) => (a.driver === null ? 1 : 0) - (b.driver === null ? 1 : 0) || a.d2 - b.d2);
+    let n = 0, m = 0;
+    for (const c of near) {
+      if (n < DCAP && (c.driver !== null || c.d2 < DETAIL * DETAIL)) c.slot = n++;
+      else c.lod = m++;
       draw(c);
     }
-    bodies.forEach((b, k) => (b.count = n[k]));
-    wheels.count = w * 4;
+    bodies.count = glass.count = n;
+    wheels.count = n * 4;
+    lods.count = m;
+    bodies.visible = glass.visible = wheels.visible = n > 0;
+    lods.visible = m > 0;
     flush();
   };
 
@@ -403,6 +334,47 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
   };
   world.setMovers?.(movers);
 
+  // Building footprints, for the body's corners: the scanline colliders of buildings-shape.ts (0.6 m strips) sit up to
+  // 0.3 m inside a slanted wall, enough for a bumper to end up in a drawn wall (car-test caught it at a garage).
+  const FP = 32, fpCells = new Map<number, number[]>(), fpBox: number[] = [];
+  const blds = world.data.buildings.filter((b) => !b.minHeight && b.poly.length >= 3);
+  blds.forEach((b, i) => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of b.poly) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
+    fpBox.push(x0, z0, x1, z1);
+    for (let ix = Math.floor(x0 / FP); ix <= Math.floor(x1 / FP); ix++)
+      for (let iz = Math.floor(z0 / FP); iz <= Math.floor(z1 / FP); iz++) {
+        const k = (ix + 4096) * 8192 + iz + 4096;
+        const l = fpCells.get(k);
+        if (l) l.push(i);
+        else fpCells.set(k, [i]);
+      }
+  });
+  const inRing = (x: number, z: number, p: readonly (readonly number[])[]) => {
+    let a = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) a = !a;
+    return a;
+  };
+  const inBuilding = (x: number, z: number) => {
+    const l = fpCells.get((Math.floor(x / FP) + 4096) * 8192 + Math.floor(z / FP) + 4096);
+    if (l)
+      for (const i of l) {
+        if (x < fpBox[i * 4] || z < fpBox[i * 4 + 1] || x > fpBox[i * 4 + 2] || z > fpBox[i * 4 + 3]) continue;
+        const b = blds[i];
+        if (inRing(x, z, b.poly) && !b.holes?.some((h) => inRing(x, z, h))) return true;
+      }
+    return false;
+  };
+  // any corner of the body (or the middle of the nose and tail) inside a footprint
+  const bodyIn = (c: Car, x: number, z: number, yaw: number) => {
+    const S = SPECS[c.body], s = Math.sin(yaw), co = Math.cos(yaw), hw = S.W / 2 + 0.05, hl = S.L / 2 + 0.05; // 5 cm to spare
+    for (let k = 0; k < 6; k++) {
+      const lx = k < 4 ? (k & 1 ? hw : -hw) : 0, lz = k < 4 ? (k & 2 ? hl : -hl) : k === 4 ? hl : -hl;
+      if (inBuilding(x + lx * co + lz * s, z - lx * s + lz * co)) return true;
+    }
+    return false;
+  };
+
   // ---- driving ----
   let mine: (typeof list)[number] | null = null;
   let exitWanted = false, hornCd = 0, bumpCd = 0, tipped = false;
@@ -443,6 +415,7 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
   const getIn = (c: (typeof list)[number]) => {
     mine = c;
     self = c.i;
+    fx = 1e9; // in detail at once
     c.driver = "me";
     c.v = 0;
     c.idle = 0;
@@ -456,6 +429,7 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
   };
   const park = (c: (typeof list)[number]) => {
     c.driver = null;
+    c.brake = c.rev = 0;
     c.v = 0;
     c.steer = 0;
     c.idle = 0;
@@ -484,6 +458,8 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
     let thr = exitWanted ? 0 : Math.max(-1, Math.min(1, input.moveY));
     const steerIn = exitWanted ? 0 : Math.max(-1, Math.min(1, input.moveX));
     const hand = input.jump || exitWanted;
+    c.brake = (hand && Math.abs(c.v) > 0.2) || (thr < -0.05 && c.v > 0.2) || (thr > 0.05 && c.v < -0.2) || (Math.abs(c.v) < 0.05 && thr === 0) ? 1 : 0;
+    c.rev = c.v < -0.1 && thr < -0.05 ? 1 : 0;
     const off = world.surfaceAt(c.x, c.z) !== "road";
     const top = off ? TOP_OFF : TOP;
     // longitudinal
@@ -519,7 +495,7 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
     const rate = (Math.abs(want) < Math.abs(c.steer) ? 3.2 : 2.2) * dt;
     c.steer += Math.max(-rate, Math.min(rate, want - c.steer));
     // move
-    const yaw = c.yaw + (c.v * Math.tan(c.steer) / S.wb) * dt;
+    let yaw = c.yaw + (c.v * Math.tan(c.steer) / S.wb) * dt;
     let x = c.x - Math.sin(yaw) * c.v * dt, z = c.z - Math.cos(yaw) * c.v * dt;
     // the ground: no stairs, water or ledges; kerbs bump
     const nh = [0, 0, 0, 0];
@@ -562,6 +538,19 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
         const vn = (-Math.sin(yaw) * c.v * px + -Math.cos(yaw) * c.v * pz) / push;
         if (vn < -0.3) c.v = hard > 4 ? -c.v * 0.25 : c.v * 0.3;
       }
+      if (hard > 2.5 && bumpCd <= 0) {
+        bumpCd = 0.5;
+        events.push({ t: "bike", kind: "crash", x, z, veh: "skate" }, { t: "shake", amount: Math.min(0.8, hard / 12) });
+      }
+      wheelsAt(c, x, z, yaw, nh);
+    }
+    // the drawn wall, not only its collider: a corner may not enter a footprint (unless the car was already in one)
+    if (!blocked && (x !== c.x || z !== c.z || yaw !== c.yaw) && bodyIn(c, x, z, yaw) && !bodyIn(c, c.x, c.z, c.yaw)) {
+      const hard = Math.abs(c.v);
+      x = c.x;
+      z = c.z;
+      yaw = c.yaw;
+      c.v = hard > 4 ? -c.v * 0.25 : 0;
       if (hard > 2.5 && bumpCd <= 0) {
         bumpCd = 0.5;
         events.push({ t: "bike", kind: "crash", x, z, veh: "skate" }, { t: "shake", amount: Math.min(0.8, hard / 12) });
@@ -673,7 +662,12 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
       }
       const ps = player.state;
       let any = false, come = false;
-      for (const c of list) if (c.dirty && c.slot < 0 && Math.hypot(c.x - ps.x, c.z - ps.z) < NEAR) come = true;
+      refillT += dt;
+      for (const c of list) {
+        if (c.dirty && c.slot < 0 && c.lod < 0 && Math.hypot(c.x - ps.x, c.z - ps.z) < NEAR) come = true;
+        // a driver coming close (or one in the far set) goes to the detailed set
+        if (c.driver !== null && c.slot < 0 && refillT > 1) come = true;
+      }
       if (come || Math.hypot(ps.x - fx, ps.z - fz) > REFILL) refill(ps.x, ps.z);
       for (const c of list)
         if (c.dirty) {
@@ -703,12 +697,17 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
         const moved = Math.hypot(x - c.x, z - c.z);
         const fwd = (c.x - x) * Math.sin(c.yaw) + (c.z - z) * Math.cos(c.yaw); // + when it went forward
         c.spin -= (moved > 3 ? 0 : Math.sign(fwd) * moved) / S.r;
+        const v = moved > 3 || dt <= 0 ? c.sv : (Math.sign(fwd) * moved) / dt;
+        const sv = c.sv + (v - c.sv) * Math.min(1, dt * 5);
+        c.brake = (sv > 0.3 && (c.sv - sv) / Math.max(dt, 1e-3) > 1.2) || Math.abs(sv) < 0.1 ? 1 : c.brake > 0 && sv < c.sv ? 1 : 0;
+        c.rev = sv < -0.3 ? 1 : 0;
+        c.sv = sv;
         c.x = x;
         c.z = z;
         c.yaw = p.yaw;
         wheelsAt(c, x, z, c.yaw, c.wy);
         settleBody(c, dt, moved > 3);
-        if (c.slot < 0) c.dirty = true;
+        if (c.slot < 0 && c.lod < 0) c.dirty = true;
         else draw(c);
         any = true;
         seatOf(c, rseat);
@@ -727,6 +726,7 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
       if (ev.on) {
         c.driver = from;
         c.idle = 0;
+        fx = 1e9;
       } else {
         if (c.driver && c.driver !== from) return;
         c.driver = null;
@@ -753,12 +753,10 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
     dispose() {
       world.setMovers?.(null);
       scene.remove(group);
-      for (const b of bodies) b.dispose();
-      wheels.dispose();
-      for (const g of geos) g.dispose();
-      wgeo.dispose();
-      bodyMat.dispose();
-      wheelMat.dispose();
+      for (const g of [geo.body, geo.glass, geo.lod, geo.wheel]) g.dispose();
+      mats.body.dispose();
+      mats.glass.dispose();
+      mats.depth.dispose();
     },
   };
   const rseat: Seat = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };

@@ -9,7 +9,7 @@ import { clean, offset, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
 import { buildFromSpec } from "./building-from-spec";
 import { houseRow } from "./building-specs-town";
-import { yard } from "./town-yards";
+import { garageDrive, garageRoute, isDetachedGarage, yard } from "./town-yards";
 import { pavementOf } from "./pavement";
 import { facadeTex } from "./buildings-tex";
 import { colBox, signAt } from "./landmarks-kit";
@@ -406,6 +406,39 @@ export function homes(b: Building) {
     const p = Array.isArray(row.porch) ? undefined : row.porch;
     yard(k, near, B, p?.fill ? p.d ?? 2 : 0, row.is === "a big house");
   });
+}
+
+/**
+ * Detached garages behind the houses (Street View, May 2026): one storey of siding or brick under a low gable, or flat
+ * with a thin eave where the map says flat, a panelled overhead door on the side toward the street or alley (the
+ * side with pavement nearest in front of it). Door only near the camera. Was a little parking deck (facade "garage").
+ */
+export function garage(b: Building) {
+  if (!isDetachedGarage(b)) return undefined;
+  let h = 7;
+  for (let i = 0; i < b.id.length; i++) h = (Math.imul(h, 31) + b.id.charCodeAt(i)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  return (k: Kit, B: Building) => {
+    const flat = B.roof === "flat" && h % 3 !== 0, brick = h % 5 === 0;
+    const tint = brick ? BRICKS[(h >>> 4) % BRICKS.length] : PAINT[(h >>> 4) % PAINT.length];
+    plainBody(k, { ...B, style: undefined, roof: flat ? "flat" : "gable", roofHeight: flat ? undefined : 1.5, height: flat ? 2.9 : 2.7 + 1.5, levels: 1, tint, trim: "#ece9e1" }, brick ? "brick" : "house", flat ? "bare" : true);
+    const ring = positive(clean(B.poly)), lo = groundRange(k.world, ring).lo, route = garageRoute(k, B);
+    if (flat) for (const e of edgesOf(ring)) e.F.box(k.g.plain.setCol("#ece9e1"), e.L / 2, lo + 2.75, -0.08, e.L + 0.3, 0.25, 0.3);
+    // the door: the side whose outlook reaches pavement soonest (town-yards garageRoute, which also lays the drive)
+    if (!route) return;
+    let best: Edge | null = null, bd = Infinity;
+    for (const e of edgesOf(ring)) {
+      const m = along(e, e.L / 2, 0), d = Math.hypot(m[0] - route.m[0], m[1] - route.m[1]);
+      if (d < bd) (bd = d), (best = e);
+    }
+    if (!best) return;
+    const e = best, w = route.w, m = along(e, e.L / 2, 0), near = nearKit(k, m[0], m[1]);
+    const y = k.world.heightAt(...along(e, e.L / 2, 0.4)), g = near.g.plain;
+    garageDrive(k, near, B);
+    e.F.box(g.setCol("#f2f0ea"), e.L / 2, y, -0.04, w + 0.24, 2.24, 0.08);
+    e.F.box(g.setCol(h % 4 === 0 ? "#8a8f92" : "#f7f6f2"), e.L / 2, y, -0.09, w, 2.1, 0.06);
+    for (let i = 1; i < 4; i++) e.F.box(g.setCol("#c9c7c0"), e.L / 2, y + i * 0.525, -0.125, w, 0.04, 0.02);
+  };
 }
 
 export function littleItaly(b: Building) {

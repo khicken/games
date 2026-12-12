@@ -124,7 +124,7 @@ export interface PlayerX extends Player {
   /** What is ridden ("none" on foot). */
   readonly vehicle: Vehicle;
   /** In the water: on = swimming (player-swim.ts), wade = water depth at the feet (0 dry), level = its surface. */
-  readonly swim: { readonly on: boolean; readonly wade: number; readonly level: number; canClimb(): boolean };
+  readonly swim: { readonly on: boolean; readonly wade: number; readonly level: number; canClimb(): boolean; canDive(): boolean };
   /** Riding: signed forward speed m/s, lean (rad, + = left), true while braking, skateboard push-kicking, ollie pitch. */
   readonly bike: { readonly v: number; readonly lean: number; readonly braking: boolean; readonly crashed: boolean; readonly pushing: boolean; readonly grounded: boolean; readonly airT: number };
   /** In a car's driver seat (life-cars.ts moves the seat; nothing else moves the player). */
@@ -197,7 +197,13 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
 
   // Water: world.heightAt stands everyone 0.3 m under the surface of a pond; the player goes down to the real bottom.
   const WH = { level: NaN, bed: NaN }, WF = { level: NaN, bed: NaN };
-  let swimming = false, wade = 0, climbCd = 0, strokeT = 0, plunge = 0;
+  let swimming = false, wade = 0, climbCd = 0, strokeT = 0, plunge = 0, diving = false;
+  // Space at a board's end (or a deck edge): deep water 1.2 m ahead, below the feet, nothing to stand on over it: a dive
+  const WD = { level: NaN, bed: NaN };
+  const diveAhead = () => {
+    const x = pos.x - Math.sin(yaw) * 1.2, z = pos.z - Math.cos(yaw) * 1.2;
+    return !!world.swimAt && world.swimAt(x, z, pos.y - 3.5, WD) && WD.level < pos.y - 0.25 && WD.level > pos.y - 6 && WD.level - WD.bed > 1.8 && footFloor(x, z, pos.y + 0.2, 0.15) < WD.level;
+  };
   const climb = { t: -1, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 };
   const probe = new THREE.Vector3();
   const footFloor = (x: number, z: number, y: number, r: number) => {
@@ -211,6 +217,8 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     get level() { return WH.level; },
     /** Would Space haul out here (a low bank or pool edge ahead)? For the hint bar, 10 Hz. */
     canClimb: () => swimming && climbAt(WH.level) > -1e8,
+    /** Would Space dive here? For the hint bar, 10 Hz. */
+    canDive: () => !swimming && !riding && !seatP && grounded && wade <= 0 && diveAhead(),
   };
   const floorAt = (x: number, z: number, y: number) => footFloor(x, z, y, RADIUS * 0.6);
 
@@ -492,7 +500,8 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     grounded = false;
     stunned = 0;
     events.push({ t: "splash", x: pos.x, z: pos.z, k: Math.min(1, 0.3 + Math.max(0, -vy) / 7) });
-    vy *= 0.35;
+    vy *= diving ? 0.7 : 0.35; // a dive goes deeper before you bob up
+    diving = false;
     strokeT = 0;
   };
 
@@ -935,7 +944,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       const dl = Math.hypot(dvx, dvz);
       if (dl > 1e-5) {
         const speeding = tvx * vx + tvz * vz >= 0 && Math.hypot(tvx, tvz) >= curSpeed;
-        const a = stunned > 0 ? 6 : !grounded ? AIR_ACCEL : speeding ? ACCEL : DECEL;
+        const a = stunned > 0 ? 6 : !grounded ? (diving ? 0.6 : AIR_ACCEL) : speeding ? ACCEL : DECEL;
         const stepv = Math.min(dl, a * dt);
         vx += (dvx / dl) * stepv;
         vz += (dvz / dl) * stepv;
@@ -956,7 +965,13 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (input.jump) jumpBuf = BUFFER;
       else jumpBuf -= dt;
       if (jumpBuf > 0 && coyote > 0 && stunned <= 0 && override !== "sit") {
-        vy = JUMP_V * (wade > 0.3 ? 0.8 : 1);
+        diving = wade <= 0 && diveAhead();
+        vy = JUMP_V * (diving ? 1.08 : wade > 0.3 ? 0.8 : 1);
+        if (diving) {
+          const s = Math.max(Math.hypot(vx, vz), 2.6);
+          vx = -Math.sin(yaw) * s;
+          vz = -Math.cos(yaw) * s;
+        }
         grounded = false;
         coyote = 0;
         jumpBuf = 0;
@@ -1030,6 +1045,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       }
       if (grounded) {
         coyote = COYOTE;
+        diving = false;
         airT = 0;
       } else {
         coyote -= dt;
@@ -1046,6 +1062,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (stunned > GETUP_T) anim = "knocked";
       else if (stunned > 0) anim = "crouch";
       else if (oneShot) anim = oneShot;
+      else if (!grounded && diving) anim = "dive";
       else if (!grounded && (vy > 0.5 || airT > 0.18)) anim = vy > 0 ? "jump" : "fall";
       else if (crawling) anim = "crawl";
       else if (guarding) anim = "guard";
