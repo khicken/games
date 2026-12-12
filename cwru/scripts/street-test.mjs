@@ -202,6 +202,13 @@ if (URL_) {
     const pav = probe.paving.at, ter = probe.terrain;
     const STREET = (p) => p.kind === "major" || p.kind === "road";
     const out = { hole: [], buried: [], floating: [], bump: [], steep: [], n: 0 };
+    const past = (p, k, x, z) => [k - 1, k + 1].some((m) => {
+      if (m < 1 || m >= p.pts.length) return false;
+      const [ax, az] = p.pts[m - 1], [bx, bz] = p.pts[m], dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = L ? ((x - ax) * dx + (z - az) * dz) / L : -1;
+      if (t < 0 || t > 1) return false;
+      const sd = ((x - ax) * dz - (z - az) * dx) / Math.sqrt(L), h = p.sides ? p.sides[m * 2 - (sd > 0 ? 2 : 1)] ?? p.width / 2 : p.width / 2;
+      return Math.abs(sd) > h - 0.1;
+    });
     data.paths.forEach((p, i) => {
       const f = flags[i] || 0;
       if (!(STREET(p) || p.kind === "service") || f & (4 | 64)) return;
@@ -214,6 +221,8 @@ if (URL_) {
           const hs = [], ts = [];
           for (let d = 0.5; d < L - 0.5; d += 1) {
             const x = ax + tx * d - tz * o, z = az + tz * d + tx * o;
+            // past the inside of a sharp bend the straight lane line runs out over the next piece's kerb: a car turns there
+            if (past(p, k, x, z)) { hs.length = ts.length = 0; continue; }
             const pv = pav(x, z), tv = ter.at(x, z), h = W.heightAt(x, z);
             out.n++;
             if (Number.isNaN(pv)) out.hole.push([i, x, z, 0]);

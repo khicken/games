@@ -378,12 +378,17 @@ function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ
 function offsetLine(pts: XZ[], off: number, ext?: Ends): XZ[] {
   const out: XZ[] = [];
   for (let i = 0; i < pts.length; i++) {
-    const a = (!i && ext?.[0]) || pts[Math.max(0, i - 1)], c = (i === pts.length - 1 && ext?.[1]) || pts[Math.min(pts.length - 1, i + 1)];
-    let tx = c[0] - a[0], tz = c[1] - a[1];
-    const l = Math.hypot(tx, tz) || 1;
-    tx /= l;
-    tz /= l;
-    out.push([pts[i][0] - tz * off, pts[i][1] + tx * off]);
+    // mitred as the ribbons are (lay): the bisector of the two pieces, pushed out 1/cos of the half angle (at most 2x);
+    // a chord normal alone pulls the line in along both pieces at a bend (Wade Park's kerb 0.5 m into the lane)
+    const p = pts[i], a = (!i && ext?.[0]) || pts[Math.max(0, i - 1)], c = (i === pts.length - 1 && ext?.[1]) || pts[Math.min(pts.length - 1, i + 1)];
+    const l1 = Math.hypot(p[0] - a[0], p[1] - a[1]), l2 = Math.hypot(c[0] - p[0], c[1] - p[1]);
+    const d1x = l1 > 1e-4 ? (p[0] - a[0]) / l1 : 0, d1z = l1 > 1e-4 ? (p[1] - a[1]) / l1 : 0, d2x = l2 > 1e-4 ? (c[0] - p[0]) / l2 : 0, d2z = l2 > 1e-4 ? (c[1] - p[1]) / l2 : 0;
+    let tx = d1x + d2x, tz = d1z + d2z;
+    const l = Math.hypot(tx, tz);
+    if (l < 1e-3) (tx = d1x || d2x), (tz = d1z || d2z);
+    else (tx /= l), (tz /= l);
+    const sc = l1 > 1e-4 && l2 > 1e-4 ? 1 / Math.max(0.5, tx * d1x + tz * d1z) : 1;
+    out.push([p[0] - tz * off * sc, p[1] + tx * off * sc]);
   }
   return out;
 }
