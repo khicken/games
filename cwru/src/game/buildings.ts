@@ -125,7 +125,10 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const base = lo - 0.4;
   // on a steep site keep at least one storey above the highest ground (the uphill side reads as a building)
   const top = part ? Math.max(part.lo + H, part.top + 1) : opts?.exactTop ? lo + H : Math.max(lo + H, hi + Math.min(H, 4.5));
-  const y0 = part ? part.top - 0.05 : b.minHeight ? Math.min(top - 1, Math.max(lo + b.minHeight, hi + 2.4)) : base; // a wing over a drive clears the drive where it climbs
+  // building=roof (OSM; min height 3 m in build-campus): a carport, drop-off or fuel canopy. A thin fascia on posts, not
+  // a 1.5 m storey hanging over the drive with nothing under it.
+  const canopy = !part && !!b.minHeight && b.minHeight < 6 && H - b.minHeight <= 2.5;
+  const y0 = part ? part.top - 0.05 : canopy ? top - 0.5 : b.minHeight ? Math.min(top - 1, Math.max(lo + b.minHeight, hi + 2.4)) : base; // a wing over a drive clears the drive where it climbs
   const fk = facOverride ?? facadeFor(b, r);
   const fac = facadeTex(fk);
   const g = k.g[fk];
@@ -137,9 +140,30 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   // matches the storey height (walls minus the parapet), within reason.
   const vs = part ? part.vs : b.levels && b.levels > 0 ? Math.min(1.35, Math.max(0.75, fac.floorH / Math.max(2.4, (H - (b.roof === "flat" || !b.roof ? 1.2 : 0.4)) / b.levels))) : 1;
   const vBase = part?.vBase ?? lo - (Math.floor(r() * fac.floors) * fac.floorH) / vs;
-  walls(g, outer, y0, top, vBase, fac, uOff, 3, vs);
+  walls(canopy ? k.g.plain.setCol("#d6d2ca") : g, outer, y0, top, vBase, canopy ? null : fac, uOff, 3, vs);
   for (const h of holes) walls(g, h, y0, top, vBase, fac, uOff, 3, vs);
   if (b.minHeight) cap(k.g.plain.setCol("#6d6a66"), outer, holes, y0, false);
+  if (canopy) {
+    // posts at the corners and every 7 m or less along the edges, 0.3 m in from the edge
+    const post = k.g.plain.setCol("#8a8c8e"), [cx, cz] = centroid(outer);
+    let last: XZ | null = null;
+    for (let i = 0; i < outer.length; i++) {
+      const a = outer[i], c = outer[(i + 1) % outer.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), m = Math.max(1, Math.ceil(L / 7));
+      for (let j = 0; j < m; j++) {
+        let x = a[0] + ((c[0] - a[0]) * j) / m, z = a[1] + ((c[1] - a[1]) * j) / m;
+        if (last && Math.hypot(x - last[0], z - last[1]) < 1.5) continue;
+        last = [x, z];
+        // 0.3 m in, or 0.4 m out where that is on a drive or walk (the drive runs under it); none on the paving
+        const d = Math.hypot(cx - x, cz - z) || 1, ux = (cx - x) / d, uz = (cz - z) / d;
+        const off = [0.3, -0.4].find((o) => { const s = k.world.surfaceAt(x + ux * o, z + uz * o); return s !== "road" && s !== "path"; });
+        if (off === undefined) continue;
+        x += ux * off;
+        z += uz * off;
+        const gy = k.world.heightAt(x, z) - 0.1;
+        if (y0 - gy > 0.5) post.box(x, gy, z, 0.22, y0 - gy, 0.22);
+      }
+    }
+  }
   const trim = b.trim ?? TRIM[fk] ?? "#cfc8ba";
   const ob = obb(outer);
   const fill = area / Math.max(1, ob.L * ob.W);
