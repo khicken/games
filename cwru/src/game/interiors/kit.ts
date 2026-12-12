@@ -6,7 +6,7 @@ import { Geo, type V3 } from "../buildings-geo";
 import { artUV, interiorMat, panelUV, signAtlas, type IMat, IMATS, type SignSpec } from "../interiors-tex";
 import type { Glaze } from "../glass-openings";
 
-export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic";
+export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic" | "office" | "clinic" | "music" | "shop" | "home" | "garage";
 
 /** Local axis-aligned box (y relative to the floor). A ramp's top runs from a (low x/z edge) to b (high edge). */
 export interface LBox { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; ramp?: { axis: "x" | "z"; a: number; b: number } }
@@ -74,7 +74,11 @@ export interface Interior {
 
 export type Dir = 0 | 1 | 2 | 3; // a vertical panel faces +z, -z, +x, -x
 export const FACE_YAW: Record<Dir, number> = { 0: Math.PI, 1: 0, 2: -Math.PI / 2, 3: Math.PI / 2 }; // sitter facing that way
-interface Light { x: number; z: number; y: number; r: number; k: number }
+interface Light { x: number; z: number; y: number; r: number; k: number; t?: Tint; sky?: boolean }
+type Tint = [number, number, number];
+/** Fixture colour by building: warm 2700 K lamps in homes and halls, cool 4000 K tubes in labs and offices. */
+export const TONES: Record<"warm" | "neutral" | "cool", Tint> = { warm: [1.1, 0.97, 0.8], neutral: [1.03, 1, 0.95], cool: [0.95, 1, 1.06] };
+const SKY: Tint = [0.84, 0.96, 1.16];
 const RAW = new Set<IMat>(["light", "window", "view", "glass", "decal"]);
 
 // mean colour (linear) of the tinted textures
@@ -132,6 +136,8 @@ export class Builder {
   water: { x0: number; x1: number; z0: number; z1: number; y: number; bed: number }[] = [];
   /** Optional two-tone wall: a darker band from the floor up to `h`, topped by a chair rail. */
   base = 0.5; // ambient light
+  /** Colour of the fixtures (TONES); lights without their own tint take it. */
+  tone: Tint = TONES.neutral;
   wain: { k: IMat; col: string; h: number } | null = null;
   r: () => number;
   constructor(public x0: number, public x1: number, public d: number, public H: number, seed: number) {
@@ -445,7 +451,9 @@ export class Builder {
     const s = dir === 0 || dir === 2 ? 1 : -1, deep = Math.min(2.4, 0.8 + h * 0.6), u = w / 2 + 0.15;
     const n0 = Math.min(c, c + s * deep), n1 = Math.max(c, c + s * deep);
     this.decalH(9, dir < 2 ? a - u : n0, dir < 2 ? n0 : a - u, dir < 2 ? a + u : n1, dir < 2 ? n1 : a + u, 0.017, dir === 0 ? 0 : dir === 1 ? 2 : dir === 2 ? 3 : 1);
-    this.lights.push(dir < 2 ? { x: a, z: c + s * 1.2, y: y + h / 2, r: 2.8, k: 0.12 } : { x: c + s * 1.2, z: a, y: y + h / 2, r: 2.8, k: 0.12 });
+    // daylight: a cool wash that reaches across the floor and up the side walls, strongest by the glass
+    const r = Math.min(4.2, 2.4 + h * 0.8);
+    this.lights.push(dir < 2 ? { x: a, z: c + s * 1.0, y: y + h / 2, r, k: 0.3, sky: true } : { x: c + s * 1.0, z: a, y: y + h / 2, r, k: 0.3, sky: true });
   }
   /** Windows cut by the building's glass (glass-openings.ts), one list per outer wall; ruled walls take no others. */
   glass: { dir: Dir; c: number; a0: number; a1: number; y0: number; y1: number; big?: boolean }[] = [];
@@ -1078,36 +1086,77 @@ export class Builder {
           else bins.set(ck(i, j), [L]);
         }
     const none: Light[] = [];
-    const shade = (x: number, y: number, z: number, ny: number) => {
+    // boxes by 2 m cell for the occlusion pass
+    const ob = new Map<number, LBox[]>();
+    for (const o of this.boxes) {
+      if (o.ramp || o.x1 - o.x0 > 40 || o.z1 - o.z0 > 40) continue;
+      for (let i = Math.floor((o.x0 - 0.6) / 2); i <= Math.floor((o.x1 + 0.6) / 2); i++)
+        for (let j = Math.floor((o.z0 - 0.6) / 2); j <= Math.floor((o.z1 + 0.6) / 2); j++) {
+          const b = ob.get(ck(i, j));
+          if (b) b.push(o);
+          else ob.set(ck(i, j), [o]);
+        }
+    }
+    const noBox: LBox[] = [];
+    const out: Tint = [0, 0, 0];
+    const shade = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => {
       // unlit materials go through the same ACES/exposure as outdoors: keep the ambient base and the cap low enough
       // that pale floors and walls stay below white (0.6 base / 1.3 cap washed rooms out to a flat cream)
-      let k = this.base + 0.08 * Math.min(1, y / H);
-      if (ny < -0.5) k = this.base + 0.1; // ceilings: evenly lit
+      // the ambient is a little lower than the lamps' pools so rooms have light and shade rather than one flat level
+      let k = this.base * 0.9 + 0.1 * Math.min(1, y / H);
+      if (ny < -0.5) k = this.base * 0.9 + 0.1; // ceilings: evenly lit
+      let r = k, g = k, b = k;
       for (const L of bins.get(ck(Math.floor(x / 4), Math.floor(z / 4))) ?? none) {
         const dx = x - L.x, dz = z - L.z, dy = Math.max(0, L.y - y);
         if (dx > L.r || dx < -L.r || dz > L.r || dz < -L.r) continue;
-        const r2 = L.r * L.r;
-        const q = (dx * dx + dz * dz + dy * dy * 0.25) / r2;
+        const q = (dx * dx + dz * dz + dy * dy * 0.25) / (L.r * L.r);
         if (q >= 1) continue;
-        const f = (1 - q) * (1 - q);
-        k += L.k * f * (ny > 0.5 ? 1 : ny < -0.5 ? 0.15 : 0.7);
+        let f = (1 - q) * (1 - q) * L.k * 1.2;
+        if (L.sky) {
+          // window light falls on what faces the window: floors, and walls turned toward it
+          const len = Math.hypot(dx, dz) || 1, face = -(nx * dx + nz * dz) / len;
+          f *= ny > 0.5 ? 1 : ny < -0.5 ? 0.1 : Math.max(0.15, face);
+        } else f *= ny > 0.5 ? 1 : ny < -0.5 ? 0.15 : 0.7;
+        const t = L.sky ? SKY : (L.t ?? this.tone);
+        r += f * t[0];
+        g += f * t[1];
+        b += f * t[2];
       }
-      // ambient occlusion: darker toward the outer walls near the floor, and in corners
+      // occlusion 1: toward the outer walls near the floor, and in the room corners
       const e = Math.min(x - x0, x1 - x, z, d - z);
       const low = 1 - Math.min(1, y / 2.2);
-      k *= 1 - 0.28 * Math.exp(-e / 0.8) * (0.4 + 0.6 * low);
-      if (ny > 0.5 && y < 0.05) k *= 0.97;
-      return Math.max(0.26, Math.min(1.1, k));
+      let ao = 0.28 * Math.exp(-e / 0.8) * (0.4 + 0.6 * low);
+      // occlusion 2: whatever stands close in front of this face (furniture on a floor, the floor under a cabinet
+      // side, the wall behind a shelf, the corner where two partitions meet)
+      const px = x + nx * 0.03, py = y + ny * 0.03, pz = z + nz * 0.03;
+      let occ = 0;
+      for (const o of ob.get(ck(Math.floor(x / 2), Math.floor(z / 2))) ?? noBox) {
+        const cx = px < o.x0 ? o.x0 : px > o.x1 ? o.x1 : px, cy = py < o.y0 ? o.y0 : py > o.y1 ? o.y1 : py, cz = pz < o.z0 ? o.z0 : pz > o.z1 ? o.z1 : pz;
+        const vx = cx - px, vy = cy - py, vz = cz - pz, dist = Math.hypot(vx, vy, vz);
+        if (dist < 0.005 || dist > 0.55) continue;
+        if ((vx * nx + vy * ny + vz * nz) / dist < -0.05) continue; // behind the face
+        const w = 1 - dist / 0.55;
+        occ += w * w * 0.6;
+      }
+      ao = 1 - (1 - ao) * (1 - Math.min(0.6, occ));
+      // walls: a soft dark line along the floor and under the ceiling
+      if (ny > -0.5 && ny < 0.5) ao = 1 - (1 - ao) * (1 - 0.24 * Math.exp(-y / 0.3)) * (1 - 0.1 * Math.exp(-Math.max(0, H - y) / 0.3));
+      if (ny > 0.5 && y < 0.05) ao = 1 - (1 - ao) * 0.97;
+      const m = 1 - ao;
+      out[0] = Math.max(0.24, Math.min(1.15, r * m));
+      out[1] = Math.max(0.24, Math.min(1.15, g * m));
+      out[2] = Math.max(0.24, Math.min(1.15, b * m));
+      return out;
     };
     for (const key of IMATS) {
       const g = this.g[key];
       if (!g.count) continue;
       if (!RAW.has(key)) {
         for (let i = 0; i < g.count; i++) {
-          const k = shade(g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2], g.n[i * 3 + 1]);
-          g.c[i * 3] *= k;
-          g.c[i * 3 + 1] *= k;
-          g.c[i * 3 + 2] *= k;
+          const k = shade(g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2], g.n[i * 3], g.n[i * 3 + 1], g.n[i * 3 + 2]);
+          g.c[i * 3] *= k[0];
+          g.c[i * 3 + 1] *= k[1];
+          g.c[i * 3 + 2] *= k[2];
         }
       }
       const mesh = new THREE.Mesh(g.build(), interiorMat(key));
