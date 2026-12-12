@@ -16,15 +16,16 @@ import { createSkyDome, skyPalette, sunDirection, type SkyPalette } from "./rend
 
 // One table for every heavy setting. post = HDR target + grade pass, msaa = samples on that target,
 // bloom = soft glow on lamps/windows/sun, ao = SSAO taps (0 = off), reflect = planar lagoon mirror, grass = instanced tuft grid side (0 = none), grassSpacing in m.
-// shadowEvery = redraw the shadow map every n-th frame, lean = cheaper post (packed HDR target, bloom from a smaller copy).
+// shadowEvery = redraw the shadow map every n-th frame, lean = cheaper post (packed HDR target, bloom from a smaller copy),
+// steam = roof vents with winter plumes (0 = none; world-steam.ts, one draw call of soft transparent puffs).
 export const QUALITY: Record<
   Quality,
-  { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean; post: boolean; msaa: number; bloom: boolean; ao: number; reflect: boolean; grass: number; grassSpacing: number; shadowEvery: number; lean: boolean }
+  { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean; post: boolean; msaa: number; bloom: boolean; ao: number; reflect: boolean; grass: number; grassSpacing: number; shadowEvery: number; lean: boolean; steam: number }
 > = {
-  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 70, fogFar: 420, particles: 1500, shadows: true, post: false, msaa: 0, bloom: false, ao: 0, reflect: false, grass: 0, grassSpacing: 0.6, shadowEvery: 2, lean: true },
-  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 110, fogFar: 700, particles: 4000, shadows: true, post: true, msaa: 2, bloom: true, ao: 8, reflect: false, grass: 150, grassSpacing: 0.4, shadowEvery: 2, lean: true },
-  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 140, fogFar: 950, particles: 8000, shadows: true, post: true, msaa: 4, bloom: true, ao: 12, reflect: true, grass: 200, grassSpacing: 0.34, shadowEvery: 1, lean: false },
-  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 180, fogFar: 1250, particles: 14000, shadows: true, post: true, msaa: 4, bloom: true, ao: 16, reflect: true, grass: 260, grassSpacing: 0.3, shadowEvery: 1, lean: false },
+  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 70, fogFar: 420, particles: 1500, shadows: true, post: false, msaa: 0, bloom: false, ao: 0, reflect: false, grass: 0, grassSpacing: 0.6, shadowEvery: 2, lean: true, steam: 0 },
+  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 110, fogFar: 700, particles: 4000, shadows: true, post: true, msaa: 2, bloom: true, ao: 8, reflect: false, grass: 150, grassSpacing: 0.4, shadowEvery: 2, lean: true, steam: 12 },
+  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 140, fogFar: 950, particles: 8000, shadows: true, post: true, msaa: 4, bloom: true, ao: 12, reflect: true, grass: 200, grassSpacing: 0.34, shadowEvery: 1, lean: false, steam: 26 },
+  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 180, fogFar: 1250, particles: 14000, shadows: true, post: true, msaa: 4, bloom: true, ao: 16, reflect: true, grass: 260, grassSpacing: 0.3, shadowEvery: 1, lean: false, steam: 26 },
 };
 
 const MAX_PARTICLES = 14000;

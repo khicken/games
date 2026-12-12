@@ -16,6 +16,9 @@ Plain facts about the light on campus, how the game does it, and what is still a
   heights h, so each lamp leaves a short glint toward the eye. No extra pass or light.
 - Snow on the ground and wet roads come from live data (Open-Meteo `snow_depth`, last hour's `precipitation`) through
   `render.setGroundCover(snow, wet)`, so December snow stays after it stops falling. `?w=` turns that off (tests).
+- Winter steam (`world-steam.ts`): soft puffs over the biggest flat roofs (14 m and up, over 1400 m2), rising and
+  leaning east with the wind, all winter and fading out by April. One draw call; `QUALITY.steam` vents (low 0,
+  medium 12, high 26). Visible in the high and Euclid views; grey and fainter at night.
 
 ## What failed
 
@@ -61,3 +64,6 @@ Plain facts about the light on campus, how the game does it, and what is still a
 - A faint straight line shows at the horizon from the air at night.
 - On Low quality there is no colour grade, so grass under lamps is greener than it should be.
 - Lamp positions come from the props data, about every 24-32 m; not checked lamp by lamp.
+- Steam vents are placed by rule (biggest flat roofs), not from photos of real vents and stacks.
+- Ambient sound is still synthesized (audio-amb.ts); real recordings need the owner's go-ahead to download.
+- Wet glints come only from lamps in the lamp light map, not from lit windows, signs or car lights.

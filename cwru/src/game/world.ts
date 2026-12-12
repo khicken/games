@@ -21,6 +21,7 @@ import { createStairs, stairPaths } from "./world-stairs";
 import { createTerrain, pointInPoly } from "./world-geom";
 import { type Brush, createBrush, resetHedges } from "./world-brush";
 import { createTrees } from "./world-trees";
+import { createSteam } from "./world-steam";
 import { createWater } from "./world-water";
 
 const CELL = 8; // spatial hash cell (m)
@@ -85,11 +86,13 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   const qq = QUALITY[quality];
   const grass = createGrass(data, terrain, ground, qq.grass, qq.grassSpacing);
   yield grass.mesh ?? undefined;
+  const steam = data === CAMPUS ? createSteam(data, (x, z) => terrain.at(x, z), qq.steam) : null; // winter roof vents
   const horizon = createHorizon(terrain, extra.far, ground.farAt, quality);
   yield horizon.group;
   group.add(ground.group, paths.group, stairs.group, rail.group, bridges.group, water.group, trees.group, props.group, horizon.group);
   if (grass.mesh) group.add(grass.mesh);
   if (details) group.add(details.group);
+  if (steam) group.add(steam.group);
   scene.add(group);
 
   // ---------------------------------------------------------------------------------------------
@@ -367,6 +370,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
       scene.remove(group);
       ground.dispose();
       paths.dispose();
+      steam?.dispose();
       stairs.dispose();
       rail.dispose();
       bridges.dispose();
