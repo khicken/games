@@ -11,11 +11,18 @@ Plain facts about the light on campus, how the game does it, and what is still a
 - Night by contrast, not by brightness: moon 0.28, sky fill 0.66, no black lift, contrast up. Lamp pools, lit
   windows and floodlit fronts now carry the picture, as in the Harkness night photo. Night lower-part medians went
   from 60-120 to 20-80 (open lawns 20-30, floodlit fronts 60-80).
+- Wet paving (`WET_ROUGH`, `WET_EMIT` in render-env.ts, used by every world-paths surface): darker, gloss 0.22, puddles
+  at 0.03 from noise, and lamp reflections read from the lamp light map at eye + (pixel - eye) x (e + h) / e for 7
+  heights h, so each lamp leaves a short glint toward the eye. No extra pass or light.
+- Snow on the ground and wet roads come from live data (Open-Meteo `snow_depth`, last hour's `precipitation`) through
+  `render.setGroundCover(snow, wet)`, so December snow stays after it stops falling. `?w=` turns that off (tests).
 
 ## What failed
 
 - Judging night by the median alone (round 4 aimed at 45-75 everywhere): walls far from any lamp came out as bright
   as an overcast day. Check that unlit walls are dark and lamp pools stand out, not only the number.
+- Lamp reflections from one or two heights: round blobs in the wrong places. Sharpening with e^4 and many heights
+  at 1.5x apart: a glare sheet of separate blobs. Heights 1.25x apart, mostly in puddles, at gain 7 looks right.
 - Shooting clear after snow at the same spot: snow cover takes seconds to melt, so the clear shot shows frost. Shoot
   in the order `12s,12o,12,...` or wait.
 

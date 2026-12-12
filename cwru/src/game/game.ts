@@ -78,7 +78,8 @@ function clock(hours: number): string {
   return `${h12}:${m.toString().padStart(2, "0")} ${ap}`;
 }
 
-type Sky = { weather: Weather; temp: number };
+// snow: centimetres on the ground; wet: mm of rain or melt in the last hour (live data only)
+type Sky = { weather: Weather; temp: number; snow?: number; wet?: number };
 
 function seasonalSky(): Sky {
   const mo = new Date().getMonth();
@@ -93,7 +94,7 @@ async function liveSky(): Promise<Sky | null> {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 4000);
     const r = await fetch(
-      "https://api.open-meteo.com/v1/forecast?latitude=41.504&longitude=-81.608&current=temperature_2m,weather_code&temperature_unit=fahrenheit",
+      "https://api.open-meteo.com/v1/forecast?latitude=41.504&longitude=-81.608&current=temperature_2m,weather_code,snow_depth,precipitation&temperature_unit=fahrenheit",
       { signal: ctl.signal },
     );
     clearTimeout(t);
@@ -106,11 +107,19 @@ async function liveSky(): Promise<Sky | null> {
     if ((code >= 71 && code <= 77) || code === 85 || code === 86) weather = "snow";
     else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) weather = temp <= 33 ? "snow" : "rain";
     else if (code >= 2) weather = "cloudy";
-    return { weather, temp };
+    // December: snow often lies for days after it stops falling, and roads stay wet after rain
+    const snow = Math.max(0, Number(j?.current?.snow_depth) || 0) * 100;
+    const wet = Math.max(0, Number(j?.current?.precipitation) || 0);
+    return { weather, temp, snow, wet };
   } catch {
     return null;
   }
 }
+
+// 1 cm of snow already whitens lawns (with grass showing through); 6 cm and up covers them
+const groundSnow = (s: Sky) => ((s.snow ?? 0) < 0.5 ? 0 : Math.min(1, 0.5 + (s.snow ?? 0) / 12));
+// wet after rain or while snow melts above freezing
+const groundWet = (s: Sky) => ((s.wet ?? 0) > 0.1 && s.temp > 32 ? 0.85 : (s.snow ?? 0) > 0.5 && s.temp > 35 ? 0.5 : 0);
 
 function params() {
   if (typeof location === "undefined") return new URLSearchParams();
@@ -196,7 +205,10 @@ export async function startBackdrop(host: HTMLElement): Promise<Backdrop> {
   const sky = seasonalSky();
   render.setWeather(o.weather ?? sky.weather);
   liveSky().then((s) => {
-    if (s && !o.weather) render.setWeather(s.weather);
+    if (s && !o.weather) {
+      render.setWeather(s.weather);
+      render.setGroundCover(groundSnow(s), groundWet(s));
+    }
   });
 
   const resize = () => {
@@ -443,6 +455,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     if (!s) return;
     sky = { weather: o.weather ?? s.weather, temp: s.temp };
     render.setWeather(sky.weather);
+    if (!o.weather) render.setGroundCover(groundSnow(s), groundWet(s));
   });
 
   // Players arrive on Freiberger Field, spread along the front of the fair so they don't stack.

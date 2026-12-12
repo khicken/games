@@ -99,7 +99,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   let hours = 15.5;
   let weather: Weather = "clear";
   let date = new Date();
-  let snowOverride: number | null = null;
+  let snowOverride: number | null = null, snowFloor = 0, wetFloor = 0;
   const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), lightDir = new THREE.Vector3();
   let pal: SkyPalette = skyPalette(new THREE.Vector3(0, 1, 0), "clear");
   let elapsed = 0;
@@ -255,15 +255,19 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     setSnowCover(v) {
       snowOverride = v;
     },
+    setGroundCover(s, w) {
+      snowFloor = THREE.MathUtils.clamp(s, 0, 1);
+      wetFloor = THREE.MathUtils.clamp(w, 0, 1);
+    },
     update(dt, focus) {
       dt = Math.min(dt, 1 / 30);
       elapsed += dt;
       ENV.time.value = elapsed;
       // snow cover and wetness ease in/out
-      const snowT = snowOverride ?? (weather === "snow" ? 1 : 0);
+      const snowT = snowOverride ?? Math.max(snowFloor, weather === "snow" ? 1 : 0);
       const sv = ENV.snow.value;
       ENV.snow.value = sv + Math.sign(snowT - sv) * Math.min(Math.abs(snowT - sv), dt * (snowT > sv ? 0.35 : 0.25));
-      const wetT = weather === "rain" ? 1 : 0;
+      const wetT = Math.max(wetFloor * (1 - ENV.snow.value), weather === "rain" ? 1 : 0);
       ENV.wet.value += (wetT - ENV.wet.value) * Math.min(1, dt * 0.4);
       ENV.night.value = pal.night;
       ENV.hours = hours;
