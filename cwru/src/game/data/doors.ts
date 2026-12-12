@@ -24,6 +24,7 @@ export const DOORS: Record<string, readonly DoorRow[]> = {
   "w409566391": [], // Mary Chisholm Painter Memorial Gateway (nothing to walk into)
   "w1415891991": [], // Gardening Shed (nothing to walk into)
   "w1364855444": [], // The Artisan Garage (nothing to walk into)
+  "w1045544470": [], //  (nothing to walk into)
   "w152411126": [[262.1,-836.4,313,1.1,1,0]], // [U]Tech (osm)
   "w999727072": [[781.3,-288,33,1.1,3,0]],
   "w451958529": [[757.2,-1124,173,2.2,0,0]],
