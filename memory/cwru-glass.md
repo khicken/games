@@ -21,7 +21,7 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   best match, else the side with most panes) projected onto it give columns with their own width, sill and head;
   each is moved whole storeys (median sill step) to sit on the room's floor, real columns first, then the gaps at
   the lower-quartile spacing. Doors and shopfront glass are not templates unless a side has nothing else.
-- `node scripts/window-audit.mjs` (no server, about 3 min): PASS. 1335 rooms, 4631 room walls on a facade, 23999
+- `node scripts/window-audit.mjs` (no server, about 3 min): PASS. 1334 rooms, 4634 room walls on a facade, 24400
   windows shared with the outside, 0 rooms with a window outside and wall inside or the opposite, 0 panes covered,
   0 dark rooms ("dark": a room 3 m or wider, cut by full-height partitions, on a wall within 8 m of the outside
   of a building with panes facing that way, with no window, glass door or stained glass; its own geometry test, not
@@ -59,6 +59,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
 - First fills from "nearest pane" lit 829 rooms wrong: Tippit's rooms sit 35 to 55 degrees off the building, so the
   only pane facing them was door glass; sills 2.7 m up went below the floor until whole windows moved by storeys;
   ribbon windows wider than 3.2 m have to be cut into bays or the spacing breaks.
+- After the two-level terrain rebuild, 3 dark rooms: a spacing read from one gap (two columns 8 m apart) called that
+  gap the outside's own, and the next window of the rhythm fell just past the room box's end and was cut away. Now
+  one gap gives the default 3 m spacing, and an end left over 2.4 m bare takes a window slid in against the end.
 - Noyes commons had a guessed wood house door (transom over curtain glass). doors.ts: a landmark part (id + letters)
   with a known door of its building within 2.5 m of its walls gets no guessed door (also UH part r1544595h).
 

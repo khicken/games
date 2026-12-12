@@ -349,8 +349,9 @@ export function glazeFor(b: Building, ox: number, oz: number, yaw: number, floor
       if (tpl.length) {
         const cs = tpl.map((t) => (t.a0 + t.a1) / 2), gaps: number[] = [];
         for (let i = 1; i < cs.length; i++) if (cs[i] - cs[i - 1] > 0.8) gaps.push(cs[i] - cs[i - 1]);
-        // the spacing: the usual one between neighbours, not the blank stretches (a quarter of the way up the list)
-        const sp = Math.min(6, Math.max(1.4, gaps.length ? gaps.sort((p, q) => p - q)[gaps.length >> 2] : 3));
+        // the spacing: the usual one between neighbours, not the blank stretches (a quarter of the way up the list).
+        // One gap says nothing: it may be the blank stretch itself (two windows 8 m apart, Transplant House).
+        const sp = Math.min(6, Math.max(1.4, gaps.length > 1 ? gaps.sort((p, q) => p - q)[gaps.length >> 2] : 3));
         for (const [f0, f1] of free) {
           const mine: Opening[] = [];
           // one window of t's size centred at c; one cut by the stretch's end keeps the part inside when that is most of it
@@ -377,6 +378,14 @@ export function glazeFor(b: Building, ox: number, oz: number, yaw: number, floor
             const t = L ?? R, tc = (t.a0 + t.a1) / 2;
             if (L) for (let c = tc + step(t); c - (t.a1 - t.a0) * 0.2 < g1; c += step(t)) put(t, c);
             else for (let c = tc - step(t); c + (t.a1 - t.a0) * 0.2 > g0; c -= step(t)) put(t, c);
+          }
+          // the rhythm's next window falls just past the end of the room (the box ends before the building does):
+          // slide it in against the end rather than leave the end room without one (1609 Hazel, w992206660)
+          if (mine.length) {
+            const s0 = mine.reduce((p, q) => (q.a0 < p.a0 ? q : p)), s1 = mine.reduce((p, q) => (q.a1 > p.a1 ? q : p));
+            const w1 = s1.a1 - s1.a0, w0 = s0.a1 - s0.a0;
+            if (f1 - s1.a1 > Math.max(2.4, w1 + 1.2)) mine.push({ ...s1, a0: f1 - w1, a1: f1 });
+            if (s0.a0 - f0 > Math.max(2.4, w0 + 1.2)) mine.push({ ...s0, a0: f0, a1: f0 + w0 });
           }
           add.push(...mine);
         }
