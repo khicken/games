@@ -113,7 +113,7 @@ console.log("3. The walk network: gaps, pinches and dead ends (walk-network.mjs)
     [490, 208, "squeezed between a wall and the planting strip"], [481, 221, "the same strip"], [271, -143, "squeezed past the tower's corner"], [-225, 732, "squeezed past a wall"],
     [31, -637, "tail of the walk beside its way round Peter B. Lewis's flare"], [445, 265, "tail beside its way round Noyes Commons' steps"], [-55, -98, "stops at Amasa's east steps"],
     [28, -633, "its other tail"], [-381, -303, "tails beside the way round the fountain"], [956, -357, "tails beside the way round a stoop"], [311, -949, "goes on under a roof"], [305, -368, "goes on under a roof"],
-    [650, -23, "house corner on the sidewalk"], [749, -369, "house on the sidewalk"], [-488, -760, "squeezed past a wall"],
+    [650, -23, "house corner on the sidewalk"], [749, -369, "house on the sidewalk"], [-488, -760, "squeezed past a wall"], [878, -847, "0.9 m past a house corner on E 123rd (the drawn kerb is ~1 m out there, aerial)"],
   ];
   const ok = (g) => REAL.some(([x, z]) => Math.hypot(g.x - x, g.z - z) < 3);
   const rows = [...net.gaps.map((g) => [g, `${g.d.toFixed(1)} m short of a ${g.to}`]), ...net.dead.map((g) => [g, "goes nowhere"]), ...net.pinched.map((g) => [g, `${g.w.toFixed(1)} m wide`]), ...net.notches.map((g) => [g, "notch at a joint"])].filter(([g]) => !ok(g));
