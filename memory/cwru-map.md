@@ -6,6 +6,7 @@ Positions are game metres: x east, z south, origin near Case Quad.
 | To change | Read |
 |---|---|
 | Where a building, street, sidewalk or stair sits | [cwru-placement.md](cwru-placement.md) |
+| Street widths, lanes and paint, kerbs, junctions, road grades | [cwru-streets.md](cwru-streets.md) |
 | Which buildings are new, renamed or gone | [cwru-newest.md](cwru-newest.md) |
 | How any building is made, or a new one | [cwru-buildings-system.md](cwru-buildings-system.md) |
 | Case Quad buildings | [cwru-buildings-quad.md](cwru-buildings-quad.md) |
@@ -46,6 +47,6 @@ Positions are game metres: x east, z south, origin near Case Quad.
 ## Tests (from `cwru/`, with a dev server running)
 
 `node scripts/<name>-test.mjs http://localhost:PORT/cwru`: `ground`, `stairs`, `interior`, `act`, `car`, `wheels`, `menu`, `doors`, and
-`placement` (add `--all`). `doors-test` ends in FAIL over buildings that truly have no door; read the count of failing doors instead.
+`placement` (add `--all`), `street` (lanes, paint, kerbs, grades). `doors-test` ends in FAIL over buildings that truly have no door; read the count of failing doors instead.
 `node scripts/building-audit.mjs` checks every building in 4 seconds with no server.
 A check that fails once may be load: rerun before you dig.

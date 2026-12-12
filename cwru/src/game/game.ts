@@ -1225,6 +1225,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
         stamina: ps.stamina,
         held: ps.held,
         device: st.device,
+        swim: player.swim.on || player.swim.wade > 0.3 ? { on: player.swim.on, wade: !player.swim.on, climb: player.swim.canClimb() } : null,
       });
     }
   };

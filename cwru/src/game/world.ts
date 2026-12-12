@@ -46,6 +46,8 @@ export interface WorldExtra {
   /** Swimmer i (0..3) ripples on the water: position, velocity m/s, strength 0..1; wakes(n) draws the first n. */
   wake(i: number, x: number, z: number, vx: number, vz: number, k: number): void;
   wakes(n: number): void;
+  /** Indoor pool water: the lagoon's shader (ripples, wakes) in pool blue. Shared material. */
+  poolMaterial(): THREE.Material;
 }
 
 /** A swappable collision provider consulted after the static boxes by collide / floorAt / raycast. */
@@ -425,6 +427,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
     },
     wake: (i, x, z, vx, vz, k) => water.wake(i, x, z, vx, vz, k),
     wakes: (n) => water.wakes(n),
+    poolMaterial: () => water.poolMaterial(),
     onStairs: (x, z) => stairs.on(x, z),
     colliderCount: () => boxes.length,
     trimColliders(n) {
