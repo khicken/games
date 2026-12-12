@@ -357,6 +357,7 @@ export function walls(
   uOff = 0,
   step = 3,
   vs = 1,
+  skip?: (a: XZ, b: XZ) => boolean, // edges left open (a glass tower drawn by its feature)
 ) {
   const n = ring.length;
   let u = uOff;
@@ -367,7 +368,7 @@ export function walls(
   for (let i = 0; i < n; i++) {
     const a = ring[i], b = ring[(i + 1) % n];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len < 0.05) continue;
+    if (len < 0.05 || skip?.(a, b)) continue;
     let uLen = len;
     if (fac) {
       const bays = Math.max(1, Math.round(len / fac.bayW));

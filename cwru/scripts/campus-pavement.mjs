@@ -76,16 +76,25 @@ export async function fitWidths(paths, { ll }) {
       node.set(k, [v[0] + p._n[i][0] * o * p.width, v[1] + p._n[i][1] * o * p.width, v[2] + p.width]);
     }
   }
+  // a point in the middle of a street (a T or X junction, or a street end that meets it there) moves with that street,
+  // averaged where two streets cross, so side streets and crossings keep their shared node
+  const thru = new Map();
+  for (const p of paths) if (p._n) for (let i = 1; i < p.pts.length - 1; i++) {
+    const k = key(p.pts[i]), v = thru.get(k) || [0, 0, 0], o = p._off || 0;
+    thru.set(k, [v[0] + p._n[i][0] * o, v[1] + p._n[i][1] * o, v[2] + 1]);
+  }
+  const moved = new Map(); // old node -> new place, for the drives and walks that end on a street
   for (const p of paths) if (p._n) {
-    const N = p.pts.length, o = p._off || 0;
-    p.pts = p.pts.map((q, i) => {
-      if (i && i < N - 1) return [q[0] + p._n[i][0] * o, q[1] + p._n[i][1] * o];
-      const v = node.get(key(q));
-      return [q[0] + v[0] / v[2], q[1] + v[1] / v[2]];
+    p.pts = p.pts.map((q) => {
+      const t = thru.get(key(q)), v = node.get(key(q));
+      const r = t ? [q[0] + t[0] / t[2], q[1] + t[1] / t[2]] : [q[0] + v[0] / v[2], q[1] + v[1] / v[2]];
+      moved.set(key(q), r);
+      return r;
     });
     delete p._n;
     delete p._off;
   }
+  for (const p of paths) if (!isStreet(p) && p.kind !== "rail" && !bridge(p)) p.pts = p.pts.map((q) => moved.get(key(q)) || q);
   worst.sort((a, b) => b[0] - a[0]);
   return [`pavement widths: ${n} of ${paths.length} ways measured on the land cover, mean change ${(sum / n).toFixed(2)} m; largest ${worst.slice(0, 6).map((w) => w[1]).join(", ")}`];
 }

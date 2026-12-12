@@ -13,7 +13,7 @@ import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } 
 import { lidarMassing } from "./campus-lidar.mjs";
 import { linkWalks, packWalks, walkSurface } from "./campus-walks.mjs";
 import { clearProps, fitPavement, fitWidths, trimSides } from "./campus-pavement.mjs";
-import { fitCarriageways, smoothStreetGrades } from "./campus-streets.mjs";
+import { closeDriveGaps, fitCarriageways, fitLanePlans, joinStreetEnds, smoothStreetGrades, STREET_FIX, taperSteps } from "./campus-streets.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -328,6 +328,7 @@ const OSM_FIX = {
   w1194870392: { tunnel: undefined, layer: undefined },
   w1194870398: { tunnel: undefined, layer: undefined },
 };
+Object.assign(OSM_FIX, STREET_FIX); // street lanes and widths (campus-streets.mjs)
 // Roads OSM marks as under construction that are still there, just closed (Stokes Blvd, Chester to Reserve Ct, 2026-28).
 const closedRoad = (t) => (t.highway === "construction" && /^Stokes Boulevard$/.test(t.name || "") ? { ...t, highway: "secondary", lanes: "4", lane_markings: "no", "turn:lanes": undefined, _closed: true } : t);
 const osmFix = (t, id) => {
@@ -559,9 +560,11 @@ console.log(`  ${paths.length} paths`);
 
 // ---------------------------------------------------------------------------------------------
 // Pavement: real widths, then trimmed so no street, walk or drive runs through a wall (campus-pavement.mjs)
+for (const l of joinStreetEnds(paths, BOUNDS)) console.log("  " + l); // street ends onto the road they meet (campus-streets.mjs)
 for (const l of await fitWidths(paths, { ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) console.log("  " + l);
 for (const l of fitPavement(paths, buildings, { pip, bbox, areas })) console.log("  " + l);
 for (const l of fitCarriageways(paths)) console.log("  " + l); // side-by-side carriageways meet, not overlap (campus-streets.mjs)
+for (const l of [...closeDriveGaps(paths), ...fitLanePlans(paths), ...taperSteps(paths)]) console.log("  " + l); // lanes fit, kerbs taper (campus-streets.mjs)
 // (the doors of the last build-doors.mjs run)
 const DOORS = [...readFileSync(join(dirname(OUT), "doors.ts"), "utf8").matchAll(/\[(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+),\s*([\d.]+)/g)].map((m) => m.slice(1).map(Number));
 for (const l of await linkWalks(paths, { doors: DOORS, solids: JSON.parse(readFileSync(join(HERE, "campus-solids.json"), "utf8")), buildings, areas, bounds: BOUNDS, ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) { trimSides(l); paths.push(l); }

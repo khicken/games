@@ -116,6 +116,8 @@ const linked = (i, j, x, z, r) => sharedOf(i, j).some((q) => Math.hypot(q[0] - x
     if (st.length !== 2 || set.size > 2) continue;
     const [a, b] = st, [x, z] = k.split(",").map(Number), isEnd = (i) => nkey(P[i].pts[0]) === k || nkey(P[i].pts.at(-1)) === k;
     if (!isEnd(a) || !isEnd(b)) continue; // a side street meeting the middle of a piece: a junction
+    const away = (i) => { const p = P[i], j = nkey(p.pts[0]) === k ? 0 : p.pts.length - 1, a = p.pts[j], c = p.pts[j ? j - 1 : 1], L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [(c[0] - a[0]) / L, (c[1] - a[1]) / L]; };
+    if (away(a)[0] * away(b)[0] + away(a)[1] * away(b)[1] > -0.7) continue; // pieces meeting at a corner
     const end = (i) => { const p = P[i], j = nkey(p.pts[0]) === k ? 0 : p.pts.length - 1; return [half(p, j, -1) + half(p, j, 1), j]; };
     const [wa] = end(a), [wb] = end(b);
     if (Math.abs(wa - wb) > 2.5) rows.push({ a, b, wa, wb, x, z });
@@ -127,6 +129,8 @@ const linked = (i, j, x, z, r) => sharedOf(i, j).some((q) => Math.hypot(q[0] - x
 // 4. FAIL: a street that stops 0.5-25 m short of another street (or overlaps it without joining)
 {
   const rows = [];
+  // dead ends checked on the aerial: the street really stops there
+  const REAL = [[534, -1322, "East 120th Street: the brick alley ends at the Lake View Cemetery fence, the cemetery drive 17 m on (aerial 2025)"]];
   P.forEach((p, i) => {
     if (!STREET(p) || DECK(i)) return;
     for (const j of [0, p.pts.length - 1]) {
@@ -140,6 +144,7 @@ const linked = (i, j, x, z, r) => sharedOf(i, j).some((q) => Math.hypot(q[0] - x
         const r = onSeg(s, x + ux * d, z + uz * d);
         if (r.t >= 0 && r.t <= 1 && r.room > 0) { hit = { s, d }; break; }
       }
+      if (REAL.some(([rx, rz]) => Math.hypot(rx - x, rz - z) < 5)) continue;
       if (hit && hit.d > 0.5 && inBox(x, z)) rows.push({ i, o: hit.s.i, d: hit.d, x, z });
     }
   });
