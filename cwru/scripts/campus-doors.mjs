@@ -32,10 +32,10 @@ export const HAND = {
   r13212834: { doors: [{ x: 196, z: 358, dir: [-0.6, -0.8], main: true, kind: "glass2", acc: true }, { x: 191, z: 378, dir: [-0.9, 0.4], kind: "glass1" }] },
   // Susi ISEB (opens 2026-27): no. 2049, two pairs of doors up four steps (news5cleveland photo), and the MLK side (guess)
   w1563671790: { doors: [{ x: -60.6, z: 39.2, dir: [0.78, -0.63], main: true, free: true, kind: "model", w: 3.8 }, { x: -96, z: 80, dir: [-0.8, 0.6], kind: "glass2" }] },
-  // Veale Natatorium: stands inside Veale's outline, so its door is on Veale's outer wall in front of it (free). Real
+  // Veale Natatorium: the pool wing (outline from build-campus OUTLINE_FIX); its door is mid north-west wall. Real
   // patrons go in at Veale's main entrance and down the All-American Hallway to the natatorium doors
   // (athletics.case.edu facilities-admission-policies, facilities-allamerhall); which outer wall: guess (faces Glennan)
-  w1389656150: { doors: [{ x: 78.3, z: 294.6, dir: [-0.653, -0.758], main: true, free: true, kind: "glass2", w: 2.4, acc: true }] },
+  w1389656150: { doors: [{ x: 78.3, z: 294.6, dir: [-0.653, -0.758], main: true, kind: "glass2", w: 2.4, acc: true }] },
   // Art museum: 1916 bronze doors up the Wade Lagoon stairs, and the everyday north lobby
   // (north lobby is main: East Boulevard, where everybody goes in)
   w109114109: { doors: [{ x: -298, z: -612.4, dir: [0, -1], main: true, free: true, kind: "glass4", w: 4.4, acc: true }], drop: [[-287.6, -489.2]] },

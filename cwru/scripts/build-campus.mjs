@@ -337,7 +337,14 @@ const osmFix = (t, id) => {
   for (const k of Object.keys(f)) if (f[k] === undefined) delete o[k];
   return o;
 };
-for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([osmFix(completed(w.tags), "w" + w.id), [toXZ(wayLL(w))], [], "w" + w.id]);
+// Outlines OSM has wrong (x, z metres), checked against the Cuyahoga County 2025 spring orthophoto.
+const OUTLINE_FIX = {
+  // Veale Natatorium: OSM draws a 34 x 21 m box inside the pool wing; the roof runs 42.8 x 23.9 m from the gym's wall
+  // to the glass strip on the south-east (the wing the Veale model massed from the 2019 LiDAR, landmarks-quad-veale.ts).
+  w1389656150: [[94.5, 280.7], [62.1, 308.6], [78.1, 326.4], [112, 301.4]],
+};
+const outlineOf = (id, ring) => (OUTLINE_FIX[id] ? [...OUTLINE_FIX[id], OUTLINE_FIX[id][0]] : ring);
+for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([osmFix(completed(w.tags), "w" + w.id), [outlineOf("w" + w.id, toXZ(wayLL(w)))], [], "w" + w.id]);
 for (const r of rels) if (r.tags && r.tags.type === "multipolygon") {
   const { outer, inner } = relRings(r);
   tagged.push([osmFix(r.tags, "r" + r.id), outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
