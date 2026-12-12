@@ -193,6 +193,27 @@ for (const w of specLog) {
 }
 let meshes = 0;
 group.traverse((o) => { if (o.isMesh || o.isPoints) meshes++; });
+// near detail (nearKit) is drawn only round the camera: count the worst spot, not every square at once
+const lod = group.userData.lod;
+let lodNote = "";
+if (lod?.cells.length) {
+  const T = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+  let all = 0, allM = 0, worst = { t: 0, m: 0, x: 0, z: 0 };
+  for (const c of lod.cells) (c.t = c.meshes.reduce((a, m) => a + T(m), 0)), (all += c.t), (allM += c.meshes.length);
+  const xs = lod.cells.map((c) => c.x0), zs = lod.cells.map((c) => c.z0);
+  for (let x = Math.min(...xs); x <= Math.max(...xs) + lod.size; x += 25)
+    for (let z = Math.min(...zs); z <= Math.max(...zs) + lod.size; z += 25) {
+      let t = 0, m = 0;
+      for (const c of lod.cells) {
+        const dx = Math.max(c.x0 - x, 0, x - c.x0 - lod.size), dz = Math.max(c.z0 - z, 0, z - c.z0 - lod.size);
+        if (Math.hypot(dx, dz) < lod.near + 15) (t += c.t), (m += c.meshes.length);
+      }
+      if (t > worst.t) worst = { t, m, x, z };
+    }
+  tris += worst.t - all;
+  meshes += worst.m - allM;
+  lodNote = ` Near detail: ${(all / 1000).toFixed(0)}k triangles in ${lod.cells.length} squares, at most ${(worst.t / 1000).toFixed(0)}k and ${worst.m} meshes at once (${worst.x},${worst.z}), counted that way.`;
+}
 if (meshes > MAX_MESHES) fail(null, `${meshes} meshes, budget ${MAX_MESHES}`);
 if (tris > MAX_TRIS) fail(null, `${tris} triangles, budget ${MAX_TRIS}`);
 
@@ -200,7 +221,7 @@ if (tris > MAX_TRIS) fail(null, `${tris} triangles, budget ${MAX_TRIS}`);
 const named = CAMPUS.buildings.filter((b) => b.name);
 const left = named.filter((b) => !hand(b) && !south2(b) && !SPECS[b.id] && !b.style);
 const styled = named.filter((b) => !hand(b) && !south2(b) && !SPECS[b.id] && b.style);
-console.log(`${CAMPUS.buildings.length} buildings, ${named.length} named: ${named.filter((b) => hand(b) || south2(b)).length} hand-built, ${named.filter((b) => SPECS[b.id]).length} from rows, ${styled.length} styled only, ${left.length} plain. ${Object.keys(SPECS).length} rows. ${(tris / 1000).toFixed(0)}k triangles, ${meshes} meshes.`);
+console.log(`${CAMPUS.buildings.length} buildings, ${named.length} named: ${named.filter((b) => hand(b) || south2(b)).length} hand-built, ${named.filter((b) => SPECS[b.id]).length} from rows, ${styled.length} styled only, ${left.length} plain. ${Object.keys(SPECS).length} rows. ${(tris / 1000).toFixed(0)}k triangles, ${meshes} meshes.${lodNote}`);
 if (process.argv.includes("--list")) for (const b of [...styled, ...left]) console.log(`  ${b.style ? "styled" : "plain "}  ${b.name}  ${b.id}  ${Math.round(Math.abs(shape.signedArea(b.poly)))} m2  at ${b.poly[0].map(Math.round)}`);
 if (process.argv.includes("--heavy")) for (const [b, t] of [...per].sort((x, y) => y[1].length - x[1].length).slice(0, 25)) console.log(`  ${(t.length / 9000).toFixed(1)}k  ${b?.name ?? b?.id ?? "shared"}`);
 for (const f of fails.slice(0, 60)) console.log("FAIL", f);
