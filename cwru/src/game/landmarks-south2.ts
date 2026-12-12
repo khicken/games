@@ -9,7 +9,9 @@ import { clean, offset, polyColliders, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
 import { pavementOf } from "./pavement";
 import { textSign } from "./landmarks-quad-kit";
-import { colBox, colStrip, signAt, windowQ } from "./landmarks-kit";
+import { colBox, colStrip, signAt, steps, windowQ } from "./landmarks-kit";
+import { railing } from "./building-kit";
+import type { DoorLook } from "./doors";
 import { homes, littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 
@@ -33,10 +35,10 @@ export const edge = (a: XZ, q: XZ): Edge => edgesOf([a, q])[0];
 export const along = (e: Edge, t: number, o = 0): XZ => [e.a[0] + ((e.q[0] - e.a[0]) * t) / e.L + e.nx * o, e.a[1] + ((e.q[1] - e.a[1]) * t) / e.L + e.nz * o];
 
 /** buildGeneric with plain (window-free) walls. */
-export function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean | "bare" = true, exactTop = false) {
+export function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean | "bare" = true, exactTop = false, door?: DoorLook) {
   setWallGround(() => 1e4);
   try {
-    buildGeneric(k, b, fk, { noRoofDetail, exactTop });
+    buildGeneric(k, b, fk, { noRoofDetail, exactTop, door });
   } finally {
     setWallGround((x, z) => k.world.heightAt(x, z));
   }
@@ -588,13 +590,50 @@ function archWin(k: Kit, e: Edge, x: number, w: number, y0: number, y1: number, 
   }
 }
 
+// Holy Rosary's entrance terrace (Street View 2024): a stone landing as high as the plinth across the middle bay with an
+// iron railing on its front, a flight down each side along the wall, oak doors in the two arches.
+function frontStair(k: Kit, b: Building, e: Edge, yT: number) {
+  const c = e.L / 2, hw = 3.6, D = 1.9, W = 1.6, IRON = "#2b2b2a";
+  const g0 = Math.min(...[-hw, 0, hw].map((x) => { const p = along(e, c + x, D); return k.world.heightAt(p[0], p[1]); }));
+  e.F.box(k.g.ashlar.setCol(CH_STONE), c, g0 - 0.3, -D / 2, hw * 2, yT - g0 + 0.3, D);
+  colBox(k, e.F, c, -D / 2, hw * 2, D, g0 - 0.3, yT);
+  railing(k, along(e, c - hw + 0.1, D - 0.08), along(e, c + hw - 0.1, D - 0.08), yT, IRON, 1, 2);
+  for (const s of [-1, 1]) {
+    const p = along(e, c + s * (hw + 1.8), W / 2), y0 = k.world.heightAt(p[0], p[1]), n = Math.max(1, Math.round((yT - y0) / 0.17)), run = n * 0.3;
+    const o = along(e, c, W / 2), F = new Frame(o[0], 0, o[1], e.F.yaw - (s * Math.PI) / 2);
+    steps(k, F, 0, W, -(hw + run), -hw, y0, yT, CH_STONE);
+    // stone cheek on the open side, its top following the flight, and the iron handrail over it
+    const len = Math.hypot(run, yT - y0), tilt = Math.atan2(yT - y0, run), lx = s > 0 ? -W / 2 - 0.12 : W / 2 + 0.12;
+    const m = (y: number) => F.m(lx, y, -(hw + run / 2), 0, 1, 1, 1, -tilt);
+    const box = new THREE.BoxGeometry(0.25, 0.5, len);
+    k.g.ashlar.setCol(CH_STONE).add(box, m((y0 + yT) / 2 + 0.05));
+    const bar = new THREE.BoxGeometry(0.06, 0.06, len);
+    k.g.plain.setCol(IRON).add(bar, m((y0 + yT) / 2 + 1.05));
+    for (let i = 0; i <= n; i += 2) F.box(k.g.plain, lx, y0 + ((yT - y0) * i) / n + 0.3, -(hw + run) + (run * i) / n, 0.04, 0.8, 0.04);
+    box.dispose();
+    bar.dispose();
+    const a = along(e, c + s * hw, W + 0.12), q = along(e, c + s * (hw + run), W + 0.12);
+    for (let i = 0; i < 6; i++) {
+      const t0 = i / 6, t1 = (i + 1) / 6, ya = yT + (y0 - yT) * t1;
+      k.colliders.push({ minX: Math.min(a[0] + (q[0] - a[0]) * t0, a[0] + (q[0] - a[0]) * t1) - 0.13, maxX: Math.max(a[0] + (q[0] - a[0]) * t0, a[0] + (q[0] - a[0]) * t1) + 0.13, minZ: Math.min(a[1] + (q[1] - a[1]) * t0, a[1] + (q[1] - a[1]) * t1) - 0.13, maxZ: Math.max(a[1] + (q[1] - a[1]) * t0, a[1] + (q[1] - a[1]) * t1) + 0.13, minY: ya - 0.3, maxY: ya + 1.1 });
+    }
+    // oak double doors in the arch
+    e.F.box(k.g.plain.setCol("#4d3424"), c + s * 1.25, yT, -0.27, 1.5, 2.25, 0.1);
+    e.F.box(k.g.plain.setCol("#2f2119"), c + s * 1.25, yT, -0.33, 0.05, 2.25, 0.04);
+  }
+  const l = along(e, c, 0.9);
+  k.lights.push({ x: l[0], y: yT + 2.9, z: l[1], r: 2.4, color: "#ffd59a" });
+  for (const d of doorsOf(k, b)) if (d.nx * e.nx + d.nz * e.nz > 0.9) d.y = yT; // the mapped door, drawn here up the stair
+}
+
 function holyRosary(k: Kit, b: Building) {
   const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, BR = "#a3948a", H = 11.6;
-  plainBody(k, { ...b, height: H, style: undefined, tint: BR, trim: CH_STONE }, "modbrick");
+  plainBody(k, { ...b, height: H, style: undefined, tint: BR, trim: CH_STONE }, "modbrick", true, false, { look: false, steps: false });
   footBand(k, ring, lo - 0.4, lo + 1.9, CH_STONE, CH_STONE);
   for (const e of edgesOf(ring)) {
     if (e.L < 5) continue;
     if (e.nz > 0.9 && e.L > 20) { // Mayfield front
+      frontStair(k, b, e, lo + 2);
       for (const s of [-1, 1]) archWin(k, e, e.L / 2 + s * 1.25, 1.9, lo + 7.2, lo + 10.4);
       for (const s of [-1, 1]) {
         archWin(k, e, e.L / 2 + s * 4.6, 1, lo + 7.2, lo + 8.8);
