@@ -13,8 +13,16 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   outside's windows (small: framed pane + sill; big: curtain wall); a plan's own windows, curtains and corridor-end
   windows on that wall are dropped; panels, art and signs skip the glass. A wall inside the footprint stays blank.
   A door or stained glass the plan put on the wall wins over the window there.
-- `node scripts/window-audit.mjs` (no server, about 3 min): 1336 rooms, 3887 room walls on a facade, 7804 windows
-  shared with the outside, 0 rooms with a window outside and wall inside or the opposite, 0 panes covered.
+- `node scripts/window-audit.mjs` (no server, about 3 min): PASS. 1335 rooms, 3881 room walls on a facade, 8050
+  windows shared with the outside, 0 rooms with a window outside and wall inside or the opposite, 0 panes covered.
+- See-through entrance glass checked from eye height, day and 21:30 (Dec 2026): the 10 `quadGlass` lobbies (Crawford,
+  Nord, Sears, Wickenden, Veale, White, Eldred, Strosacker, A. W. Smith, Susi) and Tink, KSL, PBL, think[box], CMA,
+  CMNH, MOCA: every one shows a lobby, none shows sky, void or back faces. `entrance()` vestibules got inner doors and
+  a notice board on the back wall (they were bare boxes).
+- No speckle in the made-up rooms at steep angles: the view ray uses the exact face normal (`vNormal`), not the
+  screen-derivative one (a 0.1% error in d.z at a grazing angle moved the room's far wall by metres), and the mip
+  level follows the footprint on the surface hit (1 / cos of the angle).
+- Arched `win()` windows get a room each (whole-number UV offsets, as `windowQ`).
 - Unlit rooms at night are dark behind printed facades (University Circle Research Center, -94,362, was pale
   slate-blue: the "night sky in the panes" glow and moonlight in rooms were too strong). Day unchanged.
 - Glass and printed walls have a polygon offset (one depth step back): a trim, band or door frame drawn in their
@@ -27,6 +35,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
 - Growing a pane with any touching triangle merged a door run with its transom into one pane over the doors.
   A triangle only grows the last pane when it is no wider than it.
 - Drawing a room's windows before the plan: a plan door later landed on one. They are drawn last (`late`).
+- Speckle: a bigger mip level alone did not clear it; the noise was in the view ray (derivative normal), not the sheet.
+- Noyes commons had a guessed wood house door (transom over curtain glass). doors.ts: a landmark part (id + letters)
+  with a known door of its building within 2.5 m of its walls gets no guessed door (also UH part r1544595h).
 
 ## How it works
 - No extra meshes, draw calls or blending. Where a facade's spec map says glass (its R channel), the pixel traces the
@@ -43,10 +54,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   `view` and front-door `panel` materials show it by direction. Retaken about every 12 minutes of game clock.
 
 ## Faults left (window-audit)
-- Noyes House commons (w1287485113c, 461.6,259.2): a wood door's transom light is drawn over a printed window.
-  For doors (data/doors.ts places it on a facade bay).
 - 1457 room walls stand past the footprint (porches, pavilions): they keep the plan's own windows, unchecked.
-- Arched windows of building-kit `win()` all share one made-up room per building.
+- think[box]'s glass stair tower reads as flat dark tint, no stairs behind it.
+- Unlit rooms look near black by day (as real windows do); a dark arched window is one of those, not a fault.
 
 ## Real glass (what photos show; confidence)
 | Building | Glass | Confidence |
