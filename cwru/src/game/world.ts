@@ -41,6 +41,9 @@ export interface WorldExtra {
   mow(x: number, z: number, r: number): void;
   /** Extra collision geometry outside the static hash (building interiors, interiors.ts), or null. */
   setCollisionExt(ext: CollisionExt | null): void;
+  /** Swimmer i (0..3) ripples on the water: position, velocity m/s, strength 0..1; wakes(n) draws the first n. */
+  wake(i: number, x: number, z: number, vx: number, vz: number, k: number): void;
+  wakes(n: number): void;
 }
 
 /** A swappable collision provider consulted after the static boxes by collide / floorAt / raycast. */
@@ -50,6 +53,8 @@ export interface CollisionExt {
   floorAt(x: number, z: number, y: number, radius: number, f: number): number;
   /** Distance along unit d to the first hit within maxDist, or -1. */
   raycast(o: THREE.Vector3, d: THREE.Vector3, maxDist: number): number;
+  /** A pool inside (the Veale Natatorium): like World.swimAt. */
+  swimAt?(x: number, z: number, y: number, out: { level: number; bed: number }): boolean;
 }
 
 /** Builds the world in steps (drive it with runSteps / drain from loading.ts); yields each finished group. */
@@ -162,7 +167,7 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
   yield;
 
   // ---------------------------------------------------------------------------------------------
-  const heightAt = (x: number, z: number) => {
+  const groundAt = (x: number, z: number) => {
     // the ground as it looks: the terrain, the paving laid over it, or a stair tread (walkable ground too)
     const s = stairs.at(x, z), t = terrain.at(x, z), pad = stairs.pad(x, z);
     let g = t;
@@ -172,6 +177,10 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
       if (p > g) g = p;
     }
     if (pad > g) g = pad;
+    return g;
+  };
+  const heightAt = (x: number, z: number) => {
+    const g = groundAt(x, z);
     const w = water.levelAt(x, z);
     // wading: the lagoon is shallow at the edges and frozen when the snow is deep
     return Number.isNaN(w) ? g : Math.max(g, w - (ENV.snow.value > 0.6 ? 0 : 0.3));
@@ -213,6 +222,9 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
     }
     return best;
   };
+
+  // fountain basins (world-props.ts: rim to 0.55 m, floor 0.12, water 0.47) are wading pools
+  const fountains = data.props.filter((p) => p.kind === "fountain" && !(data === CAMPUS && Math.hypot(p.x + 51.7, p.z - 21.3) < 1)).map((p) => ({ x: p.x, z: p.z, y: terrain.at(p.x, p.z) }));
 
   const zoneById = new Map(data.zones.map((z) => [z.id, z]));
   let ext: CollisionExt | null = null;
@@ -385,6 +397,30 @@ export function* createWorld(scene: THREE.Scene, data: CampusData, quality: Qual
     brush,
     brushAt: brush.density,
     waterAt: (x, z) => water.levelAt(x, z),
+    swimAt(x, z, y, out) {
+      if (ext?.swimAt) {
+        if (ext.swimAt(x, z, y, out)) return true;
+        if (y > terrain.at(x, z) + 30) return false; // inside (the room pockets float high above the campus)
+      }
+      if (ENV.snow.value > 0.6) return false; // frozen: heightAt walks you over the ice
+      let w = water.levelAt(x, z);
+      if (Number.isNaN(w)) w = water.streamAt(x, z);
+      if (!Number.isNaN(w)) {
+        if (y > w + 1.5) return false;
+        out.level = w;
+        out.bed = groundAt(x, z);
+        return out.bed < w;
+      }
+      for (const f of fountains)
+        if (Math.abs(x - f.x) < 2.6 && Math.abs(z - f.z) < 2.6 && Math.hypot(x - f.x, z - f.z) < 2.55 && y < f.y + 1.5) {
+          out.level = f.y + 0.47;
+          out.bed = f.y + 0.12;
+          return true;
+        }
+      return false;
+    },
+    wake: (i, x, z, vx, vz, k) => water.wake(i, x, z, vx, vz, k),
+    wakes: (n) => water.wakes(n),
     onStairs: (x, z) => stairs.on(x, z),
     colliderCount: () => boxes.length,
     trimColliders(n) {

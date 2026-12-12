@@ -31,6 +31,7 @@ import { createInteract, createRideMenu } from "./interact";
 import { doing, playerDoing, tipFor } from "./people-lines";
 import { createPersonCard, type Person } from "./person-card";
 import { createInteriors } from "./interiors";
+import { createSwimFx } from "./player-swim";
 import { createOutsideView } from "./interiors-view";
 import type { KitDoor } from "./buildings-kit";
 import { createLabels } from "./labels";
@@ -397,6 +398,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
 
   // Activities: bike, Spartan Dash, tag, nearby chat
   const bikes = createBikes(render.scene, world, player);
+  const swimFx = createSwimFx(world, opts.quality);
   // first-run "how do I ride" toast (once per browser)
   const RIDE_TIP_KEY = "cwru-ride-tip-v1", RIDE_TIP_MS = 20e3;
   const startedAt = performance.now();
@@ -521,6 +523,9 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
           break;
         case "land":
           if (ev.speed > 7) cam.shake(Math.min(0.4, ev.speed * 0.03));
+          break;
+        case "splash":
+          if (ev.k >= 0.3) life.splash(ev.x, player.swim.level || player.state.y, ev.z, Math.round(8 + 18 * ev.k));
           break;
         case "bike":
           if (ev.kind === "crash") {
@@ -924,12 +929,13 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     st.interact = pressE && eFor === "door" && !player.riding;
     route(interiors.update(dt, st)); // doors, exits, indoor stations
     const ps = player.state;
-    cam.setFocusHeight(player.crawling ? 0.7 : 1.45);
+    cam.setFocusHeight(player.crawling ? 0.7 : player.swim.on ? 1.3 : 1.45);
     cam.update(dt, player.position, st, ps.yaw, ps.speed > 0.3);
     audio.ride?.(player.vehicle, player.riding ? Math.abs(player.bike.v) : 0, player.bike.grounded);
 
     // Network
     const rp: ReadonlyMap<string, RemotePlayer> = net ? net.players() : NO_PLAYERS;
+    route(swimFx.update(player, rp)); // ripples round swimmers, splashes when others jump in
     if (net) {
       net.sendState({ x: ps.x, y: ps.y, z: ps.z, yaw: ps.yaw, speed: ps.speed, anim: ps.anim, held: ps.held, veh: player.vehicle });
       net.voice.setListener(ps.x, ps.y + 1.6, ps.z, cam.yaw);
