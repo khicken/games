@@ -7,6 +7,7 @@
 - **Fix the builder, not the building.** `woodDoor` and `lift` add a card reader and a "Locked" note by themselves. `corridorEnd()` puts a window and a bench where a corridor stops, unless a real door is there. `classHall` at 22 m or deeper ends in a commons across the back.
 - **Draw last what a side door may need** (`Builder.late`): side doors are placed after the plan, so a window drawn early can land on one.
 - A floor only meant to be looked at (a stage box, a flower bed) gets `offLimits()`, so the list stays at zero.
+- **Small realism from one decal atlas** (`decal` material, 4x4 cells in tex-more.ts, +1 draw call a room): a soft shadow under every collider box, a dark strip where walls meet the floor, diffusers, grilles, sprinklers and smoke detectors on drop ceilings, extinguisher cabinets, pull stations, flyers, switches beside doors (`dressWall`), daylight pools under windows. Desks get cups, papers, laptops from a second random stream (`rc`), so dressing never moves furniture. Corridors get worn floor (`wearPath`, also past every entrance mat) and fire doors held open on magnets with an EXIT sign facing back down the corridor (`fireDoors`). Floor and ceiling decals wait for `finish` and land only on a drawn floor or ceiling face.
 
 ## What failed
 
@@ -15,6 +16,8 @@
 - Counting furniture as corridor walls, or calling 4.4 m a corridor: whole small rooms were listed. Only walls 2.4 m high count, 3.6 m apart at most.
 - A 1.6 m wide "room" beside a corridor (buildings whose door is near one end): its doorway opened on nothing. Under 4 m, the corridor takes the space.
 - Single-sided signs 6 cm apart show their backs from below; they need a solid board between.
+- A contact shadow that fades from the centre of its cell was invisible: the dark middle sat under the object. The cell now has a flat middle and a 30 % rim. To tell a texture fault from a render fault, swap in a 64 px canvas of rgba(0,0,0,0.6) first.
+- Ceiling decals put at a light grid height, and shadows of boxes on wall tops, floated in mid-air in Tink, Hovorka, Allen, Strosacker and Adelbert. The audit's "seen from behind" check found them; ceiling decals now go only under a drawn ceiling face.
 
 Written December 2026. "Photo" means seen in a photo or panorama, "written" means a page says so, "guess" means
 nobody checked. Coming in through the main door, **right is -x and left is +x** in the code.
@@ -77,7 +80,7 @@ Guess: you walk straight into the fieldhouse. Horsburgh Gymnasium and the pool a
 Photo. Blue carpet, treadmills and ellipticals facing windows, white ceiling with ducts. Guess: racks on the left.
 
 ### First-year house (Smith House photo) – built for every house
-Photo. Honey-oak floor, cream walls, four-door maple wardrobe beside the door, oak bed on the left, lofted bed on the right over a black fridge and a desk, white five-drawer dresser, white blinds. Guess: the lounge and corridor. Suites and apartments (Village Houses, upperclass) use the same double and should not.
+Photo. Honey-oak floor, cream walls, four-door maple wardrobe beside the door, oak bed on the left, lofted bed on the right over a black fridge and a desk, white five-drawer dresser, white blinds. Guess: the lounge and corridor. Suites and apartments (Village Houses, upperclass) use the same double and should not. Each double now differs (rug, posters, string lights, lamp, bin, laundry). A double gets a window only where the building's glass has one (glass-openings.ts): Village House 2 has none on any wall and Taft and Smith none at the back, so their doubles are windowless until the glass list has them.
 
 ### Strosacker Auditorium – built
 Photo. Mahogany-orange wood walls, blue-grey seats, balcony at the rear with a blond parapet, pendant cans, two screens over a green chalkboard, blond stage.

@@ -9,6 +9,7 @@ import { panelUV } from "./interiors-tex";
 import { anyHall } from "./interiors/class";
 import { house } from "./interiors/life";
 import { planFor } from "./interiors/plans";
+import type { Glaze } from "./glass-openings";
 
 export const POCKET_Y = 420; // under the net wire's y cap (500) so remote players inside sync too
 
@@ -560,6 +561,7 @@ function academic(b: Builder, name: string) {
   b.panel(14, Math.max(x0 + 2, -5), 1.1, 0, 2, 1.5, 0, "#555");
   b.plant(x0 + 1, 1, 1);
   b.plant(x1 - 1, 1, 1);
+  b.bins(x0 + 2.4, 0.4, 0, 0);
   b.sofa(x1 - 2.5, lob / 2 + 0.6, 3, 3, "#2b4a8b");
   b.windows(1, lob, x0, 2, 1, 2, 1.6, 3);
   b.npc(x1 - 2.5 - 0.6, lob / 2 + 0.2, 3, student(b), true, 0, ["Do you know where room 201 is?", "This building has the best vending machine.", "My lab is down the hall."]);
@@ -615,7 +617,16 @@ function academic(b: Builder, name: string) {
       if (b.signs.length < 14) b.sign(`${num}`, "", "#ffffff", "#30343a", z0 + 1.6, 2.5, wallX - side * 0.12, 0.6, side < 0 ? 2 : 3);
       num++;
       b.light(mx, mz, 4, 0.2, false);
+      // every room: a bin inside the door; the room face of the corridor wall is at wallX + side * 0.1
+      const inX = wallX + side * 0.1, inDir = side < 0 ? 3 : 2, rc = b.rc;
+      b.cyl("metal", rc() < 0.5 ? "#3a3d42" : "#1f6fb5", wallX + side * 0.4, 0, z0 + 0.45, 0.16, 0.45, 0.18, 10, false);
       if (kind === "classroom") {
+        // a clock facing the board, a projector, the teacher's desk, a cork board by the door
+        b.art(14, mz, 2.15, inX, 0.42, 0.42, inDir);
+        b.m("metal", "#3a3d42").box(mx, b.H - 0.25, mz, 0.04, 0.25, 0.04);
+        b.m("metal", "#d9dcdf").box(mx, b.H - 0.42, mz, 0.38, 0.17, 0.34);
+        b.table((side < 0 ? ra : rb) - side * 1.15, mz + Math.min(1.7, dd / 2 - 0.8), 0.7, 1.4, 0.76, "#8a6040", "wood");
+        if (w > 3) b.panel(14, mx, 1.15, z0 + 0.1, Math.min(2.2, w - 1.4), 1.1, 0, "#6b4a2c");
         const far = side < 0 ? ra : rb;
         b.panel(b.r() < 0.5 ? 0 : 1, mz, 0.9, far, Math.min(3.5, dd - 1), 1.6, side < 0 ? 2 : 3, "#9aa");
         for (let zz = z0 + 1.5; zz < z1 - 1; zz += 1.4)
@@ -625,6 +636,14 @@ function academic(b: Builder, name: string) {
             b.seat(xx - side * 0.6, zz, side < 0 ? 3 : 2, 0, "#3d5a80", "plaster");
           }
       } else if (kind === "lab") {
+        // sheet vinyl instead of carpet, a fume hood on the outer wall, a safety poster
+        b.rectH("tile", "#d9d6cc", ra, z0 + 0.05, rb, z1 - 0.05, 0.007);
+        const far = side < 0 ? ra : rb;
+        if (dd > 3.5) {
+          b.box("metal", "#dfe2e4", far - side * 0.45, 0, z1 - 1.35, 0.9, 2.3, 1.5);
+          b.m("furn", "#2a2d31").box(far - side * 0.91, 0.95, z1 - 1.35, 0.02, 0.95, 1.2);
+        }
+        b.art(6, mx, 1.25, z1 - 0.1, 0.9, 1.2, 1);
         for (let zz = z0 + 1.8; zz < z1 - 1; zz += 2.4) {
           b.box("furn", "#30343a", mx, 0, zz, Math.max(1, w - 2), 0.92, 1);
           b.box("tile", "#ffffff", mx - w / 4, 0.92, zz, 0.2, 0.3, 0.2, false);
@@ -635,24 +654,37 @@ function academic(b: Builder, name: string) {
         b.sofa(mx, z1 - 1.1, Math.min(3.5, w - 1), 1, "#7a2c4a");
         b.table(mx, mz, 1.4, 0.8, 0.4, "#5a3d28", "wood");
         b.plant(side < 0 ? ra + 0.8 : rb - 0.8, z0 + 1, 1);
+        b.rectH("fabric", ["#5f7f6b", "#b4675c", "#3f4a5c"][Math.floor(rc() * 3)], mx - 1.6, mz - 1.3, mx + 1.6, z1 - 0.6, 0.012);
+        b.box("metal", "#1f2a44", (side < 0 ? ra : rb) - side * 0.45, 0, mz, 0.8, 1.8, 0.9); // vending machine
+        b.m("light", "#cfe8ff").box((side < 0 ? ra : rb) - side * 0.86, 0.5, mz - 0.1, 0.02, 1.15, 0.55);
+        for (const zz of [z0 + 2.6, z1 - 2.2]) if (zz > z0 + 1.6 && zz < z1 - 1.6) b.art([6, 11, 4, 12][Math.floor(rc() * 4)], zz, 1.3, inX, 0.6, 0.85, inDir);
       } else {
         b.table(mx, mz, 1.6, 0.8, 0.75, "#8a6040", "wood");
         b.seat(mx, mz + 0.8, 1, 0, "#202020", "fabric");
         b.shelfZ(side < 0 ? ra + 0.35 : rb - 0.35, mz, Math.min(3, dd), 2, side < 0 ? 2 : 3);
+        // diplomas by the door, a filing cabinet, a desk lamp
+        for (const o of [-0.35, 0.35]) b.panel(4 + Math.floor(rc() * 8), mx + o, 1.45, z0 + 0.1, 0.45, 0.36, 0, "#3a2f26");
+        b.box("metal", "#8a9096", wallX + side * 0.45, 0, z1 - 0.7, 0.5, 1.3, 0.6);
+        b.cyl("light", "#fbe9c6", mx + 0.55, 0.75, mz - 0.2, 0.1, 0.12, 0.06, 8, false);
+        b.lights.push({ x: mx + 0.5, z: mz, y: 1.1, r: 1.6, k: 0.12 });
         if (b.r() < 0.6) b.npc(mx, mz + 0.8 - 0.36, 1, "Professor", true, 0, ["My door is always open. Except now.", "Have you considered grad school?", "Read chapter 4 for Thursday."]);
       }
     }
     b.partZ(wallX, lob, back, doors);
+    b.dressWall(lob, back, wallX - side * 0.1, side < 0 ? 2 : 3, doors);
   }
   if (back === d) b.corridorEnd((ca + cb) / 2, d, 1, cb - ca);
+  b.wearPath(ca + 0.1, lob + 0.2, cb - 0.1, back);
+  if (cb - ca <= 3.2) b.fireDoors((ca + cb) / 2, lob + 0.1, cb - ca - 0.2, 1, 0.75);
   for (const [x, dir] of [[ca, 2], [cb, 3]] as const) if (x === (dir === 2 ? x0 : x1)) b.late.push(() => { if (!b.doorNear((lob + back) / 2, x, dir, (back - lob) / 2)) b.windows(lob + 1, back - 1, x, dir, 1, 1.9, 1.4, 4.5); });
 }
 
 /** Build the interior of building b (rect from fitRect) in its local frame. */
-export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }, outDoors: OutDoor[] = []): Interior {
+export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }, outDoors: OutDoor[] = [], glaze?: Glaze): Interior {
   const plan = planFor(b);
   const H = plan?.H ?? SPEC[theme].H;
   const B = new Builder(rect.x0, rect.x1, rect.d, H, hashStr(b.id));
+  if (glaze) B.glaze(glaze, outDoors); // the building's own windows, where they are outside (glass-openings.ts)
   const name = b.name ?? (theme === "dorm" ? "Residence Hall" : theme === "library" ? "Library" : "Campus Building");
   if (plan) {
     B.trueColor = true;
@@ -688,6 +720,7 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     marks: B.marks,
     own: !!plan,
     boxes: B.boxes,
+    water: B.water,
     stations: B.stations,
     npcs: B.npcs,
     exits: B.exits,
@@ -698,6 +731,9 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     theme,
     title: plan?.title ?? name,
     sub: plan?.sub ?? SUB[theme],
+    glass: B.glass,
+    rule: B.rule,
+    bits: B.bits,
     dispose() {
       group.traverse((o) => {
         const m = o as THREE.Mesh;

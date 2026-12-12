@@ -307,6 +307,14 @@ export function playEvent(c: Core, ev: GameEvent) {
     case "step":
       footstep(c, ev.surface, ev.run);
       break;
+    case "splash": {
+      // into the water: a heavy slap and the spray falling back (the water step, bigger)
+      const v = 0.5 + ev.k;
+      noiseShot(c, c.sfx, t, { type: "lowpass", freq: 1800, freqTo: 400, peak: 0.26 * v, attack: 0.003, decay: 0.22, buf: c.brown });
+      noiseShot(c, c.sfx, t + 0.02, { type: "bandpass", freq: 900, freqTo: 2600, q: 1.5, peak: 0.16 * v, attack: 0.01, decay: 0.3 });
+      for (let i = 0; i < 5; i++) tone(c, c.sfx, t + 0.05 + rand(0, 0.25), { freq: rand(500, 900), freqTo: rand(1200, 1800), peak: 0.025 * v, attack: 0.004, decay: 0.05 });
+      break;
+    }
     case "rustle": {
       // twigs and leaves brushing past: a few short breaths of high noise, very quiet
       const p = 0.035 * ev.k * (ev.me ? 1 : 0.4);

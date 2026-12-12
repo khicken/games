@@ -1,8 +1,17 @@
-# CWRU Simulator: start point, club fair, people, E to interact, jab
+# CWRU Simulator: swimming, start point, club fair, people, E to interact, jab
 
-Updated 2026-12-11. Code: `cwru/src/game/{club-list,club-fair,club-props,interact,people-lines,person-card,life-dialogue,life-npcs,life-quests,life}.ts`, wiring in `game.ts`.
+Updated 2026-12-11. Code: `cwru/src/game/{player-swim,world-water,club-list,club-fair,club-props,interact,people-lines,person-card,life-dialogue,life-npcs,life-quests,life}.ts`, `interiors/pool.ts`, wiring in `game.ts`. Test: `scripts/swim-test.mjs` (25 checks, 2 players).
 
 ## What works
+- **Swimming = one depth test:** `world.swimAt(x,z,y,out)` gives water level and the real bed (`groundAt`, not the clamped `heightAt`). Wade below 1.2 m (speed x0.45 at 1 m), swim past it, stand when under 1.05 m. swim-test: wade 0.90 m/s, swim 1.05, Shift 2.10, floats at level - 1.05 m.
+- **Feet find the real lake bed:** `heightAt` holds everyone 0.3 m under the surface over water areas; `footFloor` in player.ts drops to the bed when the floor is that clamp.
+- **Wake in the water shader:** 4 swimmers' rings + V wake as uniforms (uWake), nothing per frame on the CPU; low quality skips it (same mechanics). Indoor pools use the same shader (`water.poolMaterial()`: blue, see-through, no ice or mirror), one plane per `b.water` rect added in interiors.ts.
+- **Hint bar in the water:** HudState.swim; swimming shows Shift Crawl (until used) and Space Climb out only while `player.swim.canClimb()`; wading hides Run and Jump.
+- **Breaststroke angle:** measure hips->head bone in the page (skeleton.bones[0], [3]); HX -1.27 gives 21-28 deg. A screenshot from behind a turning swimmer looked upright and fooled me once.
+- **Bike into deep water:** the ride substep stops at 0.45 m depth, throws you off forward into the water, the bike lies at the edge (swim-test: bike 0.25 m wet, 1 m back).
+- **Car into deep water:** life-cars already stops wheels at water; when that stop is over 3 m/s forward and 2.5 m past the bumper is over 0.45 m deep, the driver gets out and `player.throwIn` sends them on into it (swim-test: car dry at the bank, driver wading 0.43 m).
+- **Remote swimmers:** anim "swim"/"tread" appended to ANIMS is all the sync needed; wet look is local per avatar (swapped material for 30 s), so remotes get it too.
+- **Indoor pool:** an interior registers `b.water` rects; interiors.ts answers `swimAt` for them. Veale has Donnell Pool in a 30 m hall behind the fieldhouse.
 - **A crowd for one draw call:** pose a real avatar, bake its skinned vertices into one mesh, and show the live avatar only within 8 m (its baked twin's indices fold to one point). 24 booths and 40 students are four meshes; views of the fair are 229 to 344 draws.
 - **One merged vertex-colored mesh plus one sign sheet** for all tents, tables, props and signs. Adding a club is one line in `club-list.ts`.
 - **E as one scored pick:** every system offers (what, where), distance x angle x bias, lowest wins. No system reads `input.interact`.
@@ -10,6 +19,9 @@ Updated 2026-12-11. Code: `cwru/src/game/{club-list,club-fair,club-props,interac
 - **Jab:** legs from walking or running, only the upper body punches, 85% speed (act-test measures it).
 
 ## What failed
+- Only Wade Lagoon is deep enough to swim (max 1.6 m). Fine Arts Garden pool, reflecting pools, Doan Brook (0.38 m) and all 13 prop fountains are wading only; that is real.
+- Fountain colliders were one solid cylinder: nobody could step in. Now 4 rim walls + floor at +0.12 m.
+- Indoor pool water as tinted glass: no ripples. Replaced by the water shader.
 - Five separate club tables plus five full avatars cost about 35 draws; that way 24 booths would not fit under 400.
 - Fair centred at x -118: it sat on the field's floodlight at (-136,-454) and off the painted lines. The marked field's middle is (-104,-447); lay things out from that.
 - Racks snap to the flattest spot: with the spawn gone from Case Quad one moved to the middle of the lawn (0,12). `life-racks.ts` now keeps 14 m off both.
@@ -64,3 +76,11 @@ First-years live on the north side, second-years on the south (case.edu/housing 
 
 ## Guesses
 Goose and squirrel jokes, "Strosacker is cold", which hours people go where. Booth colors, props and what students say (the facts in them are sourced). The fair never closes; the real one is one afternoon.
+
+## Swimming facts
+- Wade Lagoon (area 0) level -12.4, box x -297..-200, z -323..-141; banks slope about 0.2 m per m (no wall), so you walk in and out anywhere. Fountain of Waters stands in the Fine Arts Garden pool (level -7.5, max 0.77 m).
+- Veale Natatorium (w1389656150, 71..110, 286..323): 8 lanes, 40 yards, over 7 ft deep, 1 m and 3 m boards, 500 seats (athletics.case.edu/facilities/veale-natatorium/11, 2026-12-11). No doors of its own (campus-doors.mjs skips it) and no interior yet.
+- Donnell Pool in the Veale Center: 6 lanes, 25 yards, 4 ft shallow to 10 ft deep (case.edu/onetoone/about-us/one-one-veale/aquatic-center, 2026-12-11). Built as that: shallow end low x, slope 45-65% of the length (two water rects). The VEALE plan is 100 m deep; the hall is the last 30 m.
+- footFloor swaps in the real bed only where the floor equals heightAt's clamp (level - 0.3), so sloped pool bottoms keep their own colliders.
+- Space at a bank 0.4 m below to 0.85 m above the water climbs out (0.55 s); elsewhere it kicks up. No drowning, no diving under.
+- Guess: where the slope starts and ends, the hall layout, bleachers (the real Donnell Pool may have none).

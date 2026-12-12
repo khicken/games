@@ -3,6 +3,7 @@
 import type { Builder } from "./kit";
 import { student } from "./kit";
 import type { Plan } from "./plans";
+import { natatorium, POOL_HALL, poolShell } from "./pool";
 
 /** A flat glass roof: daylight sky only (no horizon). */
 export function sky(b: Builder, x0: number, z0: number, x1: number, z1: number, y: number) {
@@ -161,10 +162,11 @@ export const FRIBLEY: Plan = { rect: { x0: -20, x1: 9, d: 28 }, H: 7, sub: "Sout
 // ---- Veale Center -------------------------------------------------------------------------------
 
 function veale(b: Builder) {
-  const { x0, x1, d, H } = b;
+  const { x0, x1, H } = b, d = b.d - POOL_HALL; // the fieldhouse; the pool hall (pool.ts) is behind its far wall
   const cx = (x0 + x1) / 2, za = 25, zb = 48, R = 18.5, Ri = 13;
   b.base = 0.56;
-  b.shell("concrete", "#c3c7cb", "plaster", "#eef0f2", "plaster", "#f2f4f6");
+  const pool = poolShell(b, d, "#c3c7cb", "#eef0f2");
+  natatorium(b, d, pool);
   // white ribbed roof on navy arches
   b.vault("slat", "#f4f6f8", x0, x1, 0, d, 6.2, H - 6.25, false, 16, 5);
   for (const [z, dir] of [[0.02, 0], [d - 0.02, 1]] as [number, 0 | 1][]) b.lunette("plaster", "#eef0f2", x0, x1, z, dir, 6.2, H - 6.25, false, 16);
@@ -242,7 +244,7 @@ function veale(b: Builder) {
   b.stations.push({ kind: "toast", x: cx - Ri - 2.8, z: za + 10, y: 0, r: 2.2, label: "Run a lap", text: "One lap: 200 metres. Only seven more to the mile.", icon: "🏃" });
   b.about("The Veale Convocation, Recreation and Athletic Center holds an indoor 200-metre track around a fieldhouse of courts.", -3.6);
 }
-export const VEALE: Plan = { rect: { x0: -8, x1: 34, d: 70 }, H: 13, sub: "Athletic center", build: veale };
+export const VEALE: Plan = { rect: { x0: -8, x1: 34, d: 70 + POOL_HALL }, H: 13, sub: "Athletic center", build: veale };
 
 // ---- Wyant --------------------------------------------------------------------------------------
 
@@ -438,13 +440,45 @@ function double(b: Builder, a: number, w: number, zDoor: number, s: 1 | -1, len:
   b.collide(R, R + 1.0, 0, 2.0, Math.min(Z(len - 2.25), Z(len - 0.2)), Math.max(Z(len - 2.25), Z(len - 0.2)));
   if (window) {
     const zw = Z(len), dir = s > 0 ? 1 : 0;
-    b.rectV("view", "#ffffff", c, 0.95, zw - s * 0.03, 1.3, 1.3, dir, [0.1, 0.12, 0.17, 0.5]);
-    for (const o of [-0.67, 0, 0.67]) b.m("plaster", "#f7f5f0").box(c + o, 0.9, zw - s * 0.06, 0.07, 1.4, 0.06);
-    for (let k = 0; k < 4; k++) b.m("plaster", "#f7f5f0").box(c, 1.85 + k * 0.11, zw - s * 0.08, 1.36, 0.07, 0.03);
-    b.lights.push({ x: c, z: Z(len - 1), y: 2, r: 2.8, k: 0.3 });
+    // when the building's own glass rules this wall, its windows are drawn there (glaze): only hang blinds over them
+    const own = b.ruled(zw, dir) ? b.glass.filter((g) => g.dir === dir && Math.abs(g.c - zw) < 0.2 && g.a0 < a + w - 0.3 && g.a1 > a + 0.3 && g.y0 < 2) : null;
+    if (!own) {
+      b.rectV("view", "#ffffff", c, 0.95, zw - s * 0.03, 1.3, 1.3, dir, [0.1, 0.12, 0.17, 0.5]);
+      for (const o of [-0.67, 0, 0.67]) b.m("plaster", "#f7f5f0").box(c + o, 0.9, zw - s * 0.06, 0.07, 1.4, 0.06);
+    }
+    const wins = own ? own.map((g) => [Math.max(g.a0, a + 0.15), Math.min(g.a1, a + w - 0.15), g.y1] as const) : [[c - 0.68, c + 0.68, 2.25] as const];
+    for (const [w0, w1, top] of wins) {
+      const n = Math.max(2, Math.round(2 + b.rc() * 3)); // blinds pulled part way down
+      for (let k = 0; k < n; k++) b.m("plaster", "#f7f5f0").box((w0 + w1) / 2, top - 0.1 - k * 0.11, zw - s * 0.09, w1 - w0, 0.07, 0.03);
+      b.m("plaster", "#f7f5f0").box((w0 + w1) / 2, top - 0.06, zw - s * 0.09, w1 - w0 + 0.06, 0.06, 0.06);
+      b.lights.push({ x: (w0 + w1) / 2, z: Z(len - 1), y: 2, r: 2.8, k: 0.3 });
+    }
   }
   b.art(b.r() < 0.5 ? 11 : 6, Z(len - 1.2), b.r() < 0.5 ? 1.3 : 1.2, L + 0.08, 1.1, b.r() < 0.5 ? 0.5 : 0.8, 3);
   b.lights.push({ x: c, z: Z(len / 2), y: 2.6, r: 3, k: 0.25 });
+  // what the two of them brought (b.rc, so the furniture above never moves): every room comes out different
+  const r = b.rc, pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
+  const z0 = (t0: number, t1: number) => Math.min(Z(t0), Z(t1)), z1 = (t0: number, t1: number) => Math.max(Z(t0), Z(t1));
+  if (r() < 0.85) b.rectH("fabric", pick(["#7d8fa6", "#b4675c", "#d6c49d", "#5f7f6b", "#8b7aa6", "#c9a24a", "#3f4a5c"]), c - 0.55, z0(1.25, len - 0.45), c + 0.55, z1(1.25, len - 0.45), 0.014);
+  // posters on the wall between the door and the loft
+  const posters = [6, 11, 4, 0, 12, 2];
+  for (const t of [1.3, 1.98]) if (r() < 0.8) b.art(pick(posters), Z(t), 1.15 + r() * 0.2, R - 0.08, 0.5 + r() * 0.12, 0.66 + r() * 0.14, 2);
+  // string lights along the loft rail
+  if (r() < 0.5) {
+    const col = pick(["#ffe7a8", "#ffd6e8", "#d8f0ff"]);
+    for (let t = len - 2.15; t < len - 0.25; t += 0.19) b.m("light", col).box(R + 1.03, 1.93 + Math.sin(t * 9) * 0.02, Z(t), 0.025, 0.025, 0.025);
+    b.lights.push({ x: R + 1.1, z: Z(len - 1.2), y: 1.9, r: 1.4, k: 0.08 });
+  }
+  // a lamp and books on the dresser, a bin, a laundry bag at the foot of the bed
+  b.cyl("metal", "#2d3136", L - 0.35, 1.1, Z(0.42), 0.06, 0.02, 0.06, 8, false);
+  b.cyl("metal", "#2d3136", L - 0.35, 1.12, Z(0.42), 0.012, 0.26, 0.012, 6, false);
+  b.cyl("light", pick(["#ffe2a8", "#f6efe2", "#9fd3c7"]), L - 0.35, 1.36, Z(0.42), 0.13, 0.15, 0.07, 10, false);
+  b.lights.push({ x: L - 0.4, z: Z(0.5), y: 1.45, r: 1.5, k: 0.12 });
+  b.clutter(L - 0.35, 1.1, Z(0.85), 0.5, 0.4);
+  b.cyl("metal", pick(["#2d3136", "#3b6aa0", "#e4e2dc"]), R + 0.22, 0, Z(2.12), 0.13, 0.32, 0.15, 10, false);
+  if (r() < 0.6) b.cyl("fabric", pick(["#cfc6b4", "#4b5f7a", "#7a3b44"]), L - 0.32, 0, Z(len - 2.5), 0.2, 0.46, 0.23, 10, false);
+  // flush ceiling light
+  b.cyl("light", "#fff6e6", c, b.H - 0.07, Z(len / 2), 0.24, 0.07, 0.2, 16, false);
 }
 
 export function house(b: Builder, name: string, brick: boolean) {
@@ -486,12 +520,14 @@ export function house(b: Builder, name: string, brick: boolean) {
     if (s < 0 && mid + 1 < n) b.partZ(x0 + (mid + 1) * w, zDoor - RL, zDoor, [], "#f1ead9");
     if (s < 0 && mid > 0) b.partZ(x0 + mid * w, zDoor - RL, zDoor, [], "#f1ead9");
     b.partX(zDoor, x0, x1, gaps, "#f1ead9");
+    b.dressWall(x0, x1, zDoor - s * 0.1, s > 0 ? 1 : 0, gaps);
   };
   row(zc0 + CW, 1, true);
   if (two) {
     row(zc0, -1, false);
     b.partX(L, x0, x1, [[x0 + (mid + 0.5) * w, w - 0.6]], "#f1ead9");
   } else b.partX(zc0, x0, x1, [[Math.max(x0 + 2, Math.min(x1 - 2, 0)), 2.6]], "#f1ead9");
+  b.wearPath(x0, zc0 + 0.15, x1, zc0 + CW - 0.15);
   b.corridorEnd(zc0 + CW / 2, x0, 2, CW);
   b.corridorEnd(zc0 + CW / 2, x1, 3, CW);
   if (L <= 6) x1 > -x0 ? b.corridorEnd(L / 2, x1, 3, 2.6) : b.corridorEnd(L / 2, x0, 2, 2.6);
@@ -524,4 +560,16 @@ export function house(b: Builder, name: string, brick: boolean) {
     b.easy(lx + side * 2.6 * -1, L - 1, 1, "#4a6f8f");
   }
   b.plant(lx + side * 2.2 > x1 - 0.8 ? x1 - 0.8 : lx + side * 2.2 < x0 + 0.8 ? x0 + 0.8 : lx + side * 2.2, L - 0.7, 0.9);
+  // a floor lamp by the sofa, the RA's board and the house paintings on the back wall
+  const fx = lx - side * 1.95, fz = lz + 1.0;
+  b.cyl("metal", "#2d3136", fx, 0, fz, 0.16, 0.03, 0.16, 10, false);
+  b.cyl("metal", "#2d3136", fx, 0.03, fz, 0.015, 1.42, 0.015, 6, false);
+  b.cyl("light", "#fbe9c6", fx, 1.42, fz, 0.2, 0.26, 0.14, 12, false);
+  b.lights.push({ x: fx, z: fz, y: 1.5, r: 2.4, k: 0.16 });
+  const gc = two ? x0 + (mid + 0.5) * w : Math.max(x0 + 2, Math.min(x1 - 2, 0)), gh = two ? (w - 0.6) / 2 : 1.3;
+  if (Math.abs(ox - gc) > gh + 1.3 && ox > x0 + 1.2 && ox < x1 - 1.2) {
+    b.panel(14, ox, 1.05, L - 0.1, 1.8, 1.1, 1, "#6b4a2c");
+    b.sign("Floor news", "", "#ffffff", "#0a304e", ox, 2.25, L - 0.13, 1.2, 1);
+  }
+  for (const px of [lx - side * 3.6, gc + side * (gh + 1.3)]) if (px > x0 + 0.8 && px < x1 - 0.8 && Math.abs(px - lx) > 1.4 && Math.abs(px - gc) > gh + 0.6 && Math.abs(px - ox) > 1.5) b.panel(4 + Math.floor(b.rc() * 8), px, 1.3, L - 0.1, 0.9, 1.1, 1, "#3a2f26");
 }

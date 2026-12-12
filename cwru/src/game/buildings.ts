@@ -5,7 +5,8 @@ import type { Building, BuildingStyle, Buildings, Collider, LandmarkId, Quality,
 import { buildFeatures, nameSign } from "./buildings-features";
 import { Frame, Geo } from "./buildings-geo";
 import { glassTick, RoomBook } from "./buildings-glass";
-import { band, cap, FACADES, groundRange, makeMats, MAT_KEYS, newKit, patchSnow, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
+import { clearOpenings, scanFacade, scanGlass, Src } from "./glass-openings";
+import { band, cap, FACADES, groundRange, LOD_CELL, LOD_NEAR, makeMats, MAT_KEYS, newKit, patchSnow, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea, wings, type OBB, type Wing } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
@@ -16,7 +17,8 @@ import { buildFromSpec } from "./building-from-spec";
 import { SPECS } from "./building-specs";
 import { NORTH2, OPEN } from "./landmarks-north2";
 import { QUAD_HALLS } from "./landmarks-quad-list";
-import { finishQuadGlass } from "./landmarks-quad-kit";
+import { finishQuadGlass, quadGlass } from "./landmarks-quad-kit";
+import { bendMarked } from "./world-brush";
 import { buildingDoors, drawnDoors, landmarkDoors, settleDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { FAIR_LAMPS } from "./club-list";
@@ -108,7 +110,7 @@ function hash(s: string) {
 interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
 
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean; landing?: { w: number; d: number }; near?: Kit }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -228,7 +230,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   }
 
   // Entrances: doors, steps and what interiors.ts walks you through (doors.ts).
-  const door = part ? undefined : buildingDoors(k, b, { fk });
+  const door = part ? undefined : buildingDoors(opts?.near ?? k, b, { fk, main: opts?.landing && { landing: opts.landing } }); // landing: a porch floor (building-from-spec.ts); near: doors drawn close up only (nearKit)
   // Real campus buildings: towers, crenels, cupolas, porches... and a name sign over the door.
   if (b.style) {
     roofTop = buildFeatures({ k, b, vBase, vs, fk, wallCol, trim, outer, ob, lo, top, roofTop, pitched: onObb || ws.length > 0, ridge: ws[0] ?? ob, r, door });
@@ -343,6 +345,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   group.name = "buildings";
   const kit = newKit(world, quality);
   const rooms = new RoomBook(Geo); // which building each window belongs to (buildings-glass.ts)
+  clearOpenings(); // and where its windows are, for the rooms inside (glass-openings.ts)
   setWallGround((x, z) => world.heightAt(x, z));
 
   // Landmarks: the largest footprint tagged with a hero id gets the hand-built model.
@@ -392,6 +395,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   } catch (e) {
     console.warn("street details failed", e);
   }
+  scanGlass(quadGlass(kit), Src.Lobby);
   finishQuadGlass(kit);
 
   settleDoors(kit);
@@ -409,6 +413,12 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   for (const key of MAT_KEYS) {
     const geo = kit.g[key];
     if (!geo.count) continue;
+    if (key === "window") scanGlass(geo, Src.Atlas);
+    else if (key === "dark") scanGlass(geo, Src.Clear, true);
+    else if ((FACADES as string[]).includes(key)) {
+      const f = facadeTex(key as FacadeKind);
+      scanFacade(geo, { tw: f.bayW * f.bays, th: f.floorH * f.floors, panes: f.panes });
+    }
     yield;
     const mesh = new THREE.Mesh(geo.build(key === "dark" || key === "window" || (FACADES as string[]).includes(key) ? rooms.at : undefined), mats.m[key]);
     mesh.name = "bld-" + key;
@@ -419,6 +429,32 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     meshes.push(mesh);
     group.add(mesh);
   }
+  // near detail by square (nearKit): shown when the camera comes within LOD_NEAR m of the square
+  const cells: { x0: number; z0: number; meshes: THREE.Mesh[]; on: boolean }[] = [];
+  // plain parts close up include shrubs and hedges that give way to a body (town-yards.ts marks them)
+  const nearPlain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  patchSnow(nearPlain);
+  bendMarked(nearPlain, true);
+  for (const c of kit.cells.values()) {
+    const cell = { x0: c.x0, z0: c.z0, meshes: [] as THREE.Mesh[], on: true };
+    for (const key of MAT_KEYS) {
+      const geo = c.g[key];
+      if (!geo.count) continue;
+      if (key === "dark") scanGlass(geo, Src.Clear, true); // door glass, as in the shared meshes
+      const mesh = new THREE.Mesh(geo.build(key === "dark" || key === "window" || (FACADES as string[]).includes(key) ? rooms.at : undefined), key === "plain" ? nearPlain : mats.m[key]);
+      mesh.name = "bld-near-" + key;
+      mesh.castShadow = key !== "window";
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      meshes.push(mesh);
+      cell.meshes.push(mesh);
+      group.add(mesh);
+    }
+    cells.push(cell);
+    yield;
+  }
+  group.userData.lod = { cells, size: LOD_CELL, near: LOD_NEAR }; // building-audit counts the worst view
   for (const o of kit.extra) group.add(o);
 
   // Night glow sprites at entrances / lamps (one Points draw call).
@@ -451,7 +487,14 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   let lastNight = -1;
   return {
     group,
-    update(_dt: number, _camPos: THREE.Vector3, night: number) {
+    update(_dt: number, camPos: THREE.Vector3, night: number) {
+      for (const c of cells) {
+        const dx = Math.max(c.x0 - camPos.x, 0, camPos.x - c.x0 - LOD_CELL), dz = Math.max(c.z0 - camPos.z, 0, camPos.z - c.z0 - LOD_CELL);
+        const d = Math.hypot(dx, dz), on = c.on ? d < LOD_NEAR + 15 : d < LOD_NEAR;
+        if (on === c.on) continue;
+        c.on = on;
+        for (const m of c.meshes) m.visible = on;
+      }
       glassTick(night);
       if (Math.abs(night - lastNight) < 0.002) return;
       lastNight = night;
@@ -469,6 +512,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
       scene.remove(group);
       for (const m of meshes) m.geometry.dispose();
       for (const m of Object.values(mats.m)) m.dispose();
+      nearPlain.dispose();
       for (const o of kit.extra)
         o.traverse((x) => {
           const mm = x as THREE.Mesh;

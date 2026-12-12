@@ -13,6 +13,7 @@ import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } 
 import { lidarMassing } from "./campus-lidar.mjs";
 import { linkWalks, packWalks, walkSurface } from "./campus-walks.mjs";
 import { clearProps, fitPavement, fitWidths, trimSides } from "./campus-pavement.mjs";
+import { fitCarriageways, smoothStreetGrades } from "./campus-streets.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -323,6 +324,9 @@ const OSM_FIX = {
   // Severance: the walk and steps up to its porch are the model's own flight (landmarks-south.ts).
   w981463056: { highway: undefined },
   w981463057: { highway: undefined },
+  // E 105th and Wilbur Ave under the Cleveland Clinic skywalk: tagged tunnel / layer -1 against the skywalk, but at grade.
+  w1194870392: { tunnel: undefined, layer: undefined },
+  w1194870398: { tunnel: undefined, layer: undefined },
 };
 // Roads OSM marks as under construction that are still there, just closed (Stokes Blvd, Chester to Reserve Ct, 2026-28).
 const closedRoad = (t) => (t.highway === "construction" && /^Stokes Boulevard$/.test(t.name || "") ? { ...t, highway: "secondary", lanes: "4", lane_markings: "no", "turn:lanes": undefined, _closed: true } : t);
@@ -557,6 +561,7 @@ console.log(`  ${paths.length} paths`);
 // Pavement: real widths, then trimmed so no street, walk or drive runs through a wall (campus-pavement.mjs)
 for (const l of await fitWidths(paths, { ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) console.log("  " + l);
 for (const l of fitPavement(paths, buildings, { pip, bbox, areas })) console.log("  " + l);
+for (const l of fitCarriageways(paths)) console.log("  " + l); // side-by-side carriageways meet, not overlap (campus-streets.mjs)
 // (the doors of the last build-doors.mjs run)
 const DOORS = [...readFileSync(join(dirname(OUT), "doors.ts"), "utf8").matchAll(/\[(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+),\s*([\d.]+)/g)].map((m) => m.slice(1).map(Number));
 for (const l of await linkWalks(paths, { doors: DOORS, solids: JSON.parse(readFileSync(join(HERE, "campus-solids.json"), "utf8")), buildings, areas, bounds: BOUNDS, ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) { trimSides(l); paths.push(l); }
@@ -805,6 +810,7 @@ for (const s of streams) for (const [x, z] of s.pts) streamGrid.add({ x, z, r: s
 const nearStream = (x, z, m) => { for (const p of streamGrid.near(x, z, m + 8)) if (Math.hypot(p.x - x, p.z - z) < p.r + m) return true; return false; };
 // Rail beds, bridge decks, underpasses, platforms, skywalks, retaining walls (campus-ground.mjs): edits H in place
 // and bakes per-vertex heights (path._y) for rail and bridge paths.
+for (const l of smoothStreetGrades(H, { cols, rows, STEP, minX: BOUNDS.minX, minZ: BOUNDS.minZ, paths })) console.log("  " + l); // graded streets (campus-streets.mjs)
 console.log("ground structures...");
 const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB, held });
 // the rail beds, underpasses and fills just made can tip a walk beside them again: ease what is left, cutting only

@@ -11,6 +11,7 @@ import type { PlayerX } from "./player";
 import type { AvatarX } from "./avatar";
 import { pointIn } from "./buildings-shape";
 import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type OutDoor, type RoomExit, type Station } from "./interiors-build";
+import { glazeFor } from "./glass-openings";
 import type { OutsideView } from "./interiors-view";
 import { npcLook } from "./life-npcs";
 import { insidePerson, tipFor } from "./people-lines";
@@ -124,6 +125,8 @@ export function createInteriors(o: {
     return out;
   };
 
+  // the building's windows, seen from a room whose floor is the main door's sill (glass-openings.ts)
+  const glazeOf = (p: Place) => glazeFor(p.b, p.ox, p.oz, p.yaw, p.doors[0].d.y);
   // ---- built interiors (LRU) ----
   const built = new Map<string, Built>();
   let tick = 0;
@@ -132,7 +135,15 @@ export function createInteriors(o: {
     if (!B) {
       const theme = themeFor(D.b);
       const rect = rectFor(D.b, D.ox, D.oz, D.yaw, theme);
-      const it = buildInterior(D.b, theme, rect, D.out);
+      const it = buildInterior(D.b, theme, rect, D.out, glazeOf(D));
+      // pools: the outdoor water shader, so ripples and swimmers' wakes look the same as on the lagoon
+      for (const w of it.water) {
+        const g = new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0).rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(g, world.poolMaterial());
+        m.position.set((w.x0 + w.x1) / 2, w.y, (w.z0 + w.z1) / 2);
+        m.renderOrder = 1;
+        it.group.add(m);
+      }
       it.group.position.set(D.ox, POCKET_Y, D.oz);
       it.group.rotation.y = D.yaw;
       it.group.updateMatrixWorld(true);
@@ -194,6 +205,18 @@ export function createInteriors(o: {
         pos.z = wz;
       }
       return hit;
+    },
+    swimAt(x, z, y, out) {
+      const B = cur;
+      if (!B || !B.it.water.length || Math.abs(y - POCKET_Y) > 60) return false;
+      const [lx, lz] = toLocal(B, x, z);
+      for (const w of B.it.water)
+        if (lx > w.x0 && lx < w.x1 && lz > w.z0 && lz < w.z1 && y < POCKET_Y + w.y + 1.5) {
+          out.level = POCKET_Y + w.y;
+          out.bed = POCKET_Y + w.bed;
+          return true;
+        }
+      return false;
     },
     floorAt(x, z, y, radius, f) {
       const B = cur;
@@ -625,7 +648,7 @@ export function createInteriors(o: {
       const p = places.get(bid);
       if (!p) return null;
       const theme = themeFor(p.b);
-      return buildInterior(p.b, theme, rectFor(p.b, p.ox, p.oz, p.yaw, theme), p.out);
+      return buildInterior(p.b, theme, rectFor(p.b, p.ox, p.oz, p.yaw, theme), p.out, glazeOf(p));
     },
     toWorld(lx, lz) {
       return cur ? toWorld(cur, lx, lz) : null;

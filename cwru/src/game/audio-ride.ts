@@ -1,11 +1,12 @@
-// Continuous ride sound for the local player: the e-scooter's quiet electric whine and the skateboard's wheel roll.
+// Continuous ride sound for the local player: the e-scooter's quiet electric whine, the skateboard's wheel roll,
+// and a car's engine (the same two oscillators, low and low-passed, a gear change every 4.5 m/s) over tyre roar.
 // Built once on first use, then only gains and pitches move. Nothing here may throw (callers wrap it).
 
 import type { Vehicle } from "./contracts";
 import type { Core } from "./audio-core";
 
 export interface RideLoop {
-  set(veh: Vehicle, speed: number, grounded: boolean): void;
+  set(veh: Vehicle | "car", speed: number, grounded: boolean, load?: number): void;
   dispose(): void;
 }
 
@@ -57,9 +58,21 @@ export function createRideLoop(c: Core): RideLoop {
 
   let dead = false;
   return {
-    set(veh, speed, grounded) {
+    set(veh, speed, grounded, load = 0) {
       if (dead) return;
       const t = ctx.currentTime;
+      if (veh === "car") {
+        const v = Math.abs(speed), gear = Math.min(2, Math.floor(v / 4.5)), f = 34 + gear * 7 + (v - gear * 4.5) * 9 + load * 10;
+        o1.frequency.setTargetAtTime(f, t, 0.1);
+        o2.frequency.setTargetAtTime(f * 2.01, t, 0.1);
+        wf.frequency.setTargetAtTime(260 + 420 * load + 20 * v, t, 0.1);
+        whine.gain.setTargetAtTime(0.05 + 0.05 * load, t, 0.1);
+        roll.gain.setTargetAtTime(v > 0.5 ? 0.012 + 0.006 * v : 0, t, 0.1);
+        rf.frequency.setTargetAtTime(220 + 30 * v, t, 0.1);
+        lfoG.gain.setTargetAtTime(0, t, 0.05);
+        return;
+      }
+      wf.frequency.setTargetAtTime(1400, t, 0.05);
       const s = Math.min(1, Math.abs(speed) / 8);
       const scoot = veh === "scooter" && Math.abs(speed) > 0.2;
       whine.gain.setTargetAtTime(scoot ? 0.012 + 0.028 * s : 0, t, 0.08);

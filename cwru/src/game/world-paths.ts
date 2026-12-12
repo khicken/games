@@ -9,14 +9,14 @@ import * as THREE from "three";
 import { groundLayer } from "./ground-layers";
 import type { CampusData, XZ } from "./contracts";
 import type { WalkSurface } from "./data/walks";
-import { addSnow, ENV, NOISE_GLSL } from "./render-env";
+import { addSnow, ENV, NOISE_GLSL, WET_EMIT, WET_ROUGH } from "./render-env";
 import { createDrape, type Drape } from "./world-drape";
 import { asphaltTexture, brickPathTexture, pathTexture, plazaTexture } from "./textures";
 import type { Terrain } from "./world-geom";
 import { createPaving, type Paving } from "./world-paving";
 import { cobbleEdges, plazaBands } from "./world-pavers";
 import { heightAlong } from "./world-struct";
-import { DecalBuilder, decalMaterial, type LinePaint, paintSection, parkingStalls, parseSection, stopBars } from "./world-markings";
+import { clipQuad, DecalBuilder, decalMaterial, type LinePaint, paintClip, paintSection, parkingStalls, parseSection, stopBars } from "./world-markings";
 
 /** Anything a ribbon can be draped on: the terrain, or a bridge deck's height along its path. */
 type Ground = Pick<Terrain, "at">;
@@ -59,15 +59,18 @@ function resampleDraped(pts0: XZ[], terrain: Ground, halfW: number, offset: numb
   return out;
 }
 
-function resample(pts: XZ[]): XZ[] {
+function resample(pts: XZ[], step = MAX_SEG): XZ[] {
   const out: XZ[] = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
-    const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / MAX_SEG));
+    const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / step));
     for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
   }
   return out;
 }
+
+/** Kerb top over the street surface (m): a kerb face about 13 cm tall. */
+const KERB = 0.13;
 
 /** Builds a ribbon (triangle strip as indexed tris) along pts. uv = world xz / meters. */
 class RibbonBuilder {
@@ -223,6 +226,55 @@ class RibbonBuilder {
 }
 
 /**
+ * The kerb's faces: the face the gutter runs along and the back, from just under the surfaces beside them up to the
+ * kerb top (the draped curb strip on top is part of the paving, so feet and wheels feel the step), and a cap where a
+ * run ends at a drive or a crossing. Points every metre, on the same ground as the strip.
+ */
+class KerbFaces {
+  pos: number[] = [];
+  idx: number[] = [];
+  /** run: the kerb's centre line; road = +1 when the carriageway lies to the run's left, -1 to its right. */
+  add(run: XZ[], ground: Ground, half: number, road: number, bottom: number, top: number, back: number) {
+    const pts = resample(run, 1);
+    if (pts.length < 2) return;
+    const N = pts.length;
+    const F: number[][] = [], B: number[][] = [];
+    for (let k = 0; k < N; k++) {
+      const a = pts[Math.max(0, k - 1)], c = pts[Math.min(N - 1, k + 1)], L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1;
+      // toward the road: left of travel is (tz, -tx)
+      const nx = ((c[1] - a[1]) / L) * road, nz = (-(c[0] - a[0]) / L) * road;
+      const fx = pts[k][0] + nx * half, fz = pts[k][1] + nz * half, bx = pts[k][0] - nx * half, bz = pts[k][1] - nz * half;
+      const gf = ground.at(fx, fz), gb = ground.at(bx, bz);
+      F.push([fx, gf + bottom, fz, fx, gf + top, fz]);
+      B.push([bx, gb + top, bz, bx, gb + back, bz]);
+    }
+    // front strip, back strip (own vertices each, so the edges stay sharp), then the two end caps
+    for (const S of [F, B]) {
+      const b0 = this.pos.length / 3;
+      for (const s of S) this.pos.push(...s);
+      for (let k = 1; k < N; k++) {
+        const p = b0 + (k - 1) * 2, q = b0 + k * 2;
+        this.idx.push(p, p + 1, q, p + 1, q + 1, q);
+      }
+    }
+    for (const k of [0, N - 1]) {
+      const c0 = this.pos.length / 3;
+      this.pos.push(...F[k], ...B[k]);
+      this.idx.push(c0, c0 + 1, c0 + 2, c0, c0 + 2, c0 + 3);
+    }
+  }
+  build(): THREE.BufferGeometry | null {
+    if (!this.idx.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setIndex(this.idx);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+/**
  * Where a curb runs: not across the mouth of another street, a drive or a crossing (flush there). Returns a cutter
  * that splits an edge line of path `own` into the pieces that have a curb.
  */
@@ -230,8 +282,10 @@ function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ
   const CS = 16, grid = new Map<number, number[]>();
   data.paths.forEach((p, i) => {
     const f = flags[i] || 0;
-    if (f & 68 || !(p.kind === "major" || p.kind === "road" || p.kind === "service" || (p.kind === "footway" && f & 2))) return;
-    const hw = p.width / 2;
+    // walks and bike paths too: where one runs across the kerb line the kerb drops to a ramp (a raised kerb would be a
+    // 13 cm step on the way)
+    if (f & 68 || !(p.kind === "major" || p.kind === "road" || p.kind === "service" || p.kind === "footway" || p.kind === "cycleway")) return;
+    const hw = p.width / 2 + 0.6;
     for (let j = 1; j < p.pts.length; j++) {
       const a = p.pts[j - 1], b = p.pts[j];
       for (let x = Math.floor((Math.min(a[0], b[0]) - hw) / CS); x <= Math.floor((Math.max(a[0], b[0]) + hw) / CS); x++)
@@ -242,13 +296,17 @@ function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ
         }
     }
   });
-  const covered = (own: number, x: number, z: number) => {
+  const covered = (own: number, x: number, z: number, ux: number, uz: number) => {
     for (const v of grid.get(Math.floor(x / CS) * 8192 + Math.floor(z / CS)) || []) {
       const i = Math.floor(v / 4096);
       if (i === own) continue;
       const p = data.paths[i], a = p.pts[(v % 4096) - 1], b = p.pts[v % 4096];
       const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = L ? ((x - a[0]) * dx + (z - a[1]) * dz) / L : 0;
-      if (t < 0 || t > 1) continue;
+      // (a walk that stops at the kerb: its ramp reaches 0.6 m past the end of its line)
+      const walk = p.kind === "footway" || p.kind === "cycleway", j = v % 4096, ext = walk && L ? 0.6 / Math.sqrt(L) : 0;
+      if (t < (j === 1 ? -ext : 0) || t > (j === p.pts.length - 1 ? 1 + ext : 1)) continue;
+      // a walk cuts the kerb only where it runs across it, not where a sidewalk runs along it
+      if (walk && !((flags[i] || 0) & 2) && Math.abs(dx * ux + dz * uz) > 0.6 * Math.sqrt(L)) continue;
       if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < p.width / 2 - 0.02) return true;
     }
     return false;
@@ -260,7 +318,8 @@ function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ
       const a = line[Math.max(0, i - 1)], b = line[i], n = i ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.75)) : 1;
       for (let k = 1; k <= n; k++) {
         const q: XZ = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
-        if (!covered(own, q[0], q[1])) {
+        const ul = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        if (!covered(own, q[0], q[1], (b[0] - a[0]) / ul, (b[1] - a[1]) / ul)) {
           // keep only the corners of a straight run
           if (run.length > 1 && k > 1) run[run.length - 1] = q;
           else run.push(q);
@@ -290,7 +349,7 @@ function offsetLine(pts: XZ[], off: number): XZ[] {
 }
 
 /** Dash quads along a polyline (dash/gap in m). */
-function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: number, lift: number, onGround: boolean) {
+function dashes(rb: { quad: RibbonBuilder["quad"] }, pts0: XZ[], w: number, dash: number, gap: number, lift: number, onGround: boolean) {
   const pts = resample(pts0);
   let t = 0, on = true, rem = dash;
   for (let i = 1; i < pts.length; i++) {
@@ -324,6 +383,7 @@ function dashes(rb: RibbonBuilder, pts0: XZ[], w: number, dash: number, gap: num
 export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Array, solid?: Set<number>, pathY?: (Float32Array | null)[], lanes?: (string | null)[], walks?: WalkSurface): Generator<void, Paths, void> {
   const group = new THREE.Group();
   group.name = "paths";
+  group.userData.terrain = terrain; // for scripts/street-test.mjs (with userData.paving, below)
 
   const builder = (meters: number) => new RibbonBuilder(terrain, meters, terrain);
   const asphaltRB = builder(6), concreteRB = builder(3), brickRB = builder(2), stepsRB = builder(3), cycleRB = builder(6);
@@ -331,7 +391,13 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   let grounded = true; // the current path lies on the terrain, not on a deck
   const all = [asphaltRB, plazaRB, concreteRB, brickRB, stepsRB, cycleRB, whiteRB, yellowRB, curbRB];
   const decals = new DecalBuilder(terrain);
-  const paint: LinePaint = { white: (a, b, c, d, l) => whiteRB.quad(a, b, c, d, l, grounded), yellow: (a, b, c, d, l) => yellowRB.quad(a, b, c, d, l, grounded) };
+  const kerbs = new KerbFaces();
+  // a street's paint stays on its own carriageway and out of junction boxes (paintClip)
+  const clipFor = paintClip(data.paths, flags);
+  let clip: ((x: number, z: number) => boolean) | null = null;
+  const clipped = (put: LinePaint["white"]): LinePaint["white"] => (a, b, c, d, l) => (clip ? clipQuad(a, b, c, d, l, clip, put) : put(a, b, c, d, l));
+  const paint: LinePaint = { white: clipped((a, b, c, d, l) => whiteRB.quad(a, b, c, d, l, grounded)), yellow: clipped((a, b, c, d, l) => yellowRB.quad(a, b, c, d, l, grounded)) };
+  const whiteQ = { quad: (a: XZ, b: XZ, c: XZ, d: XZ, l: number) => paint.white(a, b, c, d, l) }, yellowQ = { quad: (a: XZ, b: XZ, c: XZ, d: XZ, l: number) => paint.yellow(a, b, c, d, l) };
   const cutCurb = curbCutter(data, flags);
   const sections = data.paths.map((p, i) => (lanes?.[i] && (p.kind === "major" || p.kind === "road") ? parseSection(lanes[i]!, p.width / 2) : null));
 
@@ -358,9 +424,14 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
             const edge = p.sides ? p.pts.map((_, k) => p.sides![k * 2 + (sg > 0 ? 1 : 0)]) : null;
             // along a trimmed or blended edge
             const line = edge ? offsetLine(p.pts, 1).map((q, k): XZ => [p.pts[k][0] + (q[0] - p.pts[k][0]) * sg * (edge[k] + 0.15), p.pts[k][1] + (q[1] - p.pts[k][1]) * sg * (edge[k] + 0.15)]) : offsetLine(p.pts, sg * (hw + 0.15));
-            for (const run of cutCurb(i, line)) curbRB.add(run, 0.18, lift + 0.01, 0, ground === terrain);
+            for (const run of cutCurb(i, line)) {
+              // a raised kerb: the strip on top 13 cm over the asphalt, faces down to the gutter and the verge
+              curbRB.add(run, 0.18, lift + KERB, 0, ground === terrain);
+              kerbs.add(run, ground, 0.18, sg, lift - 0.05, lift + KERB, -0.02);
+            }
           }
         }
+        clip = decals.clip = p.kind === "service" ? null : clipFor(i);
         if (lanes?.[i]) {
           // real cross-section from OSM (unmarked streets: "|", no paint)
           const toks = sections[i];
@@ -368,23 +439,24 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
         } else if (p.kind === "major" || p.width >= 9) {
           // double yellow centre + white edge lines
           if (!(f & 8)) {
-            dashes(yellowRB, offsetLine(p.pts, 0.12), 0.11, 1e9, 1, lift + 0.012, grounded);
-            dashes(yellowRB, offsetLine(p.pts, -0.12), 0.11, 1e9, 1, lift + 0.012, grounded);
+            dashes(yellowQ, offsetLine(p.pts, 0.12), 0.11, 1e9, 1, lift + 0.012, grounded);
+            dashes(yellowQ, offsetLine(p.pts, -0.12), 0.11, 1e9, 1, lift + 0.012, grounded);
           } else {
-            dashes(whiteRB, p.pts, 0.12, 3, 6, lift + 0.012, grounded);
+            dashes(whiteQ, p.pts, 0.12, 3, 6, lift + 0.012, grounded);
           }
           if (hw > 4) {
-            dashes(whiteRB, offsetLine(p.pts, hw - 0.5), 0.12, 1e9, 1, lift + 0.012, grounded);
-            dashes(whiteRB, offsetLine(p.pts, -hw + 0.5), 0.12, 1e9, 1, lift + 0.012, grounded);
+            dashes(whiteQ, offsetLine(p.pts, hw - 0.5), 0.12, 1e9, 1, lift + 0.012, grounded);
+            dashes(whiteQ, offsetLine(p.pts, -hw + 0.5), 0.12, 1e9, 1, lift + 0.012, grounded);
           }
           if (hw > 6.5) {
             // lane dividers on wide avenues (Euclid, MLK)
-            dashes(whiteRB, offsetLine(p.pts, hw / 2), 0.12, 3, 9, lift + 0.012, grounded);
-            dashes(whiteRB, offsetLine(p.pts, -hw / 2), 0.12, 3, 9, lift + 0.012, grounded);
+            dashes(whiteQ, offsetLine(p.pts, hw / 2), 0.12, 3, 9, lift + 0.012, grounded);
+            dashes(whiteQ, offsetLine(p.pts, -hw / 2), 0.12, 3, 9, lift + 0.012, grounded);
           }
         } else if (p.kind === "road" && p.width >= 6.5) {
-          dashes(yellowRB, p.pts, 0.11, 3, 6, lift + 0.012, grounded);
+          dashes(yellowQ, p.pts, 0.11, 3, 6, lift + 0.012, grounded);
         }
+        clip = decals.clip = null;
         break;
       }
       case "footway": {
@@ -439,15 +511,17 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   for (const l of [...cobbleEdges(data), ...plazaBands(data)]) paversRB.add(l.pts, l.half, 0.049, l.offset);
   yield;
   const paving = createPaving([paversRB, asphaltRB, curbRB, plazaRB, concreteRB, brickRB, stepsRB, cycleRB, whiteRB, yellowRB].map((rb) => ({ pos: rb.pos, idx: rb.laid })));
+  group.userData.paving = paving;
   yield;
 
   const mats: THREE.Material[] = [];
   const geos: THREE.BufferGeometry[] = [];
-  const add = (rb: RibbonBuilder, mat: THREE.MeshStandardMaterial, layer: number, shadow = true) => {
+  const add = (rb: RibbonBuilder, mat: THREE.MeshStandardMaterial, layer: number, shadow = true, name = "") => {
     const g = rb.build();
     if (!g) return;
     groundLayer(mat, layer);
     const m = new THREE.Mesh(g, mat);
+    m.name = name;
     m.receiveShadow = shadow;
     m.renderOrder = layer;
     m.matrixAutoUpdate = false;
@@ -462,7 +536,8 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       sh.uniforms.uWet = ENV.wet;
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nuniform float uWet;\n" + NOISE_GLSL)
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.25, uWet);\n  diffuseColor.rgb *= 0.82 + 0.22 * facNoise(vSnowWP.xz * 0.11) + 0.14 * facNoise(vSnowWP.xz * 0.55 + 7.0);\n  diffuseColor.rgb *= mix(1.0, 0.7, uWet);");
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  diffuseColor.rgb *= 0.82 + 0.22 * facNoise(vSnowWP.xz * 0.11) + 0.14 * facNoise(vSnowWP.xz * 0.55 + 7.0);\n" + WET_ROUGH("vSnowWP"))
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + WET_EMIT("vSnowWP"));
     };
     return mat;
   };
@@ -473,6 +548,19 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   add(paversRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xa8a5a1, roughness: 0.9, map: tiles }), 0.5, "pavers")), 4);
   add(asphaltRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: asphalt }), 0.35, "asphalt")), 1);
   add(curbRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xc9c4ba, roughness: 0.9 }), 0.8, "curb"), 2);
+  {
+    const g = kerbs.build();
+    if (g) {
+      const mat = new THREE.MeshStandardMaterial({ color: 0xb4afa5, roughness: 0.9, side: THREE.DoubleSide });
+      const m = new THREE.Mesh(g, mat);
+      m.name = "kerb-faces";
+      m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      group.add(m);
+      mats.push(mat);
+      geos.push(g);
+    }
+  }
   yield;
   add(cycleRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xd0c6bd, roughness: 0.9, map: asphalt }), 0.5, "cycle")), 2);
   add(concreteRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: concrete }), 0.5, "concrete")), 3);
@@ -480,8 +568,8 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   add(brickRB, wetPatch(addSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, map: brick }), 0.5, "brick")), 3);
   add(stepsRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xb0aaa0, roughness: 0.9, map: concrete }), 0.6, "steps"), 4);
   yield;
-  add(yellowRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xd8a920, roughness: 0.6 }), 0.35, "yellow"), 5, true);
-  add(whiteRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.6 }), 0.35, "white"), 5, true);
+  add(yellowRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xd8a920, roughness: 0.6 }), 0.35, "yellow"), 5, true, "paint-yellow");
+  add(whiteRB, addSnow(new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.6 }), 0.35, "white"), 5, true, "paint-white");
   yield;
   const dg = decals.build();
   let symbolTex: THREE.Texture | null = null;
