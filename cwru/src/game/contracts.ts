@@ -407,6 +407,7 @@ export type NetEvent =
   // Activities. Every one is validated in net-wire.ts cleanEvent.
   | { t: "near"; text: string } // nearby chat: sent only to peers within NEAR_CHAT_M; receivers check the distance again
   | { t: "bell"; x: number; z: number } // bike bell, heard nearby
+  | { t: "car"; i: number; on: boolean; x: number; z: number; yaw: number } // drivable car i: sender got in (on) or left it at x, z, yaw
   | { t: "rack"; i: number; full: number } // bike rack / scooter dock i now has slot bitmask `full` (taken / docked)
   | { t: "dash"; ms: number; bike: boolean; mode?: DashMode } // finished the Spartan Dash: everyone shows a system line (bike kept for older clients)
   | { t: "tagInvite"; to: string; rid: string } // challenge `to` to a round of tag (rid: round id chosen by the inviter)
@@ -542,7 +543,7 @@ export interface Audio {
   setVolume(master: number): void;
   ui(kind: "click" | "hover" | "open" | "close" | "chat" | "join" | "leave" | "xp"): void;
   /** Continuous ride sound for the local player: e-scooter whine, skateboard wheel roll. Call every frame. */
-  ride?(veh: Vehicle, speed: number, grounded: boolean): void;
+  ride?(veh: Vehicle | "car", speed: number, grounded: boolean, load?: number): void;
   dispose(): void;
 }
 // export function createAudio(): Audio
@@ -593,6 +594,8 @@ export interface DashCheck {
 }
 
 export interface ActivityHud {
+  /** Driving a car (life-cars.ts): speed in m/s, + forward. */
+  car?: { speed: number } | null;
   bike: {
     riding: boolean;
     parkedNear: boolean;
