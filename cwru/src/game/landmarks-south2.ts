@@ -697,10 +697,11 @@ function prestis(k: Kit, b: Building) {
 // Mayfield Road shops: a glass shopfront, name board and awning along the street wall, brick shades that differ from
 // house to house, a bracketed cornice on the flat-roofed ones.
 const SHOP_TINTS = ["#ffffff", "#e6d2bd", "#d9b79f", "#f0e6d2", "#cdb6a6"], AWNINGS = ["#1f5a3a", "#7a1f2b", "#2b3a55", "#8a2f22"];
-function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean } = {}) {
+function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean; name?: string; bays?: boolean } = {}) {
   return (k: Kit, b: Building) => {
     const ring = positive(clean(b.poly)), h = [...b.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-    buildGeneric(k, { ...b, style: undefined, tint: opt.tint ?? SHOP_TINTS[h % SHOP_TINTS.length], trim: "#d6ccb8" }, opt.fk ?? "brick");
+    const tint = opt.tint ?? SHOP_TINTS[h % SHOP_TINTS.length], name = opt.name ?? b.name;
+    buildGeneric(k, { ...b, style: undefined, tint, trim: "#d6ccb8" }, opt.fk ?? "brick");
     const col = opt.awning ?? AWNINGS[(h >> 3) % AWNINGS.length], gr = groundRange(k.world, ring).lo;
     const E = edgesOf(ring).filter((e) => e.L > 4.5 && Math.abs(e.nz) > 0.85 && (e.nz > 0 ? e.a[1] > -530 && e.a[1] < -518 : e.a[1] < -500 && e.a[1] > -512));
     for (const e of E) {
@@ -713,7 +714,17 @@ function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: bo
         panel(k, e, x0, x1, lo - 0.3, lo + 0.65, "#4a3d34", 0.07);
       }
       e.F.box(k.g.plain.setCol("#2f2b28"), e.L / 2, lo + 2.95, -0.1, e.L - 0.4, 0.75, 0.2);
-      if (b.name) letters(k, e, e.L / 2, lo + 3.32, Math.min(e.L - 1, 0.42 * b.name.length + 0.6), 0.6, b.name.toUpperCase(), "#f3e6c0", "#2f2b28", 0.22);
+      if (name) letters(k, e, e.L / 2, lo + 3.32, Math.min(e.L - 1, 0.42 * name.length + 0.6), 0.6, name.toUpperCase(), "#f3e6c0", "#2f2b28", 0.22);
+      // wooden houses over the shops: a box bay window or two upstairs (Street View, Maxi's and its neighbours)
+      if (opt.bays && e.L > 4.5) {
+        const xs = e.L > 7.5 ? [e.L * 0.27, e.L * 0.73] : [e.L / 2], bw = Math.min(2.3, e.L / xs.length - 0.9), y0 = lo + 4.1, y1 = lo + 6.1;
+        for (const x of xs) {
+          e.F.box(k.g.plain.setCol(tint), x, y0, -0.3, bw, y1 - y0, 0.6);
+          e.F.box(k.g.plain.setCol("#3f4144"), x, y1, -0.34, bw + 0.2, 0.16, 0.72);
+          e.F.box(k.g.plain.setCol("#d6ccb8"), x, y0 - 0.14, -0.34, bw + 0.2, 0.14, 0.72);
+          windowQ(k, e.F, x - bw / 2 + 0.22, x + bw / 2 - 0.22, y0 + 0.45, y1 - 0.25, -0.62);
+        }
+      }
       // awning between the name board and the glass, striped
       const m = Math.max(2, Math.round((e.L - 1) / 0.8)), s = (e.L - 1) / m;
       for (let i = 0; i < m; i++) {
@@ -795,9 +806,9 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w531468207: holyRosary,
   w531468186: shop({ tint: "#e8d7c0", awning: "#7a1f2b" }), // Mama Santa's
   w531468184: shop({ tint: "#e6d2bd", awning: "#1f5a3a" }), // Guarino's
-  w531468201: shop({ fk: "house", tint: "#cfc8b4" }), // Maxi's
-  w531468202: shop({ fk: "house", tint: "#e4e0d6" }),
-  w531468203: shop({ fk: "house", tint: "#a9aea4" }),
+  w531468201: shop({ fk: "house", tint: "#cfc8b4", bays: true }), // Maxi's
+  w531468202: shop({ fk: "house", tint: "#e4e0d6", bays: true }),
+  w531468203: shop({ fk: "house", tint: "#a9aea4", bays: true }),
   w531468175: shop(),
   w531468176: shop(),
   w531468177: shop(),
@@ -807,7 +818,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w531468181: shop(),
   w531468185: shop(),
   w531468187: shop(),
-  w531468189: shop(),
+  w531468189: shop({ name: "" }), // The Mayfield (flats): Corbo's Bakery below, its sign from details
   w531468191: shop(),
   w531468194: shop(),
   w531468195: shop(),

@@ -7,7 +7,7 @@
 - Yards (town-yards.ts, from houseRow houses): walk to the sidewalk, hedge or picket / chain-link / iron fence along it, evergreen shrubs, a driveway to the garage behind with trash carts, chairs on whole porches. Greenery is limp-marked in the near plain material (bendMarked) and an addHedge brush.
 - Wooden utility poles with wires: a street joins `WOOD_STREETS` in details-lamps.ts (only where Street View shows them).
 - Overhead lines the map has no poles for (town-poles.ts, called once from buildings.ts after the buildings): Mayfield through Little Italy, 9 poles on the strip between kerb and north sidewalk, or just behind the sidewalk east of 900 where there is no strip. Lamp props of WOOD_STREETS never got there: build-campus puts them at width/2 + 1.2, on the sidewalk, and drops them.
-- Holy Rosary entrance (Street View 2024): stone landing at plinth height, iron rail on its front, a flight down each side along the wall, oak doors in the arches. The mapped door is kept (buildGeneric ) and raised to the landing.
+- Holy Rosary entrance (Street View 2024): stone landing at plinth height, iron rail on its front, a flight down each side along the wall, oak doors in the arches. The mapped door is kept (buildGeneric `door: { look: false, steps: false }`) and raised to the landing.
 - Street View pairs: sv.mjs at the game spot, then the same spot with building-shots.mjs; 59 spots, one per street.
 
 ## What failed
