@@ -490,7 +490,8 @@ export function house(b: Builder, name: string, brick: boolean) {
   const L = two ? zc0 - RL : zc0; // lounge depth
   const n0 = Math.max(1, Math.floor(b.W / 3.7)), w0 = b.W / n0, mid0 = Math.max(0, Math.min(n0 - 1, Math.floor(-x0 / w0)));
   b.base = 0.5;
-  b.shell("stripe", "#b9b2a8", "plaster", "#f1ead9", "ceiling", "#ffffff");
+  b.wallK = "block"; // residence halls: painted concrete block, corridor and rooms
+  b.shell("stripe", "#b9b2a8", "block", "#f1ead9", "ceiling", "#ffffff");
   b.doors(0, 0, 0);
   b.sign(name, "", "#ffffff", "#0a304e", x0 + (mid0 + 0.5) * w0, 2.72, L - 0.14, Math.min(5, w0 + 1), 1);
   if (brick) b.wallV("brick", "#9a5a44", x0, x1, 0, H, 0.02, 0), b.doors(0, 0.02, 0);

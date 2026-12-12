@@ -8,12 +8,15 @@ import { pointIn } from "./buildings-shape";
 import { panelUV } from "./interiors-tex";
 import { anyHall } from "./interiors/class";
 import { house } from "./interiors/life";
+import { garage, home, shop } from "./interiors/places";
+import { monitor, vending } from "./interiors/props";
+import { osmUse } from "./interiors/uses";
 import { planFor } from "./interiors/plans";
 import type { Glaze } from "./glass-openings";
 
 export const POCKET_Y = 420; // under the net wire's y cap (500) so remote players inside sync too
 
-import { Builder, FACE_YAW, type Interior, type OutDoor, rnd, hashStr, student, type Theme } from "./interiors/kit";
+import { Builder, FACE_YAW, type Interior, type OutDoor, rnd, hashStr, student, type Theme, TONES } from "./interiors/kit";
 export { boxTop, hashStr } from "./interiors/kit";
 export type { Interior, LBox, NpcSpec, OutDoor, RoomExit, Station, StationKind, Theme } from "./interiors/kit";
 
@@ -29,8 +32,17 @@ const SPEC: Record<Theme, Spec> = {
   maker: { H: 5.5, maxW: 36, maxD: 28, minW: 16, minD: 14 },
   gym: { H: 9, maxW: 40, maxD: 30, minW: 26, minD: 20 },
   dorm: { H: 3.6, maxW: 24, maxD: 22, minW: 12, minD: 11 },
+  office: { H: 3.6, maxW: 36, maxD: 30, minW: 12, minD: 11 },
+  clinic: { H: 3.4, maxW: 36, maxD: 30, minW: 12, minD: 11 },
+  music: { H: 4.6, maxW: 36, maxD: 30, minW: 12, minD: 11 },
+  shop: { H: 3.5, maxW: 18, maxD: 20, minW: 7, minD: 8 },
+  home: { H: 2.75, maxW: 12, maxD: 13, minW: 7.5, minD: 8.5 },
+  garage: { H: 3, maxW: 24, maxD: 22, minW: 6, minD: 6.5 },
   academic: { H: 4.2, maxW: 42, maxD: 34, minW: 12, minD: 11 },
 };
+
+/** Footprint area, m². */
+const areaOf = (b: Building) => Math.abs(b.poly.reduce((s, p, i) => { const q = b.poly[(i + 1) % b.poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
 
 export function themeFor(b: Building): Theme {
   const n = (b.name ?? "").toLowerCase();
@@ -59,6 +71,21 @@ export function themeFor(b: Building): Theme {
     case "veale":
       return "gym";
   }
+  // what the building is really used for: the name first, then OSM (uses.ts), then size
+  const use = planFor(b) ? "" : osmUse(b.id), area = areaOf(b), own = !!planFor(b);
+  const greek = /\b(alpha|beta|gamma|delta|epsilon|zeta|theta|iota|kappa|lambda|sigma|phi|chi|psi|omega|tau|upsilon|fiji)\b/i.test(n);
+  if (!own) {
+    if (/denison hall|institute of music|music settlement/.test(n)) return "music";
+    if (greek || /lofts|apartments|residence|hotel|inn\b|lodge|transplant house|ronald mcdonald|glidden|courtyard|tudor arms|assisted living|manor\b/.test(n)) return "dorm";
+    if (/fitness|dance center/.test(n)) return "gym";
+    if (/galler|sculpture center|artists archive/.test(n)) return "gallery";
+    if (/water plant|service building|service center|medical center company/.test(n)) return "garage";
+    if (/health services|\bems\b|dialysis|hearing and speech|emergency|cancer|\bmedical\b|hospital|clinic/.test(n)) return "clinic";
+    if (/\bden\b|coffee house|wash|barberia|smoke shop|market|bakery|orchid|ristorante|restaurant|trattoria|pizza|nida|michaelangelo|mama santa|albatros|club togo|uptown|bank/.test(n)) return "shop";
+    if (/public safety|police|\[u\]tech|alumni center|offices?\b|incorporated|bellflower house|welcome center|visitor information|information center|research center|foundation|clubhouse|college club|community center|literary|arts-inspired|cemetery/.test(n)) return "office";
+    const byUse: Record<string, Theme> = { m: "music", g: "garage", c: "clinic", s: "shop", o: "office" };
+    if (byUse[use]) return byUse[use];
+  }
   if (/library/.test(n)) return "library";
   if (/chapel|church/.test(n) || b.kind === "church") return "chapel";
   if (/auditorium|lecture|theater|theatre/.test(n)) return "lecture";
@@ -67,7 +94,10 @@ export function themeFor(b: Building): Theme {
   if (/gym|athletic|recreation|fieldhouse|natatorium/.test(n)) return "gym";
   if (/museum|gallery|institute of art/.test(n)) return "gallery";
   if (/student center|university center/.test(n)) return "student";
-  if (b.kind === "dorm" || b.kind === "house" || /house|residence|village|dorm/.test(n)) return "dorm";
+  if (b.kind === "dorm" || /house|residence|village|dorm/.test(n)) return "dorm";
+  if (use === "a") return area < 300 ? "home" : "dorm";
+  if (b.kind === "house") return "home";
+  if (!b.name && !own) return area < 60 ? "garage" : area < 300 ? "home" : "office";
   return "academic";
 }
 
@@ -550,21 +580,40 @@ function gym(b: Builder, name: string) {
 }
 
 /** Generic academic building: lobby, then a corridor with classrooms, labs, offices and a lounge. */
-function academic(b: Builder, name: string) {
+type Mode = "academic" | "office" | "clinic" | "music";
+const MODE: Record<Mode, { sign: string; kinds: string[]; lines: string[]; who: string }> = {
+  academic: { sign: "Classrooms · Labs", kinds: ["classroom", "lab", "lounge", "office", "classroom", "lab"], who: "", lines: ["Do you know where room 201 is?", "This building has the best vending machine.", "My lab is down the hall."] },
+  office: { sign: "Offices · Meeting rooms", kinds: ["office", "meeting", "office", "office", "lounge"], who: "Staff", lines: ["Are you here for the ten o'clock?", "The printer is jammed again.", "Sign in at the front desk, please."] },
+  clinic: { sign: "Exam rooms", kinds: ["exam", "exam", "office", "exam", "lounge"], who: "Nurse", lines: ["Have a seat, they'll call your name.", "Fill in both sides of the form.", "Masks are by the door."] },
+  music: { sign: "Rehearsal hall · Practice rooms", kinds: ["rehearsal", "practice", "practice", "office", "practice"], who: "", lines: ["Practice rooms are first come, first served.", "Wind ensemble is in the big hall at four.", "Someone left a trombone in room 3 again."] },
+};
+
+function academic(b: Builder, name: string, mode: Mode = "academic") {
   const { x0, x1, d } = b;
+  const M = MODE[mode];
   const lob = Math.min(6.5, d * 0.45);
-  b.wain = { k: "wood", col: "#7a5c40", h: 1.05 };
-  b.shell("tile", "#cfc6b8", "plaster", "#e9e2d4");
-  b.rectH("carpet", "#7a6a5a", x0, lob, x1, d, 0.004);
+  const clinic = mode === "clinic";
+  b.wain = clinic ? null : { k: "wood", col: mode === "office" ? "#5d5f63" : "#7a5c40", h: 1.05 };
+  if (mode !== "office") b.wallK = "block"; // teaching and clinic corridors: painted block; offices are drywall
+  b.shell("tile", clinic ? "#dcdcd4" : "#cfc6b8", b.wallK, clinic ? "#eef0ee" : mode === "office" ? "#e6e4df" : "#e9e2d4");
+  if (!clinic) b.rectH("carpet", mode === "office" ? "#4e555e" : "#7a6a5a", x0, lob, x1, d, 0.004);
   b.lightGrid(4, 4.5, 0.45);
-  b.entrance(name, "Case Western Reserve University", "#ffffff", "#0a304e", lob * 0.55);
+  b.entrance(name, mode === "academic" ? "Case Western Reserve University" : "", "#ffffff", clinic ? "#1d5f7a" : "#0a304e", lob * 0.55);
   b.panel(14, Math.max(x0 + 2, -5), 1.1, 0, 2, 1.5, 0, "#555");
   b.plant(x0 + 1, 1, 1);
   b.plant(x1 - 1, 1, 1);
   b.bins(x0 + 2.4, 0.4, 0, 0);
-  b.sofa(x1 - 2.5, lob / 2 + 0.6, 3, 3, "#2b4a8b");
+  if (mode === "academic" || mode === "music") b.sofa(x1 - 2.5, lob / 2 + 0.6, 3, 3, "#2b4a8b");
+  else {
+    // a front desk and a row of waiting chairs
+    b.box("wood", clinic ? "#e8e6e0" : "#6b5440", x1 - 2.2, 0, lob / 2, 0.7, 1.08, 2.6);
+    b.m("marble", "#f2f0ec").box(x1 - 2.25, 1.08, lob / 2, 0.85, 0.04, 2.7);
+    b.panel(3, lob / 2, 1.35, x1 - 1.6, 0.5, 0.32, 3, "#18191b");
+    b.npc(x1 - 1.3, lob / 2, 3, M.who, false, 0, M.lines);
+    if (lob > 5.5) for (let i = 0; i < 4; i++) if (-2 - i * 0.62 > x0 + 0.8) b.chair(-2 - i * 0.62, lob - 0.75, 1, clinic ? "#3f7f8a" : "#2f3a4a");
+  }
   b.windows(1, lob, x0, 2, 1, 2, 1.6, 3);
-  b.npc(x1 - 2.5 - 0.6, lob / 2 + 0.2, 3, student(b), true, 0, ["Do you know where room 201 is?", "This building has the best vending machine.", "My lab is down the hall."]);
+  if (mode === "academic" || mode === "music") b.npc(x1 - 2.5 - 0.6, lob / 2 + 0.2, 3, student(b), true, 0, M.lines);
   if (d - lob < 5) return;
   // corridor down the middle (or along one side when narrow)
   const narrow = b.W < 13;
@@ -577,7 +626,7 @@ function academic(b: Builder, name: string) {
   b.partX(lob, x0, x1, [[(ca + cb) / 2, cb - ca]]);
   // lobby face of that partition: wayfinding sign, a TV with a bench, a notice board
   const fz = lob - 0.12;
-  b.sign("Classrooms · Labs", "", "#ffffff", "#0a304e", (ca + cb) / 2, 2.6, fz, Math.min(3.2, cb - ca + 0.6), 1);
+  b.sign(M.sign, "", "#ffffff", clinic ? "#1d5f7a" : "#0a304e", (ca + cb) / 2, 2.6, fz, Math.min(3.2, cb - ca + 0.6), 1);
   if (x1 - cb > 3) {
     const mR = (cb + x1) / 2;
     b.panel(3, mR, 1.35, fz, 1.8, 1.05, 1, "#222");
@@ -586,7 +635,7 @@ function academic(b: Builder, name: string) {
   if (ca - x0 > 3) b.panel(14, (x0 + ca) / 2, 1.1, fz, 2, 1.4, 1, "#555");
   // big generic buildings get a lecture room at the back
   let back = d;
-  if (b.W >= 24 && d - lob >= 22) {
+  if (mode === "academic" && b.W >= 24 && d - lob >= 22) {
     back = d - 11;
     b.partX(back, x0, x1, [[(ca + cb) / 2, 2]]);
     b.sign("Lecture Hall", "", "#ffffff", "#0a304e", (ca + cb) / 2, 2.6, back - 0.12, 2.6, 1);
@@ -599,7 +648,7 @@ function academic(b: Builder, name: string) {
     }
     b.rectV("panel", "#ffffff", (ca + cb) / 2 + (x1 > -x0 ? 3.9 : -3.9), 1.0, back + 0.13, 4.6, 2.6, 0, panelUV(2)); // beside the way in
   }
-  const kinds = ["classroom", "lab", "lounge", "office", "classroom", "lab"];
+  const kinds = M.kinds;
   let ki = Math.floor(b.r() * 3);
   let num = 101 + Math.floor(b.r() * 3) * 100;
   for (const [ra, rb] of rooms) {
@@ -655,12 +704,64 @@ function academic(b: Builder, name: string) {
         b.table(mx, mz, 1.4, 0.8, 0.4, "#5a3d28", "wood");
         b.plant(side < 0 ? ra + 0.8 : rb - 0.8, z0 + 1, 1);
         b.rectH("fabric", ["#5f7f6b", "#b4675c", "#3f4a5c"][Math.floor(rc() * 3)], mx - 1.6, mz - 1.3, mx + 1.6, z1 - 0.6, 0.012);
-        b.box("metal", "#1f2a44", (side < 0 ? ra : rb) - side * 0.45, 0, mz, 0.8, 1.8, 0.9); // vending machine
-        b.m("light", "#cfe8ff").box((side < 0 ? ra : rb) - side * 0.86, 0.5, mz - 0.1, 0.02, 1.15, 0.55);
+        vending(b, (side < 0 ? ra : rb) - side * 0.43, mz, side < 0 ? 2 : 3, ["#1f2a44", "#7a1f24", "#202224"][Math.floor(rc() * 3)]);
         for (const zz of [z0 + 2.6, z1 - 2.2]) if (zz > z0 + 1.6 && zz < z1 - 1.6) b.art([6, 11, 4, 12][Math.floor(rc() * 4)], zz, 1.3, inX, 0.6, 0.85, inDir);
+      } else if (kind === "meeting") {
+        // a long table, a screen at the end, a whiteboard on the side
+        const L = Math.min(dd - 2, 4.2);
+        b.table(mx, mz, Math.min(1.2, w - 2), L, 0.75, "#6e5038", "wood");
+        for (let t = -L / 2 + 0.45; t < L / 2 - 0.3; t += 0.75) for (const s of [-1, 1]) b.chair(mx + s * (Math.min(1.2, w - 2) / 2 + 0.35), mz + t, s < 0 ? 2 : 3, "#2f3236");
+        b.panel(3, mx, 1.2, z1 - 0.1, Math.min(2, w - 1), 1.15, 1, "#111");
+        b.panel(0, mz, 0.95, side < 0 ? ra : rb, Math.min(2.4, dd - 1.5), 1.2, side < 0 ? 2 : 3, "#9aa");
+      } else if (kind === "exam") {
+        // padded table with its paper roll, a sink counter, a stool, a chair for whoever came along
+        b.rectH("tile", "#e2e4e0", ra, z0 + 0.05, rb, z1 - 0.05, 0.007);
+        const far = side < 0 ? ra : rb;
+        b.box("furn", "#cfd2d4", far - side * 0.9, 0, mz + 0.4, 0.7, 0.55, 1.8);
+        b.m("fabric", "#3c6f86").box(far - side * 0.9, 0.55, mz + 0.4, 0.68, 0.12, 1.78);
+        b.m("plaster", "#f6f6f2").box(far - side * 0.9, 0.675, mz + 0.4, 0.5, 0.01, 1.78);
+        b.box("furn", "#d8d2c4", mx, 0, z1 - 0.85, Math.min(2.4, w - 1), 0.9, 0.6);
+        b.m("marble", "#f0eee8").box(mx, 0.9, z1 - 0.85, Math.min(2.5, w - 0.9), 0.04, 0.66);
+        b.cyl("metal", "#b8bdc2", mx + 0.3, 0.9, z1 - 0.8, 0.18, 0.05, 0.16, 12, false);
+        b.m("furn", "#d8d2c4").box(mx, 1.5, z1 - 0.72, Math.min(2.4, w - 1), 0.7, 0.35);
+        b.cyl("metal", "#4a4e54", mx - 0.6, 0, mz - 0.6, 0.22, 0.55, 0.2, 10);
+        b.chair(wallX + side * 0.6, z1 - 1.8, side < 0 ? 3 : 2, "#3f7f8a");
+        b.art(6, mz - 1.2, 1.3, far - side * 0.1, 0.7, 0.95, side < 0 ? 2 : 3);
+        b.lights.push({ x: mx, z: mz, y: b.H - 0.2, r: 3.2, k: 0.1 });
+      } else if (kind === "rehearsal" || kind === "practice") {
+        // fabric panels on the walls; a piano; chairs and stands that face the far wall
+        const far = side < 0 ? ra : rb;
+        b.rectH("wood", "#b98a5a", ra, z0 + 0.05, rb, z1 - 0.05, 0.007);
+        for (const zz of [z0 + 1.8, z1 - 1.8]) b.rectV("fabric", ["#5a3a3a", "#3a4a5a", "#4a4a3a"][Math.floor(rc() * 3)], zz, 1.0, far - side * 0.1, 1.2, 1.8, side < 0 ? 2 : 3);
+        const piano = (px: number, pz: number, face: 2 | 3) => {
+          b.box("furn", "#141414", px, 0, pz, 0.62, 1.3, 1.5);
+          b.m("plaster", "#f4f2ea").box(px + (face === 2 ? 0.36 : -0.36), 0.72, pz, 0.12, 0.03, 1.3);
+          b.m("furn", "#141414").box(px + (face === 2 ? 0.36 : -0.36), 0.0, pz, 0.12, 0.72, 0.08);
+          b.box("furn", "#1c1c1c", px + (face === 2 ? 0.95 : -0.95), 0, pz, 0.38, 0.5, 0.8);
+        };
+        const stand = (sx: number, sz: number) => {
+          b.cyl("metal", "#1c1d1f", sx, 0, sz, 0.012, 1.05, 0.012, 5, false);
+          b.m("metal", "#1c1d1f").box(sx, 1.05, sz, 0.36, 0.26, 0.36, 0, false);
+        };
+        if (kind === "practice") {
+          piano(far - side * 0.35, mz, side < 0 ? 2 : 3);
+          stand(mx, mz + 1);
+          b.chair(mx, mz + 1.6, 1, "#2a2a2a");
+        } else {
+          piano(far - side * 0.35, z1 - 1.4, side < 0 ? 2 : 3);
+          b.box("wood", "#5a3e2a", far - side * 1.4, 0, mz, 0.9, 0.2, 0.9);
+          stand(far - side * 1.4, mz);
+          for (let r = 0; r < 3; r++) for (let t = -1; t <= 1; t += 0.5) {
+            const rr = 2.2 + r * 1.2, a = t * 0.7, cx = far - side * 1.4 - side * Math.cos(a) * rr, cz = mz + Math.sin(a) * rr;
+            if (Math.abs(cx - wallX) < 0.7 || cz < z0 + 0.6 || cz > z1 - 0.6) continue;
+            b.chair(cx, cz, side < 0 ? 3 : 2, "#232427");
+            stand(cx + side * 0.55, cz);
+          }
+        }
       } else {
         b.table(mx, mz, 1.6, 0.8, 0.75, "#8a6040", "wood");
         b.seat(mx, mz + 0.8, 1, 0, "#202020", "fabric");
+        monitor(b, mx - 0.25, 0.75, mz - 0.12, 0, 0.52, 13);
         b.shelfZ(side < 0 ? ra + 0.35 : rb - 0.35, mz, Math.min(3, dd), 2, side < 0 ? 2 : 3);
         // diplomas by the door, a filing cabinet, a desk lamp
         for (const o of [-0.35, 0.35]) b.panel(4 + Math.floor(rc() * 8), mx + o, 1.45, z0 + 0.1, 0.45, 0.36, 0, "#3a2f26");
@@ -685,7 +786,9 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
   const H = plan?.H ?? SPEC[theme].H;
   const B = new Builder(rect.x0, rect.x1, rect.d, H, hashStr(b.id));
   if (glaze) B.glaze(glaze, outDoors); // the building's own windows, where they are outside (glass-openings.ts)
-  const name = b.name ?? (theme === "dorm" ? "Residence Hall" : theme === "library" ? "Library" : "Campus Building");
+  // lamp colour: warm where people live, eat and listen, cool tubes where they work and get treated
+  B.tone = TONES[({ dorm: "warm", home: "warm", dining: "warm", shop: "warm", student: "warm", chapel: "warm", concert: "warm", library: "neutral", gallery: "neutral", lecture: "neutral", music: "neutral" } as Partial<Record<Theme, "warm" | "neutral">>)[theme] ?? "cool"];
+  const name = b.name ?? ({ dorm: "Residence Hall", library: "Library", home: "A house", garage: "Garage", shop: "Shop", office: "Offices", clinic: "Clinic" } as Partial<Record<Theme, string>>)[theme] ?? "Campus Building";
   if (plan) {
     B.trueColor = true;
     plan.build(B, name, b);
@@ -701,6 +804,12 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     case "maker": maker(B, name, b.landmark === "sears" || /think|sears/i.test(name)); break;
     case "gym": gym(B, name); break;
     case "dorm": house(B, name, b.kind === "brick" || b.kind === "dorm"); break;
+    case "office": academic(B, name, "office"); break;
+    case "clinic": academic(B, name, "clinic"); break;
+    case "music": academic(B, name, "music"); break;
+    case "shop": shop(B, name); break;
+    case "home": home(B, name); break;
+    case "garage": garage(B, name, b.kind !== "house" && (/plant|service|company/i.test(name) || areaOf(b) > 200)); break;
     default:
       // room enough for a corridor with real classrooms either side: usually that, dressed by the building
       if (rect.x0 <= -9 && rect.x1 >= 9 && rect.d >= 19 && hashStr(b.id) % 4) {
@@ -714,6 +823,7 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
   const SUB: Record<Theme, string> = {
     library: "Library", student: "Student center", concert: "Concert hall", gallery: "Gallery", lecture: "Lecture hall", chapel: "Chapel",
     dining: "Dining hall", maker: "Makerspace", gym: "Gym", dorm: "Residence hall", academic: "Inside",
+    office: "Offices", clinic: "Clinic", music: "Music building", shop: "Shop", home: "House", garage: "Garage",
   };
   return {
     group,

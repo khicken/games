@@ -26,15 +26,31 @@ export function drawStripe(g: G, s: number, r: R) {
   }
 }
 
+// terrazzo: marble chips in a cement matrix, zinc divider strips on a 1.5 m grid, and duller worn patches
 export function drawTerrazzo(g: G, s: number, r: R) {
   g.fillStyle = "#e6e2da";
   g.fillRect(0, 0, s, s);
-  const cs = ["#cfc9be", "#f6f3ee", "#b9b2a6", "#a8a39b", "#d8d0c2"];
+  const cs = ["#cfc9be", "#f6f3ee", "#b9b2a6", "#a8a39b", "#d8d0c2", "#8f8a82"];
   for (let i = 0; i < 5200; i++) {
     g.fillStyle = cs[(r() * cs.length) | 0];
     const w = 1 + r() * 4;
     g.fillRect(r() * s, r() * s, w, w * (0.6 + r() * 0.7));
   }
+  // polish is uneven: soft light and dull blotches that tile
+  for (let i = 0; i < 14; i++) {
+    const x = r() * s, y = r() * s, q = s * (0.1 + r() * 0.25);
+    for (const ox of [-s, 0, s])
+      for (const oy of [-s, 0, s]) {
+        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, q);
+        gr.addColorStop(0, i % 3 ? "rgba(90,84,74,0.07)" : "rgba(255,255,255,0.09)");
+        gr.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = gr;
+        g.fillRect(x + ox - q, y + oy - q, q * 2, q * 2);
+      }
+  }
+  g.fillStyle = "#9c9890";
+  g.fillRect(0, 0, s, 1.5);
+  g.fillRect(0, 0, 1.5, s);
 }
 
 export function drawConcrete(g: G, s: number, r: R) {
@@ -311,8 +327,29 @@ export function drawArt(g: G, s: number, r: R) {
     g.fillRect(0, 0, w, w);
     g.fillStyle = "#b5814c";
     g.fillRect(w * 0.06, w * 0.04, w * 0.88, w * 0.96);
-    g.strokeStyle = "rgba(80,45,15,0.25)";
-    for (let k = 0; k < 30; k++) { const x = w * (0.07 + r() * 0.86); g.beginPath(); g.moveTo(x, w * 0.05); g.lineTo(x + (r() - 0.5) * 10, w); g.stroke(); }
+    // rotary-cut oak veneer: fine wavy grain, a few cathedral arches, darker streaks
+    for (let k = 0; k < 70; k++) {
+      const x = w * (0.07 + r() * 0.86), a = 1 + r() * 2.5;
+      g.strokeStyle = `rgba(${80 + ((r() * 40) | 0)},45,15,${0.12 + 0.2 * r()})`;
+      g.lineWidth = 0.5 + r() * 1.2;
+      g.beginPath();
+      g.moveTo(x, w * 0.04);
+      for (let y = w * 0.04; y <= w; y += 6) g.lineTo(x + Math.sin(y * 0.03 + k) * a, y);
+      g.stroke();
+    }
+    for (let k = 0; k < 3; k++) {
+      const cx = w * (0.25 + r() * 0.5), top = w * (0.2 + r() * 0.5);
+      g.strokeStyle = "rgba(90,50,18,0.3)";
+      g.lineWidth = 1;
+      for (let q = 0; q < 5; q++) {
+        const ww = 6 + q * 5;
+        g.beginPath();
+        g.moveTo(cx - ww, w);
+        g.quadraticCurveTo(cx - ww, top + q * 9, cx, top + q * 9 - 6);
+        g.quadraticCurveTo(cx + ww, top + q * 9, cx + ww, w);
+        g.stroke();
+      }
+    }
     g.fillStyle = "#33404c";
     g.fillRect(w * 0.66, w * 0.12, w * 0.18, w * 0.4);
     g.fillStyle = "#9fb9c8";
