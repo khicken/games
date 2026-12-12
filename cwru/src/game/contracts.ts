@@ -216,6 +216,8 @@ export interface Render {
   // Hours 0..24 local Cleveland time. Drives sun position, sky color, fog, lamp/window glow.
   setTime(hours: number): void;
   setWeather(w: Weather): void;
+  /** What lies on the ground from earlier weather (live data): snow cover and wetness 0..1, kept under any weather. */
+  setGroundCover(snow: number, wet: number): void;
   readonly night: number; // 0 day .. 1 full night, for buildings/lamps
   update(dt: number, focus: THREE.Vector3): void; // shadow camera follows focus (texel snapped), snow particles
   render(): void;

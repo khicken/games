@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { groundLayer } from "./ground-layers";
 import type { CampusData, XZ } from "./contracts";
 import type { WalkSurface } from "./data/walks";
-import { addSnow, ENV, NOISE_GLSL } from "./render-env";
+import { addSnow, ENV, NOISE_GLSL, WET_EMIT, WET_ROUGH } from "./render-env";
 import { createDrape, type Drape } from "./world-drape";
 import { asphaltTexture, brickPathTexture, pathTexture, plazaTexture } from "./textures";
 import type { Terrain } from "./world-geom";
@@ -462,7 +462,8 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       sh.uniforms.uWet = ENV.wet;
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nuniform float uWet;\n" + NOISE_GLSL)
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.25, uWet);\n  diffuseColor.rgb *= 0.82 + 0.22 * facNoise(vSnowWP.xz * 0.11) + 0.14 * facNoise(vSnowWP.xz * 0.55 + 7.0);\n  diffuseColor.rgb *= mix(1.0, 0.7, uWet);");
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  diffuseColor.rgb *= 0.82 + 0.22 * facNoise(vSnowWP.xz * 0.11) + 0.14 * facNoise(vSnowWP.xz * 0.55 + 7.0);\n" + WET_ROUGH("vSnowWP"))
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + WET_EMIT("vSnowWP"));
     };
     return mat;
   };
