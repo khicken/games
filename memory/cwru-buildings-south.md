@@ -8,6 +8,8 @@
 - Wooden utility poles with wires: a street joins `WOOD_STREETS` in details-lamps.ts (only where Street View shows them).
 - Overhead lines the map has no poles for (town-poles.ts, called once from buildings.ts after the buildings): Mayfield through Little Italy, 9 poles on the strip between kerb and north sidewalk, or just behind the sidewalk east of 900 where there is no strip. Lamp props of WOOD_STREETS never got there: build-campus puts them at width/2 + 1.2, on the sidewalk, and drops them.
 - Holy Rosary entrance (Street View 2024): stone landing at plinth height, iron rail on its front, a flight down each side along the wall, oak doors in the arches. The mapped door is kept (buildGeneric `door: { look: false, steps: false }`) and raised to the landing.
+- Little Italy shops (landmarks-south2.ts `shop`): `bays` puts box bay windows on the wooden houses over the shops (Maxi's, La Barberia and next door, Street View May 2026); `name: ""` drops the OSM name board where details already hangs the real shop sign (The Mayfield flats over Corbo's Bakery). La Collina has shop windows on Mayfield.
+- Detached garages (landmarks-south3.ts `garage`: unnamed kind garage under 95 m2 and 5.5 m): siding or brick under a low gable (flat with a thin eave where the map says flat), a panelled overhead door on the side with pavement nearest in front. They were little parking decks (facade "garage").
 - Street View pairs: sv.mjs at the game spot, then the same spot with building-shots.mjs; 59 spots, one per street.
 
 ## What failed
