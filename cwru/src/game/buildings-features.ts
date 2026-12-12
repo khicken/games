@@ -8,6 +8,7 @@ import { Frame, type Geo } from "./buildings-geo";
 import { band, cap, rev, walls, type Kit } from "./buildings-kit";
 import { offset, pointIn, polyColliders, positive, type OBB } from "./buildings-shape";
 import { thinkboxSkin } from "./thinkbox-skin";
+import { thinkboxStair } from "./thinkbox-stair";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 import { nearestOnPath, signAt } from "./landmarks-kit";
 
@@ -573,12 +574,12 @@ function timberCanopy(c: Ctx, d: DoorSpot) {
 // parapet to little finials. World positions are the surveyed footprint's.
 function thinkbox(c: Ctx, F: Frame): number {
   const { k, lo, top } = c;
-  const shell = (pts: XZ[], mat: "glass" | "seam", col: string, off: number, y1: number) => {
+  const shell = (pts: XZ[], mat: "seam", col: string, off: number, y1: number) => {
     const ring = offset(positive(pts), off);
-    walls(k.g[mat].setCol(col, mat === "glass" ? 1.9 : 1), ring, lo - 0.4, y1, lo, mat === "glass" ? facadeTex("glass") : null, 0);
+    walls(k.g[mat].setCol(col), ring, lo - 0.4, y1, lo, null, 0);
     cap(k.g.roofFlat.setCol("#cfcbc2"), ring, undefined, y1);
   };
-  shell([[202.8, 359.5], [197.6, 357.1], [196.1, 360.5], [194, 363.4], [199.6, 366.9]], "glass", "#8fd0d8", 0.2, top + 1.1);
+  thinkboxStair(k, lo, top, top + 1.1, c.b.levels || 7); // the glass stair tower, with its stair
   shell([[213.8, 361.7], [204.2, 357.1], [200.9, 364], [210.5, 368.6]], "seam", "#9aa0a4", 0.2, top + 1.3);
   shell([[215.4, 363], [211, 360.8], [207.4, 367.9], [211.8, 370.2]], "seam", "#b9bec1", 0.2, lo + 29.4);
   // bridge: glass box between white trusses, second floor to second floor

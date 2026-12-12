@@ -15,9 +15,13 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   wall wins over the window there.
 - Every room on an outer wall has a window (dorm doubles at Village House 2, Taft and Smith back rows, Denison
   classrooms were dark). The room is a box, the building is not: where the building's glass stands off the wall
-  (set-back wing, notch, a house deeper than the box) glazeFor fills the wall with the building's own window size at
-  its spacing; a wall just inside the footprint with the outer wall within 9 m and panes facing that way is outer.
-- `node scripts/window-audit.mjs` (no server, about 3 min): PASS. 1335 rooms, 3879 room walls on a facade, 22610
+  (set-back wing, notch, a house deeper than the box) glazeFor fills the wall; a wall just inside the footprint with
+  the outer wall within 9 m and panes facing that way is outer.
+- Fills copy that side's real windows (`columns()`, glass-openings.ts): the panes facing the wall (within 0.1 of the
+  best match, else the side with most panes) projected onto it give columns with their own width, sill and head;
+  each is moved whole storeys (median sill step) to sit on the room's floor, real columns first, then the gaps at
+  the lower-quartile spacing. Doors and shopfront glass are not templates unless a side has nothing else.
+- `node scripts/window-audit.mjs` (no server, about 3 min): PASS. 1335 rooms, 4631 room walls on a facade, 23999
   windows shared with the outside, 0 rooms with a window outside and wall inside or the opposite, 0 panes covered,
   0 dark rooms ("dark": a room 3 m or wider, cut by full-height partitions, on a wall within 8 m of the outside
   of a building with panes facing that way, with no window, glass door or stained glass; its own geometry test, not
@@ -34,6 +38,10 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   slate-blue: the "night sky in the panes" glow and moonlight in rooms were too strong). Day unchanged.
 - Glass and printed walls have a polygon offset (one depth step back): a trim, band or door frame drawn in their
   plane wins instead of flickering. The audit counts 237 such panes (CMNH, Botanical Garden, Fribley, ...).
+- think[box]'s glass stair tower (`thinkbox-stair.ts`): clear `quadGlass` on its three outer sides, mullions,
+  a transom per floor, and a switchback stair behind (two flights a storey, landings, steel rails). Landing soffits
+  and the back wall are warm `k.g.dark`, so the tower glows at night with the stair in silhouette. The generic walls
+  skip those edges (`walls(..., skip)`, `towerEdge`). No new draw calls (230 at the tower, 57 fps).
 - Draw calls and fps unchanged (60 fps, 190 to 260 draw calls in the survey shots).
 
 ## What failed
@@ -48,6 +56,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   that is tens of metres. Measure the pane's own centre along the wall normal.
 - Two openings a hair too apart to merge (0.02 m overlap) drew a window over a view (Delta Gamma): they now each stop
   short of the shared mullion.
+- First fills from "nearest pane" lit 829 rooms wrong: Tippit's rooms sit 35 to 55 degrees off the building, so the
+  only pane facing them was door glass; sills 2.7 m up went below the floor until whole windows moved by storeys;
+  ribbon windows wider than 3.2 m have to be cut into bays or the spacing breaks.
 - Noyes commons had a guessed wood house door (transom over curtain glass). doors.ts: a landmark part (id + letters)
   with a known door of its building within 2.5 m of its walls gets no guessed door (also UH part r1544595h).
 
@@ -67,8 +78,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   `view` and front-door `panel` materials show it by direction. Retaken about every 12 minutes of game clock.
 
 ## Faults left (window-audit)
-- 1457 room walls stand past the footprint (porches, pavilions): they keep the plan's own windows, unchecked.
-- think[box]'s glass stair tower reads as flat dark tint, no stairs behind it.
+- 709 room walls stand past the footprint (porches, pavilions): they keep the plan's own windows, unchecked.
+- Fills are plain framed panes: arched heads and a facade's frame colour are not in the window list.
+- think[box]'s stair is seen from outside only: inside the building, rooms may overlap the tower.
 - Unlit rooms look near black by day (as real windows do); a dark arched window is one of those, not a fault.
 
 ## Real glass (what photos show; confidence)
