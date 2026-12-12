@@ -179,6 +179,9 @@ export interface World {
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number, soft?: boolean): number;
   // Greenery round a body: 0 none .. 1 low boughs and twigs, 2 a hedge. Slows walkers and riders. Optional for mocks.
   brushAt?(x: number, y: number, z: number): number;
+  // Swimmable / wadeable water under (x, z) for feet at y: fills out.level (surface) and out.bed (the bottom under it).
+  // False on dry land, frozen water, or water far below y (a bridge). Optional for mocks (player-swim.ts).
+  swimAt?(x: number, z: number, y: number, out: { level: number; bed: number }): boolean;
   zoneAt(x: number, z: number): Zone | null; // nearest zone whose radius contains the point
   zone(id: string): Zone | undefined;
   update(dt: number, focus: THREE.Vector3): void; // e.g. water animation, LOD
@@ -213,6 +216,8 @@ export interface Render {
   // Hours 0..24 local Cleveland time. Drives sun position, sky color, fog, lamp/window glow.
   setTime(hours: number): void;
   setWeather(w: Weather): void;
+  /** What lies on the ground from earlier weather (live data): snow cover and wetness 0..1, kept under any weather. */
+  setGroundCover(snow: number, wet: number): void;
   readonly night: number; // 0 day .. 1 full night, for buildings/lamps
   update(dt: number, focus: THREE.Vector3): void; // shadow camera follows focus (texel snapped), snow particles
   render(): void;
@@ -313,6 +318,8 @@ export type AnimState =
   | "scoot" // on an e-scooter: standing, both hands on the T-bar, left foot forward on the deck
   | "skate" // on a skateboard: side stance (regular, left foot forward), knees bent, arms out for balance
   | "push" // on a skateboard: front foot on the board, back foot kicks the ground
+  | "swim" // in deep water: front crawl at the surface (speed = stroke rate), breaststroke when slow
+  | "tread" // in deep water, not moving: treading water, head up
   | EmoteId;
 
 /** What a player rides. "none" = on foot. */
@@ -526,6 +533,7 @@ export type GameEvent =
   | { t: "place"; name: string; fact: string; n: number; of: number } // found a campus tour stop, the n-th of `of`
   | { t: "say"; who: string; text: string; x: number; y: number; z: number } // NPC speech bubble
   | { t: "shake"; amount: number }
+  | { t: "splash"; x: number; z: number; k: number } // into the water (k 0..1 how hard) or a swim stroke (k small)
   // Activities
   | { t: "bike"; kind: "summon" | "mount" | "dismount" | "bell" | "brake" | "crash"; x: number; z: number; far?: boolean; veh?: Vehicle }
   // Racks, scooters and skateboards: take / dock at a rack, board down / picked up, ollie pop, landing clack, kerb bump
