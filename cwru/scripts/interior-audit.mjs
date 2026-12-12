@@ -113,7 +113,7 @@ export function auditRoom(bid) {
   for (const [x, z, y, f] of falls) once("fall", x, z, y, `drops ${(y - f).toFixed(1)} m`);
   // ---- stairs
   for (const c of boxes) {
-    if (!c.ramp || c.y1 - c.y0 < 0.8) continue;
+    if (!c.ramp || c.y1 - c.y0 < 0.8 || wet((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)) continue; // a pool's sloped bottom is no stair
     const ax = c.ramp.axis === "x", upHi = c.ramp.b > c.ramp.a, mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2;
     const end = (hi, o) => (ax ? [hi ? c.x1 + o : c.x0 - o, mz] : [mx, hi ? c.z1 + o : c.z0 - o]);
     const [tx, tz] = end(upHi, 0.6), [lx, lz] = end(!upHi, 0.6), yt = Math.max(c.ramp.a, c.ramp.b);
