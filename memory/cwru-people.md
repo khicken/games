@@ -1,6 +1,6 @@
 # CWRU Simulator: swimming, start point, club fair, people, E to interact, jab
 
-Updated 2026-12-11. Code: `cwru/src/game/{player-swim,world-water,club-list,club-fair,club-props,interact,people-lines,person-card,life-dialogue,life-npcs,life-quests,life}.ts`, `interiors/pool.ts`, wiring in `game.ts`. Test: `scripts/swim-test.mjs` (22 checks, 2 players).
+Updated 2026-12-11. Code: `cwru/src/game/{player-swim,world-water,club-list,club-fair,club-props,interact,people-lines,person-card,life-dialogue,life-npcs,life-quests,life}.ts`, `interiors/pool.ts`, wiring in `game.ts`. Test: `scripts/swim-test.mjs` (25 checks, 2 players).
 
 ## What works
 - **Swimming = one depth test:** `world.swimAt(x,z,y,out)` gives water level and the real bed (`groundAt`, not the clamped `heightAt`). Wade below 1.2 m (speed x0.45 at 1 m), swim past it, stand when under 1.05 m. swim-test: wade 0.90 m/s, swim 1.05, Shift 2.10, floats at level - 1.05 m.
@@ -9,6 +9,7 @@ Updated 2026-12-11. Code: `cwru/src/game/{player-swim,world-water,club-list,club
 - **Hint bar in the water:** HudState.swim; swimming shows Shift Crawl (until used) and Space Climb out only while `player.swim.canClimb()`; wading hides Run and Jump.
 - **Breaststroke angle:** measure hips->head bone in the page (skeleton.bones[0], [3]); HX -1.27 gives 21-28 deg. A screenshot from behind a turning swimmer looked upright and fooled me once.
 - **Bike into deep water:** the ride substep stops at 0.45 m depth, throws you off forward into the water, the bike lies at the edge (swim-test: bike 0.25 m wet, 1 m back).
+- **Car into deep water:** life-cars already stops wheels at water; when that stop is over 3 m/s forward and 2.5 m past the bumper is over 0.45 m deep, the driver gets out and `player.throwIn` sends them on into it (swim-test: car dry at the bank, driver wading 0.43 m).
 - **Remote swimmers:** anim "swim"/"tread" appended to ANIMS is all the sync needed; wet look is local per avatar (swapped material for 30 s), so remotes get it too.
 - **Indoor pool:** an interior registers `b.water` rects; interiors.ts answers `swimAt` for them. Veale has Donnell Pool in a 30 m hall behind the fieldhouse.
 - **A crowd for one draw call:** pose a real avatar, bake its skinned vertices into one mesh, and show the live avatar only within 8 m (its baked twin's indices fold to one point). 24 booths and 40 students are four meshes; views of the fair are 229 to 344 draws.

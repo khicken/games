@@ -39,7 +39,7 @@ const W = (p, f, arg) => p.page.evaluate(f, arg);
 const state = (p) =>
   W(p, () => {
     const P = window.__cwru.player;
-    return { ...P.state, riding: P.riding, swim: P.swim.on, wade: P.swim.wade, level: P.swim.level };
+    return { ...P.state, riding: P.riding, seated: !!P.seated, swim: P.swim.on, wade: P.swim.wade, level: P.swim.level };
   });
 const front = async (p) => {
   await p.page.bringToFront();
@@ -205,6 +205,46 @@ const bike = await W(A, () => {
 check("riding into deep water drops you into it", !!offAt && !s.riding && (s.swim || s.wade > 0.3), `${offAt ? fmt(offAt) : "-"} -> ${fmt(s)}`);
 check("the bike stays at the edge", !!bike && bike.wet < 0.5 && bike.d > 1, JSON.stringify(bike));
 await shot(A, "6-bike-left-at-edge");
+
+// ---------------- 6b. Drive a car into the lagoon ----------------
+const ci = await W(A, () => {
+  const { cars, player } = window.__cwru;
+  const p = player.state;
+  return cars.list.map((c) => ({ i: c.i, d: Math.hypot(c.x - p.x, c.z - p.z), free: !c.driver })).filter((c) => c.free).sort((a, b) => a.d - b.d)[0]?.i ?? -1;
+});
+const cs = await W(A, (i) => { const c = window.__cwru.cars.list[i]; return { x: c.x, z: c.z, yaw: c.yaw }; }, ci);
+await W(A, ([x, z, yaw]) => {
+  const s = Math.sin(yaw), co = Math.cos(yaw), lx = -1.5; // the driver's door (left)
+  window.__cwru.player.teleport(x + lx * co, z - lx * s, yaw - Math.PI / 2);
+  window.__cwru.cam.snap(yaw + 0.7, 0.3);
+}, [cs.x, cs.z, cs.yaw]);
+await sleep(900);
+await A.page.keyboard.press("e");
+await sleep(800);
+const inCar = await W(A, () => window.__cwru.cars.driving);
+check("got in a car", inCar);
+await W(A, ([i, yaw]) => {
+  const c = window.__cwru.cars.list[i];
+  c.x = -306;
+  c.z = -258;
+  c.yaw = yaw;
+  window.__cwru.cam.snap(yaw, 0.3);
+}, [ci, E]);
+await sleep(800);
+let carOut = null;
+await hold(A, ["w"], 12000, (st) => {
+  if (!carOut && !st.seated) carOut = st;
+  return !!carOut && (st.swim || st.wade > 0.3);
+}).catch(() => {});
+await sleep(1800);
+s = await state(A);
+const carNow = await W(A, (i) => {
+  const c = window.__cwru.cars.list[i], w = { level: NaN, bed: NaN }, world = window.__cwru.world;
+  return { x: c.x, z: c.z, driver: c.driver, driving: window.__cwru.cars.driving, wet: world.swimAt(c.x, c.z, c.y, w) ? w.level - world.heightAt(c.x, c.z) : 0 };
+}, ci);
+check("driving into deep water drops you into it", !carNow.driving && (s.swim || s.wade > 0.3), `${fmt(s)} car ${JSON.stringify(carNow)}`);
+check("the car stays at the edge", !carNow.driver && carNow.wet < 0.3, JSON.stringify(carNow));
+await shot(A, "6b-car-left-at-edge");
 
 // ---------------- 7. Fountain: wading only ----------------
 const fo = await W(A, () => window.__cwru.world.data.props.find((p) => p.kind === "fountain" && Math.hypot(p.x - 129.1, p.z + 391.4) < 1));
