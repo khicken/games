@@ -17,7 +17,7 @@ import { createPaving, type Paving } from "./world-paving";
 import { cobbleEdges, plazaBands } from "./world-pavers";
 import { heightAlong } from "./world-struct";
 import { inJunctionFill, JUNCTION_FILLS } from "./world-junctions";
-import { clipQuad, DecalBuilder, decalMaterial, type LinePaint, paintClip, paintSection, parkingStalls, parseSection, stopBars } from "./world-markings";
+import { clipQuad, DecalBuilder, decalMaterial, HATCHED, type LinePaint, paintClip, paintSection, parkingStalls, parseSection, stopBars } from "./world-markings";
 
 /** Anything a ribbon can be draped on: the terrain, or a bridge deck's height along its path. */
 type Ground = Pick<Terrain, "at">;
@@ -448,7 +448,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   const whiteQ = { quad: (a: XZ, b: XZ, c: XZ, d: XZ, l: number) => paint.white(a, b, c, d, l) }, yellowQ = { quad: (a: XZ, b: XZ, c: XZ, d: XZ, l: number) => paint.yellow(a, b, c, d, l) };
   const cutCurb = curbCutter(data, flags);
   const ext = carryOn(data.paths);
-  const sections = data.paths.map((p, i) => (lanes?.[i] && (p.kind === "major" || p.kind === "road") ? parseSection(lanes[i]!, p.width / 2) : null));
+  const sections = data.paths.map((p, i) => (lanes?.[i] && (p.kind === "major" || p.kind === "road") ? parseSection(HATCHED.test(p.name || "") ? lanes[i]!.replace(/(^| )y( |$)/, "$1h$2") : lanes[i]!, p.width / 2) : null));
 
   for (let i = 0; i < data.paths.length; i++) {
     const p = data.paths[i];

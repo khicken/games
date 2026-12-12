@@ -264,7 +264,7 @@ export function decalMaterial(): THREE.MeshStandardMaterial {
 // Cross-section
 
 interface Tok {
-  t: string; // f r y c b p
+  t: string; // f r y c b p h
   turn: string;
   bus: boolean;
   sharrow: boolean;
@@ -273,13 +273,18 @@ interface Tok {
   w?: number; // a strip of its own width (the room left over beside capped lanes)
 }
 
-const TOK_W: Record<string, number> = { p: 2.4, b: 1.6, c: 3.3, y: 0 };
+const TOK_W: Record<string, number> = { p: 2.4, b: 1.6, c: 3.3, y: 0, h: 1.0 };
+
+/** Streets whose centre is a painted median, yellow hatched between two yellow lines, not a double yellow line ("h"
+ * for "y" in the lane plan; OSM has no tag for it). Ford Drive: the fall 2026 aerial shows it from Euclid's side
+ * (25,-727) to Mayfield (185,-576), stopping at the crosswalks. */
+export const HATCHED = /^Ford Drive$/;
 
 /** Parses a cross-section spec against the drawn half-width (lane widths scale so the paint fills the carriageway). */
 export function parseSection(spec: string, hw: number): Tok[] | null {
   if (!spec || spec === "|") return null;
   const raw = spec.split(" ").map((s) => {
-    const m = s.match(/^([frybcp])(?::([a-z]+))?(B)?(S)?$/);
+    const m = s.match(/^([frybcph])(?::([a-z]+))?(B)?(S)?$/);
     return m ? { t: m[1], turn: m[2] || "", bus: !!m[3], sharrow: !!m[4], x0: 0, x1: 0 } : null;
   });
   if (raw.some((r) => !r)) return null;
@@ -296,7 +301,7 @@ export function parseSection(spec: string, hw: number): Tok[] | null {
   // line, the lane count gives the lanes). Lanes stay 3.5 m; the rest is a strip behind a solid line at the kerb, on
   // both sides of a two-way street, on the right of a one-way carriageway.
   if (nl && lw > 3.6) {
-    const extra = (lw - 3.5) * nl, oneway = !toks.some((k) => k.t === "r" || k.t === "y" || k.t === "c");
+    const extra = (lw - 3.5) * nl, oneway = !toks.some((k) => k.t === "r" || k.t === "y" || k.t === "c" || k.t === "h");
     const strip = (at: number, w: number) => {
       const end = toks[at < 0 ? 0 : toks.length - 1];
       if (end.t === "p") end.w = (end.w ?? TOK_W.p) + w;
@@ -327,11 +332,11 @@ export function paintSection(toks: Tok[], pts: XZ[], lift: number, paint: LinePa
   if (len < 4) return;
   const ln = lift + 0.012, dl = lift + 0.016;
   const W = paint.white.bind(paint), Y = paint.yellow.bind(paint);
-  const oneway = !toks.some((k) => k.t === "r" || k.t === "y" || k.t === "c");
+  const oneway = !toks.some((k) => k.t === "r" || k.t === "y" || k.t === "c" || k.t === "h");
   // lines at each boundary between neighbouring strips
   for (let i = 0; i + 1 < toks.length; i++) {
     const a = toks[i], b = toks[i + 1], x = a.x1;
-    if (a.t === "y" || b.t === "y" || a.t === "c" || b.t === "c") continue; // centre lines: drawn per token below
+    if (a.t === "y" || b.t === "y" || a.t === "c" || b.t === "c" || a.t === "h" || b.t === "h") continue; // centre lines: drawn per token below
     if (isLane(a) && isLane(b)) {
       if (a.t !== b.t) {
         // opposing lanes with no centre token: double yellow
@@ -347,6 +352,14 @@ export function paintSection(toks: Tok[], pts: XZ[], lift: number, paint: LinePa
     if (k.t === "y") {
       stripe(Y, offsetLine(pts, k.x0 - 0.12), 0.1, 0, 0, ln);
       stripe(Y, offsetLine(pts, k.x0 + 0.12), 0.1, 0, 0, ln);
+    } else if (k.t === "h") {
+      // painted median: a solid yellow line each side, 60 cm yellow blocks across it every 6 m (aerial)
+      stripe(Y, offsetLine(pts, k.x0 + 0.06), 0.1, 0, 0, ln);
+      stripe(Y, offsetLine(pts, k.x1 - 0.06), 0.1, 0, 0, ln);
+      for (let s = 2; s + 0.6 < len - 2; s += 6) {
+        const A = L.at(s, k.x0 + 0.12), B = L.at(s + 0.6, k.x0 + 0.12), C = L.at(s + 0.6, k.x1 - 0.12), D = L.at(s, k.x1 - 0.12);
+        Y([A.x, A.z], [B.x, B.z], [C.x, C.z], [D.x, D.z], ln);
+      }
     } else if (k.t === "c") {
       // two-way left turn lane: solid outside, broken inside, on both edges
       stripe(Y, offsetLine(pts, k.x0 + 0.1), 0.1, 0, 0, ln);
