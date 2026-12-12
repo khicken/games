@@ -192,8 +192,8 @@ export function win(k: Kit, F: Frame, x: number, y: number, w: number, h: number
   } else {
     // glass as a fan so the head follows the arch
     const g = k.g.window.setCol(o.tint ?? "#ffffff");
-    const c = cellN++ * 7, i = c % 4, j = ((c / 4) | 0) % 4;
-    const U = (px: number) => i / 4 + 0.01 + ((px - x0) / w) * 0.23, V = (py: number) => j / 4 + 0.01 + ((py - y) / (h + ah)) * 0.23;
+    const n = cellN >> 4, c = cellN++ * 7, i = c % 4, j = ((c / 4) | 0) % 4, du = n % 8, dv = (n >> 3) % 8; // whole-number offsets: a room per window (as windowQ)
+    const U = (px: number) => du + i / 4 + 0.01 + ((px - x0) / w) * 0.23, V = (py: number) => dv + j / 4 + 0.01 + ((py - y) / (h + ah)) * 0.23;
     const pts = archPts(x, top, w, ah, o.arch, 8);
     const ring: [number, number][] = [[x1, y], ...pts.slice().reverse(), [x0, y]];
     const cx = x, cy = y + h * 0.5;
