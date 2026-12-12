@@ -683,6 +683,25 @@ function swim(p: Pose, c: PoseCtx) {
   crawlStroke(SWIM_TMP, c);
   for (let i = 0; i < POSE_N; i++) p[i] += (SWIM_TMP[i] - p[i]) * w;
 }
+/** Diving off a board: arms swing up overhead, body straight, legs together, tipping head first over the flight. */
+function dive(p: Pose, c: PoseCtx) {
+  rest(p, c);
+  p[C.GROUND] = 0;
+  const k = smooth(c.t / 0.85);
+  p[C.HY] = 0.02;
+  p[C.HX] = -0.35 - 2.45 * k; // -1.5 is face down level (crawlStroke), past it head first
+  p[C.NX] = 0.1 - 0.25 * k;
+  p[C.LSX] = p[C.RSX] = 2.3 + 0.84 * smooth(c.t / 0.3);
+  p[C.LSA] = p[C.RSA] = 0.12;
+  p[C.LE] = p[C.RE] = 0.05;
+  p[C.LW] = p[C.RW] = 0.1;
+  p[C.LTX] = p[C.RTX] = 0.15 * (1 - k);
+  p[C.LK] = p[C.RK] = 0.1 * (1 - k);
+  p[C.LF] = p[C.RF] = -0.85;
+  p[C.LFG] = p[C.RFG] = 0.05;
+  p[C.EYE] = 0.6;
+  p[C.MOUTH] = 0.2;
+}
 /** Treading water: upright, shoulders at the waterline, hands sculling, eggbeater legs. */
 function tread(p: Pose, c: PoseCtx) {
   rest(p, c);
@@ -1230,6 +1249,9 @@ export function computePose(anim: AnimState, p: Pose, c: PoseCtx) {
     case "tread":
       tread(p, c);
       break;
+    case "dive":
+      dive(p, c);
+      break;
     case "wave":
       wave(p, c);
       break;
@@ -1264,7 +1286,7 @@ export function animGroup(a: AnimState): string {
 export function fadeTime(from: AnimState, to: AnimState): number {
   if (to === "jab") return 0.06;
   if (to === "hit" || to === "throw") return 0.08;
-  if (to === "jump") return 0.1;
+  if (to === "jump" || to === "dive") return 0.1;
   if (from === "knocked") return 0.45;
   if (to === "knocked") return 0.1;
   if (to === "crawl" || from === "crawl") return 0.3;
