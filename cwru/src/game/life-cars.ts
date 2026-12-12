@@ -403,6 +403,47 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
   };
   world.setMovers?.(movers);
 
+  // Building footprints, for the body's corners: the scanline colliders of buildings-shape.ts (0.6 m strips) sit up to
+  // 0.3 m inside a slanted wall, enough for a bumper to end up in a drawn wall (car-test caught it at a garage).
+  const FP = 32, fpCells = new Map<number, number[]>(), fpBox: number[] = [];
+  const blds = world.data.buildings.filter((b) => !b.minHeight && b.poly.length >= 3);
+  blds.forEach((b, i) => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of b.poly) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
+    fpBox.push(x0, z0, x1, z1);
+    for (let ix = Math.floor(x0 / FP); ix <= Math.floor(x1 / FP); ix++)
+      for (let iz = Math.floor(z0 / FP); iz <= Math.floor(z1 / FP); iz++) {
+        const k = (ix + 4096) * 8192 + iz + 4096;
+        const l = fpCells.get(k);
+        if (l) l.push(i);
+        else fpCells.set(k, [i]);
+      }
+  });
+  const inRing = (x: number, z: number, p: readonly (readonly number[])[]) => {
+    let a = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) a = !a;
+    return a;
+  };
+  const inBuilding = (x: number, z: number) => {
+    const l = fpCells.get((Math.floor(x / FP) + 4096) * 8192 + Math.floor(z / FP) + 4096);
+    if (l)
+      for (const i of l) {
+        if (x < fpBox[i * 4] || z < fpBox[i * 4 + 1] || x > fpBox[i * 4 + 2] || z > fpBox[i * 4 + 3]) continue;
+        const b = blds[i];
+        if (inRing(x, z, b.poly) && !b.holes?.some((h) => inRing(x, z, h))) return true;
+      }
+    return false;
+  };
+  // any corner of the body (or the middle of the nose and tail) inside a footprint
+  const bodyIn = (c: Car, x: number, z: number, yaw: number) => {
+    const S = SPECS[c.body], s = Math.sin(yaw), co = Math.cos(yaw), hw = S.W / 2 + 0.05, hl = S.L / 2 + 0.05; // 5 cm to spare
+    for (let k = 0; k < 6; k++) {
+      const lx = k < 4 ? (k & 1 ? hw : -hw) : 0, lz = k < 4 ? (k & 2 ? hl : -hl) : k === 4 ? hl : -hl;
+      if (inBuilding(x + lx * co + lz * s, z - lx * s + lz * co)) return true;
+    }
+    return false;
+  };
+
   // ---- driving ----
   let mine: (typeof list)[number] | null = null;
   let exitWanted = false, hornCd = 0, bumpCd = 0, tipped = false;
@@ -519,7 +560,7 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
     const rate = (Math.abs(want) < Math.abs(c.steer) ? 3.2 : 2.2) * dt;
     c.steer += Math.max(-rate, Math.min(rate, want - c.steer));
     // move
-    const yaw = c.yaw + (c.v * Math.tan(c.steer) / S.wb) * dt;
+    let yaw = c.yaw + (c.v * Math.tan(c.steer) / S.wb) * dt;
     let x = c.x - Math.sin(yaw) * c.v * dt, z = c.z - Math.cos(yaw) * c.v * dt;
     // the ground: no stairs, water or ledges; kerbs bump
     const nh = [0, 0, 0, 0];
@@ -562,6 +603,19 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
         const vn = (-Math.sin(yaw) * c.v * px + -Math.cos(yaw) * c.v * pz) / push;
         if (vn < -0.3) c.v = hard > 4 ? -c.v * 0.25 : c.v * 0.3;
       }
+      if (hard > 2.5 && bumpCd <= 0) {
+        bumpCd = 0.5;
+        events.push({ t: "bike", kind: "crash", x, z, veh: "skate" }, { t: "shake", amount: Math.min(0.8, hard / 12) });
+      }
+      wheelsAt(c, x, z, yaw, nh);
+    }
+    // the drawn wall, not only its collider: a corner may not enter a footprint (unless the car was already in one)
+    if (!blocked && (x !== c.x || z !== c.z || yaw !== c.yaw) && bodyIn(c, x, z, yaw) && !bodyIn(c, c.x, c.z, c.yaw)) {
+      const hard = Math.abs(c.v);
+      x = c.x;
+      z = c.z;
+      yaw = c.yaw;
+      c.v = hard > 4 ? -c.v * 0.25 : 0;
       if (hard > 2.5 && bumpCd <= 0) {
         bumpCd = 0.5;
         events.push({ t: "bike", kind: "crash", x, z, veh: "skate" }, { t: "shake", amount: Math.min(0.8, hard / 12) });
