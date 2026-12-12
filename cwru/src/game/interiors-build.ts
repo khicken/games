@@ -560,6 +560,7 @@ function academic(b: Builder, name: string) {
   b.panel(14, Math.max(x0 + 2, -5), 1.1, 0, 2, 1.5, 0, "#555");
   b.plant(x0 + 1, 1, 1);
   b.plant(x1 - 1, 1, 1);
+  b.bins(x0 + 2.4, 0.4, 0, 0);
   b.sofa(x1 - 2.5, lob / 2 + 0.6, 3, 3, "#2b4a8b");
   b.windows(1, lob, x0, 2, 1, 2, 1.6, 3);
   b.npc(x1 - 2.5 - 0.6, lob / 2 + 0.2, 3, student(b), true, 0, ["Do you know where room 201 is?", "This building has the best vending machine.", "My lab is down the hall."]);
@@ -643,6 +644,7 @@ function academic(b: Builder, name: string) {
       }
     }
     b.partZ(wallX, lob, back, doors);
+    b.dressWall(lob, back, wallX - side * 0.1, side < 0 ? 2 : 3, doors);
   }
   if (back === d) b.corridorEnd((ca + cb) / 2, d, 1, cb - ca);
   for (const [x, dir] of [[ca, 2], [cb, 3]] as const) if (x === (dir === 2 ? x0 : x1)) b.late.push(() => { if (!b.doorNear((lob + back) / 2, x, dir, (back - lob) / 2)) b.windows(lob + 1, back - 1, x, dir, 1, 1.9, 1.4, 4.5); });

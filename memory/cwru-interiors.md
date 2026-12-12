@@ -7,6 +7,7 @@
 - **Fix the builder, not the building.** `woodDoor` and `lift` add a card reader and a "Locked" note by themselves. `corridorEnd()` puts a window and a bench where a corridor stops, unless a real door is there. `classHall` at 22 m or deeper ends in a commons across the back.
 - **Draw last what a side door may need** (`Builder.late`): side doors are placed after the plan, so a window drawn early can land on one.
 - A floor only meant to be looked at (a stage box, a flower bed) gets `offLimits()`, so the list stays at zero.
+- **Small realism from one decal atlas** (`decal` material, 4x4 cells in tex-more.ts, +1 draw call a room): a soft shadow under every collider box, a dark strip where walls meet the floor, diffusers, grilles, sprinklers and smoke detectors on drop ceilings, extinguisher cabinets, pull stations, flyers, switches beside doors (`dressWall`), daylight pools under windows. Desks get cups, papers, laptops from a second random stream (`rc`), so dressing never moves furniture.
 
 ## What failed
 
@@ -15,6 +16,8 @@
 - Counting furniture as corridor walls, or calling 4.4 m a corridor: whole small rooms were listed. Only walls 2.4 m high count, 3.6 m apart at most.
 - A 1.6 m wide "room" beside a corridor (buildings whose door is near one end): its doorway opened on nothing. Under 4 m, the corridor takes the space.
 - Single-sided signs 6 cm apart show their backs from below; they need a solid board between.
+- A contact shadow that fades from the centre of its cell was invisible: the dark middle sat under the object. The cell now has a flat middle and a 30 % rim. To tell a texture fault from a render fault, swap in a 64 px canvas of rgba(0,0,0,0.6) first.
+- Ceiling decals put at a light grid height, and shadows of boxes on wall tops, floated in mid-air in Tink, Hovorka, Allen, Strosacker and Adelbert. The audit's "seen from behind" check found them; ceiling decals now go only under a drawn ceiling face.
 
 Written December 2026. "Photo" means seen in a photo or panorama, "written" means a page says so, "guess" means
 nobody checked. Coming in through the main door, **right is -x and left is +x** in the code.

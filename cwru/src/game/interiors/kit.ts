@@ -67,7 +67,7 @@ export interface Interior {
 export type Dir = 0 | 1 | 2 | 3; // a vertical panel faces +z, -z, +x, -x
 export const FACE_YAW: Record<Dir, number> = { 0: Math.PI, 1: 0, 2: -Math.PI / 2, 3: Math.PI / 2 }; // sitter facing that way
 interface Light { x: number; z: number; y: number; r: number; k: number }
-const RAW = new Set<IMat>(["light", "window", "view", "glass"]);
+const RAW = new Set<IMat>(["light", "window", "view", "glass", "decal"]);
 
 // mean colour (linear) of the tinted textures
 const TEX_MEAN: Partial<Record<IMat, [number, number, number]>> = {
@@ -127,7 +127,13 @@ export class Builder {
   constructor(public x0: number, public x1: number, public d: number, public H: number, seed: number) {
     for (const k of IMATS) this.g[k] = new RoomGeo();
     this.r = rnd(seed);
+    this.rc = rnd(seed ^ 0x5bd1e995);
   }
+  /** A second random stream for clutter and wall dressing, so dressing a room never moves its furniture. */
+  rc: () => number;
+  /** Ceiling faces drawn so far, and ceiling decals waiting for one (placed in finish, so none float under a high atrium). */
+  private ceils: [number, number, number, number, number][] = [];
+  private pend: [number, number, number, number, number, number, number][] = [];
   get W() {
     return this.x1 - this.x0;
   }
@@ -197,6 +203,7 @@ export class Builder {
   /** Horizontal rectangle at height y, facing up (or down), subdivided. */
   rectH(k: IMat, col: string, x0: number, z0: number, x1: number, z1: number, y: number, up = true, cell = 1.5) {
     const g = this.m(k, col);
+    if (!up) this.ceils.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y]);
     const nx = Math.max(1, Math.ceil((x1 - x0) / cell)), nz = Math.max(1, Math.ceil((z1 - z0) / cell));
     for (let i = 0; i < nx; i++)
       for (let j = 0; j < nz; j++) {
@@ -217,6 +224,93 @@ export class Builder {
   lightGrid(sp: number, r: number, k: number, z0 = 0, z1 = this.d, x0 = this.x0, x1 = this.x1, y = this.H) {
     const nx = Math.max(1, Math.round((x1 - x0) / sp)), nz = Math.max(1, Math.round((z1 - z0) / sp));
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) this.light(x0 + ((i + 0.5) * (x1 - x0)) / nx, z0 + ((j + 0.5) * (z1 - z0)) / nz, r, k, true, y);
+    this.ceilingKit(x0, z0, x1, z1, y, (x1 - x0) / nx, (z1 - z0) / nz);
+  }
+  /** What a drop ceiling has besides lights: air diffusers and return grilles between them, smoke detectors, sprinkler heads, the odd stain. */
+  ceilingKit(x0: number, z0: number, x1: number, z1: number, y = this.H, sx = 4, sz = 4) {
+    const r = this.rc, cy = y - 0.012, h = this.pend;
+    for (let x = x0 + sx; x < x1 - 0.5; x += sx)
+      for (let z = z0 + sz / 2; z < z1; z += sz) {
+        const cell = r() < 0.7 ? 2 : 3;
+        h.push([cell, x - 0.3, z - 0.3, x + 0.3, z + 0.3, cy, 0]);
+      }
+    for (let x = x0 + 1.5; x < x1 - 0.5; x += 3)
+      for (let z = z0 + 1.5; z < z1 - 0.5; z += 3) {
+        h.push([13, x - 0.06, z - 0.06, x + 0.06, z + 0.06, cy, 0]);
+        if (r() < 0.04) h.push([12, x - 0.5 + 0.6, z - 0.4, x + 0.5 + 0.6, z + 0.6, cy, Math.floor(r() * 4)]);
+      }
+    for (let x = x0 + sx * 0.75; x < x1; x += sx * 2.5) h.push([10, x - 0.09, (z0 + z1) / 2 - 0.09, x + 0.09, (z0 + z1) / 2 + 0.09, cy, 0]);
+  }
+  /** Hang the waiting ceiling decals that sit wholly under a ceiling face at their height and clear of any wall box. */
+  private hangCeiling() {
+    for (const [cell, a, b, c, e, y, rot] of this.pend) {
+      const under = this.ceils.some(([x0, z0, x1, z1, cy]) => Math.abs(cy - 0.012 - y) < 0.03 && a >= x0 - 0.01 && c <= x1 + 0.01 && b >= z0 - 0.01 && e <= z1 + 0.01);
+      const inWall = this.boxes.some((o) => o.y0 < y && o.y1 > y - 0.05 && o.x0 < c && o.x1 > a && o.z0 < e && o.z1 > b);
+      if (under && !inWall) this.decalH(cell, a, b, c, e, y, rot, true);
+    }
+    this.pend = [];
+  }
+  /** A decal from the decal atlas on a wall plane (same convention as rectV), a hair off the wall. */
+  decalV(cell: number, a: number, y: number, c: number, w: number, h: number, dir: Dir) {
+    const s = dir === 0 || dir === 2 ? 1 : -1;
+    this.rectV("decal", "#ffffff", a, y, c + s * 0.008, w, h, dir, panelUV(cell));
+  }
+  /** A decal lying on a floor (or under a ceiling); rot turns which edge the cell's bottom (v = 0) is on: 0 low z, 1 high x, 2 high z, 3 low x. */
+  decalH(cell: number, x0: number, z0: number, x1: number, z1: number, y: number, rot = 0, down = false) {
+    const t = panelUV(cell);
+    const uv: [number, number][] = [[t[0], t[1]], [t[0], t[3]], [t[2], t[3]], [t[2], t[1]]];
+    const q = [0, 1, 2, 3].flatMap((i) => uv[(i + rot) % 4]);
+    const g = this.m("decal", "#ffffff");
+    const P: V3[] = [[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]];
+    if (down) g.quad(P[0], P[3], P[2], P[1], [q[0], q[1], q[6], q[7], q[4], q[5], q[2], q[3]]);
+    else g.quad(P[0], P[1], P[2], P[3], q);
+  }
+  /** Shadow where a wall face meets the floor: a dark strip on the floor and a little up the wall. dir is the way the face looks. */
+  aoFoot(a0: number, a1: number, c: number, dir: Dir, y = 0) {
+    if (a1 - a0 < 0.2) return;
+    const s = dir === 0 || dir === 2 ? 1 : -1, W = 0.42;
+    if (dir < 2) this.decalH(1, a0, Math.min(c, c + s * W), a1, Math.max(c, c + s * W), y + 0.015, dir === 0 ? 0 : 2);
+    else this.decalH(1, Math.min(c, c + s * W), a0, Math.max(c, c + s * W), a1, y + 0.015, dir === 2 ? 3 : 1);
+    this.decalV(1, (a0 + a1) / 2, y, c, a1 - a0, 0.3, dir);
+  }
+  /** Corridor wall between a0 and a1: flyers, a fire extinguisher cabinet, a pull station, switches by the doors, scuffs. */
+  dressWall(a0: number, a1: number, c: number, dir: Dir, gaps: [number, number][] = [], y = 0) {
+    const r = this.rc, v = dir < 2, s = dir === 0 || dir === 2 ? 1 : -1;
+    const busy = (a: number, w: number) =>
+      gaps.some(([g, gw]) => Math.abs(a - g) < gw / 2 + w / 2 + 0.35) ||
+      this.marks.some((m) => m.k !== "off" && Math.abs((v ? m.z : m.x) - c) < 0.3 && Math.abs((v ? m.x : m.z) - a) < m.w / 2 + w / 2 + 0.2 && m.y < y + 2.4) ||
+      this.boxes.some((o) => !o.ramp && o.y1 > y + 0.75 && o.y0 < y + 2 && (v ? o.x1 > a - w / 2 && o.x0 < a + w / 2 && Math.min(Math.abs(o.z0 - c), Math.abs(o.z1 - c)) < 0.7 && (o.z1 - o.z0) < 3 : o.z1 > a - w / 2 && o.z0 < a + w / 2 && Math.min(Math.abs(o.x0 - c), Math.abs(o.x1 - c)) < 0.7 && (o.x1 - o.x0) < 3));
+    let ext = a0 + 2 + r() * 3, pull = a0 + 0.9;
+    for (let a = a0 + 1 + r() * 1.5; a < a1 - 0.8; a += 2.6 + r() * 2.4) {
+      if (Math.abs(a - ext) < 1.6 && !busy(a, 0.55)) {
+        this.decalV(6, a, y + 0.85, c, 0.55, 0.85, dir);
+        if (v) this.m("metal", "#d9dadb").box(a, y + 0.82, c + s * 0.02, 0.62, 0.9, 0.04);
+        else this.m("metal", "#d9dadb").box(c + s * 0.02, y + 0.82, a, 0.04, 0.9, 0.62);
+        ext = a + 14;
+        continue;
+      }
+      const w = 0.8 + r() * 0.5;
+      if (r() < 0.62 && !busy(a, w)) this.decalV(r() < 0.5 ? 4 : 5, a, y + 1.15 + r() * 0.2, c + s * 0.003, w, w * 0.9, dir);
+    }
+    if (!busy(pull, 0.3)) this.decalV(7, pull, y + 1.05, c, 0.3, 0.55, dir);
+    for (const [g, gw] of gaps) {
+      const a = g + gw / 2 + 0.3;
+      if (a < a1 - 0.2 && !this.marks.some((m) => Math.abs((v ? m.x : m.z) - a) < 0.4 && Math.abs((v ? m.z : m.x) - c) < 0.3 && m.y < y + 1.6 && m.k !== "off")) this.decalV(11, a + 0.15, y + 1.0, c + s * 0.004, 0.42, 0.42, dir);
+    }
+    let p = a0;
+    for (const [g, gw] of [...gaps].sort((q, w) => q[0] - w[0])) {
+      if (g - gw / 2 > p + 0.3) this.decalV(15, (p + g - gw / 2) / 2, y + 0.02, c + s * 0.002, g - gw / 2 - p, 0.3, dir);
+      p = g + gw / 2;
+    }
+    if (a1 > p + 0.3) this.decalV(15, (p + a1) / 2, y + 0.02, c + s * 0.002, a1 - p, 0.3, dir);
+  }
+  /** A trash can and a recycling bin, side by side, along x from (x, z). */
+  bins(x: number, z: number, y = 0, face: 0 | 1 = 1) {
+    this.cyl("metal", "#5d6166", x - 0.25, y, z, 0.2, 0.72, 0.22, 12);
+    this.cyl("metal", "#1f6fb5", x + 0.25, y, z, 0.2, 0.72, 0.22, 12);
+    this.cyl("metal", "#2a2d31", x - 0.25, y + 0.72, z, 0.22, 0.04, 0.22, 12, false);
+    this.cyl("metal", "#17508a", x + 0.25, y + 0.72, z, 0.22, 0.04, 0.22, 12, false);
+    this.decalV(14, x + 0.25, y + 0.45, z + (face ? -0.215 : 0.215), 0.3, 0.3, face);
   }
   /** Floor, ceiling, four walls (inward faces) and their colliders. */
   shell(floor: IMat, fcol: string, wall: IMat, wcol: string, ceil: IMat = "ceiling", ccol = "#ffffff") {
@@ -287,6 +381,12 @@ export class Builder {
       // sill
       if (dir < 2) this.m("plaster", "#e4e0d8").box(a, y - 0.08, c + off * 4, w + 0.2, 0.08, 0.16);
       else this.m("plaster", "#e4e0d8").box(c + off * 4, y - 0.08, a, 0.16, 0.08, w + 0.2);
+      // daylight: a soft pool on the floor in front and a little light on the walls round it
+      if (y < 1.6) {
+        const s = off > 0 ? 1 : -1, deep = Math.min(2.4, 0.8 + h * 0.6);
+        this.decalH(9, dir < 2 ? a - w / 2 - 0.15 : Math.min(c, c + s * deep), dir < 2 ? Math.min(c, c + s * deep) : a - w / 2 - 0.15, dir < 2 ? a + w / 2 + 0.15 : Math.max(c, c + s * deep), dir < 2 ? Math.max(c, c + s * deep) : a + w / 2 + 0.15, 0.017, dir === 0 ? 0 : dir === 1 ? 2 : dir === 2 ? 3 : 1);
+        this.lights.push(dir < 2 ? { x: a, z: c + s * 1.2, y: y + h / 2, r: 2.8, k: 0.12 } : { x: c + s * 1.2, z: a, y: y + h / 2, r: 2.8, k: 0.12 });
+      }
     }
   }
   /** A seat (cushion + back) for someone facing `face`, bottom at y. Adds a sit station. */
@@ -303,6 +403,30 @@ export class Builder {
     const lx = w / 2 - 0.06, lz = d / 2 - 0.06;
     for (const [a, b] of [[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]]) this.m("metal", "#5a5f66").box(x + a, 0, z + b, 0.05, h - 0.05, 0.05);
     this.collide(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2);
+    if (h > 0.68 && h < 0.8 && w >= 0.6 && d >= 0.5 && w * d < 4) this.clutter(x, h, z, w, d);
+  }
+  /** A few things left on a desk: papers, a laptop, a cup, books. Different on every desk. */
+  clutter(x: number, y: number, z: number, w: number, d: number) {
+    const r = this.rc, n = Math.floor(r() * 3.2);
+    for (let i = 0; i < n; i++) {
+      const px = x + (r() - 0.5) * Math.max(0, w - 0.45), pz = z + (r() - 0.5) * Math.max(0, d - 0.35), k = r();
+      if (k < 0.35) this.m("plaster", r() < 0.7 ? "#f7f6f1" : "#fff2a8").box(px, y, pz, 0.22, 0.006, 0.29);
+      else if (k < 0.55) {
+        const c = ["#2b2e33", "#9ea3a8", "#c9ccd0"][Math.floor(r() * 3)];
+        this.m("metal", c).box(px, y, pz, 0.33, 0.018, 0.23);
+        this.m("metal", c).box(px, y + 0.018, pz - 0.11, 0.33, 0.21, 0.012);
+        this.m("light", "#cfe3f5").box(px, y + 0.035, pz - 0.103, 0.29, 0.17, 0.002);
+      } else if (k < 0.75) {
+        this.cyl("plaster", r() < 0.5 ? "#f4f2ec" : "#1f3d2c", px, y, pz, 0.04, 0.11, 0.045, 8, false);
+      } else {
+        let hy = y;
+        for (let j = 0, m = 1 + Math.floor(r() * 3); j < m; j++) {
+          const t = 0.03 + r() * 0.03;
+          this.m("fabric", ["#7a2531", "#24335c", "#2f6b4a", "#c8a23a", "#e4e1d8"][Math.floor(r() * 5)]).box(px, hy, pz, 0.2, t, 0.27);
+          hy += t;
+        }
+      }
+    }
   }
   /** Bookshelf run along x (books on both faces), centered at (x, z). */
   shelfX(x: number, z: number, len: number, h = 2.2, two = true) {
@@ -328,9 +452,7 @@ export class Builder {
     }
   }
   plant(x: number, z: number, s = 1) {
-    this.box("plaster", "#8a6a4a", x, 0, z, 0.5 * s, 0.5 * s, 0.5 * s);
-    this.m("fabric", "#3f7a3a").box(x, 0.5 * s, z, 0.7 * s, 0.6 * s, 0.7 * s);
-    this.m("fabric", "#4f8f45").box(x, 1.1 * s, z, 0.45 * s, 0.4 * s, 0.45 * s);
+    this.potted(x, z, s, ["#5a5048", "#d9d6d0", "#2b2e33", "#b06a46"][Math.floor(this.rc() * 4)]);
   }
   /** Partition along x at z, from xa to xb, both faces, with doorway gaps [center, width]. */
   partX(z: number, xa: number, xb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = "plaster", h = this.H) {
@@ -781,7 +903,38 @@ export class Builder {
   }
 
   // ---- finish: bake light into vertex colors, merge per material ----
+  /** Contact shadows under everything that stands on a floor, and along the foot of every wall. */
+  private shadows() {
+    const { x0, x1, d } = this;
+    const solid = this.boxes.filter((o) => !o.ramp && o.y1 - o.y0 > 0.25 && o.x0 > x0 - 0.05 && o.x1 < x1 + 0.05 && o.z0 > -0.05 && o.z1 < d + 0.05);
+    for (const o of solid) {
+      const h = o.y1 - o.y0, w = o.x1 - o.x0, dd = o.z1 - o.z0, y = o.y0;
+      // off the floor only on a top wide enough to hold the whole shadow (no shadow hanging in the air past a slab or wall top)
+      const P = 0.42;
+      if (y > 0.05 && !this.boxes.some((q) => q !== o && Math.abs(q.y1 - y) < 0.06 && q.x0 <= o.x0 - P && q.x1 >= o.x1 + P && q.z0 <= o.z0 - P && q.z1 >= o.z1 + P)) continue;
+      if (h >= 1.9 && Math.min(w, dd) <= 0.6) {
+        if (w >= dd) {
+          this.aoFoot(o.x0, o.x1, o.z0, 1, y);
+          this.aoFoot(o.x0, o.x1, o.z1, 0, y);
+        } else {
+          this.aoFoot(o.z0, o.z1, o.x0, 3, y);
+          this.aoFoot(o.z0, o.z1, o.x1, 2, y);
+        }
+        continue;
+      }
+      if (w * dd > 30) continue;
+      const m = Math.min(0.4, 0.15 + h * 0.15);
+      this.decalH(0, o.x0 - m, o.z0 - m, o.x1 + m, o.z1 + m, y + 0.015);
+    }
+    // the outer walls of the ground floor
+    this.aoFoot(x0, x1, 0, 0);
+    this.aoFoot(x0, x1, d, 1);
+    this.aoFoot(0, d, x0, 2);
+    this.aoFoot(0, d, x1, 3);
+  }
   finish(): THREE.Group {
+    this.hangCeiling();
+    this.shadows();
     const group = new THREE.Group();
     const { x0, x1, d, H, lights } = this;
     // lights by 4 m cell, so a big room with many lamps still bakes quickly

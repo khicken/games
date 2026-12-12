@@ -486,6 +486,7 @@ export function house(b: Builder, name: string, brick: boolean) {
     if (s < 0 && mid + 1 < n) b.partZ(x0 + (mid + 1) * w, zDoor - RL, zDoor, [], "#f1ead9");
     if (s < 0 && mid > 0) b.partZ(x0 + mid * w, zDoor - RL, zDoor, [], "#f1ead9");
     b.partX(zDoor, x0, x1, gaps, "#f1ead9");
+    b.dressWall(x0, x1, zDoor - s * 0.1, s > 0 ? 1 : 0, gaps);
   };
   row(zc0 + CW, 1, true);
   if (two) {
