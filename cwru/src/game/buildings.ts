@@ -21,6 +21,7 @@ import { QUAD_HALLS } from "./landmarks-quad-list";
 import { finishQuadGlass, quadGlass } from "./landmarks-quad-kit";
 import { bendMarked } from "./world-brush";
 import { overheadLines } from "./town-poles";
+import { yardsFlush } from "./town-yards";
 import { buildingDoors, drawnDoors, landmarkDoors, settleDoors, type DoorLook } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { FAIR_LAMPS } from "./club-list";
@@ -418,6 +419,11 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     overheadLines(kit); // town-poles.ts: lines the map has no poles for
   } catch (e) {
     console.warn("overhead lines failed", e);
+  }
+  try {
+    yardsFlush(kit); // town-yards.ts: fences, hedges, carts and shrubs, kept off every walk and door way
+  } catch (e) {
+    console.warn("yards failed", e);
   }
   try {
     buildStreetDetails(kit);
