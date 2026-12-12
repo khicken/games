@@ -229,7 +229,10 @@ vec3 gRoom( vec2 p, vec3 d, vec3 box, float row, vec3 id, float mpp, vec3 sky, v
   float tz = box.z * inv.z;
   float t = max( min( min( tx, ty ), tz ), 0.0 );
   vec3 q = vec3( p, 0.0 ) + d * t;
-  float px = mpp + t * 0.0012;
+  // a pixel's footprint on the surface hit: it grows with the distance and, seen edge-on, by 1 / cos of the angle
+  // (a side wall or the floor at a steep angle), else the sheet is sampled too sharp and speckles
+  float cosHit = ( ty <= min( tx, tz ) ? abs( d.y ) : tx < tz ? abs( d.x ) : d.z ) / length( d );
+  float px = max( mpp + t * 0.0012, ( mpp * d.z / length( d ) + t * 0.0012 ) / max( cosHit, 0.06 ) );
   float lod = clamp( log2( max( px * 53.0, 1.0 ) ), 0.0, 5.0 );
   vec3 day = sky * ( 0.22 + 0.78 * exp( -0.38 * q.z ) );
   vec3 c;
@@ -261,7 +264,7 @@ vec3 gRoom( vec2 p, vec3 d, vec3 box, float row, vec3 id, float mpp, vec3 sky, v
       vec2 f = p + d.xy * tf;
       if ( tf >= t || f.y > ${CELL_FURN_H.toFixed(1)} ) continue;
       float u, col = 2.0 + gSplit( f.x + floor( h.w * 8.0 ) * 1.2 + float( i ) * 7.3, id + 2.0 + float( i ), u );
-      vec4 s = gSheet( col, row, vec2( u, f.y / ${CELL_FURN_H.toFixed(1)} ), clamp( log2( max( ( mpp + tf * 0.0012 ) * 53.0, 1.0 ) ), 0.0, 4.0 ) );
+      vec4 s = gSheet( col, row, vec2( u, f.y / ${CELL_FURN_H.toFixed(1)} ), clamp( log2( max( ( mpp + tf * 0.0012 * length( d ) / d.z ) * 53.0, 1.0 ) ), 0.0, 4.0 ) );
       c = mix( c, c * ( 1.0 - s.a ) + s.rgb * 1.2 * ( sky * ( 0.22 + 0.78 * exp( -0.38 * zf ) ) + lamp * 0.85 ), detail );
     }
     if ( hall ) { // columns
@@ -336,7 +339,10 @@ const FACADE_EMIT = /* glsl */ `
       vec3 sky = gSkyLight() * uLamp.z;
       vec3 c = gFlat( sky, lamp );
       if ( gNear > 0.0 ) {
-        vec3 d = vec3( dot( gRay, facT ) / facM.x, gRay.y / facM.y, -dot( gRay, facN ) );
+        // the exact face normal, not the screen-derivative one: seen at a steep angle the ray runs nearly along the
+        // wall, and a thousandth of noise in d.z moves the room's far wall by metres (speckle)
+        vec3 nW = inverseTransformDirection( normalize( vNormal ), viewMatrix ), tW = normalize( facT - nW * dot( facT, nW ) );
+        vec3 d = vec3( dot( gRay, tW ) / facM.x, gRay.y / facM.y, -dot( gRay, nW ) );
         vec2 p = vec2( hall ? rp.x : rp.x - ci * cw, rp.y - fl * uFloorH );
         vec3 rc = gRoom( p, d, vec3( hall ? -1.0 : cw, uFloorH - 0.15, gDepth( row ) ), row, id, gMpp, sky, lamp, smoothstep( 0.35, 0.6, gNear ) );
         // blinds and shades, one per bay, drawn to different heights
@@ -420,7 +426,8 @@ const WIN_EMIT = /* glsl */ `
       vec3 sky = gSkyLight() * uLamp.z;
       vec3 c = gFlat( sky, lamp );
       if ( gNear > 0.0 ) {
-        vec3 d = vec3( dot( gRay, T ), gRay.y, -dot( gRay, gN ) );
+        vec3 nW = inverseTransformDirection( normalize( vNormal ), viewMatrix ); // exact, as for facades
+        vec3 d = vec3( dot( gRay, normalize( T - nW * dot( T, nW ) ) ), gRay.y, -dot( gRay, nW ) );
         float sill = mv > 2.6 ? 0.15 : 0.9;
         c = mix( c, gRoom( win + vec2( 1.1, sill ), d, vec3( mu + 2.2, max( mv + sill + 0.5, 3.0 ), gDepth( row ) ), row, id, gMpp, sky, lamp, smoothstep( 0.35, 0.6, gNear ) ), gNear );
       }
