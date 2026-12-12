@@ -10,9 +10,11 @@
 - Holy Rosary entrance (Street View 2024): stone landing at plinth height, iron rail on its front, a flight down each side along the wall, oak doors in the arches. The mapped door is kept (buildGeneric `door: { look: false, steps: false }`) and raised to the landing.
 - Little Italy shops (landmarks-south2.ts `shop`): `bays` puts box bay windows on the wooden houses over the shops (Maxi's, La Barberia and next door, Street View May 2026); `name: ""` drops the OSM name board where details already hangs the real shop sign (The Mayfield flats over Corbo's Bakery). La Collina has shop windows on Mayfield.
 - Detached garages (landmarks-south3.ts `garage`: unnamed kind garage under 95 m2 and 5.5 m): siding or brick under a low gable (flat with a thin eave where the map says flat), a panelled overhead door on the side with pavement nearest in front. They were little parking decks (facade "garage").
+- Real doors for buildings the game guessed wrong (scripts/campus-doors.mjs HAND, then `node scripts/build-doors.mjs`, which rebuilds doors.ts the same apart from the new rows): Mayfield Station's lobby (692.4,-522.1), the Paul Ave flats w984702801 (783.7,-330.3) and w984702798 (749.7,-352.2), the Hessler Rd Tudor row w981460175 (220.6,-700.6, porch side). placement-test section 4 is down to place's ashlar at -487,-757.
 - Street View pairs: sv.mjs at the game spot, then the same spot with building-shots.mjs; 59 spots, one per street.
 
 ## What failed
+- Guessed doors (doors.ts `guess`) on walls with the sidewalk right against them: frame, pulls and landing stood 0.3-0.4 m out on the walk (placement-test 4 only excuses real doors), and at two of four on the wrong wall (Hessler Ct end is blank; the Paul Ave door sat at the corner). Give such a building its real door instead.
 - Full (non-print) house rows: 1.35k triangles each, 2.7M in all. Only printed facades fit the 1.5M budget.
 - A hash of the id that only shifts: neighbours (ids one apart) all came out the same house. Mix it (two multiplies).
 - The map's house height is the roof top: walls of that height plus a roof made tall boxes. Walls are now the height minus 0.6 of the rise.
@@ -61,7 +63,7 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 - **Carlton Commons**: white roof overhanging the south-west half, clerestory of dark fins, cream concrete (3D photo only; ground floor guessed). **Overlook House**: one storey, brown-tan brick, dark flat roofs, shingled mansards.
 - **UH Emergency** (w945069965): white and grey metal panel, hardly any windows. **Rainbow entrance** at (177,-3): white mast canopy; it is inside the OSM hospital outline, so `hospital()` cuts it out. **MacDonald** is part of r1544595; its mosaic mother and child ("Mort and Iris" in OSM, (157,-7)) is in world-art.ts.
 - **Little Italy station** (w753095253): concrete street lobby with the name, drum of pale glass, white RTA headhouse on the platform. Headhouse length and spot read off 3D photos. **Cedar** bus canopy (w1069390958): white, on posts.
-- **Fayne Building**: gables on the street wall. **Mayfield Station Apartments** (w737611228): white, dark ground floor, rust end bay. Cornell north garage has a dark glass stair at (471,-217).
+- **Fayne Building**: gables on the street wall. **Mayfield Station Apartments** (w737611228): white, dark ground floor, rust end bay. On Mayfield the ground floor is set back under the upper floors behind dark columns: two glass overhead doors, then the lobby door and sidelight 1.5 m from the east end (Street View May 2026). The game draws it flush (guess). Cornell north garage has a dark glass stair at (471,-217).
 - Skybridge over Cornell Road (world-bridges.ts): dark teal.
 - **Hearing & Speech Center** left University Circle for 6001 Euclid (chsc.org); off the map, nothing to build.
 
