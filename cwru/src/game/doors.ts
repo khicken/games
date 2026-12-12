@@ -293,6 +293,13 @@ export function buildingDoors(k: Kit, b: Building, o: DoorLook & { main?: DoorLo
   if (!hasInside(b)) return;
   let specs = doorsOf(k.world, b);
   if (!specs.length) {
+    // a landmark's own part (its building's id + letters) that a known door of the building already opens gets no
+    // made-up second door (Noyes' commons got a wood house door, transom and all, on its curtain wall)
+    const own = /[a-z]$/.test(b.id) ? DOORS[b.id.replace(/[a-z]+$/, "")] : undefined;
+    if (own?.some(([x, z, , , , f = 0]) => !(f & 2) && edgesOf(b).some((e) => {
+      const t = Math.max(0, Math.min(e.l, (x - e.a[0]) * e.dx + (z - e.a[1]) * e.dz));
+      return Math.hypot(x - e.a[0] - e.dx * t, z - e.a[1] - e.dz * t) < 2.5;
+    }))) return;
     const g = guess(k.world, b);
     if (!g) return;
     specs = [g];

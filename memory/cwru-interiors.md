@@ -7,7 +7,7 @@
 - **Fix the builder, not the building.** `woodDoor` and `lift` add a card reader and a "Locked" note by themselves. `corridorEnd()` puts a window and a bench where a corridor stops, unless a real door is there. `classHall` at 22 m or deeper ends in a commons across the back.
 - **Draw last what a side door may need** (`Builder.late`): side doors are placed after the plan, so a window drawn early can land on one.
 - A floor only meant to be looked at (a stage box, a flower bed) gets `offLimits()`, so the list stays at zero.
-- **Small realism from one decal atlas** (`decal` material, 4x4 cells in tex-more.ts, +1 draw call a room): a soft shadow under every collider box, a dark strip where walls meet the floor, diffusers, grilles, sprinklers and smoke detectors on drop ceilings, extinguisher cabinets, pull stations, flyers, switches beside doors (`dressWall`), daylight pools under windows. Desks get cups, papers, laptops from a second random stream (`rc`), so dressing never moves furniture.
+- **Small realism from one decal atlas** (`decal` material, 4x4 cells in tex-more.ts, +1 draw call a room): a soft shadow under every collider box, a dark strip where walls meet the floor, diffusers, grilles, sprinklers and smoke detectors on drop ceilings, extinguisher cabinets, pull stations, flyers, switches beside doors (`dressWall`), daylight pools under windows. Desks get cups, papers, laptops from a second random stream (`rc`), so dressing never moves furniture. Corridors get worn floor (`wearPath`, also past every entrance mat) and fire doors held open on magnets with an EXIT sign facing back down the corridor (`fireDoors`). Floor and ceiling decals wait for `finish` and land only on a drawn floor or ceiling face.
 
 ## What failed
 
@@ -80,7 +80,7 @@ Guess: you walk straight into the fieldhouse. Horsburgh Gymnasium and the pool a
 Photo. Blue carpet, treadmills and ellipticals facing windows, white ceiling with ducts. Guess: racks on the left.
 
 ### First-year house (Smith House photo) – built for every house
-Photo. Honey-oak floor, cream walls, four-door maple wardrobe beside the door, oak bed on the left, lofted bed on the right over a black fridge and a desk, white five-drawer dresser, white blinds. Guess: the lounge and corridor. Suites and apartments (Village Houses, upperclass) use the same double and should not.
+Photo. Honey-oak floor, cream walls, four-door maple wardrobe beside the door, oak bed on the left, lofted bed on the right over a black fridge and a desk, white five-drawer dresser, white blinds. Guess: the lounge and corridor. Suites and apartments (Village Houses, upperclass) use the same double and should not. Each double now differs (rug, posters, string lights, lamp, bin, laundry). A double gets a window only where the building's glass has one (glass-openings.ts): Village House 2 has none on any wall and Taft and Smith none at the back, so their doubles are windowless until the glass list has them.
 
 ### Strosacker Auditorium – built
 Photo. Mahogany-orange wood walls, blue-grey seats, balcony at the rear with a blond parapet, pendant cans, two screens over a green chalkboard, blond stage.

@@ -588,6 +588,7 @@ export interface HudState {
   held: Held;
   device: InputState["device"];
   people?: { name: string; me?: boolean }[]; // who is in my shard, for the people list
+  swim?: { on: boolean; wade: boolean; climb: boolean } | null; // in the water: the hint bar shows swim controls
   act?: ActivityHud; // bike / Spartan Dash / tag / nearby chat; drawn by src/ui/activities.tsx
 }
 

@@ -16,6 +16,8 @@ Bikes and scooters: [cwru-bikes.md](cwru-bikes.md).
   step over 24 cm, stairs or water stop the car; smaller steps bounce the body (spring on y, wheels stay down).
 - **Collisions:** seven circles (three r = half width, four at the corners) through `world.collide`; the push-out
   moves the car, speed into the wall is lost, a hard hit bounces back and shakes the camera.
+- **Building footprints as well as colliders:** no body corner (plus 5 cm) may enter a footprint (grid of polygons,
+  minHeight ones skipped). car-test now drives at the wall whose collider sits deepest inside the drawn wall.
 - **Nobody is run over:** speed is capped to what stops 1.2 m short of anyone (NPC or player) in the car's path.
 - **Getting out:** kerb side first (the side that is not "road"), then the other, then behind or ahead; never into a
   collider, water, stairs or more than 0.6 m up or down. At speed E brakes first, then gets out.
@@ -32,6 +34,10 @@ Bikes and scooters: [cwru-bikes.md](cwru-bikes.md).
 - A test that fronts the other window to read it: the driver's window blurs, input clears held keys, and the car
   coasts. Windows stay live unfocused; read the other one with `evaluate` and keep focus on the driver.
 - Tinting the whole vertex colour by the paint (as the parked cars do): headlights came out blue or black.
+- Colliders alone at walls: `polyColliders` (buildings-shape.ts) cuts footprints into 0.6 m scanline strips and merges
+  strips within 12 cm, so on slanted walls the collider face is up to 0.3 m inside the drawn wall (5 % of long edges
+  over 0.26 m, measured with a 2 cm probe). The nose then stopped 1 to 4 cm from the UH garage wall and car-test failed
+  1 of 21 on d9161ca when it ended a little further in.
 - Avatar's head through the roof with the seat 20 cm up: the sit pose adds 28 cm; the seat root is now at the floor.
 
 ## Facts

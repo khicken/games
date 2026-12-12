@@ -1,13 +1,15 @@
-// The Veale Natatorium: a pool hall behind the Veale fieldhouse (in through Veale, like the real one: no door of its
-// own). Sunken pool with lanes, deck all round, bleachers. Swimming works as outdoors (player-swim.ts): the pool is a
-// Builder.water rect that interiors.ts answers world.swimAt with.
+// Donnell Pool: the Veale Center's own pool, a hall behind the fieldhouse (6 lanes, 25 yards, 4 ft shallow end to
+// 10 ft deep end: case.edu/onetoone/about-us/one-one-veale/aquatic-center, 2026-12-11). The separate 8-lane 40-yard
+// Veale Natatorium next door has no interior yet. Swimming works as outdoors (player-swim.ts): the pool is two
+// Builder.water rects (shallow, deep) that interiors.ts answers world.swimAt with.
 import type { Builder } from "./kit";
 import { student } from "./kit";
 
 /** Pool hall depth (m) added behind the fieldhouse (VEALE.rect.d = fieldhouse + this). */
 export const POOL_HALL = 30;
 const LV = -0.3; // water surface, 0.3 m under the deck
-const BED = -2.0; // the bottom: 1.7 m of water, swimming all over
+const SH = LV - 1.22, DP = LV - 3.05; // 4 ft shallow end (x low), 10 ft deep end (x high)
+const BED = DP;
 const LANE = 2.5;
 const LANES = 6;
 const LEN = 22.86; // 25 yards
@@ -36,7 +38,11 @@ export function poolShell(b: Builder, zp: number, floor: string, wall: string) {
   b.wallV("plaster", "#e6ebee", zp, d, 0, H, x1, 3);
   // the pit: tiled walls facing in, a deeper blue bottom
   const pit = "#8ccfe8";
-  b.rectH("tile", "#5fb3dc", px0, pz0, px1, pz1, BED);
+  // bottom: flat shallow end, a slope from 45% to 65% of the length, flat deep end
+  const s1 = px0 + LEN * 0.45, s2 = px0 + LEN * 0.65, zc = (pz0 + pz1) / 2;
+  b.rectH("tile", "#5fb3dc", px0, pz0, s1, pz1, SH);
+  b.beam("tile", "#5fb3dc", [s1, SH - 0.01, zc], [s2, DP - 0.01, zc], pz1 - pz0, 0.02);
+  b.rectH("tile", "#5fb3dc", s2, pz0, px1, pz1, DP);
   b.wallV("tile", pit, px0, px1, BED, 0, pz0, 0);
   b.wallV("tile", pit, px0, px1, BED, 0, pz1, 1);
   b.wallV("tile", pit, pz0, pz1, BED, 0, px0, 2);
@@ -55,7 +61,9 @@ export function poolShell(b: Builder, zp: number, floor: string, wall: string) {
   b.collide(x0 - T, x1 + T, -T, 0, pz1, d + T);
   b.collide(x0 - T, px0, -T, 0, pz0, pz1);
   b.collide(px1, x1 + T, -T, 0, pz0, pz1);
-  b.collide(px0, px1, BED - T, BED, pz0, pz1);
+  b.collide(px0, s1, SH - T, SH, pz0, pz1);
+  b.boxes.push({ x0: s1, x1: s2, y0: DP - T, y1: SH, z0: pz0, z1: pz1, ramp: { axis: "x", a: SH, b: DP } });
+  b.collide(s2, px1, DP - T, DP, pz0, pz1);
   b.collide(x0 - T, x1 + T, H, H + T, -T, d + T);
   b.collide(x0 - T, x0, -T, H + T, -T, d + T);
   b.collide(x1, x1 + T, -T, H + T, -T, d + T);
@@ -64,23 +72,26 @@ export function poolShell(b: Builder, zp: number, floor: string, wall: string) {
   b.collide(dx1, x1, 0, H, zp, zp + 0.2);
   b.collide(x0, dx0, 0, H, zp, zp + 0.2);
   b.collide(dx0, dx1, dh, H, zp, zp + 0.2);
-  b.water.push({ x0: px0, x1: px1, z0: pz0, z1: pz1, y: LV, bed: BED });
-  return { px0, px1, pz0, pz1, dx0, dx1 };
+  b.water.push({ x0: px0, x1: s1, z0: pz0, z1: pz1, y: LV, bed: SH });
+  b.water.push({ x0: s1, x1: px1, z0: pz0, z1: pz1, y: LV, bed: DP });
+  return { px0, px1, pz0, pz1, dx0, dx1, s1, s2 };
 }
 
 /** What is in the pool hall: lanes, ropes, blocks, flags, bleachers, a lifeguard, signs. */
 export function natatorium(b: Builder, zp: number, P: ReturnType<typeof poolShell>) {
   const { x0, x1, d, H } = b;
-  const { px0, px1, pz0, pz1 } = P;
+  const { px0, px1, pz0, pz1, s1, s2 } = P;
   const pcx = (px0 + px1) / 2;
-  // water: a sheet of tinted glass over the blue pit
-  b.rectH("glass", "#2f9fd6", px0, pz0, px1, pz1, LV, true, 3);
-  b.rectH("glass", "#2f9fd6", px0, pz0, px1, pz1, LV - 0.005, false, 3);
+  // the water surface itself is the outdoor water shader, added by interiors.ts from b.water
   for (let i = 0; i < LANES; i++) {
     const z = pz0 + LANE * (i + 0.5);
     // dark lane line on the bottom with its T ends, lane number on the blocks
-    b.m("plaster", "#1a2f5c").box(pcx, BED, z, LEN - 4, 0.012, 0.25);
-    for (const s of [-1, 1]) b.m("plaster", "#1a2f5c").box(pcx + s * (LEN / 2 - 2), BED, z, 0.25, 0.012, 1);
+    const ln = b.m("plaster", "#1a2f5c");
+    ln.box((px0 + 2 + s1) / 2, SH, z, s1 - px0 - 2, 0.012, 0.25);
+    b.beam("plaster", "#1a2f5c", [s1, SH + 0.006, z], [s2, DP + 0.006, z], 0.25, 0.012);
+    ln.box((s2 + px1 - 2) / 2, DP, z, px1 - 2 - s2, 0.012, 0.25);
+    ln.box(px0 + 2, SH, z, 0.25, 0.012, 1);
+    ln.box(px1 - 2, DP, z, 0.25, 0.012, 1);
     b.box("plaster", "#f4f6f8", px0 - 0.45, 0, z, 0.55, 0.72, 0.55);
     b.box("plaster", "#c8102e", px0 - 0.2, 0.72, z, 0.12, 0.05, 0.5, false);
     if (i) {
@@ -113,11 +124,11 @@ export function natatorium(b: Builder, zp: number, P: ReturnType<typeof poolShel
   const gx = px1 + 2, gz = pz0 + 2;
   b.box("metal", "#e8eaec", gx, 0, gz, 0.9, 1.5, 0.9, true);
   b.box("plaster", "#c8102e", gx, 1.5, gz, 0.9, 0.08, 0.9, false);
-  b.npc(gx, gz, 3, "Lifeguard", true, 1.13, ["Walk on the deck, please.", "Fast lane's on the far side.", "Lap swim all day. Jump in anywhere."]);
+  b.npc(gx, gz, 3, "Lifeguard", true, 1.13, ["Walk on the deck, please.", "Ten feet here, four at the shallow end.", "Lap swim all day. Jump in anywhere."]);
   b.npc(x1 - 3, pz1 + 2.2, 3, student(b), false, 0, ["Water's warm today.", "Eight lengths and I'm done."]);
   b.box("fabric", "#2c62b0", px1 + 3.6, 0, pz1 + 1.2, 1.6, 0.04, 0.8, false); // towel
   b.box("plaster", "#f2c14e", px0 - 2, 0, pz0 - 2, 1.4, 0.6, 0.5); // kickboard bin
-  b.hang("Veale Natatorium", "Swim at your own pace", pcx, H - 3.5, zp + 3, 8, "x", "#ffffff", "#0a304e", H);
+  b.hang("Donnell Pool", "Swim at your own pace", pcx, H - 3.5, zp + 3, 8, "x", "#ffffff", "#0a304e", H);
   b.sign("POOL", "", "#ffffff", "#0a304e", (P.dx0 + P.dx1) / 2, 2.9, zp - 0.13, 2.4, 1);
   b.lightGrid(7, 10, 0.4, zp + 1, d - 1, x0 + 1, x1 - 1, H);
 }

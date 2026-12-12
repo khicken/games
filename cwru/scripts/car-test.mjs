@@ -262,6 +262,8 @@ await sleep(500);
     const { world, player } = window.__cwru;
     const v = player.position.clone(), ps = player.state;
     const bs = world.data.buildings.filter((b) => !b.minHeight && Math.hypot(b.poly[0][0] - ps.x, b.poly[0][1] - ps.z) < 500);
+    // of the open walls, the one whose collider sits deepest inside the drawn wall (scanline colliders on a slanted wall)
+    let best = null;
     for (const b of bs) {
       const p = b.poly;
       for (let i = 0; i < p.length; i++) {
@@ -278,10 +280,16 @@ await sleep(500);
           v.set(x, world.heightAt(x, z) - 0.2, z);
           if (world.collide(v, 1.2, 1.8)) ok = false;
         }
-        if (ok) return { x: mx + nx * 14, z: mz + nz * 14, yaw: Math.atan2(nx, nz), name: b.name };
+        if (!ok) continue;
+        let d = 1;
+        for (; d > -1; d -= 0.02) {
+          v.set(mx + nx * d, world.heightAt(mx + nx * d, mz + nz * d) + 0.3, mz + nz * d);
+          if (world.collide(v, 0.02, 1.2)) break;
+        }
+        if (!best || d < best.d) best = { x: mx + nx * 14, z: mz + nz * 14, yaw: Math.atan2(nx, nz), name: b.name, d: Math.round(d * 100) / 100 };
       }
     }
-    return null;
+    return best;
   });
   if (!spot) check("found a wall to drive into", false);
   else {
@@ -305,7 +313,7 @@ await sleep(500);
     const c = await car(A, I);
     await shot(A, "5-crash");
     const dWall = Math.hypot(c.x - spot.x, c.z - spot.z);
-    check("driving into a building stops the car at the wall, never inside", !worst && vMax > 5 && dWall > 8 && dWall < 13.5, `${spot.name ?? "building"}: ${vMax.toFixed(1)} m/s, stopped after ${dWall.toFixed(1)} m of 14, inside: ${worst || "no"}`);
+    check("driving into a building stops the car at the wall, never inside", !worst && vMax > 5 && dWall > 8 && dWall < 13.5, `${spot.name ?? "building"} (collider ${spot.d} m off the wall): ${vMax.toFixed(1)} m/s, stopped after ${dWall.toFixed(1)} m of 14, inside: ${worst || "no"}`);
   }
 }
 check("the car never went inside a building while driving", !inB, inB);

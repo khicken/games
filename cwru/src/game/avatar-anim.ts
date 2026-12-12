@@ -651,7 +651,7 @@ function breastStroke(p: Pose, c: PoseCtx) {
   rest(p, c);
   p[C.GROUND] = 0;
   const u = frac(c.phase / TAU);
-  p[C.HX] = -1.2 + 0.12 * key(u, [0, 0, 0.4, 1, 0.6, 0]);
+  p[C.HX] = -1.27 + 0.12 * key(u, [0, 0, 0.4, 1, 0.6, 0]); // torso 22-30 deg off the water, head up
   p[C.HY] = 0.04 + 0.08 * key(u, [0, 0, 0.4, 1, 0.65, 0]);
   p[C.HZ] = 0.08;
   p[C.NX] = 1.15 + 0.15 * key(u, [0, 0, 0.4, 1, 0.7, 0]);
