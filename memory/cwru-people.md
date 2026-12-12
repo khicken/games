@@ -1,6 +1,6 @@
 # CWRU Simulator: swimming, start point, club fair, people, E to interact, jab
 
-Updated 2026-12-11. Code: `cwru/src/game/{player-swim,world-water,club-list,club-fair,club-props,interact,people-lines,person-card,life-dialogue,life-npcs,life-quests,life}.ts`, `interiors/pool.ts`, wiring in `game.ts`. Test: `scripts/swim-test.mjs` (25 checks, 2 players).
+Updated 2026-12-11. Code: `cwru/src/game/{player-swim,world-water,club-list,club-fair,club-props,interact,people-lines,person-card,life-dialogue,life-npcs,life-quests,life}.ts`, `interiors/{pool,natatorium}.ts`, wiring in `game.ts`. Test: `scripts/swim-test.mjs` (32 checks, 2 players).
 
 ## What works
 - **Swimming = one depth test:** `world.swimAt(x,z,y,out)` gives water level and the real bed (`groundAt`, not the clamped `heightAt`). Wade below 1.2 m (speed x0.45 at 1 m), swim past it, stand when under 1.05 m. swim-test: wade 0.90 m/s, swim 1.05, Shift 2.10, floats at level - 1.05 m.
@@ -11,7 +11,10 @@ Updated 2026-12-11. Code: `cwru/src/game/{player-swim,world-water,club-list,club
 - **Bike into deep water:** the ride substep stops at 0.45 m depth, throws you off forward into the water, the bike lies at the edge (swim-test: bike 0.25 m wet, 1 m back).
 - **Car into deep water:** life-cars already stops wheels at water; when that stop is over 3 m/s forward and 2.5 m past the bumper is over 0.45 m deep, the driver gets out and `player.throwIn` sends them on into it (swim-test: car dry at the bank, driver wading 0.43 m).
 - **Remote swimmers:** anim "swim"/"tread" appended to ANIMS is all the sync needed; wet look is local per avatar (swapped material for 30 s), so remotes get it too.
-- **Indoor pool:** an interior registers `b.water` rects; interiors.ts answers `swimAt` for them. Veale has Donnell Pool in a 30 m hall behind the fieldhouse.
+- **Indoor pool:** an interior registers `b.water` rects; interiors.ts answers `swimAt` for them. Veale has Donnell Pool in a 30 m hall behind the fieldhouse. A new pool is `pit()` + `lanes()` + `backFlags()` from pool.ts (natatorium.ts is about 130 lines).
+- **Diving:** Space with deep water (over 1.8 m) 1.2 m ahead, its surface 0.25 to 6 m below the feet and nothing to stand on there: a jump x1.08 with at least 2.6 m/s forward, little air control, anim "dive" (arms up, tips head first over 0.85 s), and the entry keeps 70% of the fall speed. swim-test: off the 3 m board, peak 0.9 m over it, in 2.2 m past the tip, down to 2.4 m under the surface, back up and treading. The hint bar shows Space Dive there (`player.swim.canDive()`).
+- **Room bottom:** interiors.ts sends you back to the door below local y -2; now below the deepest pool bed - 1 (the dive went 3.7 m down and got reset).
+- **A door for a building inside another's outline:** campus-doors.mjs entry with `free: true` on the outer building's wall in front of it; build-doors.mjs flags it 4 (not on its own wall). doors-test: walks in, "warn" for an old stair 2.2 m in front.
 - **A crowd for one draw call:** pose a real avatar, bake its skinned vertices into one mesh, and show the live avatar only within 8 m (its baked twin's indices fold to one point). 24 booths and 40 students are four meshes; views of the fair are 229 to 344 draws.
 - **One merged vertex-colored mesh plus one sign sheet** for all tents, tables, props and signs. Adding a club is one line in `club-list.ts`.
 - **E as one scored pick:** every system offers (what, where), distance x angle x bias, lowest wins. No system reads `input.interact`.
@@ -79,8 +82,10 @@ Goose and squirrel jokes, "Strosacker is cold", which hours people go where. Boo
 
 ## Swimming facts
 - Wade Lagoon (area 0) level -12.4, box x -297..-200, z -323..-141; banks slope about 0.2 m per m (no wall), so you walk in and out anywhere. Fountain of Waters stands in the Fine Arts Garden pool (level -7.5, max 0.77 m).
-- Veale Natatorium (w1389656150, 71..110, 286..323): 8 lanes, 40 yards, over 7 ft deep, 1 m and 3 m boards, 500 seats (athletics.case.edu/facilities/veale-natatorium/11, 2026-12-11). No doors of its own (campus-doors.mjs skips it) and no interior yet.
+- Veale Natatorium (w1389656150, outline 71..110, 286..323, inside Veale's): 8 lanes, 40 yards, over 7 ft deep, 1 m and 3 m Duraflex boards, 500 seats (athletics.case.edu/facilities/veale-natatorium/11, 2026-12-11). No metric length found. Patrons enter Veale's main entrance; the All-American Hallway runs between the Horsburgh Gym and natatorium entrances (athletics.case.edu facilities-admission-policies and facilities-allamerhall pages, 2026-12-11).
+- Built (natatorium.ts, plan by id in plans.ts): hall 48 x 36 x 13 m, door at local (0,0); pool x -18.29..18.29 (40 yd), z 5.5..25.5 (8 x 2.5 m lanes), 7.2 ft to x 3.3, slope to 12.5 ft at x 7.3; 1 m board at z 11.5, 3 m at z 19 (platform 1.2 m each side, stairs on +z), tips 1.8 m over the water; 5 rows x 100 seats on the back wall from z 29.9; scoreboard on the x0 wall; US flag and banners; lifeguard, coach, swimmer.
 - Donnell Pool in the Veale Center: 6 lanes, 25 yards, 4 ft shallow to 10 ft deep (case.edu/onetoone/about-us/one-one-veale/aquatic-center, 2026-12-11). Built as that: shallow end low x, slope 45-65% of the length (two water rects). The VEALE plan is 100 m deep; the hall is the last 30 m.
 - footFloor swaps in the real bed only where the floor equals heightAt's clamp (level - 0.3), so sloped pool bottoms keep their own colliders.
-- Space at a bank 0.4 m below to 0.85 m above the water climbs out (0.55 s); elsewhere it kicks up. No drowning, no diving under.
+- Space at a bank 0.4 m below to 0.85 m above the water climbs out (0.55 s); elsewhere it kicks up. No drowning; you only go under on a dive.
 - Guess: where the slope starts and ends, the hall layout, bleachers (the real Donnell Pool may have none).
+- Natatorium guesses: its door is on Veale's NW wall at (78.3,294.6) facing Glennan (no photo of a door there; the real way in is through Veale); the hall is larger than its outline (34 x 21 m); one board of each height (the real number is unknown); the 12.5 ft well; stands on one side; scoreboard and flag places.

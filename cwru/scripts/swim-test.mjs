@@ -1,5 +1,6 @@
 // End-to-end check of swimming: wade into Wade Lagoon, swim, speed with Shift, float, walk out, ride a bike into the
-// water, wade in a fountain, swim and climb out in the Veale pool; a second player sees the swimmer.
+// water, wade in a fountain, swim and climb out in the Veale pool, dive off the Natatorium's 3 m board; a second
+// player sees the swimmer.
 // Screenshots go to shots/swim/.
 // usage: node scripts/swim-test.mjs [baseUrl]   (default http://localhost:3204/cwru)
 import { mkdirSync } from "node:fs";
@@ -300,6 +301,55 @@ check("Space at the pool edge climbs out onto the deck", !s.swim && s.grounded &
 await shot(A, "8-climbed-out");
 const wet = await W(A, () => window.__cwru.player.avatar.root.children.some((m) => m.isSkinnedMesh && m.material.roughness < 0.5));
 check("you look wet after swimming", wet);
+await W(A, () => window.__cwru.interiors.exit());
+await sleep(1500);
+
+// ---------------- 9. Veale Natatorium: 8 lanes, 40 yards; walk out on the 3 m board and dive ----------------
+const inN = await W(A, () => window.__cwru.interiors.enter("w1389656150"));
+await sleep(2500);
+const nat = await W(A, () => {
+  const I = window.__cwru.interiors, info = I.info();
+  const water = window.__cwru.interiors.audit("w1389656150")?.water ?? [];
+  const x0 = Math.min(...water.map((w) => w.x0)), x1 = Math.max(...water.map((w) => w.x1));
+  const a = I.toWorld(20.9, 19), b = I.toWorld(19.9, 19);
+  return { info, len: x1 - x0, wide: water.length ? water[0].z1 - water[0].z0 : 0, deep: Math.min(...water.map((w) => w.y - w.bed)), x: a[0], z: a[1], ux: b[0] - a[0], uz: b[1] - a[1], yaw: Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])) };
+});
+check("into the Natatorium", inN && nat.info.inside && /Natatorium/.test(nat.info.title), JSON.stringify(nat.info.title));
+check("40 yards long, 8 lanes wide, deeper than 7 ft", Math.abs(nat.len - 36.58) < 0.05 && Math.abs(nat.wide - 20) < 0.05 && nat.deep > 2.13, `len ${nat.len.toFixed(2)} wide ${nat.wide} deep ${nat.deep.toFixed(2)}`);
+await tp(A, nat.x, nat.z, nat.yaw, 420 + 2.75);
+await sleep(800);
+s = await state(A);
+check("standing on the 3 m board", s.grounded && Math.abs(s.y - 422.7) < 0.1, fmt(s));
+// walk out to the end of the board until Space would dive
+await A.page.keyboard.down("w");
+const tW = Date.now();
+while (Date.now() - tW < 4000 && !(await W(A, () => window.__cwru.player.swim.canDive()))) await sleep(60);
+await A.page.keyboard.up("w");
+await sleep(400);
+hints = await hintText(A);
+const along = (st) => (st.x - nat.x) * nat.ux + (st.z - nat.z) * nat.uz; // metres out from where we stood, toward the water
+s = await state(A);
+check("at the end of the board the hint bar shows Dive", /Dive/.test(hints) && s.y > 422.6, `${hints}  out ${along(s).toFixed(1)} m`);
+await shot(A, "9-board");
+let peak = 0, low = 1e9, sawDive = false, inAt = null;
+await A.page.keyboard.down("Space");
+await sleep(150);
+await A.page.keyboard.up("Space");
+const tD = Date.now();
+while (Date.now() - tD < 4000) {
+  const st = await state(A);
+  peak = Math.max(peak, st.y);
+  low = Math.min(low, st.y);
+  if (st.anim === "dive") sawDive = true;
+  if (st.swim && !inAt) inAt = st;
+  if (sawDive && st.anim === "dive" && !inAt) await shot(A, "9-dive");
+  await sleep(40);
+}
+s = await state(A);
+check("Space at the end of the board dives", sawDive && peak > 423.2 && !!inAt, `peak ${peak.toFixed(2)} dive ${sawDive}`);
+check("the dive goes into the deep end, clear of the board", inAt && along(inAt) > 3.4, inAt ? `out ${along(inAt).toFixed(1)} m` : "");
+check("a dive goes under, then you come up and swim", low < 419.7 - 1.6 && s.swim && Math.abs(s.y - (419.7 - 1.05)) < 0.2, `lowest ${low.toFixed(2)}, now ${fmt(s)}`);
+await shot(A, "9-after-dive");
 await W(A, () => window.__cwru.interiors.exit());
 
 console.log("errors A", A.errors.slice(0, 5));

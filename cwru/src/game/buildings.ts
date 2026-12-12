@@ -19,7 +19,8 @@ import { NORTH2, OPEN } from "./landmarks-north2";
 import { QUAD_HALLS } from "./landmarks-quad-list";
 import { finishQuadGlass, quadGlass } from "./landmarks-quad-kit";
 import { bendMarked } from "./world-brush";
-import { buildingDoors, drawnDoors, landmarkDoors, settleDoors } from "./doors";
+import { overheadLines } from "./town-poles";
+import { buildingDoors, drawnDoors, landmarkDoors, settleDoors, type DoorLook } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { FAIR_LAMPS } from "./club-list";
 import { addLampLight, bakeLampMap } from "./render-lamps";
@@ -110,7 +111,7 @@ function hash(s: string) {
 interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
 
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean; landing?: { w: number; d: number }; near?: Kit }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean; landing?: { w: number; d: number }; near?: Kit; door?: DoorLook }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -230,7 +231,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   }
 
   // Entrances: doors, steps and what interiors.ts walks you through (doors.ts).
-  const door = part ? undefined : buildingDoors(opts?.near ?? k, b, { fk, main: opts?.landing && { landing: opts.landing } }); // landing: a porch floor (building-from-spec.ts); near: doors drawn close up only (nearKit)
+  const door = part ? undefined : buildingDoors(opts?.near ?? k, b, { fk, ...opts?.door, main: opts?.landing && { landing: opts.landing } }); // landing: a porch floor (building-from-spec.ts); near: doors drawn close up only (nearKit)
   // Real campus buildings: towers, crenels, cupolas, porches... and a name sign over the door.
   if (b.style) {
     roofTop = buildFeatures({ k, b, vBase, vs, fk, wallCol, trim, outer, ob, lo, top, roofTop, pitched: onObb || ws.length > 0, ridge: ws[0] ?? ob, r, door });
@@ -388,6 +389,11 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   rooms.end();
   rooms.doors(kit.doors);
   yield;
+  try {
+    overheadLines(kit); // town-poles.ts: lines the map has no poles for
+  } catch (e) {
+    console.warn("overhead lines failed", e);
+  }
   try {
     buildStreetDetails(kit);
     // carved names sit on stone that weathers: the sign panel takes the same treatment

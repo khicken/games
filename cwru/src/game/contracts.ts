@@ -320,6 +320,7 @@ export type AnimState =
   | "push" // on a skateboard: front foot on the board, back foot kicks the ground
   | "swim" // in deep water: front crawl at the surface (speed = stroke rate), breaststroke when slow
   | "tread" // in deep water, not moving: treading water, head up
+  | "dive" // off a board or pool edge into deep water: arms overhead, tipping head first
   | EmoteId;
 
 /** What a player rides. "none" = on foot. */
@@ -588,7 +589,7 @@ export interface HudState {
   held: Held;
   device: InputState["device"];
   people?: { name: string; me?: boolean }[]; // who is in my shard, for the people list
-  swim?: { on: boolean; wade: boolean; climb: boolean } | null; // in the water: the hint bar shows swim controls
+  swim?: { on: boolean; wade: boolean; climb: boolean; dive?: boolean } | null; // in the water (or at a board's end): the hint bar shows swim controls
   act?: ActivityHud; // bike / Spartan Dash / tag / nearby chat; drawn by src/ui/activities.tsx
 }
 

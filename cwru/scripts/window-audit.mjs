@@ -149,7 +149,7 @@ for (const d of doors) {
   if (!p) places.set(b.id, (p = { b, doors: [], out: [] }));
   p.doors.push({ d, fx: d.x - d.nx * 0.5, fz: d.z - d.nz * 0.5, yaw: Math.atan2(-d.nx, -d.nz) });
 }
-let rooms = 0, ruled = 0, shared = 0, past = 0;
+let rooms = 0, ruled = 0, shared = 0, past = 0, dark = 0;
 for (const p of places.values()) {
   if (!pick(p.b)) continue;
   const m = p.doors.findIndex((D) => D.d.main);
@@ -185,6 +185,37 @@ for (const p of places.values()) {
       if (it.bits.some((o) => o.k === "art" && plane(o, dir, cc) && lap(o.a - o.w / 2, o.a + o.w / 2, g.a0, g.a1) > 0.02 && lap(o.y, o.y + o.h, g.y0, g.y1) > 0.02)) continue; // stained glass of the plan's own
       if (g.y0 < 2.8 && doors.some((o) => plane(o, dir, cc) && o.a - o.w / 2 - 0.3 < g.a1 && g.a0 < o.a + o.w / 2 + 0.3)) continue;
       fail(b, "wall", `wall ${dir}: window outside at a ${g.a0.toFixed(1)}..${g.a1.toFixed(1)} y ${g.y0.toFixed(1)}, plain wall inside`);
+    }
+    // every room on an outer wall gets a window when the building has windows on that side. Outer, on its own terms:
+    // somewhere along it the outside is within 8 m (the room box is not the building). The wall is cut into rooms by
+    // the full-height partitions that meet it.
+    const co = Math.cos(yaw), si = Math.sin(yaw), WP = (lx, lz) => [ox + lx * co + lz * si, oz - lx * si + lz * co];
+    const NL = dir === 0 ? [0, -1] : dir === 1 ? [0, 1] : dir === 2 ? [-1, 0] : [1, 0], NW = [NL[0] * co + NL[1] * si, -NL[0] * si + NL[1] * co];
+    let outer = false;
+    for (let t = lo + 0.5; t < hi - 0.25 && !outer; t += 1) {
+      const [px, pz] = dir < 2 ? WP(t, cc) : WP(cc, t);
+      if (!pointIn(b.poly, b.holes, px - NW[0] * 0.8, pz - NW[1] * 0.8)) continue; // past the footprint
+      for (let k = 0.5; k <= 8 && !outer; k += 0.5) outer = !pointIn(b.poly, b.holes, px + NW[0] * k, pz + NW[1] * k);
+    }
+    const lit = O.panesOf(b.id).some((q) => q.nx * NW[0] + q.nz * NW[1] > 0.9 && q.y1 - q.y0 > 0.6);
+    if (want.length || (outer && lit)) {
+      const ax = dir < 2 ? 0 : 1, cuts = [lo, hi];
+      for (const q of it.boxes) {
+        const [t0, t1, n0, n1] = ax === 0 ? [q.x0, q.x1, q.z0, q.z1] : [q.z0, q.z1, q.x0, q.x1];
+        if (t1 - t0 > 0.3 || n1 - n0 < 1 || q.y0 > 0.1 || q.y1 < Math.min(2.3, it.H - 0.3)) continue;
+        if ((dir % 2 === 0 ? n0 - cc : cc - n1) > 0.35 || (dir % 2 === 0 ? n0 - cc : cc - n1) < -0.35) continue;
+        cuts.push((t0 + t1) / 2);
+      }
+      cuts.sort((p, q) => p - q);
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const u0 = cuts[i], u1 = cuts[i + 1];
+        if (u1 - u0 < 3) continue; // a corridor, its end, a closet, a stair alcove: a room is wider
+        if (has.some((h) => Math.min(h.a1, u1) - Math.max(h.a0, u0) > 0.3)) continue;
+        if (it.bits.some((o) => plane(o, dir, cc) && (o.k === "window" || o.k === "view" || o.k === "glass" || o.k === "art") && Math.min(o.a + o.w / 2, u1) - Math.max(o.a - o.w / 2, u0) > 0.3 && o.h > 0.4)) continue; // its own window, glass door or stained glass
+        if (p.out.some((o) => Math.abs((dir < 2 ? o.z : o.x) - cc) < 0.9 && (dir < 2 ? o.x : o.z) > u0 - 0.5 && (dir < 2 ? o.x : o.z) < u1 + 0.5)) continue; // the way in
+        dark++;
+        fail(b, "dark", `wall ${dir}: the room at a ${u0.toFixed(1)}..${u1.toFixed(1)} has no window, the building has some on this side`);
+      }
     }
     for (const bit of it.bits) {
       if (!plane(bit, dir, cc) || door(bit) || (bit.k !== "window" && bit.k !== "view" && bit.k !== "glass")) continue;

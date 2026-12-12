@@ -371,6 +371,16 @@ function pbl(b: Builder) {
   for (const [x, z] of [[-13.5, 4], [-10, 3.4], [-6.4, 4.6]]) b.cafe(x, z, "#c0392b", "#f0c23c", 4);
   b.box("fabric", "#b58a5a", x0 + 1, 0, 8, 0.9, 0.45, 5);
   b.npc(-13.5 - 0.6, 4, 2, student(b), true, 0, ["I have three case studies due.", "The building leaks? That's a rumor. Mostly.", "Marketing group project. Send snacks."]);
+  // the open floor right of the doors is where MBA groups camp: square study tables with laptops and papers,
+  // a long bench under the glass, plants, bins and the screens that list the day's events
+  for (const [x, z] of [[12.4, 4.4], [16.6, 4.4], [14.5, 8.0], [18.2, 8.6]]) b.cafe(x, z, "#2b3036", "#f4f2ee", 2 + Math.floor(b.rc() * 3), true);
+  b.box("wood", "#c98a52", x1 - 0.6, 0, 18, 0.7, 0.45, 6);
+  for (const z of [15.8, 18, 20.2]) b.stations.push({ kind: "sit", x: x1 - 1.1, z, y: 0, r: 0.8, label: "Sit", yaw: -Math.PI / 2 });
+  b.panel(3, 18, 1.5, x1 - 0.02, 1.6, 0.95, 3, "#1b1d20");
+  for (const [x, z] of [[-2.6, 1.2], [2.6, 1.2], [x1 - 0.7, 13.4], [x1 - 0.7, 22.6], [x0 + 0.8, 12.2]]) b.plant(x, z, 1.25);
+  b.bins(-3.6, 0.45, 0, 0);
+  b.bins(x1 - 0.7, 11.4, 0, 0);
+  b.wearPath(-1.6, 4.5, 1.6, 26);
   b.m("fabric", "#111316").box(14, 3.4, 26, 5, 0.35, 0.2);
   b.sign("DJIA  ·  S&P 500  ·  NASDAQ", "", "#ffb13b", "#111316", 14, 3.38, 25.88, 2.9, 1);
   b.about("The Peter B. Lewis Building, home of the Weatherhead School of Management, was designed by Frank Gehry and opened in 2002.", 3.1);
