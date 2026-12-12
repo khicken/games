@@ -12,10 +12,11 @@ import type { WalkSurface } from "./data/walks";
 import { addSnow, ENV, NOISE_GLSL, WET_EMIT, WET_ROUGH } from "./render-env";
 import { createDrape, type Drape } from "./world-drape";
 import { asphaltTexture, brickPathTexture, pathTexture, plazaTexture } from "./textures";
-import type { Terrain } from "./world-geom";
+import { pointInPoly, type Terrain } from "./world-geom";
 import { createPaving, type Paving } from "./world-paving";
 import { cobbleEdges, plazaBands } from "./world-pavers";
 import { heightAlong } from "./world-struct";
+import { inJunctionFill, JUNCTION_FILLS } from "./world-junctions";
 import { clipQuad, DecalBuilder, decalMaterial, type LinePaint, paintClip, paintSection, parkingStalls, parseSection, stopBars } from "./world-markings";
 
 /** Anything a ribbon can be draped on: the terrain, or a bridge deck's height along its path. */
@@ -329,6 +330,8 @@ function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ
     }
   });
   const covered = (own: number, x: number, z: number, ux: number, uz: number) => {
+    // inside a junction paved as one (world-junctions.ts) the kerbs between its carriageways go; its islands keep theirs
+    if (inJunctionFill(x, z, 0.4)) return true;
     for (const v of grid.get(Math.floor(x / CS) * 8192 + Math.floor(z / CS)) || []) {
       const i = Math.floor(v / 4096);
       if (i === own) continue;
@@ -539,6 +542,21 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   for (const rb of all) rb.terrain = terrain;
   decals.ground = terrain;
   grounded = true;
+  // junctions paved as one: asphalt between the carriageways (1 cm under their ribbons), kerbed brick islands
+  for (const J of JUNCTION_FILLS) {
+    asphaltRB.fill([J.ring, ...J.islands], 0.02);
+    for (const isl of J.islands) {
+      const ring: XZ[] = [...isl, isl[0]], [a, b] = ring, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      // the road lies outside the ring: on the run's left (tz, -tx) or its right
+      const lx = (a[0] + b[0]) / 2 + ((b[1] - a[1]) / L) * 0.3, lz = (a[1] + b[1]) / 2 - ((b[0] - a[0]) / L) * 0.3;
+      // a kerb round it, cut where a crossing walks over (the pavers inside lie at walk height, a cut-through)
+      for (const run of cutCurb(-1, ring)) {
+        curbRB.add(run, 0.18, 0.03 + KERB, 0, true);
+        kerbs.add(run, terrain, 0.18, pointInPoly(lx, lz, isl) ? -1 : 1, -0.02, 0.03 + KERB, 0.05);
+      }
+      brickRB.fill([isl], 0.05);
+    }
+  }
   if (walks)
     for (const [rb, list, lift] of [[concreteRB, walks.concrete, 0.045], [brickRB, walks.brick, 0.04], [cycleRB, walks.asphalt, 0.035], [plazaRB, walks.pavers, 0.04]] as const) {
       let n = 0;
