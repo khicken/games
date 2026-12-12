@@ -52,17 +52,17 @@ export function table(b: Builder, x: number, z: number, w: number, d: number, h:
 }
 
 /** Potted plant: a tapered pot with a rim and soil, and crossed cards of leaves (cut out by alpha test). */
-export function potted(b: Builder, x: number, z: number, s: number, pot: string) {
+export function potted(b: Builder, x: number, z: number, s: number, pot: string, y = 0) {
   const r = b.rc, kind = Math.floor(r() * 4);
-  b.cyl("plaster", pot, x, 0, z, 0.2 * s, 0.42 * s, 0.25 * s, 12);
-  b.cyl("plaster", pot, x, 0.42 * s, z, 0.27 * s, 0.05 * s, 0.27 * s, 12, false);
-  b.cyl("concrete", "#3a2c20", x, 0.44 * s, z, 0.245 * s, 0.012, 0.245 * s, 12, false);
+  b.cyl("plaster", pot, x, y, z, 0.2 * s, 0.42 * s, 0.25 * s, 12);
+  b.cyl("plaster", pot, x, y + 0.42 * s, z, 0.27 * s, 0.05 * s, 0.27 * s, 12, false);
+  b.cyl("concrete", "#3a2c20", x, y + 0.44 * s, z, 0.245 * s, 0.012, 0.245 * s, 12, false);
   // card size by kind: tall broad leaves, a wide palm, short upright swords, a low mound
   const [W, Hh] = [[0.95, 1.25], [1.35, 1.2], [0.6, 0.85], [0.8, 0.6]][kind];
   const c = kind % 2, rr = Math.floor(kind / 2);
   const uv = [c / 2 + 0.004, 1 - (rr + 1) / 2 + 0.004, (c + 1) / 2 - 0.004, 1 - rr / 2 - 0.004];
   const q = [uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]];
-  const y0 = 0.4 * s, g = b.m("leaf", "#ffffff");
+  const y0 = y + 0.4 * s, g = b.m("leaf", "#ffffff");
   const a0 = r() * Math.PI, n = 3;
   for (let i = 0; i < n; i++) {
     const a = a0 + (i * Math.PI) / n, ca = Math.cos(a) * (W / 2) * s, sa = Math.sin(a) * (W / 2) * s;

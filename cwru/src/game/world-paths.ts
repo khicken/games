@@ -69,6 +69,38 @@ function resample(pts: XZ[], step = MAX_SEG): XZ[] {
   return out;
 }
 
+/** The point before a path's start and after its end on the street piece that carries on from it, if any. */
+type Ends = readonly [XZ | null, XZ | null];
+
+/**
+ * Street pieces that carry on from one another (two ends on one node, heading on, nothing else ending there): each
+ * end is cut square to the bend between both pieces, not to its own last segment, so the joint shows no wedge of
+ * grass on one side and no overlap on the other (MLK Dr at -506,-761 had a 6 degree bend: a 1.2 m wedge).
+ */
+function carryOn(paths: CampusData["paths"]): Ends[] {
+  const at = new Map<number, [number, 0 | 1][]>();
+  paths.forEach((p, i) => {
+    if ((p.kind !== "major" && p.kind !== "road" && p.kind !== "service") || p.pts.length < 2) return;
+    for (const e of [0, 1] as const) {
+      const q = p.pts[e ? p.pts.length - 1 : 0], k = Math.round(q[0] * 20) * 1e6 + Math.round(q[1] * 20);
+      const l = at.get(k);
+      if (l) l.push([i, e]);
+      else at.set(k, [[i, e]]);
+    }
+  });
+  const out = paths.map((): [XZ | null, XZ | null] => [null, null]);
+  for (const l of at.values()) {
+    if (l.length !== 2 || l[0][0] === l[1][0]) continue;
+    const [[i, ei], [j, ej]] = l, P = paths[i].pts, Q = paths[j].pts;
+    const node = ei ? P[P.length - 1] : P[0], pin = ei ? P[P.length - 2] : P[1], qin = ej ? Q[Q.length - 2] : Q[1];
+    const ax = pin[0] - node[0], az = pin[1] - node[1], bx = qin[0] - node[0], bz = qin[1] - node[1];
+    if (ax * bx + az * bz > -0.7 * Math.hypot(ax, az) * Math.hypot(bx, bz)) continue;
+    out[i][ei] = qin;
+    out[j][ej] = pin;
+  }
+  return out;
+}
+
 /** Kerb top over the street surface (m): a kerb face about 13 cm tall. */
 const KERB = 0.13;
 
@@ -84,11 +116,11 @@ class RibbonBuilder {
     this.drape = createDrape(base, this.pos, this.uv, this.idx, meters);
   }
   /** Lays a ribbon on the ground: mitred at the bends, every piece flat on its terrain triangle. */
-  private lay(pts: XZ[], halfW: number, lift: number, offset: number, sides?: Float32Array) {
+  private lay(pts: XZ[], halfW: number, lift: number, offset: number, sides?: Float32Array, ext?: Ends) {
     const n = pts.length, loop = n > 3 && pts[0][0] === pts[n - 1][0] && pts[0][1] === pts[n - 1][1], i0 = this.idx.length;
     let lx = 0, lz = 0, rx = 0, rz = 0;
     for (let i = 0; i < n; i++) {
-      const p = pts[i], a = i ? pts[i - 1] : loop ? pts[n - 2] : null, c = i < n - 1 ? pts[i + 1] : loop ? pts[1] : null;
+      const p = pts[i], a = i ? pts[i - 1] : loop ? pts[n - 2] : (ext?.[0] ?? null), c = i < n - 1 ? pts[i + 1] : loop ? pts[1] : (ext?.[1] ?? null);
       const u = a && Math.hypot(p[0] - a[0], p[1] - a[1]) > 1e-4 ? a : null, v = c && Math.hypot(c[0] - p[0], c[1] - p[1]) > 1e-4 ? c : null;
       const l1 = u ? Math.hypot(p[0] - u[0], p[1] - u[1]) : 1, l2 = v ? Math.hypot(v[0] - p[0], v[1] - p[1]) : 1;
       const d1x = u ? (p[0] - u[0]) / l1 : 0, d1z = u ? (p[1] - u[1]) / l1 : 0, d2x = v ? (v[0] - p[0]) / l2 : 0, d2z = v ? (v[1] - p[1]) / l2 : 0;
@@ -112,9 +144,9 @@ class RibbonBuilder {
     for (let k = i0; k < this.idx.length; k++) this.laid.push(this.idx[k]);
   }
   /** sides: half-widths left, right at each point of pts0 (Path.sides), instead of halfW. */
-  add(pts0: XZ[], halfW: number, lift: number, offset = 0, onGround = true, sides?: Float32Array) {
+  add(pts0: XZ[], halfW: number, lift: number, offset = 0, onGround = true, sides?: Float32Array, ext?: Ends) {
     if (pts0.length < 2) return;
-    if (onGround) return this.lay(pts0, halfW, lift, offset, sides);
+    if (onGround) return this.lay(pts0, halfW, lift, offset, sides, ext);
     if (sides) for (let i = 0; i < sides.length; i++) halfW = Math.max(halfW, sides[i]);
     let seg = 1, segS = 0; // the piece of pts0 the current point is on, and the distance to its start
     const pts = resampleDraped(pts0, this.terrain, halfW, offset);
@@ -335,10 +367,10 @@ function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ
   };
 }
 
-function offsetLine(pts: XZ[], off: number): XZ[] {
+function offsetLine(pts: XZ[], off: number, ext?: Ends): XZ[] {
   const out: XZ[] = [];
   for (let i = 0; i < pts.length; i++) {
-    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)];
+    const a = (!i && ext?.[0]) || pts[Math.max(0, i - 1)], c = (i === pts.length - 1 && ext?.[1]) || pts[Math.min(pts.length - 1, i + 1)];
     let tx = c[0] - a[0], tz = c[1] - a[1];
     const l = Math.hypot(tx, tz) || 1;
     tx /= l;
@@ -399,6 +431,7 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
   const paint: LinePaint = { white: clipped((a, b, c, d, l) => whiteRB.quad(a, b, c, d, l, grounded)), yellow: clipped((a, b, c, d, l) => yellowRB.quad(a, b, c, d, l, grounded)) };
   const whiteQ = { quad: (a: XZ, b: XZ, c: XZ, d: XZ, l: number) => paint.white(a, b, c, d, l) }, yellowQ = { quad: (a: XZ, b: XZ, c: XZ, d: XZ, l: number) => paint.yellow(a, b, c, d, l) };
   const cutCurb = curbCutter(data, flags);
+  const ext = carryOn(data.paths);
   const sections = data.paths.map((p, i) => (lanes?.[i] && (p.kind === "major" || p.kind === "road") ? parseSection(lanes[i]!, p.width / 2) : null));
 
   for (let i = 0; i < data.paths.length; i++) {
@@ -417,13 +450,13 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       case "road":
       case "service": {
         const lift = p.kind === "service" ? 0.025 : 0.03;
-        (f & 1 ? brickRB : asphaltRB).add(p.pts, hw, lift, 0, ground === terrain, p.sides); // Murray Hill Road and a few alleys are brick
+        (f & 1 ? brickRB : asphaltRB).add(p.pts, hw, lift, 0, ground === terrain, p.sides, ext[i]); // Murray Hill Road and a few alleys are brick
         // concrete curb strip on the edges of real streets
         if (p.kind !== "service" && !(f & 8)) {
           for (const sg of [1, -1]) {
             const edge = p.sides ? p.pts.map((_, k) => p.sides![k * 2 + (sg > 0 ? 1 : 0)]) : null;
             // along a trimmed or blended edge
-            const line = edge ? offsetLine(p.pts, 1).map((q, k): XZ => [p.pts[k][0] + (q[0] - p.pts[k][0]) * sg * (edge[k] + 0.15), p.pts[k][1] + (q[1] - p.pts[k][1]) * sg * (edge[k] + 0.15)]) : offsetLine(p.pts, sg * (hw + 0.15));
+            const line = edge ? offsetLine(p.pts, 1, ext[i]).map((q, k): XZ => [p.pts[k][0] + (q[0] - p.pts[k][0]) * sg * (edge[k] + 0.15), p.pts[k][1] + (q[1] - p.pts[k][1]) * sg * (edge[k] + 0.15)]) : offsetLine(p.pts, sg * (hw + 0.15), ext[i]);
             for (const run of cutCurb(i, line)) {
               // a raised kerb: the strip on top 13 cm over the asphalt, faces down to the gutter and the verge
               curbRB.add(run, 0.18, lift + KERB, 0, ground === terrain);

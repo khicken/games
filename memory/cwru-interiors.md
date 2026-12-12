@@ -21,6 +21,7 @@
 - Single-sided signs 6 cm apart show their backs from below; they need a solid board between.
 - A contact shadow that fades from the centre of its cell was invisible: the dark middle sat under the object. The cell now has a flat middle and a 30 % rim. To tell a texture fault from a render fault, swap in a 64 px canvas of rgba(0,0,0,0.6) first.
 - A "blue pole" in Strosacker screenshots was the parked player avatar under the free camera, not the room. Look at the same spot from a second angle before hunting geometry.
+- An NPC or plant in a plan with no y stands at 0: the ISEB barista floated over the café pit. Anything below the entrance floor needs its y.
 - Ceiling decals put at a light grid height, and shadows of boxes on wall tops, floated in mid-air in Tink, Hovorka, Allen, Strosacker and Adelbert. The audit's "seen from behind" check found them; ceiling decals now go only under a drawn ceiling face.
 
 Written December 2026. "Photo" means seen in a photo or panorama, "written" means a page says so, "guess" means
@@ -78,7 +79,7 @@ Guess: which side is which.
 
 ### Veale Center – built
 Photo. White ribbed curved roof, navy steel arches, blue 200 m track round grey courts, nets with navy skirts.
-Guess: you walk straight into the fieldhouse. Horsburgh Gymnasium and the pool are only signs.
+Built (Dec 2026): a terrazzo lobby box inside the door with block walls, front desk, three turnstiles, a lit Spartan Hall of Fame case, vending and portraits, then the fieldhouse. Guess: the lobby layout. Horsburgh Gymnasium and the pool are only signs.
 
 ### Wyant Athletic and Wellness Center – built
 Photo. Blue carpet, treadmills and ellipticals facing windows, white ceiling with ducts. Guess: racks on the left.
@@ -101,7 +102,7 @@ Photo of the rooms only. 400: tiered U-shaped white desks, brown chairs. 211: na
 ### Roger E. Susi Interdisciplinary Research Building (ISEB, HGA, opened 22 Oct 2026) – built in susi.ts
 Written: five floors, 189,000 sq ft; MLK floor Caribou Coffee; quad floor the Forum, Advanced Materials & Manufacturing, Galm Electrochemical; 2 Precision Diagnostics & Molecular Therapeutics; 3 (Nord Family Floor) NeuroTechnology, NeuroRobotics, Humanities Hub; 64 fume hoods, 19 meeting rooms. Renderings: white atrium, skylight, blond-wood stairs and slat ceiling, glass-fronted labs on walkways.
 Sources: https://case.edu/facilities/projects/roger-e-susi-interdisciplinary-research-building , https://case.edu/news/built-impact , https://case.edu/news/designed-innovation , https://observer.case.edu/roger-e-susi-interdisciplinary-research-building-grand-opening/
-Not built: floors four and five (raising H past 13.2 m touches every "y > 8 ? H" check in susi.ts) and the MLK level (needs the pocket to allow y < 0, in interiors.ts). Guess: the café is shown on the entry floor (really a level down); which lab is on which side; stair and lift positions; skylight is plain light-blue panels.
+Built (Dec 2026): all five floors (each stair lands on a wood landing, the next one starts on the other side) and the MLK café in a pit a floor down: `Builder.below` / `Interior.below` lowers the out-of-bounds floor in interiors.ts, `Builder.holes` keeps side doors off the pit, plants and NPCs take a y. The pit's back wall is slats: the glass model only glazes above grade. Guess: the labs on floors 4 and 5 (Biomanufacturing, Cell Culture, Energy Materials, Imaging Core, Computation, Prosthetics, offices) are invented; which lab is on which side; stair and lift positions; skylight is plain light-blue panels.
 
 ### Other classroom buildings – built from a shared plan (lobby, corridor, four rooms, and a commons across the back at 22 m or deeper)
 Photo: Bingham 304 (cream floor, navy tablet chairs, green chalkboard, dark window trim), Sears 541, White 411, Guilford 301 (big wood table, leaded glass, blackboard), Sears circuits lab (benches with scopes, red-orange chairs), the "#webelonghere" blue wall in Sears.
