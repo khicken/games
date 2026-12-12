@@ -129,20 +129,24 @@ await sleep(400);
 
 // E with nothing in front: a tap does nothing, a hold opens the bike-or-skateboard pick; B is retired
 // A clear spot: step along the open heading until E has no target. People and Spartie roam, so one fixed spot is not enough.
-for (const d of [12, 8, 16, 20, 24, 5, 28]) {
-  if (d > open.d - 3) continue;
-  await W(A, ([x, z, yaw, d]) => {
-    window.__cwru.player.teleport(x - Math.sin(yaw) * d, z - Math.cos(yaw) * d, yaw);
-    window.__cwru.cam.snap(yaw, 0.25);
-  }, [sp.x, sp.z, open.yaw, d]);
-  await sleep(500);
-  if (!(await W(A, () => window.__cwru.ix.now))) break;
-}
+const clearSpot = async () => {
+  for (const d of [12, 8, 16, 20, 24, 5, 28, 34, 40]) {
+    if (d > open.d - 3) continue;
+    await W(A, ([x, z, yaw, d]) => {
+      window.__cwru.player.teleport(x - Math.sin(yaw) * d, z - Math.cos(yaw) * d, yaw);
+      window.__cwru.cam.snap(yaw, 0.25);
+    }, [sp.x, sp.z, open.yaw, d]);
+    await sleep(500);
+    if (!(await W(A, () => window.__cwru.ix.now))) return;
+  }
+};
+await clearSpot();
 await key(A, "b");
 await key(A, "k");
 await key(A, "e");
 await sleep(1500);
 check("B, K and a tap of E call nothing", !(await state(A)).riding && (await W(A, () => window.__cwru.bikes.hud().kind)) === "none");
+if (await W(A, () => window.__cwru.ix.now)) await clearSpot(); // squirrels on Freiberger Field walk up to you
 await A.page.keyboard.down("e");
 await sleep(600);
 check("holding E with nothing in front opens the ride pick", (await A.page.locator("[data-ride-pick]").count()) === 1, JSON.stringify(await W(A, () => window.__cwru.ix.now && window.__cwru.ix.now.label)));
