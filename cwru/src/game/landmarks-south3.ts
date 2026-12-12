@@ -408,6 +408,45 @@ export function homes(b: Building) {
   });
 }
 
+/**
+ * Detached garages behind the houses (Street View, May 2026): one storey of siding or brick under a low gable, or flat
+ * with a thin eave where the map says flat, a panelled overhead door on the side toward the street or alley (the
+ * side with pavement nearest in front of it). Door only near the camera. Was a little parking deck (facade "garage").
+ */
+export function garage(b: Building) {
+  if (b.kind !== "garage" || b.name || b.style || b.minHeight || b.poly.length < 4) return undefined;
+  let A = 0;
+  b.poly.forEach((p, i) => { const q = b.poly[(i + 1) % b.poly.length]; A += (p[0] * q[1] - q[0] * p[1]) / 2; });
+  if (Math.abs(A) > 95 || (b.height || 3) > 5.5) return undefined;
+  let h = 7;
+  for (let i = 0; i < b.id.length; i++) h = (Math.imul(h, 31) + b.id.charCodeAt(i)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  return (k: Kit, B: Building) => {
+    const flat = B.roof === "flat" && h % 3 !== 0, brick = h % 5 === 0;
+    const tint = brick ? BRICKS[(h >>> 4) % BRICKS.length] : PAINT[(h >>> 4) % PAINT.length];
+    plainBody(k, { ...B, style: undefined, roof: flat ? "flat" : "gable", roofHeight: flat ? undefined : 1.5, height: flat ? 2.9 : 2.7 + 1.5, levels: 1, tint, trim: "#ece9e1" }, brick ? "brick" : "house", flat ? "bare" : true);
+    const ring = positive(clean(B.poly)), lo = groundRange(k.world, ring).lo, pav = pavementOf(k.world.data);
+    if (flat) for (const e of edgesOf(ring)) e.F.box(k.g.plain.setCol("#ece9e1"), e.L / 2, lo + 2.75, -0.08, e.L + 0.3, 0.25, 0.3);
+    // the door: the side whose outlook reaches pavement soonest
+    let best: Edge | null = null, bd = Infinity;
+    for (const e of edgesOf(ring)) {
+      if (e.L < 2.7) continue;
+      let d = 40;
+      for (let t = 0.5; t < 40; t += 0.5) {
+        const p = along(e, e.L / 2, t);
+        if (pav.depth(p[0], p[1]) > 0) { d = t; break; }
+      }
+      if (d - e.L * 0.2 < bd) (bd = d - e.L * 0.2), (best = e);
+    }
+    if (!best) return;
+    const e = best, w = e.L > 6.4 ? Math.min(4.9, e.L - 0.8) : Math.min(2.5, e.L - 0.6), m = along(e, e.L / 2, 0);
+    const y = k.world.heightAt(...along(e, e.L / 2, 0.4)), g = nearKit(k, m[0], m[1]).g.plain;
+    e.F.box(g.setCol("#f2f0ea"), e.L / 2, y, -0.04, w + 0.24, 2.24, 0.08);
+    e.F.box(g.setCol(h % 4 === 0 ? "#8a8f92" : "#f7f6f2"), e.L / 2, y, -0.09, w, 2.1, 0.06);
+    for (let i = 1; i < 4; i++) e.F.box(g.setCol("#c9c7c0"), e.L / 2, y + i * 0.525, -0.125, w, 0.04, 0.02);
+  };
+}
+
 export function littleItaly(b: Building) {
   if (b.kind !== "brick" || b.name || b.style || b.minHeight || b.poly.length < 4) return undefined;
   let A = 0, cx = 0, cz = 0;

@@ -7,7 +7,7 @@
 - **Fix the builder, not the building.** `woodDoor` and `lift` add a card reader and a "Locked" note by themselves. `corridorEnd()` puts a window and a bench where a corridor stops, unless a real door is there. `classHall` at 22 m or deeper ends in a commons across the back.
 - **Draw last what a side door may need** (`Builder.late`): side doors are placed after the plan, so a window drawn early can land on one.
 - A floor only meant to be looked at (a stage box, a flower bed) gets `offLimits()`, so the list stays at zero.
-- **Small realism from one decal atlas** (`decal` material, 4x4 cells in tex-more.ts, +1 draw call a room): a soft shadow under every collider box, a dark strip where walls meet the floor, diffusers, grilles, sprinklers and smoke detectors on drop ceilings, extinguisher cabinets, pull stations, flyers, switches beside doors (`dressWall`), daylight pools under windows. Desks get cups, papers, laptops from a second random stream (`rc`), so dressing never moves furniture.
+- **Small realism from one decal atlas** (`decal` material, 4x4 cells in tex-more.ts, +1 draw call a room): a soft shadow under every collider box, a dark strip where walls meet the floor, diffusers, grilles, sprinklers and smoke detectors on drop ceilings, extinguisher cabinets, pull stations, flyers, switches beside doors (`dressWall`), daylight pools under windows. Desks get cups, papers, laptops from a second random stream (`rc`), so dressing never moves furniture. Corridors get worn floor (`wearPath`, also past every entrance mat) and fire doors held open on magnets with an EXIT sign facing back down the corridor (`fireDoors`). Floor and ceiling decals wait for `finish` and land only on a drawn floor or ceiling face. Generic academic rooms each get their own kit by kind (clock, projector, teacher desk, cork board; fume hood and tile in labs; vending machine in lounges; diplomas and a lamp in offices). Checked by eye at 1.7 m in Bingham, Denison, Taft, Village House 2, Thwing and PBL, then the audit (0 faults).
 
 ## What failed
 
@@ -17,6 +17,7 @@
 - A 1.6 m wide "room" beside a corridor (buildings whose door is near one end): its doorway opened on nothing. Under 4 m, the corridor takes the space.
 - Single-sided signs 6 cm apart show their backs from below; they need a solid board between.
 - A contact shadow that fades from the centre of its cell was invisible: the dark middle sat under the object. The cell now has a flat middle and a 30 % rim. To tell a texture fault from a render fault, swap in a 64 px canvas of rgba(0,0,0,0.6) first.
+- A "blue pole" in Strosacker screenshots was the parked player avatar under the free camera, not the room. Look at the same spot from a second angle before hunting geometry.
 - Ceiling decals put at a light grid height, and shadows of boxes on wall tops, floated in mid-air in Tink, Hovorka, Allen, Strosacker and Adelbert. The audit's "seen from behind" check found them; ceiling decals now go only under a drawn ceiling face.
 
 Written December 2026. "Photo" means seen in a photo or panorama, "written" means a page says so, "guess" means
@@ -54,11 +55,11 @@ Food (written, https://case.edu/dining/where-to-eat/on-campus-locations): Dunkin
 
 ### Thwing Center (student center since 1980) – built, one floor
 Photo. An atrium between two old brick houses: cream steel and glass roof, brick pavers with a black and white checkerboard, brick planters, navy modular sofas, white tables, navy lamp posts with globes. Excelsior Ballroom on the right from the south door (white coved ceiling, arched windows, black-curtained stage, blue carpet and wood floor). Spartan Room (navy wall, orange-oak fireplace), Hart Crane Reading Room (yellow, white trim), Bellflower Lounge, Cleveland Room (oval table, red rug), Room 101 (lime panels).
-Missing: upstairs rooms (201, 301, 302), Bellflower, Cleveland Room, 101.
+Missing: upstairs rooms (201, 301, 302), Bellflower, Cleveland Room, 101. Guess: the sconces, portraits, lectern, buffet line, rugs, lamps and reading-room books added in Dec 2026 (not checked against photos).
 
 ### Peter B. Lewis Building (Gehry, 2002) – built, with an upper walkway
 Photo. Polished concrete, white curving plaster, flared "mushrooms" with cherry undersides, leaning cherry columns, curved white reception with a glow under it, row of flags round the opening to the lower level, plank-clad drum with the stair, skylight, navy and lime egg chairs, orange tables, stock ticker. Yellow tables and red chairs by the door.
-Guess: what is left and right of the door.
+Guess: what is left and right of the door; the study tables, bench, event screen and plants on the open floor right of the doors.
 
 ### Sears think[box] (Richey Mixon Building, seven floors) – built as one tall floor
 Photo. 1 Community, 2 Collaboration, 3 Prototyping, 4 Fabrication, 5 Project Space, 6 Entrepreneurship, 7 Incubation (written). Concrete floor, white mushroom columns, tan ceilings with white pipes, orange knotty-pine panels, navy hanging signs, blue snorkels, black benches on white legs, green shear and ironworker, black mills, blue tool cabinets, floor tape.
@@ -80,7 +81,7 @@ Guess: you walk straight into the fieldhouse. Horsburgh Gymnasium and the pool a
 Photo. Blue carpet, treadmills and ellipticals facing windows, white ceiling with ducts. Guess: racks on the left.
 
 ### First-year house (Smith House photo) – built for every house
-Photo. Honey-oak floor, cream walls, four-door maple wardrobe beside the door, oak bed on the left, lofted bed on the right over a black fridge and a desk, white five-drawer dresser, white blinds. Guess: the lounge and corridor. Suites and apartments (Village Houses, upperclass) use the same double and should not.
+Photo. Honey-oak floor, cream walls, four-door maple wardrobe beside the door, oak bed on the left, lofted bed on the right over a black fridge and a desk, white five-drawer dresser, white blinds. Guess: the lounge and corridor. Suites and apartments (Village Houses, upperclass) use the same double and should not. Each double now differs (rug, posters, string lights, lamp, bin, laundry). A double gets a window only where the building's glass has one (glass-openings.ts): Village House 2 has none on any wall and Taft and Smith none at the back, so their doubles are windowless until the glass list has them.
 
 ### Strosacker Auditorium – built
 Photo. Mahogany-orange wood walls, blue-grey seats, balcony at the rear with a blond parapet, pendant cans, two screens over a green chalkboard, blond stage.
@@ -97,7 +98,7 @@ Photo of the rooms only. 400: tiered U-shaped white desks, brown chairs. 211: na
 ### Roger E. Susi Interdisciplinary Research Building (ISEB, HGA, opened 22 Oct 2026) – built in susi.ts
 Written: five floors, 189,000 sq ft; MLK floor Caribou Coffee; quad floor the Forum, Advanced Materials & Manufacturing, Galm Electrochemical; 2 Precision Diagnostics & Molecular Therapeutics; 3 (Nord Family Floor) NeuroTechnology, NeuroRobotics, Humanities Hub; 64 fume hoods, 19 meeting rooms. Renderings: white atrium, skylight, blond-wood stairs and slat ceiling, glass-fronted labs on walkways.
 Sources: https://case.edu/facilities/projects/roger-e-susi-interdisciplinary-research-building , https://case.edu/news/built-impact , https://case.edu/news/designed-innovation , https://observer.case.edu/roger-e-susi-interdisciplinary-research-building-grand-opening/
-Guess: only three floors are built; the café is shown on the entry floor (really a level down); which lab is on which side; stair and lift positions; skylight is plain light-blue panels.
+Not built: floors four and five (raising H past 13.2 m touches every "y > 8 ? H" check in susi.ts) and the MLK level (needs the pocket to allow y < 0, in interiors.ts). Guess: the café is shown on the entry floor (really a level down); which lab is on which side; stair and lift positions; skylight is plain light-blue panels.
 
 ### Other classroom buildings – built from a shared plan (lobby, corridor, four rooms, and a commons across the back at 22 m or deeper)
 Photo: Bingham 304 (cream floor, navy tablet chairs, green chalkboard, dark window trim), Sears 541, White 411, Guilford 301 (big wood table, leaded glass, blackboard), Sears circuits lab (benches with scopes, red-orange chairs), the "#webelonghere" blue wall in Sears.
