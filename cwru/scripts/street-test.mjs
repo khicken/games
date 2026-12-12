@@ -135,7 +135,7 @@ const linked = (i, j, x, z, r) => sharedOf(i, j).some((q) => Math.hypot(q[0] - x
     if (!STREET(p) || DECK(i)) return;
     for (const j of [0, p.pts.length - 1]) {
       const q = p.pts[j];
-      if (nodes.get(nkey(q)).size > 1) continue;
+      if ([...nodes.get(nkey(q))].filter((j) => STREET(P[j]) || P[j].kind === "service").length > 1) continue;
       const [x, z] = q, b = p.pts[j ? j - 1 : 1], L = Math.hypot(x - b[0], z - b[1]) || 1, ux = (x - b[0]) / L, uz = (z - b[1]) / L;
       // look straight ahead past the end
       let hit = null;
@@ -202,6 +202,13 @@ if (URL_) {
     const pav = probe.paving.at, ter = probe.terrain;
     const STREET = (p) => p.kind === "major" || p.kind === "road";
     const out = { hole: [], buried: [], floating: [], bump: [], steep: [], n: 0 };
+    const past = (p, k, x, z) => [k - 1, k + 1].some((m) => {
+      if (m < 1 || m >= p.pts.length) return false;
+      const [ax, az] = p.pts[m - 1], [bx, bz] = p.pts[m], dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = L ? ((x - ax) * dx + (z - az) * dz) / L : -1;
+      if (t < 0 || t > 1) return false;
+      const sd = ((x - ax) * dz - (z - az) * dx) / Math.sqrt(L), h = p.sides ? p.sides[m * 2 - (sd > 0 ? 2 : 1)] ?? p.width / 2 : p.width / 2;
+      return Math.abs(sd) > h - 0.1;
+    });
     data.paths.forEach((p, i) => {
       const f = flags[i] || 0;
       if (!(STREET(p) || p.kind === "service") || f & (4 | 64)) return;
@@ -211,9 +218,11 @@ if (URL_) {
         const tx = (bx - ax) / L, tz = (bz - az) / L, hl = p.sides ? Math.min(p.sides[k * 2 - 2], p.sides[k * 2]) : p.width / 2, hr = p.sides ? Math.min(p.sides[k * 2 - 1], p.sides[k * 2 + 1]) : p.width / 2;
         // lanes a car drives: lines across the carriageway, 0.5 m in from each kerb
         for (let o = -hl + 0.5; o <= hr - 0.5; o += Math.max(1, (hl + hr - 1) / 4)) {
-          const hs = [];
+          const hs = [], ts = [];
           for (let d = 0.5; d < L - 0.5; d += 1) {
             const x = ax + tx * d - tz * o, z = az + tz * d + tx * o;
+            // past the inside of a sharp bend the straight lane line runs out over the next piece's kerb: a car turns there
+            if (past(p, k, x, z)) { hs.length = ts.length = 0; continue; }
             const pv = pav(x, z), tv = ter.at(x, z), h = W.heightAt(x, z);
             out.n++;
             if (Number.isNaN(pv)) out.hole.push([i, x, z, 0]);
@@ -221,8 +230,10 @@ if (URL_) {
             else if (pv - tv > 0.35) out.floating.push([i, x, z, pv - tv]);
             // a kink: the grade changes by more than 10 % within a metre (a kerb, a step, a seam between ribbons)
             hs.push(h);
+            ts.push(tv);
             const n = hs.length;
-            if (n >= 3 && Math.abs(hs[n - 1] - 2 * hs[n - 2] + hs[n - 3]) > 0.1) out.bump.push([i, x, z, hs[n - 1] - 2 * hs[n - 2] + hs[n - 3]]);
+            // (with the same bend in the ground under it: there the road follows the terrain)
+            if (n >= 3 && Math.abs(hs[n - 1] - 2 * hs[n - 2] + hs[n - 3]) > 0.1) out.bump.push([i, x, z, hs[n - 1] - 2 * hs[n - 2] + hs[n - 3], ts[n - 1] - 2 * ts[n - 2] + ts[n - 3]]);
             if (n >= 6 && Math.abs(hs[n - 1] - hs[n - 6]) > 0.75) out.steep.push([i, x, z, (hs[n - 1] - hs[n - 6]) / 5]);
           }
         }
@@ -254,10 +265,19 @@ if (URL_) {
     report("7. Holes: no road surface drawn on the carriageway (FAIL)", group(res.hole, 10).filter((r) => r.n >= 3), true, (r) => `${nm(r.i)} ${r.n} m at ${at(r.x, r.z)}`);
     report("8. Buried road: terrain over the asphalt, z-fighting (FAIL)", group(res.buried, 10).filter((r) => r.n >= 3), true, (r) => `${nm(r.i)} ${r.n} samples, ${(r.v * 100).toFixed(1)} cm at ${at(r.x, r.z)}`);
     report("9. Floating road: asphalt over 35 cm above the ground (FAIL)", group(res.floating, 10), true, (r) => `${nm(r.i)} ${r.n} samples, up to ${r.v.toFixed(2)} m at ${at(r.x, r.z)}`);
-    report("10. Kinks a car would feel: the grade changes over 10 % within 1 m along a lane (FAIL)", group(res.bump, 6).filter((r) => r.n >= 2), true, (r) => `${nm(r.i)} ${r.n}x, ${(r.v * 100).toFixed(0)} % at ${at(r.x, r.z)}`);
+    // a kink of the road surface itself (a seam, a step between ribbons, a deck end) fails; where the ground under the
+    // road bends as sharply the road only follows it (the terrain fit: campus-geo.mjs roadTerms), and a drive
+    // may really ramp up to a garage or a dock: those are shown
+    const own = (c) => Math.abs(c[3] - c[4]) > 0.07, drive = (c) => P[c[0]].kind === "service";
+    report("10. Kinks in the road surface a car would feel: the grade changes over 10 % within 1 m along a lane and the ground under it does not (FAIL)", group(res.bump.filter((c) => own(c) && !drive(c)), 6).filter((r) => r.n >= 2), true, (r) => `${nm(r.i)} ${r.n}x, ${(r.v * 100).toFixed(0)} % at ${at(r.x, r.z)}`);
+    report("10a. Kinks that follow the ground, or a drive's ramp (shown; the ground is the terrain fit's)", group(res.bump.filter((c) => !own(c) || drive(c)), 6).filter((r) => r.n >= 2), false, (r) => `${nm(r.i)} ${r.n}x, ${(r.v * 100).toFixed(0)} % at ${at(r.x, r.z)}`);
     report("10b. Grades over 15 % (the terrain under the road; shown, not failed)", group(res.steep, 15), false, (r) => `${nm(r.i)} ${r.n}x, up to ${(r.v * 100).toFixed(0)} % at ${at(r.x, r.z)}`);
     // paint against the drawn pavement (data): street, service, crossing or parking area
-    const onRoad = (x, z) => { for (const s of near(x, z)) { const r = onSeg(s, x, z); if (r.t >= -0.02 && r.t <= 1.02 && r.room > -0.05) return true; } return false; };
+    // (a bend, or two pieces of a street meeting end to end, is drawn mitred: the round joint inside the mitre counts too)
+    const joints = new Map();
+    P.forEach((p, i) => { if ((STREET(p) || p.kind === "service") && !(F[i] & 64)) p.pts.forEach((q, k) => { if (k && k < p.pts.length - 1 || nodes.get(nkey(q)).size > 1) { const h = Math.min(half(p, k, -1), half(p, k, 1)), key = Math.floor(q[0] / C) * 8192 + Math.floor(q[1] / C); (joints.get(key) || joints.set(key, []).get(key)).push([q[0], q[1], h]); } }); });
+    const onJoint = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [jx, jz, h] of joints.get((Math.floor(x / C) + a) * 8192 + Math.floor(z / C) + b) || []) if (Math.hypot(x - jx, z - jz) < h + 0.05) return true; return false; };
+    const onRoad = (x, z) => { for (const s of near(x, z)) { const r = onSeg(s, x, z); if (r.t >= -0.02 && r.t <= 1.02 && r.room > -0.05) return true; } return onJoint(x, z); };
     const inRing = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
     const lots = CAMPUS.areas.filter((a) => a.kind === "parking");
     const cross = [];

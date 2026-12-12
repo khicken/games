@@ -89,6 +89,17 @@ export const HAND = {
   // few cm of slope, flipped to the back when the ground was refitted to the lidar, and stood on the way to the next house's
   // door. Kept on the side toward Murray Hill Rd (not checked on a photo).
   w999727072: { doors: [{ x: 781.3, z: -288, dir: [0.55, -0.84], main: true, kind: "wood1", w: 1.1 }] },
+  // South of campus (placement-test section 4, Dec 2026): the game's guessed doors stood on the wrong walls, their frames
+  // and pulls out on the sidewalk. Street View panos from Mayfield Rd, Paul Ave and Hessler Rd, county 2025 aerial.
+  // Mayfield Station Apartments: the lobby (glass door and sidelight) under the overhang, 1.5 m from the east end
+  w737611228: { doors: [{ x: 692.4, z: -522.1, dir: [0, 1], main: true, kind: "glass1", w: 1.2, acc: true }] },
+  // Paul Ave: the two-storey brick flats' red door, mid front, at grade
+  w984702801: { doors: [{ x: 783.7, z: -330.3, dir: [0.52, -0.86], main: true, kind: "wood1", w: 1 }] },
+  // Paul Ave: the dark brick two-family, its pair of doors mid front behind the porch's openwork brick wall
+  w984702798: { doors: [{ x: 749.7, z: -352.2, dir: [0.58, -0.82], main: true, kind: "wood2", w: 1.8 }] },
+  // Hessler Rd: the Tudor row's doors open onto its porches facing Hessler Road (the middle one here); the end on
+  // Hessler Court is a blank brick wall with an oriel
+  w981460175: { doors: [{ x: 220.6, z: -700.6, dir: [0.69, 0.72], main: true, kind: "wood1", w: 1 }] },
 };
 
 // CWRU campus map (map.case.edu), layer "Accessible Building Entrances", read 2026-12-10.
