@@ -8,7 +8,7 @@ import { landmarkDoor } from "./interiors-doors";
 import { fit } from "./landmarks-kit";
 import { hall, localX, localZ, nearest, windowWall, type Skin } from "./landmarks-quad-halls";
 import { bingham, hovorka } from "./landmarks-quad-more";
-import { veale } from "./landmarks-quad-veale";
+import { veale, vealePool } from "./landmarks-quad-veale";
 import { doorLight, edgeNear, flatTop, glassFront, pane, panel, quadGlass, sameEdge, wallAt, win, type Hole, type Wall } from "./landmarks-quad-kit";
 
 const near = (w: Wall, p: XZ, q: XZ) => {
@@ -330,7 +330,7 @@ const generic = (o: object) => (k: Kit, b: Building) => buildGeneric(k, { ...b, 
 
 export const QUAD_HALLS: Record<string, ((k: Kit, b: Building) => void) | undefined> = {
   w108481330: veale,
-  w1389656150: () => {}, // Veale Natatorium: part of the Veale Center model
+  w1389656150: vealePool, // Veale Natatorium: the pool wing of the Veale Center model
   w108535176: hovorka,
   w108526423: (k, b) => hall(k, { ...b, height: 0.5 }, bingham),
   w108526428: (k, b) => hall(k, b, awSmith),

@@ -68,9 +68,10 @@ export interface Pit { px0: number; px1: number; pz0: number; pz1: number; s1: n
 export function pit(b: Builder, px0: number, px1: number, pz0: number, pz1: number, sh: number, dp: number, s1: number, s2: number): Pit {
   const { x0, x1, d } = b;
   const T = 1.5, zc = (pz0 + pz1) / 2, pw = "#8ccfe8", bot = "#5fb3dc";
-  b.rectH("tile", bot, px0, pz0, s1, pz1, sh);
+  // the flat parts run 6 cm under the slope's ends, so no crack shows where they meet
+  b.rectH("tile", bot, px0, pz0, s1 + 0.06, pz1, sh);
   b.beam("tile", bot, [s1, sh - 0.01, zc], [s2, dp - 0.01, zc], pz1 - pz0, 0.02);
-  b.rectH("tile", bot, s2, pz0, px1, pz1, dp);
+  b.rectH("tile", bot, s2 - 0.06, pz0, px1, pz1, dp);
   b.wallV("tile", pw, px0, px1, dp, 0, pz0, 0);
   b.wallV("tile", pw, px0, px1, dp, 0, pz1, 1);
   b.wallV("tile", pw, pz0, pz1, dp, 0, px0, 2);

@@ -397,8 +397,9 @@ ${SUBURB_GLSL}
   farMat.customProgramCacheKey = () => "cwru-ground-far";
 
   // ---- Terrain mesh in chunks (frustum culled separately).
-  const CH = quality === "low" ? 48 : 64; // cells per chunk side
   const { cols, rows, H: TH, step } = terrain;
+  // cells per chunk side: chunks 240 / 320 m across whatever the grid step (same draw calls on the 2.5 m grid)
+  const CH = Math.min(128, Math.round((quality === "low" ? 240 : 320) / step));
   const geos: THREE.BufferGeometry[] = [];
   for (let cj = 0; cj < rows - 1; cj += CH)
     for (let ci = 0; ci < cols - 1; ci += CH) {

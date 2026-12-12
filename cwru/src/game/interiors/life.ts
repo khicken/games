@@ -1,7 +1,8 @@
 // Where students live, eat, train and build: the two dining halls, Veale, Wyant, Sears think[box], the house rooms.
 // References: the 2026 campus tour panoramas (youvisit.com/tour/case). Remember: coming in, right is -x.
 import type { Builder } from "./kit";
-import { student } from "./kit";
+import { FACE_YAW, student } from "./kit";
+import { monitor, vending } from "./props";
 import type { Plan } from "./plans";
 import { natatorium, POOL_HALL, poolShell } from "./pool";
 
@@ -230,11 +231,60 @@ function veale(b: Builder) {
     if (i < 2) for (const s of [-11, 11]) b.rail(cx + s, d - 1 - i * 0.8, cx + s, d - 0.2 - i * 0.8, (4 - i) * 0.4, "bars", "#2d3136", 0.9);
     for (let x = cx - 10; x < cx + 10; x += 2) b.stations.push({ kind: "sit", x, z: d - 0.9 - i * 0.8, y: (4 - i) * 0.4, r: 0.8, label: "Sit", yaw: 0 });
   }
-  // ---- lobby strip at the doors: turnstile desk, trophy case, the pool sign
+  // ---- the lobby: a low block room inside the doors (x0..3, z 0..8.5) with the front desk, card turnstiles,
+  // the trophy case and the hall of fame; it opens to the fieldhouse ahead and to the right, short of the track
   b.doors(0, 0, 0, 3.4, 2.6, "#50565c");
-  b.hang("Veale Center", "Horsburgh Gymnasium · Pool · Courts", 0, 3.2, 3.4, 4.2, "x", "#ffffff", "#0a304e", 7.5);
-  b.box("wood", "#b98b5a", 4.4, 0, 3, 3.2, 1.05, 0.8);
-  b.npc(4.4, 4, 1, "Front desk", false, 0, ["Tap your CaseOne card and you're in.", "Track's open. Faster lanes on the inside.", "Pool is down the hall, past Horsburgh."]);
+  const LX = 3, LZ = 8.5, LH = 3.4;
+  b.rectH("terrazzo", "#e4e0d6", x0 + 0.05, 0.05, LX - 0.05, LZ - 0.05, 0.006);
+  b.partX(LZ, x0, LX, [[-2.5, 3]], "#f1f0ec", "block", LH);
+  b.partZ(LX, 0, LZ, [[4.6, 3]], "#f1f0ec", "block", LH);
+  b.box("block", "#f1f0ec", -2.5, 2.6, LZ + 0.1, 3, LH - 2.6, 0.2, false); // bulkheads over the two openings
+  b.box("block", "#f1f0ec", LX + 0.1, 2.6, 4.6, 0.2, LH - 2.6, 3, false);
+  b.rectH("ceiling", "#ffffff", x0, 0, LX + 0.2, LZ + 0.2, LH, false);
+  b.rectH("plaster", "#dfe2e6", x0, 0, LX + 0.2, LZ + 0.2, LH + 0.3);
+  b.wallV("plaster", "#1d3a6b", x0, LX + 0.2, LH, LH + 0.3, LZ + 0.2, 0);
+  b.wallV("plaster", "#1d3a6b", 0, LZ + 0.2, LH, LH + 0.3, LX + 0.2, 2);
+  for (const [x, z] of [[-5.5, 2.2], [-1, 2.2], [-5.5, 6.2], [-1, 6.2], [1.8, 4.4]]) b.light(x, z, 3.6, 0.3, true, LH);
+  b.sign("Veale Center", "Horsburgh Gymnasium · Pool · Courts", "#ffffff", "#0a304e", -2.5, 2.75, LZ - 0.12, 3.6, 1);
+  // front desk on the left: counter with a stone top, a screen and the card reader, the attendant behind
+  b.box("wood", "#8a6440", -6.1, 0, 3.6, 0.7, 1.05, 3.2);
+  b.m("marble", "#eeebe4").box(-6.15, 1.05, 3.6, 0.9, 0.04, 3.3);
+  monitor(b, -6.3, 1.09, 3, 3, 0.48, 13, false);
+  b.m("metal", "#1d1f22").box(-5.78, 1.09, 4.4, 0.12, 0.05, 0.1);
+  b.npc(-7.1, 3.6, 2, "Front desk", false, 0, ["Tap your CaseOne card and you're in.", "Track's open. Faster lanes on the inside.", "Pool is down the hall, past Horsburgh."]);
+  b.art(11, 3.6, 2.4, x0 + 0.05, 2.2, 0.7, 2);
+  // three card turnstiles across the way in, with glass wings
+  for (const x of [-3.85, -2.5, -1.15]) {
+    b.box("metal", "#b9bec4", x, 0, 6.7, 0.22, 1.0, 1.1);
+    b.m("metal", "#2a2d31").box(x, 1.0, 6.45, 0.18, 0.02, 0.22);
+    b.m("light", "#7cf0a0").box(x, 1.02, 6.45, 0.08, 0.005, 0.08);
+    if (x < -1.2) b.rectV("glass", "#dfeaf0", 6.7, 0.25, x + 0.35, 0.8, 0.7, 2);
+  }
+  // trophy case on the back wall, lit from inside; the hall of fame beside it
+  const TC = b.m("wood", "#4a3a2c");
+  TC.box(-6.4, 0, LZ - 0.32, 2.8, 0.9, 0.45); // base cabinet
+  TC.box(-6.4, 2.12, LZ - 0.32, 2.8, 0.1, 0.45); // top
+  for (const x of [-7.75, -5.05]) TC.box(x, 0.9, LZ - 0.32, 0.1, 1.22, 0.45);
+  b.collide(-7.8, -5, 0, 2.2, LZ - 0.55, LZ - 0.1);
+  b.rectV("light", "#fff3d6", -6.4, 0.9, LZ - 0.105, 2.6, 1.22, 1);
+  for (const sy of [0.95, 1.5]) {
+    b.m("glass", "#e8eef2").box(-6.4, sy, LZ - 0.32, 2.6, 0.02, 0.38);
+    for (let i = 0; i < 5; i++) {
+      const tx = -7.4 + i * 0.5, th = 0.22 + ((i * 7) % 3) * 0.08;
+      b.cyl("metal", "#d9b24a", tx, sy + 0.02, LZ - 0.32, 0.05, 0.06, 0.05, 8, false);
+      b.cyl("metal", "#e0bb55", tx, sy + 0.08, LZ - 0.32, 0.025, th - 0.12, 0.025, 6, false);
+      b.cyl("metal", "#e8c460", tx, sy + th - 0.06, LZ - 0.32, 0.04, 0.1, 0.08, 8, false);
+    }
+  }
+  b.rectV("glass", "#e8eef2", -6.4, 0.9, LZ - 0.545, 2.6, 1.25, 1);
+  b.sign("Spartan Hall of Fame", "", "#ffffff", "#1d3a6b", -6.4, 2.3, LZ - 0.1, 2.6, 1);
+  for (const z of [6.1, 7.1]) b.art(12, z, 1.45, x0 + 0.05, 0.6, 0.75, 2);
+  // bench under the front windows, vending, plant, bins
+  b.box("wood", "#b98b5a", -5.8, 0, 0.45, 2.4, 0.45, 0.45);
+  for (const x of [-6.6, -5]) b.stations.push({ kind: "sit", x, z: 0.85, y: 0, r: 0.7, label: "Sit", yaw: FACE_YAW[0] });
+  vending(b, LX - 0.52, 1.9, 3, "#7a1f24");
+  b.plant(x0 + 0.6, 0.6, 1.1);
+  b.bins(-3.2, 0.4, 0, 0);
   b.box("furn", "#4a3a2c", x1 - 0.4, 0, 8, 0.6, 2.2, 6);
   b.rectV("glass", "#dfeaf0", 8, 0.5, x1 - 0.72, 5.6, 1.6, 3);
   for (let z = 5.8; z < 10.5; z += 0.8) b.cyl("metal", "#e0b64a", x1 - 0.62, 1.0, z, 0.1, 0.4, 0.16, 8, false);
@@ -242,7 +292,7 @@ function veale(b: Builder) {
   b.npc(cx + Ri + 3, zb - 5, 1, student(b), false, 0, ["Lane four. Always lane four."]);
   b.npc(cx, za - 5.5, 0, "Coach", false, 0, ["Hustle! Two more laps!", "Intramurals sign-up is open.", "Hydrate, people!"]);
   b.stations.push({ kind: "toast", x: cx - Ri - 2.8, z: za + 10, y: 0, r: 2.2, label: "Run a lap", text: "One lap: 200 metres. Only seven more to the mile.", icon: "🏃" });
-  b.about("The Veale Convocation, Recreation and Athletic Center holds an indoor 200-metre track around a fieldhouse of courts.", -3.6);
+  b.about("The Veale Convocation, Recreation and Athletic Center holds an indoor 200-metre track around a fieldhouse of courts.", 1.4, 0);
 }
 export const VEALE: Plan = { rect: { x0: -8, x1: 34, d: 70 + POOL_HALL }, H: 13, sub: "Athletic center", build: veale };
 

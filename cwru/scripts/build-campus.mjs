@@ -6,14 +6,14 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { overpass } from "./campus-net.mjs";
-import { areaOf, clipRect, createDem, fitTerrain, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
+import { areaOf, benchNodes, gradeLimit, roadTerms, smoothWalkSteps, clipRect, createDem, fitTerrain, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
 import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildings.mjs";
 import { groundStructures } from "./campus-ground.mjs";
 import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } from "./spatial-ref.mjs";
 import { lidarMassing } from "./campus-lidar.mjs";
 import { linkWalks, packWalks, walkSurface } from "./campus-walks.mjs";
 import { clearProps, fitPavement, fitWidths, trimSides } from "./campus-pavement.mjs";
-import { closeDriveGaps, fitCarriageways, fitLanePlans, joinStreetEnds, smoothStreetGrades, STREET_FIX, taperSteps } from "./campus-streets.mjs";
+import { closeDriveGaps, fitCarriageways, fitLanePlans, joinStreetEnds, STREET_FIX, taperSteps } from "./campus-streets.mjs"; // (street grades: part of the ground fit, campus-geo.mjs roadTerms)
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -338,7 +338,14 @@ const osmFix = (t, id) => {
   for (const k of Object.keys(f)) if (f[k] === undefined) delete o[k];
   return o;
 };
-for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([osmFix(completed(w.tags), "w" + w.id), [toXZ(wayLL(w))], [], "w" + w.id]);
+// Outlines OSM has wrong (x, z metres), checked against the Cuyahoga County 2025 spring orthophoto.
+const OUTLINE_FIX = {
+  // Veale Natatorium: OSM draws a 34 x 21 m box inside the pool wing; the roof runs 42.8 x 23.9 m from the gym's wall
+  // to the glass strip on the south-east (the wing the Veale model massed from the 2019 LiDAR, landmarks-quad-veale.ts).
+  w1389656150: [[94.5, 280.7], [62.1, 308.6], [78.1, 326.4], [112, 301.4]],
+};
+const outlineOf = (id, ring) => (OUTLINE_FIX[id] ? [...OUTLINE_FIX[id], OUTLINE_FIX[id][0]] : ring);
+for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([osmFix(completed(w.tags), "w" + w.id), [outlineOf("w" + w.id, toXZ(wayLL(w)))], [], "w" + w.id]);
 for (const r of rels) if (r.tags && r.tags.type === "multipolygon") {
   const { outer, inner } = relRings(r);
   tagged.push([osmFix(r.tags, "r" + r.id), outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
@@ -611,8 +618,9 @@ function areaAt(x, z, kinds) {
 // ---------------------------------------------------------------------------------------------
 // Terrain
 console.log("terrain...");
-// Terrarium z15 pixels are ~3.6 m here (the finest AWS serves), so a 5 m grid keeps the real banks.
-const STEP = 5;
+// 2.5 m: the 3DEP lidar is 1 m, and on a 5 m grid every bank not square to the grid (the rail beds, the lagoon,
+// Wade Park's ravine, Euclid and Chester) became a sawtooth of 5 m triangles.
+const STEP = 2.5;
 const cols = Math.floor((BOUNDS.maxX - BOUNDS.minX) / STEP) + 2, rows = Math.floor((BOUNDS.maxZ - BOUNDS.minZ) / STEP) + 2;
 const dem = createDem(15);
 await dem.load(BOX.s - 0.003, BOX.w - 0.003, BOX.n + 0.003, BOX.e + 0.003);
@@ -641,10 +649,20 @@ H = smoothTerrain(H, cols, rows, STEP, { sigma: 1, s0: 0.18, s1: 0.3, dilate: 1 
 // off the lidar on a 2 m sample, and steepened or flattened every bank; the fit is 11 cm). Walks and streets count four
 // times: they are where the ground is seen and walked, and a bank beside them should take the slope rather than the
 // walk (centre lines every metre, and 0.6 m to each side; not bridges, tunnels or covered ways).
+// within 3.4 m of a rail line's centre (the flat bed, campus-ground.mjs): the bed is the rail's, walks do not reshape it
+const railNear = (() => {
+  const segs = [];
+  for (const p of paths) if (p.kind === "rail") for (let i = 1; i < p.pts.length; i++) segs.push([...p.pts[i - 1], ...p.pts[i]]);
+  const g = new Map();
+  for (const sg of segs) for (let x = Math.floor(Math.min(sg[0], sg[2]) / 8) - 1; x <= Math.floor(Math.max(sg[0], sg[2]) / 8) + 1; x++) for (let z = Math.floor(Math.min(sg[1], sg[3]) / 8) - 1; z <= Math.floor(Math.max(sg[1], sg[3]) / 8) + 1; z++) (g.get(x + "," + z) || g.set(x + "," + z, []).get(x + "," + z)).push(sg);
+  return (x, z, r = 3.4) => (g.get(Math.floor(x / 8) + "," + Math.floor(z / 8)) || []).some((sg) => segDist(x, z, ...sg)[0] < r);
+})();
+let held = null; // grid nodes held at their walk's level (water, streams and rail beds leave them be)
 {
   const lidar = await readDem(), extra = [];
+  const level = (p) => !(p.kind === "steps" || p.kind === "rail" || (p._t && (p._t.bridge || p._t.tunnel || p._t.covered === "yes" || +p._t.layer > 0)));
   for (const p of paths) {
-    if (p.kind === "steps" || p.kind === "rail" || (p._t && (p._t.bridge || p._t.tunnel || p._t.covered === "yes" || +p._t.layer > 0))) continue;
+    if (!level(p)) continue;
     for (let i = 1; i < p.pts.length; i++) {
       const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l;
       for (let d = 0; d < l; d += 1) for (const o of [-0.6, 0, 0.6]) extra.push([ax + ((bx - ax) * d) / l + nx * o, az + ((bz - az) * d) / l + nz * o, 4]);
@@ -667,7 +685,32 @@ H = smoothTerrain(H, cols, rows, STEP, { sigma: 1, s0: 0.18, s1: 0.3, dilate: 1 
     }
   }
   const isRoofed = (x, z) => roofed[(Math.floor(z) - Math.floor(BOUNDS.minZ)) * W1 + Math.floor(x) - Math.floor(BOUNDS.minX)] === 1;
-  H = fitTerrain(H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, (x, z) => { const [la, lo] = ll(x, z); return lidar.inside(la, lo) && !isRoofed(x, z) ? lidar.at(la, lo) : NaN; }, { lambda: 0.4, iters: 150, extra });
+  const sample = (x, z) => { const [la, lo] = ll(x, z); return lidar.inside(la, lo) && !isRoofed(x, z) ? lidar.at(la, lo) : NaN; };
+  // Walks and streets keep their own level across the cells they lie in: the nodes of every cell a walk or street
+  // touches are fitted first to the lidar on the walks alone (a bench, as walks are built across a slope), then held
+  // while the rest of the ground is fitted to all of it. A wall or bank beside a walk then rises in the next cell
+  // instead of tilting the walk (placement-test section 6: on a free fit the 2.5 m grid put 27 walks on a 1:1 slope).
+  const fixed = benchNodes(paths.filter(level), BOUNDS, STEP, cols, rows);
+  held = fixed.nodes;
+  const onWalk = (x, z) => fixed.band(x, z);
+  // the streets are smooth in the same solve: a car feels no kink along a lane, and a street lies flat kerb to kerb
+  // with at most a 2.5 % fall (campus-geo.mjs roadTerms; before, a pass after the fit dragged the ground to a smoothed
+  // street profile and tipped the walks beside it)
+  const terms = roadTerms(paths, sample);
+  const walkFit = (more = []) => fitTerrain(H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, (x, z) => (onWalk(x, z) ? sample(x, z) : NaN), { lambda: 0.4, iters: 150, extra: extra.concat(more), own: true, terms });
+  // and no walk steeper than 1:2.5 along its line: where the lidar has a wall or an unmapped flight across a walk, or a
+  // walk runs straight down a bank, its climb is spread into a ramp (the walk samples there take the ramp's heights)
+  const H1 = walkFit(), ramps = gradeLimit(paths.filter((p) => level(p) && !/^(major|road|service|rail)$/.test(p.kind)), (x, z) => triAt(H1, x, z), 0.4, 40, false, railNear);
+  H = walkFit(ramps.samples);
+  H = fitTerrain(H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, sample, { lambda: 0.4, iters: 150, extra, fixed: fixed.nodes });
+  console.log(`  ${terms.length} street terms; ${fixed.count} of ${cols * rows} nodes held at their walk's level; ${ramps.ramps} walks eased into ramps (${ramps.steep} too steep to ease)`);
+}
+// the grid's own triangles (as world-geom.ts draws them) over a height array A
+function triAt(A, x, z) {
+  const fx = Math.min(cols - 1.0001, Math.max(0, (x - BOUNDS.minX) / STEP)), fz = Math.min(rows - 1.0001, Math.max(0, (z - BOUNDS.minZ) / STEP));
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * cols + i;
+  const h00 = A[k], h10 = A[k + 1], h01 = A[k + cols], h11 = A[k + cols + 1];
+  return u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h11 - h01) * u + (h01 - h00) * v;
 }
 const gridH = (x, z) => {
   const fx = Math.min(cols - 1.001, Math.max(0, (x - BOUNDS.minX) / STEP)), fz = Math.min(rows - 1.001, Math.max(0, (z - BOUNDS.minZ) / STEP));
@@ -698,8 +741,8 @@ for (const a of areas) {
   for (let j = Math.max(0, Math.floor((z0 - BOUNDS.minZ) / STEP)); j <= Math.min(rows - 1, Math.ceil((z1 - BOUNDS.minZ) / STEP)); j++)
     for (let i = Math.max(0, Math.floor((x0 - BOUNDS.minX) / STEP)); i <= Math.min(cols - 1, Math.ceil((x1 - BOUNDS.minX) / STEP)); i++) {
       const x = BOUNDS.minX + i * STEP, z = BOUNDS.minZ + j * STEP;
-      if (pip(x, z, a.poly)) {
-        // (within a cell of a walk or street on the bank only just under the water: the lagoon's edges are walls, and
+      if (pip(x, z, a.poly) && !held[j * cols + i]) {
+        // (a node held at a walk's level stays: the walk's edge is the bank) (within a cell of a walk or street on the bank only just under the water: the lagoon's edges are walls, and
         // a deep node there tipped the walk beside it 2 m down into the water)
         const d = ringDist(x, z, a.poly), wall = shore.some(([p, q, w]) => segDist(x, z, p[0], p[1], q[0], q[1]) < w + STEP);
         H[j * cols + i] = Math.min(H[j * cols + i], level - (wall ? 0.1 : Math.min(1.6, 0.4 + d * 0.12)));
@@ -766,7 +809,7 @@ const streams = []; // { w, pts: [x, z, y][] }
           if (r >= edge) continue;
           const k = j * cols + i, tt = Math.min(1, Math.max(0, (r - flat) / (edge - flat))), sm = tt * tt * (3 - 2 * tt);
           const target = bed + Math.max(0, H0[k] - bed) * sm;
-          if (target < H[k]) { H[k] = target; carved++; }
+          if (target < H[k] && !held[k]) { H[k] = target; carved++; } // (a walk across it: a culvert)
         }
     }
   }
@@ -780,9 +823,33 @@ for (const s of streams) for (const [x, z] of s.pts) streamGrid.add({ x, z, r: s
 const nearStream = (x, z, m) => { for (const p of streamGrid.near(x, z, m + 8)) if (Math.hypot(p.x - x, p.z - z) < p.r + m) return true; return false; };
 // Rail beds, bridge decks, underpasses, platforms, skywalks, retaining walls (campus-ground.mjs): edits H in place
 // and bakes per-vertex heights (path._y) for rail and bridge paths.
-for (const l of smoothStreetGrades(H, { cols, rows, STEP, minX: BOUNDS.minX, minZ: BOUNDS.minZ, paths })) console.log("  " + l); // graded streets (campus-streets.mjs)
 console.log("ground structures...");
-const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB });
+const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB, held });
+// the rail beds, underpasses and fills just made can tip a walk beside them again: ease what is left, cutting only
+{
+  // (by the flags the game uses: a boardwalk on the ground is a walk like any other now)
+  const walks = paths.filter((p) => /^(footway|path|cycleway|pedestrian|track|steps_link)$/.test(p.kind) && !(p._f & (4 | 32 | 64)));
+  const r = gradeLimit(walks, (x, z) => triAt(H, x, z), 0.4, 40, true, railNear);
+  if (r.ramps) H.set(fitTerrain(H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, () => NaN, { lambda: 0.4, iters: 300, extra: r.samples, own: true }));
+  console.log(`  ${r.ramps} walks eased again beside rail beds and fills (${r.steep} too steep to ease)`);
+  // and what a walker would still trip on: a triangle under the walk with one corner down a bank (rail tracks and stair
+  // flights keep theirs; near them the test does not look either)
+  const flights = paths.filter((p) => p.kind === "steps" || p.kind === "rail");
+  const near = (x, z, d0) => flights.some((p) => p.pts.some((b, i) => i && segDist(x, z, p.pts[i - 1][0], p.pts[i - 1][1], b[0], b[1])[0] < p.width / 2 + d0));
+  const nodeXZ = (k) => [BOUNDS.minX + (k % cols) * STEP, BOUNDS.minZ + Math.floor(k / cols) * STEP];
+  const keep = (k) => railNear(...nodeXZ(k), 2); // (the track, and the nodes of the triangles under it)
+  const left = smoothWalkSteps(walks.filter((p) => /^(footway|path|cycleway)$/.test(p.kind)), H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, (x, z) => near(x, z, 1), keep);
+  // the ground just beyond each stair end, where a flight meets its walk (placement-test section 5): straight out 1.2 m
+  // from the end, at the centre and half way to each side
+  const approach = [];
+  for (const p of paths) if (p.kind === "steps" && p.pts.length > 1) for (const [e, b] of [[p.pts[0], p.pts[1]], [p.pts.at(-1), p.pts.at(-2)]]) {
+    const l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, ux = (e[0] - b[0]) / l, uz = (e[1] - b[1]) / l;
+    for (const o of [-0.5, 0, 0.5]) { const ox = -uz * o * p.width / 2, oz = ux * o * p.width / 2; approach.push({ pts: [[e[0] + ox + ux * 0.05, e[1] + oz + uz * 0.05], [e[0] + ox + ux * 1.3, e[1] + oz + uz * 1.3]], width: 1 }); }
+  }
+  const lips = smoothWalkSteps(approach, H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, () => false, keep, 0.08);
+  console.log(`  ${lips.length} stair ends still with ground over 1:2 beyond them`);
+  console.log(`  ${left.length} walks still with a step over 6 cm: ${left.map(([x, z, d]) => `${x.toFixed(0)},${z.toFixed(0)} ${(d * 100).toFixed(0)} cm`).join(", ")}`);
+}
 for (const l of ground.log) console.log("  " + l);
 for (const p of paths) if (p._plain) trimSides(p); // bridges that lie on the ground are walks like any other
 
@@ -1373,8 +1440,8 @@ const strip = (o) => { for (const k of Object.keys(o)) if (o[k] === undefined) d
 // (85-symbol alphabet without quote or backslash, so the string survives double JSON escaping untouched);
 // residuals outside +-42 are written as "!<int>,".
 const ALPHA = Array.from({ length: 86 }, (_, k) => String.fromCharCode(40 + k)).filter((c) => c !== "\\").join("");
-function pack2d(A, nc, nr) {
-  const v = (i, j) => q(A[j * nc + i]);
+function pack2d(A, nc, nr, u = 10) {
+  const v = (i, j) => Math.round(A[j * nc + i] * u);
   let s = "";
   for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) {
     const p = i && j ? v(i - 1, j) + v(i, j - 1) - v(i - 1, j - 1) : i ? v(i - 1, j) : j ? v(i, j - 1) : 0;
@@ -1388,7 +1455,7 @@ const packStyle = (b) => (b.style ? { st: STYLES.indexOf(b.style), tn: b.tint, t
 const RAW = {
   origin: ORIGIN,
   bounds: BOUNDS,
-  terrain: { step: STEP, cols, rows, s: pack2d(H, cols, rows) },
+  terrain: { step: STEP, cols, rows, u: 100, s: pack2d(H, cols, rows, 100) }, // centimetres: decimetres made 4 % slope noise on a 2.5 m grid
   far: { step: far.step, x0: far.x0, z0: far.z0, cols: far.cols, rows: far.rows, lake: q(far.lake), s: pack2d(farH, far.cols, far.rows) },
   e0: Math.round(base * 100) / 100,
   st: streams.map((s) => ({ w: q(s.w), p: s.pts.flatMap(([x, z, y]) => [q(x), q(z), q(y)]) })),
@@ -1460,7 +1527,7 @@ export interface CampusExtra {
 const ALPHA = ${JSON.stringify(ALPHA)};
 const LUT = new Int8Array(128);
 for (let k = 0; k < ALPHA.length; k++) LUT[ALPHA.charCodeAt(k)] = k - 42;
-function unpack2d(s: string, nc: number, nr: number): Float32Array {
+function unpack2d(s: string, nc: number, nr: number, u = 10): Float32Array {
   const v = new Int32Array(nc * nr);
   let p = 0;
   for (let k = 0; k < nc * nr; k++) {
@@ -1474,7 +1541,7 @@ function unpack2d(s: string, nc: number, nr: number): Float32Array {
     v[k] = d + (i && j ? v[k - 1] + v[k - nc] - v[k - nc - 1] : i ? v[k - 1] : j ? v[k - nc] : 0);
   }
   const h = new Float32Array(nc * nr);
-  for (let k = 0; k < h.length; k++) h[k] = v[k] / 10;
+  for (let k = 0; k < h.length; k++) h[k] = v[k] / u;
   return h;
 }
 
@@ -1494,7 +1561,7 @@ function ring(f: number[]): XZ[] {
 function decode(): { data: CampusData; extra: CampusExtra } {
   const j = JSON.parse(RAW);
   const t = j.terrain;
-  const h: number[] = Array.from(unpack2d(t.s, t.cols, t.rows));
+  const h: number[] = Array.from(unpack2d(t.s, t.cols, t.rows, t.u));
   const f = j.far;
   const far = { step: f.step, x0: f.x0, z0: f.z0, cols: f.cols, rows: f.rows, h: unpack2d(f.s, f.cols, f.rows), lake: f.lake / 10 };
   const streams = (j.st as { w: number; p: number[] }[]).map((s) => {
