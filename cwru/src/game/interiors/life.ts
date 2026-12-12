@@ -527,6 +527,7 @@ export function house(b: Builder, name: string, brick: boolean) {
     row(zc0, -1, false);
     b.partX(L, x0, x1, [[x0 + (mid + 0.5) * w, w - 0.6]], "#f1ead9");
   } else b.partX(zc0, x0, x1, [[Math.max(x0 + 2, Math.min(x1 - 2, 0)), 2.6]], "#f1ead9");
+  b.wearPath(x0, zc0 + 0.15, x1, zc0 + CW - 0.15);
   b.corridorEnd(zc0 + CW / 2, x0, 2, CW);
   b.corridorEnd(zc0 + CW / 2, x1, 3, CW);
   if (L <= 6) x1 > -x0 ? b.corridorEnd(L / 2, x1, 3, 2.6) : b.corridorEnd(L / 2, x0, 2, 2.6);

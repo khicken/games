@@ -227,6 +227,8 @@ export function classHall(spec: HallSpec): Plan {
     b.dressWall(L, E, C - 0.1, 3, gaps);
     b.dressWall(L, E, -C + 0.1, 2, gaps);
     b.bins(C + 3.4, L - 0.35, 0, 1);
+    b.fireDoors(0, L + 0.1, 2 * C - 0.2, 1, 0.72, k.trim);
+    b.wearPath(-C + 0.1, L + 0.2, C - 0.1, E);
     if (Q) commons(b, E, k);
     else b.corridorEnd(0, d, 1, C * 2);
     // lobby: directory, bench, notice board; stairs and lift doors on the back wall
