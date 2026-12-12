@@ -827,8 +827,17 @@ const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, row
   const flights = paths.filter((p) => p.kind === "steps" || p.kind === "rail");
   const near = (x, z, d0) => flights.some((p) => p.pts.some((b, i) => i && segDist(x, z, p.pts[i - 1][0], p.pts[i - 1][1], b[0], b[1])[0] < p.width / 2 + d0));
   const nodeXZ = (k) => [BOUNDS.minX + (k % cols) * STEP, BOUNDS.minZ + Math.floor(k / cols) * STEP];
-  const keep = (k) => railNear(...nodeXZ(k), 3.4); // (the rail bed: flat 3.4 m either side of the track)
+  const keep = (k) => railNear(...nodeXZ(k), 2); // (the track, and the nodes of the triangles under it)
   const left = smoothWalkSteps(walks.filter((p) => /^(footway|path|cycleway)$/.test(p.kind)), H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, (x, z) => near(x, z, 1), keep);
+  // the ground just beyond each stair end, where a flight meets its walk (placement-test section 5): straight out 1.2 m
+  // from the end, at the centre and half way to each side
+  const approach = [];
+  for (const p of paths) if (p.kind === "steps" && p.pts.length > 1) for (const [e, b] of [[p.pts[0], p.pts[1]], [p.pts.at(-1), p.pts.at(-2)]]) {
+    const l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1, ux = (e[0] - b[0]) / l, uz = (e[1] - b[1]) / l;
+    for (const o of [-0.5, 0, 0.5]) { const ox = -uz * o * p.width / 2, oz = ux * o * p.width / 2; approach.push({ pts: [[e[0] + ox + ux * 0.05, e[1] + oz + uz * 0.05], [e[0] + ox + ux * 1.3, e[1] + oz + uz * 1.3]], width: 1 }); }
+  }
+  const lips = smoothWalkSteps(approach, H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, () => false, keep, 0.08);
+  console.log(`  ${lips.length} stair ends still with ground over 1:2 beyond them`);
   console.log(`  ${left.length} walks still with a step over 6 cm: ${left.map(([x, z, d]) => `${x.toFixed(0)},${z.toFixed(0)} ${(d * 100).toFixed(0)} cm`).join(", ")}`);
 }
 for (const l of ground.log) console.log("  " + l);
