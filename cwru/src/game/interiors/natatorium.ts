@@ -1,7 +1,8 @@
 // Veale Natatorium: CWRU's competition pool. Facts (athletics.case.edu/facilities/veale-natatorium/11, 2026-12-11):
 // 8 lanes, 40 yards, more than 7 ft deep throughout, 1 m and 3 m Duraflex springboards, seats for 500 overlooking the
-// deck. Guesses: one board of each height at the far end, a 12.5 ft well under them, stands along the back wall, the
-// scoreboard over the blocks. Built from pool.ts (pit, lanes, backstroke flags); the water is the lagoon's shader
+// deck. The hall is the pool wing's footprint (42.8 x 23.9 m, county 2025 orthophoto), so the lanes are 7 ft and the
+// seats are a gallery over the entry deck (you walk in under it). Guesses: one board of each height at the far end,
+// a 12.5 ft well under them, the gallery on the door side, the scoreboard over the blocks. Built from pool.ts (pit, lanes, backstroke flags); the water is the lagoon's shader
 // (interiors.ts), and Space at the end of a board dives (player.ts canDive).
 import type { Builder, Dir } from "./kit";
 import { student } from "./kit";
@@ -9,11 +10,11 @@ import type { Plan } from "./plans";
 import { backFlags, lanes, LV, pit } from "./pool";
 
 const LANES = 8;
-const LANE = 2.5;
+const LANE = 2.13; // 7 ft
 const LEN = 36.58; // 40 yards
 const SH = LV - 2.2; // 7.2 ft: "more than seven feet throughout"
 const DP = LV - 3.8; // 12.5 ft diving well (guess; what a 3 m board needs)
-const ROWS = 5, SEAT = 0.48; // 5 rows of 18 in seats across 48 m: 500
+const ROWS = 6, ROW = 0.62, SEAT = 0.48, GY = 3; // 6 rows of 18 in seats across 42 m: about 500, from 3 m up
 
 /** A springboard over the px1 end at height h above the water, on a stand (sw half wide, out to sx1) with stairs at its side. */
 function board(b: Builder, px1: number, z: number, h: number, sw: number, sx1: number) {
@@ -36,17 +37,20 @@ function board(b: Builder, px1: number, z: number, h: number, sw: number, sx1: n
   }
 }
 
-/** The 500-seat stands along the back wall, zs to d: ROWS tiers, a blue seat strip on each. */
-function stands(b: Builder, zs: number) {
-  const { x0, x1, d } = b;
-  const dz = (d - zs) / ROWS;
+/** The 500 seats: a gallery over the door wall's deck, its front at zf, ROWS tiers rising to the wall from GY, facing
+ *  the pool; stairs sx..x1 climb to its front from the far end. */
+function gallery(b: Builder, zf: number, sx: number) {
+  const { x0, x1 } = b, cx = (x0 + x1) / 2, w = x1 - x0;
+  b.box("concrete", "#b8bcc2", cx, GY - 0.3, zf / 2, w, 0.3, zf);
   for (let i = 0; i < ROWS; i++) {
-    const z0 = zs + i * dz, y = (i + 1) * 0.42;
-    b.box("concrete", "#b8bcc2", (x0 + x1) / 2, 0, (z0 + d) / 2, x1 - x0, y, d - z0);
-    b.m("plaster", "#1d3a6b").box((x0 + x1) / 2, y, z0 + 0.3, x1 - x0, 0.04, 0.4);
-    for (let x = x0 + 1.2; x < x1 - 1; x += 2.4) b.stations.push({ kind: "sit", x, z: z0 + 0.45, y, r: 0.8, label: "Sit", yaw: 0 });
+    const z1 = zf - i * ROW, y = GY + i * 0.4;
+    if (i) b.box("concrete", "#b8bcc2", cx, GY, z1 / 2, w, y - GY, z1);
+    b.m("plaster", "#1d3a6b").box(cx, y, z1 - 0.3, w, 0.04, 0.36);
+    for (let x = x0 + 2; x < sx - 1; x += 2.4) b.stations.push({ kind: "sit", x, z: z1 - 0.4, y, r: 0.8, label: "Sit", yaw: Math.PI });
   }
-  return Math.floor((x1 - x0) / SEAT) * ROWS;
+  b.rail(x0, zf, sx, zf, GY, "glass");
+  b.stairs(sx, x1, zf, zf + (GY / 0.17) * 0.28, 0, GY, 1, "concrete", "#b8bcc2", "bars");
+  return Math.floor(w / SEAT) * ROWS;
 }
 
 /** Scoreboard on the x0 wall over the blocks: a name strip, then a row of amber "digits" per lane. */
@@ -80,7 +84,8 @@ function flag(b: Builder, a: number, y: number, c: number, dir: Dir, w: number, 
 function build(b: Builder, name: string) {
   const { x0, x1, d, H } = b;
   b.base = 0.58;
-  const px0 = -LEN / 2, px1 = LEN / 2, pz0 = 5.5, pz1 = pz0 + LANES * LANE;
+  // the pool sits toward the blocks end: the far end holds the boards and a walk past them by the wall
+  const px0 = x0 + 1.6, px1 = px0 + LEN, pz0 = 4, pz1 = pz0 + LANES * LANE;
   const deck = "#dfe6e8", wall = "#eef0f2";
   // deck round the pool, ceiling, walls (the floor colliders round the pit are pit()'s)
   b.rectH("tile", deck, x0, 0, x1, pz0, 0);
@@ -103,32 +108,33 @@ function build(b: Builder, name: string) {
   lanes(b, P, LANES, LANE);
   backFlags(b, P);
   // navy stripe round the deck edge
-  for (const z of [pz0 - 0.15, pz1 + 0.15]) b.m("tile", "#1d3a6b").box(0, 0, z, LEN + 0.6, 0.006, 0.3);
+  for (const z of [pz0 - 0.15, pz1 + 0.15]) b.m("tile", "#1d3a6b").box((px0 + px1) / 2, 0, z, LEN + 0.6, 0.006, 0.3);
   for (const x of [px0 - 0.15, px1 + 0.15]) b.m("tile", "#1d3a6b").box(x, 0, (pz0 + pz1) / 2, 0.3, 0.006, pz1 - pz0);
   // springboards: 1 m and 3 m over the well
-  board(b, px1, pz0 + 6, 1, 0.45, px1 + 3.1);
-  board(b, px1, pz0 + 13.5, 3, 1.2, px1 + 4.6); // a platform big enough to queue on
-  // stands for 500 along the back wall, behind a rail; scoreboard over the blocks; flags and banners
-  const zs = pz1 + 4.4;
-  stands(b, zs);
-  b.entrance(name, "Spartan swimming and diving", "#ffffff", "#0a304e", 2.6);
+  const sx1 = px1 + 3.1;
+  board(b, px1, pz0 + 2.2, 3, 1.2, sx1); // a platform big enough to queue on
+  board(b, px1, pz0 + 10.4, 1, 0.45, sx1);
+  // the seats: a gallery over the entry deck, its stairs by the far wall; scoreboard over the blocks; flags, banners
+  gallery(b, ROWS * ROW, sx1);
+  b.entrance(name, "Spartan swimming and diving", "#ffffff", "#0a304e", 6);
   scoreboard(b, (pz0 + pz1) / 2);
   flag(b, 0, 7.4, d, 1, 5.4, ["#b22234", "#ffffff", "#b22234", "#ffffff", "#b22234", "#ffffff", "#b22234", "#ffffff", "#b22234", "#ffffff", "#b22234", "#ffffff", "#b22234"]);
   for (let i = 0; i < 6; i++) {
-    const a = -20 + i * 8;
-    flag(b, a, 6.4, d, 1, 1.6, i % 2 ? ["#0a304e", "#ffffff"] : ["#ffffff", "#0a304e"]);
+    const a = -18 + i * 7.2;
+    if (Math.abs(a) > 3) flag(b, a, 7.2, d, 1, 1.6, i % 2 ? ["#0a304e", "#ffffff"] : ["#ffffff", "#0a304e"]);
   }
-  for (let i = 0; i < 4; i++) flag(b, 6 + i * 6, 6.6, x1, 3, 1.4, i % 2 ? ["#626a73", "#0a304e"] : ["#0a304e", "#626a73"]);
+  for (let i = 0; i < 4; i++) flag(b, 3.5 + i * 4.5, 6.6, x1, 3, 1.4, i % 2 ? ["#626a73", "#0a304e"] : ["#0a304e", "#626a73"]);
   // lifeguard on a tall chair by the well, a coach by the blocks, a swimmer on the deck
-  const gx = px1 - 6, gz = pz0 - 1.4;
+  const gx = px1 - 6, gz = pz1 + 1.2;
   b.box("metal", "#e8eaec", gx, 0, gz, 0.9, 1.5, 0.9, true);
   b.box("plaster", "#c8102e", gx, 1.5, gz, 0.9, 0.08, 0.9, false);
-  b.npc(gx, gz, 0, "Lifeguard", true, 1.13, ["Walk on the deck, please.", "Twelve feet under the boards. Dive there.", "One diver on a board at a time."]);
-  b.npc(px0 - 2.6, pz0 + 4, 2, "Swim coach", false, 0, ["Forty yards a length here.", "Eight lanes, all of them deep."]);
-  b.npc(px1 + 4.6, pz1 + 1.6, 3, student(b), false, 0, ["Try the three-metre board.", "Water's cold. Jump in anyway."]);
+  b.npc(gx, gz, 1, "Lifeguard", true, 1.13, ["Walk on the deck, please.", "Twelve feet under the boards. Dive there.", "One diver on a board at a time."]);
+  b.npc(px0 + 3, pz0 - 1.3, 0, "Swim coach", false, 0, ["Forty yards a length here.", "Eight lanes, all of them deep."]);
+  b.npc(px1 + 2.4, pz1 + 1.8, 3, student(b), false, 0, ["Try the three-metre board.", "Water's cold. Jump in anyway."]);
   b.box("fabric", "#2c62b0", px0 + 6, 0, pz1 + 1.3, 1.6, 0.04, 0.8, false); // towel
-  b.box("plaster", "#f2c14e", px0 - 2.2, 0, pz1 + 1.5, 1.4, 0.6, 0.5); // kickboard bin
+  b.box("plaster", "#f2c14e", px0 + 8, 0, pz0 - 1.6, 1.4, 0.6, 0.5); // kickboard bin
   b.lightGrid(8, 11, 0.42, 1, d - 1, x0 + 1, x1 - 1, H);
 }
 
-export const NATATORIUM: Plan = { rect: { x0: -24, x1: 24, d: 36 }, H: 13, sub: "Natatorium", build };
+// the pool wing inside its walls: 42.8 m along the door wall, 23.9 m deep
+export const NATATORIUM: Plan = { rect: { x0: -21.1, x1: 21.1, d: 23.4 }, H: 12, sub: "Natatorium", build };

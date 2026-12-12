@@ -3,10 +3,28 @@
 ## What works
 - **A street check** (`scripts/street-test.mjs`, `node scripts/street-test.mjs http://localhost:PORT/cwru`; with no URL
   only the data sections 1-6 run). Data: overlapping parallel ribbons, crossings with no shared node, width steps,
-  dead ends short of a road, squeezed lane plans. Page: holes, buried and floating asphalt, kinks along lane lines
-  (second difference of `heightAt` over 10 % in 1 m), paint whose triangles are not on a street, drive, crosswalk or
-  car park. First run FAIL 113 (data) and 100 paint off road, 244 kinks; now FAIL 126 in all: 17 data, 1 hole, 94 kinks
-  (from 244), 17 paint off road (from 100), 0 buried, 0 floating.
+  dead ends short of a road, squeezed lane plans. Page: holes, buried and floating asphalt, kinks along lane lines,
+  paint off the street. First run FAIL 113 (data) + 244 kinks + 100 paint; now data 0, holes 0, kinks 89, paint 19.
+- **Junction nodes kept** (`joinStreetEnds`, before fitWidths): build-campus's 0.3 m `simplify` dropped 351 nodes
+  where a street meets another mid-segment, so the two had no shared node (36 bogus crossings). They are spliced back;
+  ramp ends inside the other street are straightened; ends that stop short of or overshoot a street are joined to it;
+  an end within 3 m of the map edge runs on 30 m (E 126th). E 120th's brick alley really ends at the cemetery fence.
+- **fitWidths keeps T and X junctions shared** (campus-pavement.mjs): a node inside a street moves with that street,
+  drives and walks on a moved node move with it (E 117th's service had a 0.6 m gap).
+- **Lane plans get their width** (`fitLanePlans`): fixed parts + lanes x 3.0 m + 0.6, on sides not pulled in by
+  fitCarriageways; 52 streets. `STREET_FIX` (campus-streets.mjs, merged into OSM_FIX): E 105th Euclid-Chester 4 lanes.
+- **Width steps tapered** (`taperSteps`): where exactly two pieces continue, both ends meet at the mean width and blend
+  back over 15-30 m (smoothstep); 17 joints.
+- **Split drives closed** (`closeDriveGaps`): in and out lanes drawn under 1.5 m apart meet (40 drives; the Clinic lot
+  entrance off E 105th at -570,275 was an 8 m hole).
+- **Joints cut on the bend** (`carryOn` in world-paths.ts): a street piece's end took its own last segment as the
+  tangent, so two pieces meeting at an angle left a grass wedge on one side and an overlap on the other (75 joints;
+  MLK -506,-761 1.2 m, E 107th -419,-316 3.2 m). Ends that carry on now use the other piece's point; kerbs too.
+- **Signal poles off the carriageway** (campus-street.mjs): 58 of 155 poles stood in the road at split or flared
+  junctions. Each pole now steps back from the junction and out to the right (0.5 m grid, up to 10 and 8 m) until it is
+  1 m off every carriageway, off walks and buildings, and its arm grows by the step: 142 poles, 13 dropped.
+- **Canopies** (buildings.ts, `building=roof`): a 0.5 m fascia on posts every 7 m or less (0.3 m in, or 0.4 m out
+  where that is a drive or walk), not a 1.5 m brick storey floating over the drive (672,-1040 and 14 more).
 - **Side-by-side carriageways meet instead of overlapping** (`fitCarriageways` in `scripts/campus-streets.mjs`, run
   by build-campus after fitPavement). OSM draws a divided avenue as two centre lines with widths; where the median is
   narrower than the half-widths add up to, the two ribbons overlap, giving double asphalt and two sets of lane lines.
@@ -42,6 +60,8 @@
 - The raised kerb first gave 685 walks with a 13 cm step (placement-test section 6): walks cross kerbs everywhere.
   Cutting kerbs under crossing walks brought it to 27; the rest are older steps (most are 4-5 cm paving over terrain,
   not kerbs).
+- Joining street ends before restoring the junction nodes gave 36 false "crossed" joins. A taper first fired at a
+  corner (E 126th / Mayfield): it needs the two pieces to carry on (away directions dot < -0.7).
 - Comparing a street's own tangent to find its facing side (not the pair's average) was needed: opposite-direction
   carriageways flipped it.
 
@@ -60,12 +80,11 @@
   tipped the north lane (94 %/m kink). Pulled to road level now; one kink remains at (681,425).
 
 ## Still open (street-test, Dec 2026)
-- Crossings without a node: Stearns #31 x #378 (-264,61), Ambleside #109 x MLK #566 (248,678), #260 x MLK #321 (2,261).
-- Overlaps left: Stearns #31/#378 (-264,61), E 105th #859/#2296 (-582,868), Euclid #895 / HealthLine #1102 (-698,50).
-- Width steps at shared ends: MLK Dr #9 to Chester #123 (-346,-86), Stokes #27 to E 107th #48 (-417,-158), Euclid
-  #84 to #3538 (591,-921). Needs a taper.
-- Short ends: E 120th #2478 17.5 m short (534,-1322), E 126th #53 16.5 m short of Mayfield (1027,-539).
-- Squeezed: Euclid #2082 at Uptown, E 105th #2993 (12.3 m, 5 lanes).
-- Hole: service #974 (-570,275). Kinks: service drives on ramps (#858 at -498,227, #500 at 280,159, #252 at -150,-696).
-- Not yet surveyed: signals and signs, street lights, HealthLine station platforms, bike lanes against the aerial.
-  Guess: Bellflower Rd and Ford Dr are asphalt in the data and look asphalt on the aerial; brick not drawn.
+- Kinks 89: drives on ramps (#500 at 280,159; #859; #2759) and Cedar Ave on Cedar Hill (665,440): grid node 661,436
+  is 23.5 m beside an 18.5 m road, over smoothStreetGrades' 4 m cap. Grading belongs to place now (BOARD).
+- Paint off the road 19: 2-4 triangles each where lane lines meet a kerb at a corner (566,-903; 677,27; -231,-79).
+- Euclid / MLK (-231,-54): the real junction is one paved area; OSM's split pieces leave grass islands where the
+  aerial has asphalt. Needs a junction fill, not done.
+- Survey: signals checked (poles above); Bellflower Rd and Ford Dr are asphalt on the fall 2026 aerial (no change);
+  Ford has sharrows (OSM shared_lane, drawn) and a hatched yellow median (not drawn). Street lights, stop and name
+  signs, HealthLine platforms and red bus lanes not yet compared with the aerial.

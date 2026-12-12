@@ -13,7 +13,7 @@ import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } 
 import { lidarMassing } from "./campus-lidar.mjs";
 import { linkWalks, packWalks, walkSurface } from "./campus-walks.mjs";
 import { clearProps, fitPavement, fitWidths, trimSides } from "./campus-pavement.mjs";
-import { fitCarriageways } from "./campus-streets.mjs"; // (the street grades are part of the ground fit now: campus-geo.mjs roadTerms)
+import { closeDriveGaps, fitCarriageways, fitLanePlans, joinStreetEnds, STREET_FIX, taperSteps } from "./campus-streets.mjs"; // (street grades: part of the ground fit, campus-geo.mjs roadTerms)
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -328,6 +328,7 @@ const OSM_FIX = {
   w1194870392: { tunnel: undefined, layer: undefined },
   w1194870398: { tunnel: undefined, layer: undefined },
 };
+Object.assign(OSM_FIX, STREET_FIX); // street lanes and widths (campus-streets.mjs)
 // Roads OSM marks as under construction that are still there, just closed (Stokes Blvd, Chester to Reserve Ct, 2026-28).
 const closedRoad = (t) => (t.highway === "construction" && /^Stokes Boulevard$/.test(t.name || "") ? { ...t, highway: "secondary", lanes: "4", lane_markings: "no", "turn:lanes": undefined, _closed: true } : t);
 const osmFix = (t, id) => {
@@ -337,7 +338,14 @@ const osmFix = (t, id) => {
   for (const k of Object.keys(f)) if (f[k] === undefined) delete o[k];
   return o;
 };
-for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([osmFix(completed(w.tags), "w" + w.id), [toXZ(wayLL(w))], [], "w" + w.id]);
+// Outlines OSM has wrong (x, z metres), checked against the Cuyahoga County 2025 spring orthophoto.
+const OUTLINE_FIX = {
+  // Veale Natatorium: OSM draws a 34 x 21 m box inside the pool wing; the roof runs 42.8 x 23.9 m from the gym's wall
+  // to the glass strip on the south-east (the wing the Veale model massed from the 2019 LiDAR, landmarks-quad-veale.ts).
+  w1389656150: [[94.5, 280.7], [62.1, 308.6], [78.1, 326.4], [112, 301.4]],
+};
+const outlineOf = (id, ring) => (OUTLINE_FIX[id] ? [...OUTLINE_FIX[id], OUTLINE_FIX[id][0]] : ring);
+for (const w of ways.values()) if (w.tags && closed(w)) tagged.push([osmFix(completed(w.tags), "w" + w.id), [outlineOf("w" + w.id, toXZ(wayLL(w)))], [], "w" + w.id]);
 for (const r of rels) if (r.tags && r.tags.type === "multipolygon") {
   const { outer, inner } = relRings(r);
   tagged.push([osmFix(r.tags, "r" + r.id), outer.map(toXZ), inner.map(toXZ), "r" + r.id]);
@@ -559,9 +567,11 @@ console.log(`  ${paths.length} paths`);
 
 // ---------------------------------------------------------------------------------------------
 // Pavement: real widths, then trimmed so no street, walk or drive runs through a wall (campus-pavement.mjs)
+for (const l of joinStreetEnds(paths, BOUNDS)) console.log("  " + l); // street ends onto the road they meet (campus-streets.mjs)
 for (const l of await fitWidths(paths, { ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) console.log("  " + l);
 for (const l of fitPavement(paths, buildings, { pip, bbox, areas })) console.log("  " + l);
 for (const l of fitCarriageways(paths)) console.log("  " + l); // side-by-side carriageways meet, not overlap (campus-streets.mjs)
+for (const l of [...closeDriveGaps(paths), ...fitLanePlans(paths), ...taperSteps(paths)]) console.log("  " + l); // lanes fit, kerbs taper (campus-streets.mjs)
 // (the doors of the last build-doors.mjs run)
 const DOORS = [...readFileSync(join(dirname(OUT), "doors.ts"), "utf8").matchAll(/\[(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+),\s*([\d.]+)/g)].map((m) => m.slice(1).map(Number));
 for (const l of await linkWalks(paths, { doors: DOORS, solids: JSON.parse(readFileSync(join(HERE, "campus-solids.json"), "utf8")), buildings, areas, bounds: BOUNDS, ll: (x, z) => [ORIGIN.lat - z / MZ, ORIGIN.lon + x / MX] })) { trimSides(l); paths.push(l); }

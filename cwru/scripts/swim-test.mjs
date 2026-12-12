@@ -311,11 +311,11 @@ const nat = await W(A, () => {
   const I = window.__cwru.interiors, info = I.info();
   const water = window.__cwru.interiors.audit("w1389656150")?.water ?? [];
   const x0 = Math.min(...water.map((w) => w.x0)), x1 = Math.max(...water.map((w) => w.x1));
-  const a = I.toWorld(20.9, 19), b = I.toWorld(19.9, 19);
+  const a = I.toWorld(19.7, 6.2), b = I.toWorld(18.7, 6.2); // the back of the 3 m board (natatorium.ts)
   return { info, len: x1 - x0, wide: water.length ? water[0].z1 - water[0].z0 : 0, deep: Math.min(...water.map((w) => w.y - w.bed)), x: a[0], z: a[1], ux: b[0] - a[0], uz: b[1] - a[1], yaw: Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])) };
 });
 check("into the Natatorium", inN && nat.info.inside && /Natatorium/.test(nat.info.title), JSON.stringify(nat.info.title));
-check("40 yards long, 8 lanes wide, deeper than 7 ft", Math.abs(nat.len - 36.58) < 0.05 && Math.abs(nat.wide - 20) < 0.05 && nat.deep > 2.13, `len ${nat.len.toFixed(2)} wide ${nat.wide} deep ${nat.deep.toFixed(2)}`);
+check("40 yards long, 8 lanes of 7 ft, deeper than 7 ft", Math.abs(nat.len - 36.58) < 0.05 && Math.abs(nat.wide - 17.04) < 0.05 && nat.deep > 2.13, `len ${nat.len.toFixed(2)} wide ${nat.wide} deep ${nat.deep.toFixed(2)}`);
 await tp(A, nat.x, nat.z, nat.yaw, 420 + 2.75);
 await sleep(800);
 s = await state(A);

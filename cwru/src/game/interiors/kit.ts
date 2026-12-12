@@ -59,6 +59,8 @@ export interface Interior {
   x1: number;
   d: number;
   H: number;
+  /** Depth of a level below the entrance floor (ISEB's MLK café), so the pocket does not send you back out. */
+  below?: number;
   theme: Theme;
   title: string;
   sub: string;
@@ -141,6 +143,10 @@ export class Builder {
   tone: Tint = TONES.neutral;
   /** What partitions are made of unless a plan says: plaster (drywall), or painted concrete block. */
   wallK: IMat = "plaster";
+  /** A level below the entrance floor goes this far down (0: none). */
+  below = 0;
+  /** Holes in the entrance floor (a pit down to the level below): no side door is put where you would step into one. */
+  holes: { x0: number; x1: number; z0: number; z1: number }[] = [];
   wain: { k: IMat; col: string; h: number } | null = null;
   r: () => number;
   constructor(public x0: number, public x1: number, public d: number, public H: number, seed: number) {
@@ -577,8 +583,8 @@ export class Builder {
     this.cyl("light", glow, X(0.22), y, Z(0.22), 0.07, 0.2, 0.1, 10, false);
     this.lights.push({ x: X(0.4), z: Z(0.4), y: y + 0.1, r: 2.2, k: 0.14 });
   }
-  plant(x: number, z: number, s = 1) {
-    this.potted(x, z, s, ["#5a5048", "#d9d6d0", "#2b2e33", "#b06a46"][Math.floor(this.rc() * 4)]);
+  plant(x: number, z: number, s = 1, y = 0) {
+    this.potted(x, z, s, ["#5a5048", "#d9d6d0", "#2b2e33", "#b06a46"][Math.floor(this.rc() * 4)], y);
   }
   /** Partition along x at z, from xa to xb, both faces, with doorway gaps [center, width]. */
   partX(z: number, xa: number, xb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = this.wallK, h = this.H) {
@@ -922,7 +928,7 @@ export class Builder {
     const near = (x: number, z: number) => this.exits.some((e) => Math.hypot(e.x - x, e.z - z) < 4.2);
     // a side door only goes where you can walk to from the front door, never into a closed-off back room
     const C = 0.4, nx = Math.ceil((x1 - x0) / C), nz = Math.ceil(d / C), seen = new Uint8Array(nx * nz);
-    const solid = (i: number, j: number) => { const ax = x0 + i * C - 0.2, az = j * C - 0.2; return this.boxes.some((o) => !o.ramp && o.y1 > 0.45 && o.y0 < 1.7 && o.x1 > ax && o.x0 < ax + C + 0.4 && o.z1 > az && o.z0 < az + C + 0.4); };
+    const solid = (i: number, j: number) => { const ax = x0 + i * C - 0.2, az = j * C - 0.2; return this.holes.some((o) => o.x1 > ax && o.x0 < ax + C + 0.4 && o.z1 > az && o.z0 < az + C + 0.4) || this.boxes.some((o) => !o.ramp && o.y1 > 0.45 && o.y0 < 1.7 && o.x1 > ax && o.x0 < ax + C + 0.4 && o.z1 > az && o.z0 < az + C + 0.4); };
     const q = [Math.floor(-x0 / C) + 3 * nx];
     seen[q[0]] = 1;
     for (let n = 0; n < q.length; n++) {
@@ -1002,8 +1008,8 @@ export class Builder {
   easy(x: number, z: number, face: Dir, col: string) {
     this.sofa(x, z, 0.85, face, col);
   }
-  potted(x: number, z: number, s = 1, pot = "#d9d6d0") {
-    P.potted(this, x, z, s, pot);
+  potted(x: number, z: number, s = 1, pot = "#d9d6d0", y = 0) {
+    P.potted(this, x, z, s, pot, y);
   }
   /** Theatre seat row along x (seats face dir 0 or 1) or z (2 or 3), with one collider per run. */
   row(a0: number, a1: number, c: number, face: Dir, y: number, col: string, sp = 0.58, every = 1) {
@@ -1090,7 +1096,8 @@ export class Builder {
       // unlit materials go through the same ACES/exposure as outdoors: keep the ambient base and the cap low enough
       // that pale floors and walls stay below white (0.6 base / 1.3 cap washed rooms out to a flat cream)
       // the ambient is a little lower than the lamps' pools so rooms have light and shade rather than one flat level
-      let k = this.base * 0.9 + 0.1 * Math.min(1, y / H);
+      const fy = y < -0.01 ? y + this.below : y; // height above the floor this point stands on
+      let k = this.base * 0.9 + 0.1 * Math.max(0, Math.min(1, y / H));
       if (ny < -0.5) k = this.base * 0.9 + 0.1; // ceilings: evenly lit
       let r = k, g = k, b = k;
       for (const L of bins.get(ck(Math.floor(x / 4), Math.floor(z / 4))) ?? none) {
@@ -1111,7 +1118,7 @@ export class Builder {
       }
       // occlusion 1: toward the outer walls near the floor, and in the room corners
       const e = Math.min(x - x0, x1 - x, z, d - z);
-      const low = 1 - Math.min(1, y / 2.2);
+      const low = 1 - Math.max(0, Math.min(1, fy / 2.2));
       let ao = 0.28 * Math.exp(-e / 0.8) * (0.4 + 0.6 * low);
       // occlusion 2: whatever stands close in front of this face (furniture on a floor, the floor under a cabinet
       // side, the wall behind a shelf, the corner where two partitions meet)
@@ -1127,8 +1134,8 @@ export class Builder {
       }
       ao = 1 - (1 - ao) * (1 - Math.min(0.6, occ));
       // walls: a soft dark line along the floor and under the ceiling
-      if (ny > -0.5 && ny < 0.5) ao = 1 - (1 - ao) * (1 - 0.24 * Math.exp(-y / 0.3)) * (1 - 0.1 * Math.exp(-Math.max(0, H - y) / 0.3));
-      if (ny > 0.5 && y < 0.05) ao = 1 - (1 - ao) * 0.97;
+      if (ny > -0.5 && ny < 0.5) ao = 1 - (1 - ao) * (1 - 0.24 * Math.exp(-Math.max(0, fy) / 0.3)) * (1 - 0.1 * Math.exp(-Math.max(0, H - y) / 0.3));
+      if (ny > 0.5 && fy < 0.05) ao = 1 - (1 - ao) * 0.97;
       const m = 1 - ao;
       out[0] = Math.max(0.24, Math.min(1.15, r * m));
       out[1] = Math.max(0.24, Math.min(1.15, g * m));
