@@ -51,10 +51,12 @@ const BASE: Record<Body, Partial<Dims> & { pw: number; pd: number; hipW: number;
   muscular: { hh: 0.125, hw: 0.05, hd: 0.058, nl: 0.04, nr: 0.038, shW: 0.14, cw: 0.13, cd: 0.08, ww: 0.085, wd: 0.065, pw: 0.095, pd: 0.07, hipW: 0.054, th: 0.24, sh: 0.22, ua: 0.17, fa: 0.155, hand: 0.1, ar: 0.042, lr: 0.062, muscle: 1, droop: 0, belly: 0 },
   child: { hh: 0.22, hw: 0.085, hd: 0.088, nl: 0.025, nr: 0.035, shW: 0.1, cw: 0.098, cd: 0.074, ww: 0.095, wd: 0.082, pw: 0.09, pd: 0.075, hipW: 0.048, th: 0.17, sh: 0.16, ua: 0.14, fa: 0.12, hand: 0.075, ar: 0.034, lr: 0.05, muscle: 0, droop: 0.2, belly: 0.65 },
   elderly: { hh: 0.14, hw: 0.048, hd: 0.058, nl: 0.045, nr: 0.025, shW: 0.105, cw: 0.088, cd: 0.058, ww: 0.07, wd: 0.058, pw: 0.08, pd: 0.058, hipW: 0.046, th: 0.235, sh: 0.225, ua: 0.18, fa: 0.16, hand: 0.105, ar: 0.023, lr: 0.037, muscle: 0, droop: 1, belly: 0.35 },
-  armored: { hh: 0.12, hw: 0.054, hd: 0.06, nl: 0.035, nr: 0.045, shW: 0.15, cw: 0.14, cd: 0.088, ww: 0.09, wd: 0.07, pw: 0.1, pd: 0.074, hipW: 0.056, th: 0.24, sh: 0.22, ua: 0.17, fa: 0.16, hand: 0.1, ar: 0.045, lr: 0.066, muscle: 1, droop: 0, belly: 0 },
-  beast: { hh: 0.11, hw: 0.055, hd: 0.065, nl: 0.03, nr: 0.05, shW: 0.16, cw: 0.15, cd: 0.1, ww: 0.11, wd: 0.09, pw: 0.1, pd: 0.08, hipW: 0.065, th: 0.18, sh: 0.16, ua: 0.27, fa: 0.26, hand: 0.13, ar: 0.05, lr: 0.07, muscle: 0.8, droop: 0.3, belly: 0.3 },
+  armored: { hh: 0.115, hw: 0.054, hd: 0.06, nl: 0.03, nr: 0.05, shW: 0.16, cw: 0.15, cd: 0.092, ww: 0.095, wd: 0.074, pw: 0.104, pd: 0.076, hipW: 0.058, th: 0.24, sh: 0.22, ua: 0.17, fa: 0.16, hand: 0.105, ar: 0.05, lr: 0.072, muscle: 1, droop: 0, belly: 0 },
+  // Ape build: small head sunk into a huge chest, arms that reach the knees, short thick legs.
+  beast: { hh: 0.115, hw: 0.058, hd: 0.066, nl: 0.03, nr: 0.062, shW: 0.18, cw: 0.172, cd: 0.118, ww: 0.122, wd: 0.1, pw: 0.106, pd: 0.084, hipW: 0.066, th: 0.17, sh: 0.15, ua: 0.29, fa: 0.28, hand: 0.15, ar: 0.057, lr: 0.076, muscle: 0.9, droop: 0.2, belly: 0.35 },
   runner: { hh: 0.1, hw: 0.038, hd: 0.048, nl: 0.04, nr: 0.02, shW: 0.088, cw: 0.072, cd: 0.046, ww: 0.05, wd: 0.042, pw: 0.065, pd: 0.048, hipW: 0.04, th: 0.28, sh: 0.27, ua: 0.17, fa: 0.16, hand: 0.09, ar: 0.019, lr: 0.032, muscle: 0, droop: 0, belly: 0 },
-  female: { hh: 0.12, hw: 0.044, hd: 0.054, nl: 0.045, nr: 0.026, shW: 0.115, cw: 0.098, cd: 0.062, ww: 0.064, wd: 0.054, pw: 0.094, pd: 0.066, hipW: 0.052, th: 0.26, sh: 0.24, ua: 0.18, fa: 0.16, hand: 0.095, ar: 0.029, lr: 0.05, muscle: 0.75, droop: 0, belly: 0 },
+  // Athlete build: small head, long legs, narrow waist, strong thighs and shoulders.
+  female: { hh: 0.112, hw: 0.043, hd: 0.053, nl: 0.045, nr: 0.028, shW: 0.12, cw: 0.102, cd: 0.064, ww: 0.062, wd: 0.054, pw: 0.098, pd: 0.068, hipW: 0.054, th: 0.275, sh: 0.255, ua: 0.185, fa: 0.165, hand: 0.095, ar: 0.033, lr: 0.058, muscle: 0.85, droop: 0, belly: 0 },
 };
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
