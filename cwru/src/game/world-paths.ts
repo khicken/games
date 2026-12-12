@@ -534,7 +534,9 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
         if (!(++n % 200)) yield;
       }
     }
+  clip = clipFor.any; // stop bars stop at the kerb
   stopBars(data.paths, flags, sections, paint, (i) => !!((flags[i] || 0) & 4));
+  clip = null;
   yield;
   yield* parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
 
