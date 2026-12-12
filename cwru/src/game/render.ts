@@ -317,12 +317,12 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
         // in snow/overcast. Night values are unchanged from the lighting pass (e81ac67).
         const n = inside ? 0 : pal.night, grey = inside || weather === "clear" ? 0 : weather === "snow" ? 0.5 : 0.7;
         const gold = inside ? 0 : pal.gold;
-        u.uSat.value = THREE.MathUtils.lerp(1.03 - grey * 0.14, 0.74, n);
+        u.uSat.value = THREE.MathUtils.lerp(1.03 - grey * 0.14, 0.86, n);
         u.uWarm.value.setRGB(1.03 + gold * 0.05, 1.0, 0.95 - gold * 0.05).lerp(_rainCol.setRGB(1.04, 0.98, 0.9), n);
         u.uCool.value.setRGB(0.97 - n * 0.04, 0.985 - n * 0.005, 1.02 + n * 0.06);
-        u.uContrast.value = 1.1 - grey * 0.04 - n * 0.06;
+        u.uContrast.value = 1.1 - grey * 0.04 + n * 0.03;
         u.uVignette.value = 0.14 + n * 0.04;
-        u.uLift.value = 0.01 + n * 0.012;
+        u.uLift.value = 0.01 - n * 0.005;
         // contact shadows: full by day and under overcast (where they are most of the shading), softer at night
         post.setAO(level === SCALES.length - 1 ? 0 : 1 - n * 0.35);
         if (post.bloom) {
@@ -360,6 +360,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       u.uSunCol.value.copy(pal.sun);
       u.uMoonDir.value.copy(moonDir);
       u.uStars.value = pal.stars;
+      u.uGlow.value.copy(pal.glow);
+      u.uGlowK.value = pal.glowK;
       u.uNight.value = pal.night;
       u.uTime.value = elapsed;
       u.uCloud.value = weather === "clear" ? 0.42 : weather === "cloudy" ? 0.9 : 1.0;
