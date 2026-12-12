@@ -399,7 +399,7 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
 
   // Activities: bike, Spartan Dash, tag, nearby chat
   const bikes = createBikes(render.scene, world, player);
-  const cars = createCars(render.scene, world, player);
+  const cars = createCars(render.scene, world, player, opts.quality);
   const swimFx = createSwimFx(world, opts.quality);
   // first-run "how do I ride" toast (once per browser)
   const RIDE_TIP_KEY = "cwru-ride-tip-v1", RIDE_TIP_MS = 20e3;
