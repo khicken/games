@@ -6,6 +6,7 @@ import { ADELBERT, BINGHAM, CLAPP, CLARK, CMA, CRAWFORD, DEGRACE, DIVELY, ELDRED
 import { KSL } from "./ksl";
 import { FRIBLEY, LEUTNER, THINKBOX, VEALE, WYANT } from "./life";
 import { ALLEN, CBG, CMNH, MOCA } from "./museums";
+import { NATATORIUM } from "./natatorium";
 import { ISEB } from "./susi";
 import { PBL, THWING, TINK } from "./union";
 
@@ -18,7 +19,7 @@ export interface Plan {
 }
 
 const BY_LANDMARK: Record<string, Plan> = { ksl: KSL, tink: TINK, thwing: THWING, pbl: PBL, severance: SEVERANCE, strosacker: STROSACKER, amasa: AMASA, leutner: LEUTNER, fribley: FRIBLEY, veale: VEALE, sears: THINKBOX, nord: NORD, adelbert: ADELBERT, clark: CLARK, cma: CMA, iseb: ISEB, cmnh: CMNH, cbg: CBG, moca: MOCA };
-const BY_ID: Record<string, Plan> = { w108445641: ALLEN, w463523483: WYANT, w108445966: SEARS_LIB, w108535176: HOVORKA, w1563671790: ISEB, w108358034: MATHER_HOUSE, r18151393: MATHER_MEM, w108358036: WOLSTEIN };
+const BY_ID: Record<string, Plan> = { w108445641: ALLEN, w463523483: WYANT, w108445966: SEARS_LIB, w108535176: HOVORKA, w1563671790: ISEB, w108358034: MATHER_HOUSE, r18151393: MATHER_MEM, w108358036: WOLSTEIN, w1389656150: NATATORIUM };
 const BY_NAME: [RegExp, Plan][] = [
   [/^rockefeller/i, ROCKEFELLER],
   [/harkness memorial chapel/i, HARKNESS],

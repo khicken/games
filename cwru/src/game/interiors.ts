@@ -507,8 +507,10 @@ export function createInteriors(o: {
       const it = B.it;
       const [lx, lz] = toLocal(B, ps.x, ps.z);
       const ly = ps.y - POCKET_Y;
-      // never fall out of the pocket: back to the door if anything goes wrong
-      if (ly < -2 || ly > it.H + 2 || lx < it.x0 - 1 || lx > it.x1 + 1 || lz < -1 || lz > it.d + 1) {
+      // never fall out of the pocket: back to the door if anything goes wrong (a pool's bottom is in)
+      let low = -2;
+      for (const w of it.water) low = Math.min(low, w.bed - 1);
+      if (ly < low || ly > it.H + 2 || lx < it.x0 - 1 || lx > it.x1 + 1 || lz < -1 || lz > it.d + 1) {
         const e = it.exits[0], [wx, wz] = toWorld(B, e.x + e.nx * 1.7, e.z + e.nz * 1.7);
         player.teleport(wx, wz, B.door.yaw + Math.PI, POCKET_Y + e.y + 0.05);
       }

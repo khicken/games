@@ -11,10 +11,17 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   blocks all land in it with no change to them. `glazeFor()` gives a room the openings on each of its walls.
 - Rooms take their windows from it (`Builder.glaze`, interiors/kit.ts): a room wall on the facade gets exactly the
   outside's windows (small: framed pane + sill; big: curtain wall); a plan's own windows, curtains and corridor-end
-  windows on that wall are dropped; panels, art and signs skip the glass. A wall inside the footprint stays blank.
-  A door or stained glass the plan put on the wall wins over the window there.
-- `node scripts/window-audit.mjs` (no server, about 3 min): PASS. 1335 rooms, 3881 room walls on a facade, 8050
-  windows shared with the outside, 0 rooms with a window outside and wall inside or the opposite, 0 panes covered.
+  windows on that wall are dropped; panels, art and signs skip the glass. A door or stained glass the plan put on the
+  wall wins over the window there.
+- Every room on an outer wall has a window (dorm doubles at Village House 2, Taft and Smith back rows, Denison
+  classrooms were dark). The room is a box, the building is not: where the building's glass stands off the wall
+  (set-back wing, notch, a house deeper than the box) glazeFor fills the wall with the building's own window size at
+  its spacing; a wall just inside the footprint with the outer wall within 9 m and panes facing that way is outer.
+- `node scripts/window-audit.mjs` (no server, about 3 min): PASS. 1335 rooms, 3879 room walls on a facade, 22610
+  windows shared with the outside, 0 rooms with a window outside and wall inside or the opposite, 0 panes covered,
+  0 dark rooms ("dark": a room 3 m or wider, cut by full-height partitions, on a wall within 8 m of the outside
+  of a building with panes facing that way, with no window, glass door or stained glass; its own geometry test, not
+  glazeFor's). On the old code it flags all four reported buildings.
 - See-through entrance glass checked from eye height, day and 21:30 (Dec 2026): the 10 `quadGlass` lobbies (Crawford,
   Nord, Sears, Wickenden, Veale, White, Eldred, Strosacker, A. W. Smith, Susi) and Tink, KSL, PBL, think[box], CMA,
   CMNH, MOCA: every one shows a lobby, none shows sky, void or back faces. `entrance()` vestibules got inner doors and
@@ -36,6 +43,11 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   A triangle only grows the last pane when it is no wider than it.
 - Drawing a room's windows before the plan: a plan door later landed on one. They are drawn last (`late`).
 - Speckle: a bigger mip level alone did not clear it; the noise was in the view ray (derivative normal), not the sheet.
+- glazeFor threw away most panes: it compared the pane's plane offset (along the pane's normal) with the wall's (along
+  the room wall's normal, a few degrees off since the room is turned to the door). At 400 to 900 m from the origin
+  that is tens of metres. Measure the pane's own centre along the wall normal.
+- Two openings a hair too apart to merge (0.02 m overlap) drew a window over a view (Delta Gamma): they now each stop
+  short of the shared mullion.
 - Noyes commons had a guessed wood house door (transom over curtain glass). doors.ts: a landmark part (id + letters)
   with a known door of its building within 2.5 m of its walls gets no guessed door (also UH part r1544595h).
 
@@ -47,7 +59,8 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
 - Night: share of lit rooms per kind and hour is the `LIT` table. Dials: `GLASS.night`, `GLASS.day`, `GLASS.sky`
   (daylight in rooms, cut to 15% at night by `uNight`).
 - A room wall's class (glazeFor): sampled every metre; outside the footprint just behind it = past (the room pokes
-  out, plan keeps its own windows); outside just in front = facade; neither = deep (blank).
+  out); outside just in front = facade; neither = deep. Mostly past: null, the plan keeps its own windows. No facade
+  metre and no outer wall within 9 m: [] (an inner wall). Otherwise panes within -1..6 m of the wall, then fills.
 
 ## Looking out of a room (`interiors-view.ts`)
 - On the way in the game's camera takes four 120 degree pictures from just outside the building; the `window`,

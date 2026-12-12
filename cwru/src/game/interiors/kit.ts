@@ -5,8 +5,9 @@ import * as THREE from "three";
 import { Geo, type V3 } from "../buildings-geo";
 import { artUV, interiorMat, panelUV, signAtlas, type IMat, IMATS, type SignSpec } from "../interiors-tex";
 import type { Glaze } from "../glass-openings";
+import * as P from "./props";
 
-export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic";
+export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic" | "office" | "clinic" | "music" | "shop" | "home" | "garage";
 
 /** Local axis-aligned box (y relative to the floor). A ramp's top runs from a (low x/z edge) to b (high edge). */
 export interface LBox { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; ramp?: { axis: "x" | "z"; a: number; b: number } }
@@ -74,7 +75,11 @@ export interface Interior {
 
 export type Dir = 0 | 1 | 2 | 3; // a vertical panel faces +z, -z, +x, -x
 export const FACE_YAW: Record<Dir, number> = { 0: Math.PI, 1: 0, 2: -Math.PI / 2, 3: Math.PI / 2 }; // sitter facing that way
-interface Light { x: number; z: number; y: number; r: number; k: number }
+interface Light { x: number; z: number; y: number; r: number; k: number; t?: Tint; sky?: boolean }
+type Tint = [number, number, number];
+/** Fixture colour by building: warm 2700 K lamps in homes and halls, cool 4000 K tubes in labs and offices. */
+export const TONES: Record<"warm" | "neutral" | "cool", Tint> = { warm: [1.1, 0.97, 0.8], neutral: [1.03, 1, 0.95], cool: [0.95, 1, 1.06] };
+const SKY: Tint = [0.84, 0.96, 1.16];
 const RAW = new Set<IMat>(["light", "window", "view", "glass", "decal"]);
 
 // mean colour (linear) of the tinted textures
@@ -132,6 +137,10 @@ export class Builder {
   water: { x0: number; x1: number; z0: number; z1: number; y: number; bed: number }[] = [];
   /** Optional two-tone wall: a darker band from the floor up to `h`, topped by a chair rail. */
   base = 0.5; // ambient light
+  /** Colour of the fixtures (TONES); lights without their own tint take it. */
+  tone: Tint = TONES.neutral;
+  /** What partitions are made of unless a plan says: plaster (drywall), or painted concrete block. */
+  wallK: IMat = "plaster";
   wain: { k: IMat; col: string; h: number } | null = null;
   r: () => number;
   constructor(public x0: number, public x1: number, public d: number, public H: number, seed: number) {
@@ -445,7 +454,9 @@ export class Builder {
     const s = dir === 0 || dir === 2 ? 1 : -1, deep = Math.min(2.4, 0.8 + h * 0.6), u = w / 2 + 0.15;
     const n0 = Math.min(c, c + s * deep), n1 = Math.max(c, c + s * deep);
     this.decalH(9, dir < 2 ? a - u : n0, dir < 2 ? n0 : a - u, dir < 2 ? a + u : n1, dir < 2 ? n1 : a + u, 0.017, dir === 0 ? 0 : dir === 1 ? 2 : dir === 2 ? 3 : 1);
-    this.lights.push(dir < 2 ? { x: a, z: c + s * 1.2, y: y + h / 2, r: 2.8, k: 0.12 } : { x: c + s * 1.2, z: a, y: y + h / 2, r: 2.8, k: 0.12 });
+    // daylight: a cool wash that reaches across the floor and up the side walls, strongest by the glass
+    const r = Math.min(4.2, 2.4 + h * 0.8);
+    this.lights.push(dir < 2 ? { x: a, z: c + s * 1.0, y: y + h / 2, r, k: 0.3, sky: true } : { x: c + s * 1.0, z: a, y: y + h / 2, r, k: 0.3, sky: true });
   }
   /** Windows cut by the building's glass (glass-openings.ts), one list per outer wall; ruled walls take no others. */
   glass: { dir: Dir; c: number; a0: number; a1: number; y0: number; y1: number; big?: boolean }[] = [];
@@ -504,9 +515,7 @@ export class Builder {
   }
   /** Table with four legs; top at h. */
   table(x: number, z: number, w: number, d: number, h = 0.75, col = "#b08a5a", k: IMat = "furn") {
-    this.m(k, col).box(x, h - 0.05, z, w, 0.05, d);
-    const lx = w / 2 - 0.06, lz = d / 2 - 0.06;
-    for (const [a, b] of [[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]]) this.m("metal", "#5a5f66").box(x + a, 0, z + b, 0.05, h - 0.05, 0.05);
+    P.table(this, x, z, w, d, h, col, k);
     this.collide(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2);
     if (h > 0.68 && h < 0.8 && w >= 0.6 && d >= 0.5 && w * d < 4) this.clutter(x, h, z, w, d);
   }
@@ -535,13 +544,10 @@ export class Builder {
   }
   /** Bookshelf run along x (books on both faces), centered at (x, z). */
   shelfX(x: number, z: number, len: number, h = 2.2, two = true) {
-    this.box("furn", "#6b4a32", x, 0, z, len, h, 0.6);
-    this.rectV("books", "#ffffff", x, 0.05, z + 0.305, len - 0.1, h - 0.15, 0, [0, 0, len, 1]);
-    if (two) this.rectV("books", "#ffffff", x, 0.05, z - 0.305, len - 0.1, h - 0.15, 1, [0, 0, len, 1]);
+    P.bookcase(this, x, z, len, h, true, two ? [1, -1] : [1]);
   }
   shelfZ(x: number, z: number, len: number, h: number, dir: 2 | 3) {
-    this.box("furn", "#6b4a32", x, 0, z, 0.6, h, len);
-    this.rectV("books", "#ffffff", z, 0.05, x + (dir === 2 ? 0.305 : -0.305), len - 0.1, h - 0.15, dir, [0, 0, len, 1]);
+    P.bookcase(this, x, z, len, h, false, [dir === 2 ? 1 : -1]);
   }
   sofa(x: number, z: number, len: number, face: Dir, col = "#3d5a80") {
     const along = face < 2;
@@ -556,11 +562,26 @@ export class Builder {
       this.stations.push({ kind: "sit", x: sx + fx * 0.36, z: sz + fz * 0.36, y: 0, r: 0.7, label: "Sit", yaw: FACE_YAW[face] });
     }
   }
+  /** Standing lamp with a fabric shade, and the warm pool it throws. */
+  floorLamp(x: number, z: number, y = 0, shade = "#fbe9c6") {
+    this.cyl("metal", "#2d3136", x, y, z, 0.16, 0.03, 0.16, 10, false);
+    this.cyl("metal", "#2d3136", x, y + 0.03, z, 0.015, 1.42, 0.015, 6, false);
+    this.cyl("light", shade, x, y + 1.42, z, 0.2, 0.26, 0.14, 12, false);
+    this.lights.push({ x, z, y: y + 1.5, r: 2.4, k: 0.16 });
+  }
+  /** Wall sconce on the plane c facing dir: a brass back plate, an arm and a lit glass shade. */
+  sconce(a: number, y: number, c: number, dir: Dir, glow = "#fff0cc") {
+    const s = dir === 0 || dir === 2 ? 1 : -1, X = (o: number) => (dir < 2 ? a : c + s * o), Z = (o: number) => (dir < 2 ? c + s * o : a);
+    this.box("metal", "#b08d4a", X(0.02), y - 0.12, Z(0.02), dir < 2 ? 0.12 : 0.04, 0.24, dir < 2 ? 0.04 : 0.12, false);
+    this.box("metal", "#b08d4a", X(0.12), y - 0.02, Z(0.12), dir < 2 ? 0.03 : 0.2, 0.03, dir < 2 ? 0.2 : 0.03, false);
+    this.cyl("light", glow, X(0.22), y, Z(0.22), 0.07, 0.2, 0.1, 10, false);
+    this.lights.push({ x: X(0.4), z: Z(0.4), y: y + 0.1, r: 2.2, k: 0.14 });
+  }
   plant(x: number, z: number, s = 1) {
     this.potted(x, z, s, ["#5a5048", "#d9d6d0", "#2b2e33", "#b06a46"][Math.floor(this.rc() * 4)]);
   }
   /** Partition along x at z, from xa to xb, both faces, with doorway gaps [center, width]. */
-  partX(z: number, xa: number, xb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = "plaster", h = this.H) {
+  partX(z: number, xa: number, xb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = this.wallK, h = this.H) {
     const cuts = [xa];
     for (const [c, w] of gaps.slice().sort((p, q) => p[0] - q[0])) cuts.push(c - w / 2, c + w / 2);
     cuts.push(xb);
@@ -582,7 +603,7 @@ export class Builder {
     for (const [c, w] of gaps) if (h > 2.5) this.collide(c - w / 2, c + w / 2, 2.4, h, z - 0.1, z + 0.1);
     if (this.wain) for (const [c, w] of gaps) if (h > 2.5 && w < 3.2) this.frame(c, w, z, true);
   }
-  partZ(x: number, za: number, zb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = "plaster", h = this.H) {
+  partZ(x: number, za: number, zb: number, gaps: [number, number][], col = "#ecebe6", k: IMat = this.wallK, h = this.H) {
     const cuts = [za];
     for (const [c, w] of gaps.slice().sort((p, q) => p[0] - q[0])) cuts.push(c - w / 2, c + w / 2);
     cuts.push(zb);
@@ -959,13 +980,7 @@ export class Builder {
   /** A light chair on legs. */
   chair(x: number, z: number, face: Dir, col = "#2b4a8b", y = 0, station = true, leg = "#8a9096", solid = true) {
     const fx = face === 2 ? 1 : face === 3 ? -1 : 0, fz = face === 0 ? 1 : face === 1 ? -1 : 0;
-    this.m("fabric", col).box(x, y + 0.42, z, 0.46, 0.06, 0.46);
-    this.m("fabric", col, 0.9).box(x - fx * 0.22, y + 0.56, z - fz * 0.22, fz ? 0.46 : 0.05, 0.36, fz ? 0.05 : 0.46);
-    for (const s of [-0.2, 0.2]) {
-      this.m("metal", leg).box(x + (fz ? s : 0), y, z + (fz ? 0 : s), fz ? 0.03 : 0.42, 0.03, fz ? 0.42 : 0.03);
-      this.m("metal", leg).box(x + (fz ? s : 0.18), y, z + (fz ? 0.18 : s), 0.03, 0.42, 0.03);
-      this.m("metal", leg).box(x + (fz ? s : -0.18), y, z + (fz ? -0.18 : s), 0.03, fz ? 0.42 : 0.42, 0.03);
-    }
+    P.chair(this, x, z, face, col, y, leg);
     if (solid) this.collide(x - 0.22, x + 0.22, y, y + 0.46, z - 0.22, z + 0.22);
     if (station) this.stations.push({ kind: "sit", x: x + fx * 0.3, z: z + fz * 0.3, y, r: 0.75, label: "Sit", yaw: FACE_YAW[face] });
   }
@@ -988,12 +1003,7 @@ export class Builder {
     this.sofa(x, z, 0.85, face, col);
   }
   potted(x: number, z: number, s = 1, pot = "#d9d6d0") {
-    this.cyl("plaster", pot, x, 0, z, 0.24 * s, 0.5 * s, 0.32 * s, 12);
-    for (let i = 0; i < 7; i++) {
-      const a = i * 0.9, r = 0.35 * s;
-      this.beam("fabric", i % 2 ? "#4b8a43" : "#3b7538", [x, 0.5 * s, z], [x + Math.cos(a) * r, (1.0 + (i % 3) * 0.22) * s, z + Math.sin(a) * r], 0.13 * s, 0.03);
-    }
-    this.ball("fabric", "#47863f", x, 1.15 * s, z, 0.36 * s, 0.42 * s, 0.36 * s, 8);
+    P.potted(this, x, z, s, pot);
   }
   /** Theatre seat row along x (seats face dir 0 or 1) or z (2 or 3), with one collider per run. */
   row(a0: number, a1: number, c: number, face: Dir, y: number, col: string, sp = 0.58, every = 1) {
@@ -1063,36 +1073,77 @@ export class Builder {
           else bins.set(ck(i, j), [L]);
         }
     const none: Light[] = [];
-    const shade = (x: number, y: number, z: number, ny: number) => {
+    // boxes by 2 m cell for the occlusion pass
+    const ob = new Map<number, LBox[]>();
+    for (const o of this.boxes) {
+      if (o.ramp || o.x1 - o.x0 > 40 || o.z1 - o.z0 > 40) continue;
+      for (let i = Math.floor((o.x0 - 0.6) / 2); i <= Math.floor((o.x1 + 0.6) / 2); i++)
+        for (let j = Math.floor((o.z0 - 0.6) / 2); j <= Math.floor((o.z1 + 0.6) / 2); j++) {
+          const b = ob.get(ck(i, j));
+          if (b) b.push(o);
+          else ob.set(ck(i, j), [o]);
+        }
+    }
+    const noBox: LBox[] = [];
+    const out: Tint = [0, 0, 0];
+    const shade = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => {
       // unlit materials go through the same ACES/exposure as outdoors: keep the ambient base and the cap low enough
       // that pale floors and walls stay below white (0.6 base / 1.3 cap washed rooms out to a flat cream)
-      let k = this.base + 0.08 * Math.min(1, y / H);
-      if (ny < -0.5) k = this.base + 0.1; // ceilings: evenly lit
+      // the ambient is a little lower than the lamps' pools so rooms have light and shade rather than one flat level
+      let k = this.base * 0.9 + 0.1 * Math.min(1, y / H);
+      if (ny < -0.5) k = this.base * 0.9 + 0.1; // ceilings: evenly lit
+      let r = k, g = k, b = k;
       for (const L of bins.get(ck(Math.floor(x / 4), Math.floor(z / 4))) ?? none) {
         const dx = x - L.x, dz = z - L.z, dy = Math.max(0, L.y - y);
         if (dx > L.r || dx < -L.r || dz > L.r || dz < -L.r) continue;
-        const r2 = L.r * L.r;
-        const q = (dx * dx + dz * dz + dy * dy * 0.25) / r2;
+        const q = (dx * dx + dz * dz + dy * dy * 0.25) / (L.r * L.r);
         if (q >= 1) continue;
-        const f = (1 - q) * (1 - q);
-        k += L.k * f * (ny > 0.5 ? 1 : ny < -0.5 ? 0.15 : 0.7);
+        let f = (1 - q) * (1 - q) * L.k * 1.2;
+        if (L.sky) {
+          // window light falls on what faces the window: floors, and walls turned toward it
+          const len = Math.hypot(dx, dz) || 1, face = -(nx * dx + nz * dz) / len;
+          f *= ny > 0.5 ? 1 : ny < -0.5 ? 0.1 : Math.max(0.15, face);
+        } else f *= ny > 0.5 ? 1 : ny < -0.5 ? 0.15 : 0.7;
+        const t = L.sky ? SKY : (L.t ?? this.tone);
+        r += f * t[0];
+        g += f * t[1];
+        b += f * t[2];
       }
-      // ambient occlusion: darker toward the outer walls near the floor, and in corners
+      // occlusion 1: toward the outer walls near the floor, and in the room corners
       const e = Math.min(x - x0, x1 - x, z, d - z);
       const low = 1 - Math.min(1, y / 2.2);
-      k *= 1 - 0.28 * Math.exp(-e / 0.8) * (0.4 + 0.6 * low);
-      if (ny > 0.5 && y < 0.05) k *= 0.97;
-      return Math.max(0.26, Math.min(1.1, k));
+      let ao = 0.28 * Math.exp(-e / 0.8) * (0.4 + 0.6 * low);
+      // occlusion 2: whatever stands close in front of this face (furniture on a floor, the floor under a cabinet
+      // side, the wall behind a shelf, the corner where two partitions meet)
+      const px = x + nx * 0.03, py = y + ny * 0.03, pz = z + nz * 0.03;
+      let occ = 0;
+      for (const o of ob.get(ck(Math.floor(x / 2), Math.floor(z / 2))) ?? noBox) {
+        const cx = px < o.x0 ? o.x0 : px > o.x1 ? o.x1 : px, cy = py < o.y0 ? o.y0 : py > o.y1 ? o.y1 : py, cz = pz < o.z0 ? o.z0 : pz > o.z1 ? o.z1 : pz;
+        const vx = cx - px, vy = cy - py, vz = cz - pz, dist = Math.hypot(vx, vy, vz);
+        if (dist < 0.005 || dist > 0.55) continue;
+        if ((vx * nx + vy * ny + vz * nz) / dist < -0.05) continue; // behind the face
+        const w = 1 - dist / 0.55;
+        occ += w * w * 0.6;
+      }
+      ao = 1 - (1 - ao) * (1 - Math.min(0.6, occ));
+      // walls: a soft dark line along the floor and under the ceiling
+      if (ny > -0.5 && ny < 0.5) ao = 1 - (1 - ao) * (1 - 0.24 * Math.exp(-y / 0.3)) * (1 - 0.1 * Math.exp(-Math.max(0, H - y) / 0.3));
+      if (ny > 0.5 && y < 0.05) ao = 1 - (1 - ao) * 0.97;
+      const m = 1 - ao;
+      out[0] = Math.max(0.24, Math.min(1.15, r * m));
+      out[1] = Math.max(0.24, Math.min(1.15, g * m));
+      out[2] = Math.max(0.24, Math.min(1.15, b * m));
+      return out;
     };
     for (const key of IMATS) {
       const g = this.g[key];
       if (!g.count) continue;
       if (!RAW.has(key)) {
         for (let i = 0; i < g.count; i++) {
-          const k = shade(g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2], g.n[i * 3 + 1]);
-          g.c[i * 3] *= k;
-          g.c[i * 3 + 1] *= k;
-          g.c[i * 3 + 2] *= k;
+          const k = shade(g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2], g.n[i * 3], g.n[i * 3 + 1], g.n[i * 3 + 2]);
+          g.c[i * 3] *= k[0];
+          g.c[i * 3 + 1] *= k[1];
+          g.c[i * 3 + 2] *= k[2];
         }
       }
       const mesh = new THREE.Mesh(g.build(), interiorMat(key));
