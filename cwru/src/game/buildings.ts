@@ -109,7 +109,7 @@ function hash(s: string) {
 interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
 
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean; landing?: { w: number; d: number } }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -229,7 +229,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   }
 
   // Entrances: doors, steps and what interiors.ts walks you through (doors.ts).
-  const door = part ? undefined : buildingDoors(k, b, { fk });
+  const door = part ? undefined : buildingDoors(k, b, { fk, main: opts?.landing && { landing: opts.landing } }); // landing: a porch floor (building-from-spec.ts)
   // Real campus buildings: towers, crenels, cupolas, porches... and a name sign over the door.
   if (b.style) {
     roofTop = buildFeatures({ k, b, vBase, vs, fk, wallCol, trim, outer, ob, lo, top, roofTop, pitched: onObb || ws.length > 0, ridge: ws[0] ?? ob, r, door });

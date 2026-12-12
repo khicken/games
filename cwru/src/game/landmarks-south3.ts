@@ -7,6 +7,8 @@ import type { V3 } from "./buildings-geo";
 import { band, cap, groundRange, setWallGround, walls, type Kit } from "./buildings-kit";
 import { clean, offset, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
+import { buildFromSpec } from "./building-from-spec";
+import { houseRow } from "./building-specs-town";
 import { pavementOf } from "./pavement";
 import { facadeTex } from "./buildings-tex";
 import { colBox, signAt } from "./landmarks-kit";
@@ -391,6 +393,12 @@ const bridge = (tint: string, trim: string) => (k: Kit, b: Building) => buildGen
 // ------------------------------------------------------------------------------------------------
 const PAINT = ["#ffffff", "#efe4c4", "#d9dde0", "#c3cfc0", "#e2d3ae", "#b9c4cf", "#d8c9b4", "#efece4"];
 const BRICKS = ["#ffffff", "#d8b8a2", "#e8d2bd", "#c9a893"];
+/** Every unnamed house: a row from building-specs-town.ts (porch, roof, paint), drawn by the spec builder. */
+export function homes(b: Building) {
+  const row = houseRow(b);
+  return row && ((k: Kit, B: Building) => buildFromSpec(k, B, row, buildGeneric));
+}
+
 export function littleItaly(b: Building) {
   if (b.kind !== "brick" || b.name || b.style || b.minHeight || b.poly.length < 4) return undefined;
   let A = 0, cx = 0, cz = 0;

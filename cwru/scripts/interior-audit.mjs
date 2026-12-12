@@ -16,6 +16,7 @@ export function auditRoom(bid) {
   if (!it) return null;
   const issues = [];
   const { x0, x1, d, H, boxes, marks, exits, stations } = it;
+  const wet = (x, z) => (it.water ?? []).some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1); // a drop into a pool is a way in
   const S = 0.25, R = 0.28, TALL = 1.7, UP = 0.45;
   const nx = Math.round((x1 - x0) / S), nz = Math.round(d / S);
   const X = (i) => x0 + (i + 0.5) * S, Z = (j) => (j + 0.5) * S;
@@ -88,7 +89,7 @@ export function auditRoom(bid) {
       if (blocked(x, z, y)) continue;
       const f = floorAt(x, z, y);
       if (y - f > 1.3) {
-        falls.push([x, z, y, f]);
+        if (!wet(x, z)) falls.push([x, z, y, f]);
         continue;
       }
       if (blocked(x, z, f)) continue;

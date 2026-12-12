@@ -24,6 +24,8 @@ export const ANIMS: readonly AnimState[] = [
   "scoot",
   "skate",
   "push",
+  "swim",
+  "tread",
 ];
 export const HELDS: readonly Held[] = ["none", "frisbee", "snowball", "coffee", "book", "phone"];
 const HAIRS: readonly HairStyle[] = ["buzz", "short", "curly", "afro", "long", "bun", "ponytail", "bald"];
