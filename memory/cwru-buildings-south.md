@@ -60,6 +60,8 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 - Houses: two and a half storeys, gable to the street, most with a porch across the front (two storeys on the doubles of Coltman, East 120th, Wade Park Avenue, East 103rd, Hough); painted white, cream, grey, pale blue, yellow, green, dark shingle; some brick. Heights (Harcourt, Chestnut Hills, South Overlook): bigger brick, stucco and frame houses behind lawns. Which house is which: invented.
 - Wooden poles and wires: Cedar Avenue, Coltman, Mayfield, Wade Park Avenue, Overlook, Frank, Fairview, Paul, East 103rd, East 108th, Ambleside, Wilbur, Arthur, Deering, Chestnut Hills, Harcourt. Steel street lights only: Euclid, Carnegie, East 105th south of Wade Park, Chester. The poles stand where the map has lamps (every 35 to 80 m), sparser than the real ones.
 
+- **Medley** (w1240504165, 2022, 10300 Cedar at East 105th): the "NOW LEASING" building of Street View s06. Six storeys, light grey-tan brick with dark grey panel stripes, dark grey brick ground floor of shop windows; Fairfax Market on East 105th (Street View May 2026; apartments.com). Its steel sunshade frame over the walk is not modelled.
+
 ## Still generic or wrong
 The hospital's east side, Cedar station house. Off campus: no shrubs or hedges at the houses, no fences, no parked cars (details), trees bare; the side streets' poles are too few.
 
