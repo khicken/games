@@ -144,6 +144,9 @@ export class Builder {
   /** Ceiling faces drawn so far, and ceiling decals waiting for one (placed in finish, so none float under a high atrium). */
   private ceils: [number, number, number, number, number][] = [];
   private pend: [number, number, number, number, number, number, number][] = [];
+  /** Floor faces drawn so far, and floor decals (wear) waiting for one, so none hang over a stair well or a drop. */
+  private floors: [number, number, number, number, number][] = [];
+  private pendF: [number, number, number, number, number, number][] = [];
   get W() {
     return this.x1 - this.x0;
   }
@@ -216,7 +219,7 @@ export class Builder {
   /** Horizontal rectangle at height y, facing up (or down), subdivided. */
   rectH(k: IMat, col: string, x0: number, z0: number, x1: number, z1: number, y: number, up = true, cell = 1.5) {
     const g = this.m(k, col);
-    if (!up) this.ceils.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y]);
+    (up ? this.floors : this.ceils).push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y]);
     const nx = Math.max(1, Math.ceil((x1 - x0) / cell)), nz = Math.max(1, Math.ceil((z1 - z0) / cell));
     for (let i = 0; i < nx; i++)
       for (let j = 0; j < nz; j++) {
@@ -262,6 +265,43 @@ export class Builder {
       if (under && !inWall) this.decalH(cell, a, b, c, e, y, rot, true);
     }
     this.pend = [];
+    for (const [cell, a, b, c, e, y] of this.pendF) {
+      const on = this.floors.some(([x0, z0, x1, z1, fy]) => Math.abs(fy - y) < 0.03 && a >= x0 - 0.01 && c <= x1 + 0.01 && b >= z0 - 0.01 && e <= z1 + 0.01);
+      const hole = this.boxes.some((o) => o.ramp && o.x0 < c && o.x1 > a && o.z0 < e && o.z1 > b);
+      if (on && !hole) this.decalH(cell, a, b, c, e, y + 0.016, Math.floor(this.rc() * 4));
+    }
+    this.pendF = [];
+  }
+  /** Worn floor along a walking line (the long axis of the rect): soft darker patches, more where people turn in. */
+  wearPath(x0: number, z0: number, x1: number, z1: number, y = 0) {
+    const r = this.rc, alongX = x1 - x0 > z1 - z0, L = alongX ? x1 - x0 : z1 - z0, W = Math.min(1.6, alongX ? z1 - z0 : x1 - x0);
+    const m = alongX ? (z0 + z1) / 2 : (x0 + x1) / 2;
+    for (let t = 0.6 + r() * 1.5; t < L - 0.6; t += 2.2 + r() * 2.2) {
+      const len = Math.min(L - t, 1.6 + r() * 1.6), w = W * (0.6 + r() * 0.35), o = (r() - 0.5) * (W - w) * 0.6;
+      if (alongX) this.pendF.push([8, x0 + t, m + o - w / 2, x0 + t + len, m + o + w / 2, y]);
+      else this.pendF.push([8, m + o - w / 2, z0 + t, m + o + w / 2, z0 + t + len, y]);
+    }
+  }
+  /** A lit EXIT sign (the shared one) at (a, y) on the plane c, facing dir. */
+  exitAt(a: number, y: number, c: number, dir: Dir) {
+    if (this.exitSign < 0) {
+      this.exitSign = this.signs.length;
+      this.signs.push({ text: "EXIT", fg: "#ffffff", bg: "#b3261e" });
+    }
+    this.signQ.push({ i: this.exitSign, cx: a, y, cz: c, w: 0.9, dir });
+  }
+  /** A pair of fire doors held open on magnets against the side walls of a passage w wide, its mouth on z = c, opening toward s. */
+  fireDoors(a: number, c: number, w: number, s: 1 | -1, lw = Math.min(1.0, w / 2 - 0.05), col = "#9a7a55") {
+    // (leaf width lw: keep it clear of the first doorway along the walls)
+    for (const k of [-1, 1]) {
+      const x = a + k * (w / 2 - 0.05);
+      this.m("wood", col).box(x, 0.02, c + s * (lw / 2 + 0.08), 0.05, 2.1, lw);
+      this.m("glass", "#dfeaf0").box(x - k * 0.03, 1.2, c + s * (lw / 2 + 0.08), 0.01, 0.7, 0.14); // the wired-glass vision panel
+      this.m("metal", "#c9ccd0").box(x - k * 0.035, 1.0, c + s * (lw / 2 + 0.08), 0.02, 0.03, lw * 0.6); // push bar
+      this.m("metal", "#8a8f95").box(a + k * (w / 2 - 0.02), 1.95, c + s * (lw + 0.06), 0.04, 0.08, 0.08); // the magnet
+    }
+    this.m("metal", "#6b6f75").box(a, 2.12, c, w, 0.1, 0.12); // the frame head
+    this.exitAt(a, 2.3, c + s * 0.08, s > 0 ? 0 : 1); // seen from down the corridor, over the way back out
   }
   /** A decal from the decal atlas on a wall plane (same convention as rectV), a hair off the wall. */
   decalV(cell: number, a: number, y: number, c: number, w: number, h: number, dir: Dir) {
@@ -819,6 +859,10 @@ export class Builder {
     this.signQ.push({ i: this.exitSign, cx: a, y: h + 0.3, cz: c + s * 0.02, w: 1.2, dir });
     if (dir < 2) this.m("carpet", matCol).box(a, 0, c + s * 1.1, w, 0.012, 1.8);
     else this.m("carpet", matCol).box(c + s * 1.1, 0, a, 1.8, 0.012, w);
+    // the floor past the mat is worn where everyone walks in
+    const n0 = Math.min(c + s * 2.1, c + s * 4.4), n1 = Math.max(c + s * 2.1, c + s * 4.4);
+    if (dir < 2) this.pendF.push([8, a - w / 2, n0, a + w / 2, n1, 0]);
+    else this.pendF.push([8, n0, a - w / 2, n1, a + w / 2, 0]);
   }
   exitSign = -1;
   /** Drawn once the room's other doors are known, so that nothing lands on top of one. */

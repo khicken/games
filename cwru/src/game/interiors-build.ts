@@ -674,6 +674,8 @@ function academic(b: Builder, name: string) {
     b.dressWall(lob, back, wallX - side * 0.1, side < 0 ? 2 : 3, doors);
   }
   if (back === d) b.corridorEnd((ca + cb) / 2, d, 1, cb - ca);
+  b.wearPath(ca + 0.1, lob + 0.2, cb - 0.1, back);
+  if (cb - ca <= 3.2) b.fireDoors((ca + cb) / 2, lob + 0.1, cb - ca - 0.2, 1, 0.75);
   for (const [x, dir] of [[ca, 2], [cb, 3]] as const) if (x === (dir === 2 ? x0 : x1)) b.late.push(() => { if (!b.doorNear((lob + back) / 2, x, dir, (back - lob) / 2)) b.windows(lob + 1, back - 1, x, dir, 1, 1.9, 1.4, 4.5); });
 }
 
