@@ -5,6 +5,7 @@ import type { Building, BuildingStyle, Buildings, Collider, LandmarkId, Quality,
 import { buildFeatures, nameSign } from "./buildings-features";
 import { Frame, Geo } from "./buildings-geo";
 import { glassTick, RoomBook } from "./buildings-glass";
+import { clearOpenings, scanFacade, scanGlass, Src } from "./glass-openings";
 import { band, cap, FACADES, groundRange, makeMats, MAT_KEYS, newKit, patchSnow, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea, wings, type OBB, type Wing } from "./buildings-shape";
 import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
@@ -16,7 +17,7 @@ import { buildFromSpec } from "./building-from-spec";
 import { SPECS } from "./building-specs";
 import { NORTH2, OPEN } from "./landmarks-north2";
 import { QUAD_HALLS } from "./landmarks-quad-list";
-import { finishQuadGlass } from "./landmarks-quad-kit";
+import { finishQuadGlass, quadGlass } from "./landmarks-quad-kit";
 import { buildingDoors, drawnDoors, landmarkDoors, settleDoors } from "./doors";
 import { buildStreetDetails } from "./landmarks-street";
 import { FAIR_LAMPS } from "./club-list";
@@ -108,7 +109,7 @@ function hash(s: string) {
 interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
 
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean; landing?: { w: number; d: number } }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -228,7 +229,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   }
 
   // Entrances: doors, steps and what interiors.ts walks you through (doors.ts).
-  const door = part ? undefined : buildingDoors(k, b, { fk });
+  const door = part ? undefined : buildingDoors(k, b, { fk, main: opts?.landing && { landing: opts.landing } }); // landing: a porch floor (building-from-spec.ts)
   // Real campus buildings: towers, crenels, cupolas, porches... and a name sign over the door.
   if (b.style) {
     roofTop = buildFeatures({ k, b, vBase, vs, fk, wallCol, trim, outer, ob, lo, top, roofTop, pitched: onObb || ws.length > 0, ridge: ws[0] ?? ob, r, door });
@@ -343,6 +344,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   group.name = "buildings";
   const kit = newKit(world, quality);
   const rooms = new RoomBook(Geo); // which building each window belongs to (buildings-glass.ts)
+  clearOpenings(); // and where its windows are, for the rooms inside (glass-openings.ts)
   setWallGround((x, z) => world.heightAt(x, z));
 
   // Landmarks: the largest footprint tagged with a hero id gets the hand-built model.
@@ -392,6 +394,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   } catch (e) {
     console.warn("street details failed", e);
   }
+  scanGlass(quadGlass(kit), Src.Lobby);
   finishQuadGlass(kit);
 
   settleDoors(kit);
@@ -409,6 +412,12 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
   for (const key of MAT_KEYS) {
     const geo = kit.g[key];
     if (!geo.count) continue;
+    if (key === "window") scanGlass(geo, Src.Atlas);
+    else if (key === "dark") scanGlass(geo, Src.Clear, true);
+    else if ((FACADES as string[]).includes(key)) {
+      const f = facadeTex(key as FacadeKind);
+      scanFacade(geo, { tw: f.bayW * f.bays, th: f.floorH * f.floors, panes: f.panes });
+    }
     yield;
     const mesh = new THREE.Mesh(geo.build(key === "dark" || key === "window" || (FACADES as string[]).includes(key) ? rooms.at : undefined), mats.m[key]);
     mesh.name = "bld-" + key;

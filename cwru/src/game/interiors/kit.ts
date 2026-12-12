@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { Geo, type V3 } from "../buildings-geo";
 import { artUV, interiorMat, panelUV, signAtlas, type IMat, IMATS, type SignSpec } from "../interiors-tex";
+import type { Glaze } from "../glass-openings";
 
 export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic";
 
@@ -48,6 +49,8 @@ export interface Interior {
   own: boolean; // has a plan of its own
   group: THREE.Group; // local geometry (interiors.ts positions and rotates it)
   boxes: LBox[];
+  /** Pools you can swim in (Builder.water). */
+  water: { x0: number; x1: number; z0: number; z1: number; y: number; bed: number }[];
   stations: Station[];
   npcs: NpcSpec[];
   exits: RoomExit[];
@@ -58,6 +61,11 @@ export interface Interior {
   theme: Theme;
   title: string;
   sub: string;
+  /** For scripts/window-audit.mjs: the building's windows on each outer wall, which walls they rule, and every
+   *  picture, board and pane hung on a wall. */
+  glass?: Builder["glass"];
+  rule?: Builder["rule"];
+  bits?: Builder["bits"];
   dispose(): void;
 }
 
@@ -120,6 +128,8 @@ export class Builder {
   signs: SignSpec[] = [];
   signQ: { i: number; cx: number; y: number; cz: number; w: number; dir: Dir }[] = [];
   lights: Light[] = [];
+  /** Swimming pools (interiors/pool.ts): the water surface y and the bottom under it, local rects. */
+  water: { x0: number; x1: number; z0: number; z1: number; y: number; bed: number }[] = [];
   /** Optional two-tone wall: a darker band from the floor up to `h`, topped by a chair rail. */
   base = 0.5; // ambient light
   wain: { k: IMat; col: string; h: number } | null = null;
@@ -158,6 +168,9 @@ export class Builder {
   }
   /** Vertical rectangle on the plane z = c (dir 0/1) or x = c (dir 2/3), centered at `a` along it. */
   rectV(k: IMat, col: string, a: number, y: number, c: number, w: number, h: number, dir: Dir, uv?: [number, number, number, number]) {
+    // the building's own glass decides what an outer wall shows (glaze): a plan's window there would be a second one
+    if (!this.glazing && (k === "window" || k === "view" || k === "glass") && (this.ruled(c, dir) || this.onGlass(a, y, c, dir, w, h))) return;
+    if (k === "window" || k === "view" || k === "panel" || k === "art" || k === "glass") this.bits.push({ k, dir, c, a, y, w, h });
     const g = this.m(k, col);
     const A = a - w / 2, B = a + w / 2;
     if (k === "window" || k === "view" || k === "panel" || k === "art") this.mark("see", a, c, dir, w, y);
@@ -359,10 +372,11 @@ export class Builder {
   sign(text: string, sub: string, fg: string, bg: string, a: number, y: number, c: number, w: number, dir: Dir) {
     const i = this.signs.length;
     this.signs.push({ text, sub: sub || undefined, fg, bg });
-    this.signQ.push({ i, cx: a, y, cz: c, w, dir });
+    if (!this.onGlass(a, y, c, dir, w, w * 0.3)) this.signQ.push({ i, cx: a, y, cz: c, w, dir });
   }
   /** Picture / board from the panel atlas on a wall plane. */
   panel(cell: number, a: number, y: number, c: number, w: number, h: number, dir: Dir, frame = "#2a2a2a") {
+    if (this.onGlass(a, y, c, dir, w, h)) return;
     const off = dir === 0 || dir === 2 ? 0.03 : -0.03;
     if (frame) {
       const fw = w + 0.12, fh = h + 0.12;
@@ -373,6 +387,7 @@ export class Builder {
   }
   /** Windows along a wall, from a0 to a1 (sky + campus), spaced sp. */
   windows(a0: number, a1: number, c: number, dir: Dir, y: number, h: number, w: number, sp: number, cell = 0) {
+    if (this.ruled(c, dir)) return; // the building's own windows are there already (glaze)
     const n = Math.max(1, Math.floor((a1 - a0) / sp));
     const off = dir === 0 || dir === 2 ? 0.02 : -0.02;
     for (let i = 0; i < n; i++) {
@@ -388,6 +403,52 @@ export class Builder {
         this.lights.push(dir < 2 ? { x: a, z: c + s * 1.2, y: y + h / 2, r: 2.8, k: 0.12 } : { x: c + s * 1.2, z: a, y: y + h / 2, r: 2.8, k: 0.12 });
       }
     }
+  }
+  /** Windows cut by the building's glass (glass-openings.ts), one list per outer wall; ruled walls take no others. */
+  glass: { dir: Dir; c: number; a0: number; a1: number; y0: number; y1: number; big?: boolean }[] = [];
+  rule: [boolean, boolean, boolean, boolean] = [false, false, false, false];
+  bits: { k: IMat; dir: Dir; c: number; a: number; y: number; w: number; h: number }[] = [];
+  private glazing = false;
+  private wallC(dir: Dir) {
+    return dir === 0 ? 0 : dir === 1 ? this.d : dir === 2 ? this.x0 : this.x1;
+  }
+  /** Is this plane one of the outer walls the building's glass decides? */
+  ruled(c: number, dir: Dir) {
+    return this.rule[dir] && Math.abs(c - this.wallC(dir)) < 0.2;
+  }
+  /** Would a w x h thing at (a, y) on this plane cover one of the glazed windows? */
+  onGlass(a: number, y: number, c: number, dir: Dir, w: number, h: number) {
+    return this.glass.some((g) => g.dir === dir && Math.abs(g.c - c) < 0.2 && g.a0 < a + w / 2 - 0.02 && a - w / 2 < g.a1 - 0.02 && g.y0 < y + h - 0.02 && y < g.y1 - 0.02);
+  }
+  /** Put the building's own windows on the outer walls, before the plan furnishes the room. Skips the doors. */
+  glaze(fn: Glaze, out: OutDoor[]) {
+    const walls: [Dir, number, number, number][] = [[0, 0, this.x0, this.x1], [1, this.d, this.x0, this.x1], [2, this.x0, 0, this.d], [3, this.x1, 0, this.d]];
+    for (const [dir, c, lo, hi] of walls) {
+      const got = fn(dir, c, lo, hi, this.H);
+      if (!got) continue;
+      this.rule[dir] = true;
+      const doors = out.filter((o) => Math.abs((dir < 2 ? o.z : o.x) - c) < 0.9).map((o) => (dir < 2 ? o.x : o.z));
+      for (const g of got) if (!(g.y0 < 2.4 && doors.some((d) => d > g.a0 - 1.5 && d < g.a1 + 1.5))) this.glass.push({ dir, c, ...g });
+    }
+    // drawn once the plan's own doors stand, so that a door the plan put on this wall keeps its glass and its frame
+    this.late.unshift(() => {
+      this.glazing = true;
+      this.glass = this.glass.filter((g) => {
+        const { dir, c } = g, s = dir === 0 || dir === 2 ? 1 : -1;
+        const over = (b: Builder["bits"][number], m: number) => b.dir === dir && Math.abs(b.c - c) < 0.3 && b.a - b.w / 2 - m < g.a1 && g.a0 < b.a + b.w / 2 + m && b.y - m < g.y1 && g.y0 < b.y + b.h + m;
+        // a door the plan put here, or stained glass it hung on the wall itself (rectV "art"): theirs wins
+        if (this.bits.some((b) => (b.k === "view" && b.y < 0.1 && over(b, 0.3)) || (b.k === "art" && over(b, -0.02)))) return false;
+        const a = (g.a0 + g.a1) / 2, w = g.a1 - g.a0, h = g.y1 - g.y0;
+        if (g.big) this.curtain(g.a0, g.a1, c, dir, g.y0, g.y1, 1.6, "#d9dcdf", 2.6, 0);
+        else {
+          this.rectV("window", "#ffffff", a, g.y0, c + s * 0.05, w, h, dir, [0, 0, 0.498, 1]); // in front of a chair rail
+          if (dir < 2) this.m("plaster", "#e4e0d8").box(a, g.y0 - 0.08, c + s * 0.08, w + 0.2, 0.08, 0.16);
+          else this.m("plaster", "#e4e0d8").box(c + s * 0.08, g.y0 - 0.08, a, 0.16, 0.08, w + 0.2);
+        }
+        return true;
+      });
+      this.glazing = false;
+    });
   }
   /** A seat (cushion + back) for someone facing `face`, bottom at y. Adds a sit station. */
   seat(x: number, z: number, face: Dir, y = 0, col = "#9b2335", k: IMat = "fabric", station = true, solid = true) {
@@ -709,6 +770,7 @@ export class Builder {
   }
   /** A picture from the art atlas on a wall plane. */
   art(cell: number, a: number, y: number, c: number, w: number, h: number, dir: Dir, frame = "") {
+    if (this.onGlass(a, y, c, dir, w, h)) return;
     const s = dir === 0 || dir === 2 ? 1 : -1;
     if (frame) {
       if (dir < 2) this.m("furn", frame).box(a, y - 0.05, c + s * 0.015, w + 0.1, h + 0.1, 0.03);
@@ -718,12 +780,13 @@ export class Builder {
   }
   /** Daylight through a wall of glass, with mullions. `eye` is the floor you look from. */
   curtain(a0: number, a1: number, c: number, dir: Dir, y0: number, y1: number, step = 1.6, mull = "#e4e7e9", rowH = 2.6, eye = 0) {
+    if (!this.glazing && this.ruled(c, dir)) return;
     const s = dir === 0 || dir === 2 ? 1 : -1;
     const n = Math.max(1, Math.round((a1 - a0) / step));
     const vv = (y: number) => Math.max(0.004, Math.min(0.996, ((y - eye) * 0.3) / 1.75));
     for (let i = 0; i < n; i++) {
       const a = a0 + ((a1 - a0) * i) / n, b = a0 + ((a1 - a0) * (i + 1)) / n;
-      for (const [p, q] of [[y0, Math.min(y1, eye + 5.8)], [eye + 5.8, y1]]) if (q - p > 0.05) this.rectV("view", "#ffffff", (a + b) / 2, p, c + s * 0.02, b - a, q - p, dir, [a / 22, vv(p), b / 22, vv(q)]);
+      for (const [p, q] of [[y0, Math.min(y1, eye + 5.8)], [Math.max(y0, eye + 5.8), y1]]) if (q - p > 0.05) this.rectV("view", "#ffffff", (a + b) / 2, p, c + s * 0.02, b - a, q - p, dir, [a / 22, vv(p), b / 22, vv(q)]);
     }
     const bar = (at: number, y: number, w: number, h: number) => (dir < 2 ? this.m("metal", mull).box(at, y, c + s * 0.06, w, h, 0.1) : this.m("metal", mull).box(c + s * 0.06, y, at, 0.1, h, w));
     for (let i = 0; i <= n; i++) bar(a0 + ((a1 - a0) * i) / n, y0, 0.07, y1 - y0);
@@ -738,7 +801,9 @@ export class Builder {
     const put = (k: IMat, col: string, at: number, y: number, off: number, ww: number, hh: number, t: number) => (dir < 2 ? this.m(k, col).box(at, y, c + s * off, ww, hh, t) : this.m(k, col).box(c + s * off, y, at, t, hh, ww));
     const n = Math.max(2, Math.round(w / 1.2)), lw = w / n;
     this.mark("glass", a, c, dir, w);
+    this.glazing = true; // a real way out, whatever the wall's glass
     this.rectV("view", "#ffffff", a, 0, c + s * 0.05, w, h, dir, [a / 22, 0.004, (a + w) / 22, (h * 0.3) / 1.75]);
+    this.glazing = false;
     for (let i = 0; i <= n; i++) put("metal", frame, a - w / 2 + i * lw, 0, 0.09, i === 0 || i === n ? 0.14 : 0.09, h, 0.12);
     put("metal", frame, a, h - 0.02, 0.09, w + 0.14, 0.16, 0.14);
     put("metal", frame, a, 0, 0.085, w, 0.14, 0.09);
@@ -763,7 +828,9 @@ export class Builder {
     this.late.push(() => {
       if (this.doorNear(a, c, dir, Math.min(w - 0.5, 2.2) / 2 + 1.25)) return;
       const s = dir === 0 || dir === 2 ? 1 : -1, v = dir < 2, ww = Math.min(w - 0.5, 2.2);
-      this.rectV("window", "#ffffff", a, 0.95, c + s * 0.02, ww, Math.min(1.9, this.H - 1.5), dir, [0, 0, 0.498, 1]);
+      // on an outer wall the building's glass decides: its window if it has one here, a notice board if not
+      if (!this.ruled(c, dir)) this.rectV("window", "#ffffff", a, 0.95, c + s * 0.02, ww, Math.min(1.9, this.H - 1.5), dir, [0, 0, 0.498, 1]);
+      else if (!this.onGlass(a, 0.95, c, dir, ww, 1.5)) this.panel(0, a, 1.1, c, Math.min(ww, 1.6), 1.0, dir);
       const put = (k: IMat, col: string, y: number, off: number, len: number, h: number, t: number, solid = false) => this.box(k, col, v ? a : c + s * off, y, v ? c + s * off : a, v ? len : t, h, v ? t : len, solid);
       put("plaster", "#e4e0d8", 0.87, 0.1, ww + 0.2, 0.08, 0.2);
       put("wood", "#a5713f", 0.39, 0.4, Math.min(w - 0.7, 1.8), 0.06, 0.45);

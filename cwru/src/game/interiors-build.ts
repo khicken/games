@@ -9,6 +9,7 @@ import { panelUV } from "./interiors-tex";
 import { anyHall } from "./interiors/class";
 import { house } from "./interiors/life";
 import { planFor } from "./interiors/plans";
+import type { Glaze } from "./glass-openings";
 
 export const POCKET_Y = 420; // under the net wire's y cap (500) so remote players inside sync too
 
@@ -651,10 +652,11 @@ function academic(b: Builder, name: string) {
 }
 
 /** Build the interior of building b (rect from fitRect) in its local frame. */
-export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }, outDoors: OutDoor[] = []): Interior {
+export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }, outDoors: OutDoor[] = [], glaze?: Glaze): Interior {
   const plan = planFor(b);
   const H = plan?.H ?? SPEC[theme].H;
   const B = new Builder(rect.x0, rect.x1, rect.d, H, hashStr(b.id));
+  if (glaze) B.glaze(glaze, outDoors); // the building's own windows, where they are outside (glass-openings.ts)
   const name = b.name ?? (theme === "dorm" ? "Residence Hall" : theme === "library" ? "Library" : "Campus Building");
   if (plan) {
     B.trueColor = true;
@@ -690,6 +692,7 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     marks: B.marks,
     own: !!plan,
     boxes: B.boxes,
+    water: B.water,
     stations: B.stations,
     npcs: B.npcs,
     exits: B.exits,
@@ -700,6 +703,9 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     theme,
     title: plan?.title ?? name,
     sub: plan?.sub ?? SUB[theme],
+    glass: B.glass,
+    rule: B.rule,
+    bits: B.bits,
     dispose() {
       group.traverse((o) => {
         const m = o as THREE.Mesh;
