@@ -296,6 +296,9 @@ export function makeMats(): Mats {
   m.shingle = new THREE.MeshStandardMaterial({ map: shingleTex(), vertexColors: true, roughness: 0.34, metalness: 0.82, side: THREE.DoubleSide });
   // Night-lit dark panels (lobby glass, lit signage backs).
   m.dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1, emissive: 0xffd9a0, emissiveIntensity: 0 });
+  // Glass and printed walls give way to a trim, band or door frame drawn in their plane, instead of flickering
+  // with it (scripts/window-audit.mjs lists those): their depth goes back one step.
+  for (const k of [...FACADES, "window", "dark"] as MatKey[]) Object.assign(m[k], { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   for (const k of MAT_KEYS) patchSnow(m[k], (FACADES as string[]).includes(k) ? facadeTex(k as FacadeKind) : undefined);
   glassPanel(m.dark, "dark");
   glassPanel(m.window, "window");

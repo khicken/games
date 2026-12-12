@@ -11,6 +11,7 @@ import { ROOM_COLS, ROOM_ROWS, CELL_M, CELL_FURN_H, roomSheet } from "./building
 import type { Geo } from "./buildings-geo";
 import type { Building, World } from "./contracts";
 import { ENV } from "./render-env";
+import { noteBuilding } from "./glass-openings";
 
 // ------------------------------------------------------------------------------------------------
 // Dials
@@ -32,6 +33,7 @@ const U = {
   uGlassK: { value: 1 }, // 0 = plain glass (quality low)
   uLit: { value: new Float32Array(8) }, // share of rooms with the lights on, by room row
   uLamp: { value: new THREE.Vector3() }, // night, day lamp levels; day sky share
+  uNight: { value: 0 },
 };
 
 // Share of lit rooms by hour for each row of the sheet: [hour, share] knots, straight lines between.
@@ -62,7 +64,10 @@ export function glassTick(night: number) {
       }
     U.uLit.value[i] = v;
   }
-  U.uLamp.value.set(GLASS.night, GLASS.day * (1 - THREE.MathUtils.smoothstep(night, 0.1, 0.8)), GLASS.sky);
+  // moonlight hardly gets into a room: an unlit room at night is dark behind its glass, darker than the wall outside
+  // (with the full night fill the printed facades' rooms read pale slate-blue)
+  U.uNight.value = THREE.MathUtils.smoothstep(night, 0.2, 0.9);
+  U.uLamp.value.set(GLASS.night, GLASS.day * (1 - THREE.MathUtils.smoothstep(night, 0.1, 0.8)), GLASS.sky * (1 - 0.85 * THREE.MathUtils.smoothstep(night, 0.2, 0.9)));
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -111,6 +116,7 @@ export class RoomBook {
     this.fam.push(f ? f + (13 + (h % 101)) / 128 : 0);
     this.floor.push(isFinite(lo) ? lo + 0.15 : 0);
     this.ids.set(b.id, i);
+    noteBuilding(i, b.id);
     this.geo.room = i;
   }
   end() {
@@ -151,6 +157,7 @@ uniform sampler2D uRooms;
 uniform float uGlassK;
 uniform float uLit[8];
 uniform vec3 uLamp;
+uniform float uNight;
 varying vec2 vRoom;
 
 float gHash( vec3 p ) {
@@ -296,7 +303,8 @@ void gView() {
 
 // Every kind ends here: gMask glass seen at gRay, `inside` behind it.
 const REFLECT = /* glsl */ `
-  if ( gMask > 0.0 ) radiance *= mix( 1.0, 2.2 * gSkyline( gRay, gN, vWp, GROUND ), gMask );
+  // at night the sky map is lifted for the ground's sake; in glass it read as pale blue panes over dark rooms
+  if ( gMask > 0.0 ) radiance *= mix( 1.0, 2.2 * gSkyline( gRay, gN, vWp, GROUND ) * ( 1.0 - 0.6 * uNight ), gMask );
 `;
 
 // ---- facades (the spec map has already been read: facGlass, facUv, facN, facT, facM from buildings-kit) ----
@@ -343,7 +351,7 @@ const FACADE_EMIT = /* glsl */ `
         }
         c = mix( c, rc, gNear );
       }
-      vec3 glow = vec3( 0.7, 0.85, 1.0 ) * gSkyLight() * 0.09 * lampU.r * smoothstep( -0.05, 0.35, gRay.y ); // night sky in the panes
+      vec3 glow = vec3( 0.7, 0.85, 1.0 ) * gSkyLight() * 0.02 * lampU.r * smoothstep( -0.05, 0.35, gRay.y ); // night sky in the panes (more read as pale blue glass)
       totalEmissiveRadiance = mix( totalEmissiveRadiance, c * uPaneTint * gClear( gRay, facN ) + glow, facGlass );
     }
   }

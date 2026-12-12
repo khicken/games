@@ -9,6 +9,7 @@ import { panelUV } from "./interiors-tex";
 import { anyHall } from "./interiors/class";
 import { house } from "./interiors/life";
 import { planFor } from "./interiors/plans";
+import type { Glaze } from "./glass-openings";
 
 export const POCKET_Y = 420; // under the net wire's y cap (500) so remote players inside sync too
 
@@ -560,6 +561,7 @@ function academic(b: Builder, name: string) {
   b.panel(14, Math.max(x0 + 2, -5), 1.1, 0, 2, 1.5, 0, "#555");
   b.plant(x0 + 1, 1, 1);
   b.plant(x1 - 1, 1, 1);
+  b.bins(x0 + 2.4, 0.4, 0, 0);
   b.sofa(x1 - 2.5, lob / 2 + 0.6, 3, 3, "#2b4a8b");
   b.windows(1, lob, x0, 2, 1, 2, 1.6, 3);
   b.npc(x1 - 2.5 - 0.6, lob / 2 + 0.2, 3, student(b), true, 0, ["Do you know where room 201 is?", "This building has the best vending machine.", "My lab is down the hall."]);
@@ -643,16 +645,18 @@ function academic(b: Builder, name: string) {
       }
     }
     b.partZ(wallX, lob, back, doors);
+    b.dressWall(lob, back, wallX - side * 0.1, side < 0 ? 2 : 3, doors);
   }
   if (back === d) b.corridorEnd((ca + cb) / 2, d, 1, cb - ca);
   for (const [x, dir] of [[ca, 2], [cb, 3]] as const) if (x === (dir === 2 ? x0 : x1)) b.late.push(() => { if (!b.doorNear((lob + back) / 2, x, dir, (back - lob) / 2)) b.windows(lob + 1, back - 1, x, dir, 1, 1.9, 1.4, 4.5); });
 }
 
 /** Build the interior of building b (rect from fitRect) in its local frame. */
-export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }, outDoors: OutDoor[] = []): Interior {
+export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1: number; d: number }, outDoors: OutDoor[] = [], glaze?: Glaze): Interior {
   const plan = planFor(b);
   const H = plan?.H ?? SPEC[theme].H;
   const B = new Builder(rect.x0, rect.x1, rect.d, H, hashStr(b.id));
+  if (glaze) B.glaze(glaze, outDoors); // the building's own windows, where they are outside (glass-openings.ts)
   const name = b.name ?? (theme === "dorm" ? "Residence Hall" : theme === "library" ? "Library" : "Campus Building");
   if (plan) {
     B.trueColor = true;
@@ -688,6 +692,7 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     marks: B.marks,
     own: !!plan,
     boxes: B.boxes,
+    water: B.water,
     stations: B.stations,
     npcs: B.npcs,
     exits: B.exits,
@@ -698,6 +703,9 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     theme,
     title: plan?.title ?? name,
     sub: plan?.sub ?? SUB[theme],
+    glass: B.glass,
+    rule: B.rule,
+    bits: B.bits,
     dispose() {
       group.traverse((o) => {
         const m = o as THREE.Mesh;

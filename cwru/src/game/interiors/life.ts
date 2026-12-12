@@ -3,6 +3,7 @@
 import type { Builder } from "./kit";
 import { student } from "./kit";
 import type { Plan } from "./plans";
+import { natatorium, POOL_HALL, poolShell } from "./pool";
 
 /** A flat glass roof: daylight sky only (no horizon). */
 export function sky(b: Builder, x0: number, z0: number, x1: number, z1: number, y: number) {
@@ -161,10 +162,11 @@ export const FRIBLEY: Plan = { rect: { x0: -20, x1: 9, d: 28 }, H: 7, sub: "Sout
 // ---- Veale Center -------------------------------------------------------------------------------
 
 function veale(b: Builder) {
-  const { x0, x1, d, H } = b;
+  const { x0, x1, H } = b, d = b.d - POOL_HALL; // the fieldhouse; the pool hall (pool.ts) is behind its far wall
   const cx = (x0 + x1) / 2, za = 25, zb = 48, R = 18.5, Ri = 13;
   b.base = 0.56;
-  b.shell("concrete", "#c3c7cb", "plaster", "#eef0f2", "plaster", "#f2f4f6");
+  const pool = poolShell(b, d, "#c3c7cb", "#eef0f2");
+  natatorium(b, d, pool);
   // white ribbed roof on navy arches
   b.vault("slat", "#f4f6f8", x0, x1, 0, d, 6.2, H - 6.25, false, 16, 5);
   for (const [z, dir] of [[0.02, 0], [d - 0.02, 1]] as [number, 0 | 1][]) b.lunette("plaster", "#eef0f2", x0, x1, z, dir, 6.2, H - 6.25, false, 16);
@@ -242,7 +244,7 @@ function veale(b: Builder) {
   b.stations.push({ kind: "toast", x: cx - Ri - 2.8, z: za + 10, y: 0, r: 2.2, label: "Run a lap", text: "One lap: 200 metres. Only seven more to the mile.", icon: "🏃" });
   b.about("The Veale Convocation, Recreation and Athletic Center holds an indoor 200-metre track around a fieldhouse of courts.", -3.6);
 }
-export const VEALE: Plan = { rect: { x0: -8, x1: 34, d: 70 }, H: 13, sub: "Athletic center", build: veale };
+export const VEALE: Plan = { rect: { x0: -8, x1: 34, d: 70 + POOL_HALL }, H: 13, sub: "Athletic center", build: veale };
 
 // ---- Wyant --------------------------------------------------------------------------------------
 
@@ -486,6 +488,7 @@ export function house(b: Builder, name: string, brick: boolean) {
     if (s < 0 && mid + 1 < n) b.partZ(x0 + (mid + 1) * w, zDoor - RL, zDoor, [], "#f1ead9");
     if (s < 0 && mid > 0) b.partZ(x0 + mid * w, zDoor - RL, zDoor, [], "#f1ead9");
     b.partX(zDoor, x0, x1, gaps, "#f1ead9");
+    b.dressWall(x0, x1, zDoor - s * 0.1, s > 0 ? 1 : 0, gaps);
   };
   row(zc0 + CW, 1, true);
   if (two) {
