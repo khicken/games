@@ -556,6 +556,21 @@ export class Builder {
       this.stations.push({ kind: "sit", x: sx + fx * 0.36, z: sz + fz * 0.36, y: 0, r: 0.7, label: "Sit", yaw: FACE_YAW[face] });
     }
   }
+  /** Standing lamp with a fabric shade, and the warm pool it throws. */
+  floorLamp(x: number, z: number, y = 0, shade = "#fbe9c6") {
+    this.cyl("metal", "#2d3136", x, y, z, 0.16, 0.03, 0.16, 10, false);
+    this.cyl("metal", "#2d3136", x, y + 0.03, z, 0.015, 1.42, 0.015, 6, false);
+    this.cyl("light", shade, x, y + 1.42, z, 0.2, 0.26, 0.14, 12, false);
+    this.lights.push({ x, z, y: y + 1.5, r: 2.4, k: 0.16 });
+  }
+  /** Wall sconce on the plane c facing dir: a brass back plate, an arm and a lit glass shade. */
+  sconce(a: number, y: number, c: number, dir: Dir, glow = "#fff0cc") {
+    const s = dir === 0 || dir === 2 ? 1 : -1, X = (o: number) => (dir < 2 ? a : c + s * o), Z = (o: number) => (dir < 2 ? c + s * o : a);
+    this.box("metal", "#b08d4a", X(0.02), y - 0.12, Z(0.02), dir < 2 ? 0.12 : 0.04, 0.24, dir < 2 ? 0.04 : 0.12, false);
+    this.box("metal", "#b08d4a", X(0.12), y - 0.02, Z(0.12), dir < 2 ? 0.03 : 0.2, 0.03, dir < 2 ? 0.2 : 0.03, false);
+    this.cyl("light", glow, X(0.22), y, Z(0.22), 0.07, 0.2, 0.1, 10, false);
+    this.lights.push({ x: X(0.4), z: Z(0.4), y: y + 0.1, r: 2.2, k: 0.14 });
+  }
   plant(x: number, z: number, s = 1) {
     this.potted(x, z, s, ["#5a5048", "#d9d6d0", "#2b2e33", "#b06a46"][Math.floor(this.rc() * 4)]);
   }
