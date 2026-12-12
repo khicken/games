@@ -6,6 +6,7 @@ import type { IMat } from "../interiors-tex";
 import type { Builder } from "./kit";
 import { student } from "./kit";
 import { sky } from "./life";
+import { vending } from "./props";
 import type { Plan } from "./plans";
 
 export type RoomKind = "tablet" | "chalk" | "seminar" | "chem" | "scopes" | "cad" | "tiered" | "lounge" | "office";
@@ -165,8 +166,7 @@ function commons(b: Builder, z0: number, k: Look) {
   b.rtable(x1 - 2, zm, 0.5, 0.42, "#c99a62");
   b.sofa(x0 + 4.6, z0 + 0.7, 2.2, 0, k.accent);
   b.cafe(x0 + 1.9, zm, k.chair, "#f2f0ea", 4);
-  b.box("metal", "#2c3e63", x0 + 7, 0, z0 + 0.55, 1, 1.9, 0.8);
-  b.rectV("light", "#cfe6ff", x0 + 7, 0.75, z0 + 0.96, 0.66, 1, 0);
+  vending(b, x0 + 7, z0 + 0.52, 0, "#2c3e63");
   b.stations.push({ kind: "toast", x: x0 + 7, z: z0 + 1.5, y: 0, r: 1.1, label: "Use the vending machine", text: "B4. It dropped two. Nobody saw.", icon: "🥨" });
   b.potted(x1 - 5.2, z0 + 0.7, 1.2);
   b.potted(x0 + 0.8, z0 + 0.7, 1.2);
@@ -223,6 +223,12 @@ export function classHall(spec: HallSpec): Plan {
       b.panel(14, z, 1.15, C - 0.12, 1.8, 1.1, 3, k.trim);
       b.art(6, z, 1.15, -C + 0.1, 1.5, 1.1, 2, k.trim);
     }
+    const gaps: [number, number][] = [[L + 1.5, 1.2], [M + 1.5, 1.2]];
+    b.dressWall(L, E, C - 0.1, 3, gaps);
+    b.dressWall(L, E, -C + 0.1, 2, gaps);
+    b.bins(C + 3.4, L - 0.35, 0, 1);
+    b.fireDoors(0, L + 0.1, 2 * C - 0.2, 1, 0.72, k.trim);
+    b.wearPath(-C + 0.1, L + 0.2, C - 0.1, E);
     if (Q) commons(b, E, k);
     else b.corridorEnd(0, d, 1, C * 2);
     // lobby: directory, bench, notice board; stairs and lift doors on the back wall

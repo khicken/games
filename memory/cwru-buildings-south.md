@@ -1,4 +1,31 @@
-# South campus buildings: what they really look like, and what the game has (as of Dec 2026)
+# South campus and the neighbourhoods off campus: what they really look like, and what the game has (Dec 2026)
+
+## What works
+- Unnamed houses anywhere on the map are rows: `houseRow` in building-specs-town.ts picks cottage / two-family double / foursquare / frame house / big Heights house from footprint size, height and a well-mixed hash of the id; `homes()` (landmarks-south3.ts) draws it with `buildFromSpec` + printed facade (`print`), so a house costs about 145 + 60 (porch) triangles.
+- Porch `fill: true` (building-from-spec.ts): the whole front wall, on a skirt, solid knee wall upstairs, room left for the steps. The print path now passes the porch floor to doors.ts (`buildGeneric(..., { landing })`); doors.ts `mainDoor()` finds a guessed door before it is built.
+- Near detail (LOD): `nearKit(k, x, z)` (buildings-kit.ts) draws into the geometry of a 200 m square, shown only within 170 m of the camera (buildings.ts update). Houses: walls, roof and colliders always (`buildGeneric` opt `near` sends only the door there); door, steps, porch and yard near. 3 meshes a square (steel and slate drawn as plain). building-audit counts the worst camera spot, not all squares.
+- Yards (town-yards.ts, from houseRow houses; Street View May 2026 of E 120th, Coltman, E 103rd, Wade Park, Murray Hill): a walk to the sidewalk (round from a side door to whichever face looks onto a sidewalk when the door faces the neighbours or nothing straight out reaches a sidewalk: 368 of 611 houses), hedge or picket / chain-link / iron fence along the front with gaps for walk and drive, a chain-link, hedge or board fence down one side lot line, shrubs, chairs on whole porches. Drives: every detached garage has one (`garageRoute`: straight out of its door to the first paving, or a pad, a jog and a lane past the house), and 3 in 4 other houses a lane down the clearer side to the back yard; past the sidewalk an apron over the grass strip and a ramp over the 13 cm kerb, trash carts out on the grass strip or at the end of the drive. Fences, hedges, carts and shrubs wait for `yardsFlush` (buildings.ts, after every building): it keeps them 0.45 m off every yard walk and out of a 3 m x 2 m way in front of every door, neighbours' too; no front fence where no walk reaches the sidewalk; a cart needs 3.1 m between houses. doors-test 1599/1599 after. All near kit only; hedges in blocks of up to 4 m on their own ground with addHedge; fence rails post to post following the ground. building-audit near worst spot 68k -> 82k triangles.
+- Wooden utility poles with wires: a street joins `WOOD_STREETS` in details-lamps.ts (only where Street View shows them).
+- Overhead lines the map has no poles for (town-poles.ts, called once from buildings.ts after the buildings): Mayfield through Little Italy, 9 poles on the strip between kerb and north sidewalk, or just behind the sidewalk east of 900 where there is no strip. Lamp props of WOOD_STREETS never got there: build-campus puts them at width/2 + 1.2, on the sidewalk, and drops them.
+- Holy Rosary entrance (Street View 2024): stone landing at plinth height, iron rail on its front, a flight down each side along the wall, oak doors in the arches. The mapped door is kept (buildGeneric `door: { look: false, steps: false }`) and raised to the landing.
+- Little Italy shops (landmarks-south2.ts `shop`): `bays` puts box bay windows on the wooden houses over the shops (Maxi's, La Barberia and next door, Street View May 2026); `name: ""` drops the OSM name board where details already hangs the real shop sign (The Mayfield flats over Corbo's Bakery). La Collina has shop windows on Mayfield.
+- Detached garages (landmarks-south3.ts `garage`: unnamed kind garage under 95 m2 and 5.5 m): siding or brick under a low gable (flat with a thin eave where the map says flat), a panelled overhead door on the side with pavement nearest in front. They were little parking decks (facade "garage").
+- Real doors for buildings the game guessed wrong (scripts/campus-doors.mjs HAND, then `node scripts/build-doors.mjs`, which rebuilds doors.ts the same apart from the new rows): Mayfield Station's lobby (692.4,-522.1), the Paul Ave flats w984702801 (783.7,-330.3) and w984702798 (749.7,-352.2), the Hessler Rd Tudor row w981460175 (220.6,-700.6, porch side). placement-test section 4 is down to place's ashlar at -487,-757.
+- Street View pairs: sv.mjs at the game spot, then the same spot with building-shots.mjs; 59 spots, one per street.
+
+## What failed
+- Guessed doors (doors.ts `guess`) on walls with the sidewalk right against them: frame, pulls and landing stood 0.3-0.4 m out on the walk (placement-test 4 only excuses real doors), and at two of four on the wrong wall (Hessler Ct end is blank; the Paul Ave door sat at the corner). Give such a building its real door instead.
+- Full (non-print) house rows: 1.35k triangles each, 2.7M in all. Only printed facades fit the 1.5M budget.
+- A hash of the id that only shifts: neighbours (ids one apart) all came out the same house. Mix it (two multiplies).
+- The map's house height is the roof top: walls of that height plus a roof made tall boxes. Walls are now the height minus 0.6 of the rise.
+- The two-storey porch rail with balusters: 300 triangles a porch. A solid knee wall instead.
+- A full near model plus a cheap far shell inside it: 13 meshes a square and saved little. Walls stay in the shared meshes; only the small parts go near.
+- Wires as a building's own geometry: building-audit fails anything over 30 m from its footprint. Lines are built once, after the loop.
+- Porch chairs from the row's porch depth: where the spec builder had cut the porch short they stood over the footway. Chairs only where the whole porch fits.
+- Ground strips drawn with `g.quad` in the order a+n, a-n, b-n, b+n face down: the first yard walks and drives were invisible from above. `quadOut(..., 0, 1, 0)`.
+- Hedges as one block per span: the block is 1.04 m per metre, so a 40 m hedge overhung its ends by 0.8 m onto the sidewalk (placement-test 4), and floated on slopes. Blocks of up to 4 m, scaled by 1/1.04.
+- Drives only from the house to a garage within 30 m: 30 of 138 garages qualified and the check through the house failed them all. The garage routes its own drive now.
+- Yard pieces placed house by house: a cart beside one house stood on the walk from its neighbour's side door, in a 2 m gap between the houses (doors-test w546927021 stuck 10 m out). The neighbour's walk did not exist yet when the cart went down; pieces now wait for yardsFlush.
 
 Sources: Google Street View (2026 watermark), Google Earth 3D (flown fall 2023), county 2025/2026 aerials. Nothing seen in person.
 Code: `cwru/src/game/landmarks-south2.ts` and `landmarks-south3.ts` (garages, commons, stations). `SKINS` maps a building id to a builder; `buildings.ts` calls `buildSouth2` before `buildGeneric`.
@@ -29,16 +56,23 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 ## Little Italy
 - **Holy Rosary** (w531468207): brown-red brick, stone base and round arches, taller domed tower on the Coltman corner (east), shorter one west. Tower heights guessed.
 - **Presti's Bakery** (w202864696): grey clapboard house above a glass shopfront.
-- Murray Hill Road there is red brick. Mayfield shops get a glass front, awning and name board (`shop`); tints are invented. The map calls every house "brick"; `littleItaly` in landmarks-south3.ts turns about two thirds of the small ones into painted clapboard gables (which house gets which is invented). No porches yet.
+- Murray Hill Road there is red brick. Mayfield shops get a glass front, awning and name board (`shop`); tints are invented. Pitched houses are `houseRow` rows now (above); `littleItaly` only paints the small flat brick blocks and flats.
 
 ## Garages, stations, the rest (landmarks-south3.ts)
 - **Garages**: `decks()` = painted garage facade plus real spandrels and columns. Veale: grey concrete on the rail side, tan brick and white louvers on the field, glass stair tower at Adelbert (Street View). UH visitor (w108756519): white precast, round stair turret. UH employee (w95234103): tan brick spandrels, white frames, dark glass tower. Cornell pair: cream. Random Road (w984700209): old steel frame on a brick wall.
 - **Carlton Commons**: white roof overhanging the south-west half, clerestory of dark fins, cream concrete (3D photo only; ground floor guessed). **Overlook House**: one storey, brown-tan brick, dark flat roofs, shingled mansards.
 - **UH Emergency** (w945069965): white and grey metal panel, hardly any windows. **Rainbow entrance** at (177,-3): white mast canopy; it is inside the OSM hospital outline, so `hospital()` cuts it out. **MacDonald** is part of r1544595; its mosaic mother and child ("Mort and Iris" in OSM, (157,-7)) is in world-art.ts.
 - **Little Italy station** (w753095253): concrete street lobby with the name, drum of pale glass, white RTA headhouse on the platform. Headhouse length and spot read off 3D photos. **Cedar** bus canopy (w1069390958): white, on posts.
-- **Fayne Building**: gables on the street wall. **Mayfield Station Apartments** (w737611228): white, dark ground floor, rust end bay. Cornell north garage has a dark glass stair at (471,-217).
+- **Fayne Building**: gables on the street wall. **Mayfield Station Apartments** (w737611228): white, dark ground floor, rust end bay. On Mayfield the ground floor is set back under the upper floors behind dark columns: two glass overhead doors, then the lobby door and sidelight 1.5 m from the east end (Street View May 2026). The game draws it flush (guess). Cornell north garage has a dark glass stair at (471,-217).
 - Skybridge over Cornell Road (world-bridges.ts): dark teal.
 - **Hearing & Speech Center** left University Circle for 6001 Euclid (chsc.org); off the map, nothing to build.
 
+## Off campus (Street View May 2026, one spot per street)
+- Houses: two and a half storeys, gable to the street, most with a porch across the front (two storeys on the doubles of Coltman, East 120th, Wade Park Avenue, East 103rd, Hough); painted white, cream, grey, pale blue, yellow, green, dark shingle; some brick. Heights (Harcourt, Chestnut Hills, South Overlook): bigger brick, stucco and frame houses behind lawns. Which house is which: invented.
+- Wooden poles and wires: Cedar Avenue, Coltman, Mayfield, Wade Park Avenue, Overlook, Frank, Fairview, Paul, East 103rd, East 108th, Ambleside, Wilbur, Arthur, Deering, Chestnut Hills, Harcourt. Steel street lights only: Euclid, Carnegie, East 105th south of Wade Park, Chester. The poles stand where the map has lamps (every 35 to 80 m), sparser than the real ones.
+
+- **Medley** (w1240504165, 2022, 10300 Cedar at East 105th): the "NOW LEASING" building of Street View s06. Six storeys, light grey-tan brick with dark grey panel stripes, dark grey brick ground floor of shop windows; Fairfax Market on East 105th (Street View May 2026; apartments.com). Its steel sunshade frame over the walk is not modelled.
+
 ## Still generic or wrong
-Porches on the Little Italy houses, the hospital's east side, Cedar station house.
+The hospital's east side, Cedar station house. Off campus: no shrubs or hedges at the houses, no fences, no parked cars (details), trees bare; the side streets' poles are too few.
+

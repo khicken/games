@@ -1,43 +1,100 @@
 # CWRU Simulator: window and door glass
 
 Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour table, `doorGlass()`),
-`buildings-glass-tex.ts` (the painted sheet of rooms). Started round 4, December 2026.
+`buildings-glass-tex.ts` (the painted sheet of rooms), `glass-openings.ts` (where every building's windows are),
+`interiors-view.ts` (looking out of a room). Started round 4, December 2026.
+
+## What works
+- One window list for every builder (`glass-openings.ts`), read off the built geometry, not asked of each builder:
+  atlas windows (`k.g.window`), clear glass (`k.g.dark`, bluish), entrance glass (`quadGlass`) and the panes printed
+  on facades (`buildings-tex.ts` records each `glass()` rect it paints). Landmarks, north2, spec rows and generic
+  blocks all land in it with no change to them. `glazeFor()` gives a room the openings on each of its walls.
+- Rooms take their windows from it (`Builder.glaze`, interiors/kit.ts): a room wall on the facade gets exactly the
+  outside's windows (small: framed pane + sill; big: curtain wall); a plan's own windows, curtains and corridor-end
+  windows on that wall are dropped; panels, art and signs skip the glass. A door or stained glass the plan put on the
+  wall wins over the window there.
+- Every room on an outer wall has a window (dorm doubles at Village House 2, Taft and Smith back rows, Denison
+  classrooms were dark). The room is a box, the building is not: where the building's glass stands off the wall
+  (set-back wing, notch, a house deeper than the box) glazeFor fills the wall; a wall just inside the footprint with
+  the outer wall within 9 m and panes facing that way is outer.
+- Fills copy that side's real windows (`columns()`, glass-openings.ts): the panes facing the wall (within 0.1 of the
+  best match, else the side with most panes) projected onto it give columns with their own width, sill and head;
+  each is moved whole storeys (median sill step) to sit on the room's floor, real columns first, then the gaps at
+  the lower-quartile spacing. Doors and shopfront glass are not templates unless a side has nothing else.
+- `node scripts/window-audit.mjs` (no server, about 3 min): PASS. 1334 rooms, 4634 room walls on a facade, 24400
+  windows shared with the outside, 0 rooms with a window outside and wall inside or the opposite, 0 panes covered,
+  0 dark rooms ("dark": a room 3 m or wider, cut by full-height partitions, on a wall within 8 m of the outside
+  of a building with panes facing that way, with no window, glass door or stained glass; its own geometry test, not
+  glazeFor's). On the old code it flags all four reported buildings.
+- See-through entrance glass checked from eye height, day and 21:30 (Dec 2026): the 10 `quadGlass` lobbies (Crawford,
+  Nord, Sears, Wickenden, Veale, White, Eldred, Strosacker, A. W. Smith, Susi) and Tink, KSL, PBL, think[box], CMA,
+  CMNH, MOCA: every one shows a lobby, none shows sky, void or back faces. `entrance()` vestibules got inner doors and
+  a notice board on the back wall (they were bare boxes).
+- No speckle in the made-up rooms at steep angles: the view ray uses the exact face normal (`vNormal`), not the
+  screen-derivative one (a 0.1% error in d.z at a grazing angle moved the room's far wall by metres), and the mip
+  level follows the footprint on the surface hit (1 / cos of the angle).
+- Arched `win()` windows get a room each (whole-number UV offsets, as `windowQ`).
+- Unlit rooms at night are dark behind printed facades (University Circle Research Center, -94,362, was pale
+  slate-blue: the "night sky in the panes" glow and moonlight in rooms were too strong). Day unchanged.
+- Glass and printed walls have a polygon offset (one depth step back): a trim, band or door frame drawn in their
+  plane wins instead of flickering. The audit counts 237 such panes (CMNH, Botanical Garden, Fribley, ...).
+- think[box]'s glass stair tower (`thinkbox-stair.ts`): clear `quadGlass` on its three outer sides, mullions,
+  a transom per floor, and a switchback stair behind (two flights a storey, landings, steel rails). Landing soffits
+  and the back wall are warm `k.g.dark`, so the tower glows at night with the stair in silhouette. The generic walls
+  skip those edges (`walls(..., skip)`, `towerEdge`). No new draw calls (230 at the tower, 57 fps).
+- Draw calls and fps unchanged (60 fps, 190 to 260 draw calls in the survey shots).
+
+## What failed
+- Bounding boxes of triangles call an arched head "doubled": its fan slices share a corner. Only the same box twice,
+  or glass of two kinds over each other, counts now.
+- Growing a pane with any touching triangle merged a door run with its transom into one pane over the doors.
+  A triangle only grows the last pane when it is no wider than it.
+- Drawing a room's windows before the plan: a plan door later landed on one. They are drawn last (`late`).
+- Speckle: a bigger mip level alone did not clear it; the noise was in the view ray (derivative normal), not the sheet.
+- glazeFor threw away most panes: it compared the pane's plane offset (along the pane's normal) with the wall's (along
+  the room wall's normal, a few degrees off since the room is turned to the door). At 400 to 900 m from the origin
+  that is tens of metres. Measure the pane's own centre along the wall normal.
+- Two openings a hair too apart to merge (0.02 m overlap) drew a window over a view (Delta Gamma): they now each stop
+  short of the shared mullion.
+- First fills from "nearest pane" lit 829 rooms wrong: Tippit's rooms sit 35 to 55 degrees off the building, so the
+  only pane facing them was door glass; sills 2.7 m up went below the floor until whole windows moved by storeys;
+  ribbon windows wider than 3.2 m have to be cut into bays or the spacing breaks.
+- After the two-level terrain rebuild, 3 dark rooms: a spacing read from one gap (two columns 8 m apart) called that
+  gap the outside's own, and the next window of the rhythm fell just past the room box's end and was cut away. Now
+  one gap gives the default 3 m spacing, and an end left over 2.4 m bare takes a window slid in against the end.
+- Noyes commons had a guessed wood house door (transom over curtain glass). doors.ts: a landmark part (id + letters)
+  with a known door of its building within 2.5 m of its walls gets no guessed door (also UH part r1544595h).
 
 ## How it works
 - No extra meshes, draw calls or blending. Where a facade's spec map says glass (its R channel), the pixel traces the
-  view ray into a made-up room behind the wall: back wall, side walls, floor, ceiling lights, furniture, people. The
-  sky's reflection goes over it, stronger at a slant, and darker below a ragged line so windows mirror trees, not sky.
-- Any new facade kind gets it by itself, as long as its spec map marks the panes in R.
-- `k.g.dark` with a bluish colour (b > r) = clear lobby glass. Warm, grey or black dark = solid panel. Lobby floor =
-  the sill of the nearest door of that building.
-- `k.g.window` (landmark window atlas) = glass inside its frame and bars.
-- `doorGlass()` = the same clear glass for a moving door leaf.
-- Rooms: family per building by name (`roomFamily`): office, class, dorm, lab, library, lobby, gym, shops below and
-  homes above, or none (churches with stained glass, garages). Each window's room, wall paint, lamps, blinds differ.
-- Fades to flat glass at 60 to 90 m, or sooner when a pixel covers more than about 15 to 40 cm of wall.
-- Quality low: the old painted glass.
-- Night: share of lit rooms per kind and hour is the `LIT` table. One brightness dial: `GLASS.night` (day: `GLASS.day`,
-  daylight in rooms: `GLASS.sky`). It multiplies the material's own emissive level, which the lighting owner sets.
+  view ray into a made-up room behind the wall. The sky's reflection goes over it, darker below a ragged skyline.
+- `k.g.dark` with a bluish colour (b > r) = clear lobby glass. Warm, grey or black dark = solid panel.
+- Rooms: family per building by name (`roomFamily`). Fades to flat glass at 60 to 90 m. Quality low: painted glass.
+- Night: share of lit rooms per kind and hour is the `LIT` table. Dials: `GLASS.night`, `GLASS.day`, `GLASS.sky`
+  (daylight in rooms, cut to 15% at night by `uNight`).
+- A room wall's class (glazeFor): sampled every metre; outside the footprint just behind it = past (the room pokes
+  out); outside just in front = facade; neither = deep. Mostly past: null, the plan keeps its own windows. No facade
+  metre and no outer wall within 9 m: [] (an inner wall). Otherwise panes within -1..6 m of the wall, then fills.
 
-## Traps found
-- World axes far from the origin magnify noise: building a wall axis from screen derivatives made lobby glass speckle.
-  Use the vertex normal for anything that multiplies a world position.
-- Pictures tiled by mirroring give twin whiteboards. Tile straight and pick picture and flip by hash.
+## Looking out of a room (`interiors-view.ts`)
+- On the way in the game's camera takes four 120 degree pictures from just outside the building; the `window`,
+  `view` and front-door `panel` materials show it by direction. Retaken about every 12 minutes of game clock.
+
+## Faults left (window-audit)
+- 709 room walls stand past the footprint (porches, pavilions): they keep the plan's own windows, unchecked.
+- Fills are plain framed panes: arched heads and a facade's frame colour are not in the window list.
+- think[box]'s stair is seen from outside only: inside the building, rooms may overlap the tower.
+- Unlit rooms look near black by day (as real windows do); a dark arched window is one of those, not a fault.
 
 ## Real glass (what photos show; confidence)
 | Building | Glass | Confidence |
 |---|---|---|
-| Tinkham Veale | West wall is a double skin, about 1 m (3 ft) apart, outer single glass + inner insulated glass, clear enough to see in and out ([dcarchcenter](https://dcarchcenter.org/sites/default/files/hero-images/Merit%20ARCH104%20CaseWesternReserveUniversity--Perkins%20+%20Will.pdf), [SCUP](https://www.scup.org/award-winner/case-western-reserve-university-tinkham-veale-university-center/)) | written. Game: clear glass, one skin |
-| ISEB | "Large expanses of glass" facing the quad and MLK Drive, as a modern open face ([case.edu](https://case.edu/news/where-problems-are-solved-get-know-new-interdisciplinary-science-and-engineering-building-case-western-reserve-university)) | written. Game: clear curtain wall, lobby on the ground floor |
-| Everything else | Tint and mirror not checked against photos | guess: gothic a little grey, curtain walls a little green-blue |
+| Tinkham Veale | West wall is a double skin, about 1 m apart, clear enough to see in and out ([dcarchcenter](https://dcarchcenter.org/sites/default/files/hero-images/Merit%20ARCH104%20CaseWesternReserveUniversity--Perkins%20+%20Will.pdf), [SCUP](https://www.scup.org/award-winner/case-western-reserve-university-tinkham-veale-university-center/)) | written. Game: clear glass, one skin |
+| ISEB | "Large expanses of glass" facing the quad and MLK Drive ([case.edu](https://case.edu/news/where-problems-are-solved-get-know-new-interdisciplinary-science-and-engineering-building-case-western-reserve-university)) | written. Game: clear curtain wall |
+| Everything else | Tint and mirror not checked against photos | guess |
 
-## Looking out of a room (`cwru/src/game/interiors-view.ts`)
-- On the way in, while the screen is black, the game's own camera takes four 120 degree pictures (one per wall of the
-  room) from just outside the building into one 2048 x 1280 target. About 30 ms (80 the first time). Freed on exit.
-- The `window`, `view` and front-door `panel` materials of the rooms show it, by direction you look, with a little shift
-  along the wall. Right place, hour and weather; retaken about every 12 minutes of game clock. Nothing moves in it, and a change of weather shows at the next retake.
-- If it fails, the panes keep their painted view.
-
-## Still open
-- Tint and mirror of real curtain walls not checked against photos.
-- A room behind glass is the same made-up kind for every building of its type; it does not match that building's walk-in room.
+## Traps found
+- World axes far from the origin magnify noise: use the vertex normal for anything that multiplies a world position.
+- Pictures tiled by mirroring give twin whiteboards. Tile straight and pick picture and flip by hash.
+- Player yaw: `atan2(nx, nz)` faces along (nx, nz) in shot scripts (the door's `atan2(-nx,-nz)` faces into the
+  building). Rooms are big: shoot a window wall from 3 m, not from the middle.

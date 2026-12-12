@@ -24,6 +24,9 @@ export const ANIMS: readonly AnimState[] = [
   "scoot",
   "skate",
   "push",
+  "swim",
+  "tread",
+  "dive",
 ];
 export const HELDS: readonly Held[] = ["none", "frisbee", "snowball", "coffee", "book", "phone"];
 const HAIRS: readonly HairStyle[] = ["buzz", "short", "curly", "afro", "long", "bun", "ponytail", "bald"];
@@ -182,6 +185,11 @@ export function cleanEvent(raw: unknown): NetEvent | null {
     }
     case "bell":
       return { t: "bell", x: num(e.x, -W, W), z: num(e.z, -W, W) };
+    case "car": {
+      const i = num(e.i, 0, 255, -1);
+      if (!Number.isInteger(i) || i < 0) return null;
+      return { t: "car", i, on: e.on === true, x: num(e.x, -W, W), z: num(e.z, -W, W), yaw: num(e.yaw, -7, 7) };
+    }
     case "rack": {
       const i = num(e.i, 0, 63, -1), full = num(e.full, 0, 65535, -1);
       return Number.isInteger(i) && Number.isInteger(full) && i >= 0 && full >= 0 ? { t: "rack", i, full } : null;

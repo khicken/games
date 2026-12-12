@@ -16,6 +16,7 @@ export function auditRoom(bid) {
   if (!it) return null;
   const issues = [];
   const { x0, x1, d, H, boxes, marks, exits, stations } = it;
+  const wet = (x, z) => (it.water ?? []).some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1); // a drop into a pool is a way in
   const S = 0.25, R = 0.28, TALL = 1.7, UP = 0.45;
   const nx = Math.round((x1 - x0) / S), nz = Math.round(d / S);
   const X = (i) => x0 + (i + 0.5) * S, Z = (j) => (j + 0.5) * S;
@@ -88,7 +89,7 @@ export function auditRoom(bid) {
       if (blocked(x, z, y)) continue;
       const f = floorAt(x, z, y);
       if (y - f > 1.3) {
-        falls.push([x, z, y, f]);
+        if (!wet(x, z)) falls.push([x, z, y, f]);
         continue;
       }
       if (blocked(x, z, f)) continue;
@@ -112,7 +113,7 @@ export function auditRoom(bid) {
   for (const [x, z, y, f] of falls) once("fall", x, z, y, `drops ${(y - f).toFixed(1)} m`);
   // ---- stairs
   for (const c of boxes) {
-    if (!c.ramp || c.y1 - c.y0 < 0.8) continue;
+    if (!c.ramp || c.y1 - c.y0 < 0.8 || wet((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)) continue; // a pool's sloped bottom is no stair
     const ax = c.ramp.axis === "x", upHi = c.ramp.b > c.ramp.a, mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2;
     const end = (hi, o) => (ax ? [hi ? c.x1 + o : c.x0 - o, mz] : [mx, hi ? c.z1 + o : c.z0 - o]);
     const [tx, tz] = end(upHi, 0.6), [lx, lz] = end(!upHi, 0.6), yt = Math.max(c.ramp.a, c.ramp.b);

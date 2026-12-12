@@ -370,6 +370,12 @@ export function createArt(data: StreetData, terrain: Terrain): Art {
   const pave = pavementOf(CAMPUS);
   // off every walk and drive too: the whole piece moves, with its collider, up to 6 m
   const offPaving = (g: THREE.BufferGeometry[], y: number, boxes: Collider[]) => {
+    // (heights from the lowest ground under the piece: on a slope its low parts stand clear of the walk below them)
+    for (const q of g) {
+      q.computeBoundingBox();
+      const b = q.boundingBox!;
+      for (const [x, z] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.min.x, b.max.z], [b.max.x, b.max.z]]) y = Math.min(y, terrain.at(x, z));
+    }
     const pts = g.flatMap((q) => { const f = q.index ? q.toNonIndexed() : q; return standing(f.attributes.position.array, 0, f.attributes.position.count * 3, y); });
     const to = pave.shift(pts, 6, () => true);
     if (!to || (!to[0] && !to[1])) return;

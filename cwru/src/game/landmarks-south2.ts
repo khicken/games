@@ -9,8 +9,10 @@ import { clean, offset, polyColliders, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
 import { pavementOf } from "./pavement";
 import { textSign } from "./landmarks-quad-kit";
-import { colBox, colStrip, signAt, windowQ } from "./landmarks-kit";
-import { littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
+import { colBox, colStrip, signAt, steps, windowQ } from "./landmarks-kit";
+import { railing } from "./building-kit";
+import type { DoorLook } from "./doors";
+import { garage, homes, littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 
 const DARK = "#26292c", TIMBER = "#a8794e", TAN = "#cfae98", SLATE_STONE = "#4b4e52";
@@ -33,10 +35,10 @@ export const edge = (a: XZ, q: XZ): Edge => edgesOf([a, q])[0];
 export const along = (e: Edge, t: number, o = 0): XZ => [e.a[0] + ((e.q[0] - e.a[0]) * t) / e.L + e.nx * o, e.a[1] + ((e.q[1] - e.a[1]) * t) / e.L + e.nz * o];
 
 /** buildGeneric with plain (window-free) walls. */
-export function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean | "bare" = true, exactTop = false) {
+export function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean | "bare" = true, exactTop = false, door?: DoorLook) {
   setWallGround(() => 1e4);
   try {
-    buildGeneric(k, b, fk, { noRoofDetail, exactTop });
+    buildGeneric(k, b, fk, { noRoofDetail, exactTop, door });
   } finally {
     setWallGround((x, z) => k.world.heightAt(x, z));
   }
@@ -588,13 +590,50 @@ function archWin(k: Kit, e: Edge, x: number, w: number, y0: number, y1: number, 
   }
 }
 
+// Holy Rosary's entrance terrace (Street View 2024): a stone landing as high as the plinth across the middle bay with an
+// iron railing on its front, a flight down each side along the wall, oak doors in the two arches.
+function frontStair(k: Kit, b: Building, e: Edge, yT: number) {
+  const c = e.L / 2, hw = 3.6, D = 1.9, W = 1.6, IRON = "#2b2b2a";
+  const g0 = Math.min(...[-hw, 0, hw].map((x) => { const p = along(e, c + x, D); return k.world.heightAt(p[0], p[1]); }));
+  e.F.box(k.g.ashlar.setCol(CH_STONE), c, g0 - 0.3, -D / 2, hw * 2, yT - g0 + 0.3, D);
+  colBox(k, e.F, c, -D / 2, hw * 2, D, g0 - 0.3, yT);
+  railing(k, along(e, c - hw + 0.1, D - 0.08), along(e, c + hw - 0.1, D - 0.08), yT, IRON, 1, 2);
+  for (const s of [-1, 1]) {
+    const p = along(e, c + s * (hw + 1.8), W / 2), y0 = k.world.heightAt(p[0], p[1]), n = Math.max(1, Math.round((yT - y0) / 0.17)), run = n * 0.3;
+    const o = along(e, c, W / 2), F = new Frame(o[0], 0, o[1], e.F.yaw - (s * Math.PI) / 2);
+    steps(k, F, 0, W, -(hw + run), -hw, y0, yT, CH_STONE);
+    // stone cheek on the open side, its top following the flight, and the iron handrail over it
+    const len = Math.hypot(run, yT - y0), tilt = Math.atan2(yT - y0, run), lx = s > 0 ? -W / 2 - 0.12 : W / 2 + 0.12;
+    const m = (y: number) => F.m(lx, y, -(hw + run / 2), 0, 1, 1, 1, -tilt);
+    const box = new THREE.BoxGeometry(0.25, 0.5, len);
+    k.g.ashlar.setCol(CH_STONE).add(box, m((y0 + yT) / 2 + 0.05));
+    const bar = new THREE.BoxGeometry(0.06, 0.06, len);
+    k.g.plain.setCol(IRON).add(bar, m((y0 + yT) / 2 + 1.05));
+    for (let i = 0; i <= n; i += 2) F.box(k.g.plain, lx, y0 + ((yT - y0) * i) / n + 0.3, -(hw + run) + (run * i) / n, 0.04, 0.8, 0.04);
+    box.dispose();
+    bar.dispose();
+    const a = along(e, c + s * hw, W + 0.12), q = along(e, c + s * (hw + run), W + 0.12);
+    for (let i = 0; i < 6; i++) {
+      const t0 = i / 6, t1 = (i + 1) / 6, ya = yT + (y0 - yT) * t1;
+      k.colliders.push({ minX: Math.min(a[0] + (q[0] - a[0]) * t0, a[0] + (q[0] - a[0]) * t1) - 0.13, maxX: Math.max(a[0] + (q[0] - a[0]) * t0, a[0] + (q[0] - a[0]) * t1) + 0.13, minZ: Math.min(a[1] + (q[1] - a[1]) * t0, a[1] + (q[1] - a[1]) * t1) - 0.13, maxZ: Math.max(a[1] + (q[1] - a[1]) * t0, a[1] + (q[1] - a[1]) * t1) + 0.13, minY: ya - 0.3, maxY: ya + 1.1 });
+    }
+    // oak double doors in the arch
+    e.F.box(k.g.plain.setCol("#4d3424"), c + s * 1.25, yT, -0.27, 1.5, 2.25, 0.1);
+    e.F.box(k.g.plain.setCol("#2f2119"), c + s * 1.25, yT, -0.33, 0.05, 2.25, 0.04);
+  }
+  const l = along(e, c, 0.9);
+  k.lights.push({ x: l[0], y: yT + 2.9, z: l[1], r: 2.4, color: "#ffd59a" });
+  for (const d of doorsOf(k, b)) if (d.nx * e.nx + d.nz * e.nz > 0.9) d.y = yT; // the mapped door, drawn here up the stair
+}
+
 function holyRosary(k: Kit, b: Building) {
   const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, BR = "#a3948a", H = 11.6;
-  plainBody(k, { ...b, height: H, style: undefined, tint: BR, trim: CH_STONE }, "modbrick");
+  plainBody(k, { ...b, height: H, style: undefined, tint: BR, trim: CH_STONE }, "modbrick", true, false, { look: false, steps: false });
   footBand(k, ring, lo - 0.4, lo + 1.9, CH_STONE, CH_STONE);
   for (const e of edgesOf(ring)) {
     if (e.L < 5) continue;
     if (e.nz > 0.9 && e.L > 20) { // Mayfield front
+      frontStair(k, b, e, lo + 2);
       for (const s of [-1, 1]) archWin(k, e, e.L / 2 + s * 1.25, 1.9, lo + 7.2, lo + 10.4);
       for (const s of [-1, 1]) {
         archWin(k, e, e.L / 2 + s * 4.6, 1, lo + 7.2, lo + 8.8);
@@ -658,10 +697,11 @@ function prestis(k: Kit, b: Building) {
 // Mayfield Road shops: a glass shopfront, name board and awning along the street wall, brick shades that differ from
 // house to house, a bracketed cornice on the flat-roofed ones.
 const SHOP_TINTS = ["#ffffff", "#e6d2bd", "#d9b79f", "#f0e6d2", "#cdb6a6"], AWNINGS = ["#1f5a3a", "#7a1f2b", "#2b3a55", "#8a2f22"];
-function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean } = {}) {
+function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean; name?: string; bays?: boolean } = {}) {
   return (k: Kit, b: Building) => {
     const ring = positive(clean(b.poly)), h = [...b.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-    buildGeneric(k, { ...b, style: undefined, tint: opt.tint ?? SHOP_TINTS[h % SHOP_TINTS.length], trim: "#d6ccb8" }, opt.fk ?? "brick");
+    const tint = opt.tint ?? SHOP_TINTS[h % SHOP_TINTS.length], name = opt.name ?? b.name;
+    buildGeneric(k, { ...b, style: undefined, tint, trim: "#d6ccb8" }, opt.fk ?? "brick");
     const col = opt.awning ?? AWNINGS[(h >> 3) % AWNINGS.length], gr = groundRange(k.world, ring).lo;
     const E = edgesOf(ring).filter((e) => e.L > 4.5 && Math.abs(e.nz) > 0.85 && (e.nz > 0 ? e.a[1] > -530 && e.a[1] < -518 : e.a[1] < -500 && e.a[1] > -512));
     for (const e of E) {
@@ -674,7 +714,17 @@ function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: bo
         panel(k, e, x0, x1, lo - 0.3, lo + 0.65, "#4a3d34", 0.07);
       }
       e.F.box(k.g.plain.setCol("#2f2b28"), e.L / 2, lo + 2.95, -0.1, e.L - 0.4, 0.75, 0.2);
-      if (b.name) letters(k, e, e.L / 2, lo + 3.32, Math.min(e.L - 1, 0.42 * b.name.length + 0.6), 0.6, b.name.toUpperCase(), "#f3e6c0", "#2f2b28", 0.22);
+      if (name) letters(k, e, e.L / 2, lo + 3.32, Math.min(e.L - 1, 0.42 * name.length + 0.6), 0.6, name.toUpperCase(), "#f3e6c0", "#2f2b28", 0.22);
+      // wooden houses over the shops: a box bay window or two upstairs (Street View, Maxi's and its neighbours)
+      if (opt.bays && e.L > 4.5) {
+        const xs = e.L > 7.5 ? [e.L * 0.27, e.L * 0.73] : [e.L / 2], bw = Math.min(2.3, e.L / xs.length - 0.9), y0 = lo + 4.1, y1 = lo + 6.1;
+        for (const x of xs) {
+          e.F.box(k.g.plain.setCol(tint), x, y0, -0.3, bw, y1 - y0, 0.6);
+          e.F.box(k.g.plain.setCol("#3f4144"), x, y1, -0.34, bw + 0.2, 0.16, 0.72);
+          e.F.box(k.g.plain.setCol("#d6ccb8"), x, y0 - 0.14, -0.34, bw + 0.2, 0.14, 0.72);
+          windowQ(k, e.F, x - bw / 2 + 0.22, x + bw / 2 - 0.22, y0 + 0.45, y1 - 0.25, -0.62);
+        }
+      }
       // awning between the name board and the glass, striped
       const m = Math.max(2, Math.round((e.L - 1) / 0.8)), s = (e.L - 1) / m;
       for (let i = 0; i < m; i++) {
@@ -756,9 +806,9 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w531468207: holyRosary,
   w531468186: shop({ tint: "#e8d7c0", awning: "#7a1f2b" }), // Mama Santa's
   w531468184: shop({ tint: "#e6d2bd", awning: "#1f5a3a" }), // Guarino's
-  w531468201: shop({ fk: "house", tint: "#cfc8b4" }), // Maxi's
-  w531468202: shop({ fk: "house", tint: "#e4e0d6" }),
-  w531468203: shop({ fk: "house", tint: "#a9aea4" }),
+  w531468201: shop({ fk: "house", tint: "#cfc8b4", bays: true }), // Maxi's
+  w531468202: shop({ fk: "house", tint: "#e4e0d6", bays: true }),
+  w531468203: shop({ fk: "house", tint: "#a9aea4", bays: true }),
   w531468175: shop(),
   w531468176: shop(),
   w531468177: shop(),
@@ -768,7 +818,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w531468181: shop(),
   w531468185: shop(),
   w531468187: shop(),
-  w531468189: shop(),
+  w531468189: shop({ name: "" }), // The Mayfield (flats): Corbo's Bakery below, its sign from details
   w531468191: shop(),
   w531468194: shop(),
   w531468195: shop(),
@@ -794,7 +844,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
 
 /** Builds `b` if this file models it. */
 /** The hand-built model of a building south of Euclid, if it has one. */
-export const south2 = (b: Building) => SKINS[b.id] ?? SOUTH3[b.id] ?? littleItaly(b);
+export const south2 = (b: Building) => SKINS[b.id] ?? SOUTH3[b.id] ?? homes(b) ?? garage(b) ?? littleItaly(b);
 export function buildSouth2(k: Kit, b: Building): boolean {
   const f = south2(b);
   if (!f) return false;

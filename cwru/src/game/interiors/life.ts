@@ -1,8 +1,10 @@
 // Where students live, eat, train and build: the two dining halls, Veale, Wyant, Sears think[box], the house rooms.
 // References: the 2026 campus tour panoramas (youvisit.com/tour/case). Remember: coming in, right is -x.
 import type { Builder } from "./kit";
-import { student } from "./kit";
+import { FACE_YAW, student } from "./kit";
+import { monitor, vending } from "./props";
 import type { Plan } from "./plans";
+import { natatorium, POOL_HALL, poolShell } from "./pool";
 
 /** A flat glass roof: daylight sky only (no horizon). */
 export function sky(b: Builder, x0: number, z0: number, x1: number, z1: number, y: number) {
@@ -161,10 +163,11 @@ export const FRIBLEY: Plan = { rect: { x0: -20, x1: 9, d: 28 }, H: 7, sub: "Sout
 // ---- Veale Center -------------------------------------------------------------------------------
 
 function veale(b: Builder) {
-  const { x0, x1, d, H } = b;
+  const { x0, x1, H } = b, d = b.d - POOL_HALL; // the fieldhouse; the pool hall (pool.ts) is behind its far wall
   const cx = (x0 + x1) / 2, za = 25, zb = 48, R = 18.5, Ri = 13;
   b.base = 0.56;
-  b.shell("concrete", "#c3c7cb", "plaster", "#eef0f2", "plaster", "#f2f4f6");
+  const pool = poolShell(b, d, "#c3c7cb", "#eef0f2");
+  natatorium(b, d, pool);
   // white ribbed roof on navy arches
   b.vault("slat", "#f4f6f8", x0, x1, 0, d, 6.2, H - 6.25, false, 16, 5);
   for (const [z, dir] of [[0.02, 0], [d - 0.02, 1]] as [number, 0 | 1][]) b.lunette("plaster", "#eef0f2", x0, x1, z, dir, 6.2, H - 6.25, false, 16);
@@ -228,11 +231,60 @@ function veale(b: Builder) {
     if (i < 2) for (const s of [-11, 11]) b.rail(cx + s, d - 1 - i * 0.8, cx + s, d - 0.2 - i * 0.8, (4 - i) * 0.4, "bars", "#2d3136", 0.9);
     for (let x = cx - 10; x < cx + 10; x += 2) b.stations.push({ kind: "sit", x, z: d - 0.9 - i * 0.8, y: (4 - i) * 0.4, r: 0.8, label: "Sit", yaw: 0 });
   }
-  // ---- lobby strip at the doors: turnstile desk, trophy case, the pool sign
+  // ---- the lobby: a low block room inside the doors (x0..3, z 0..8.5) with the front desk, card turnstiles,
+  // the trophy case and the hall of fame; it opens to the fieldhouse ahead and to the right, short of the track
   b.doors(0, 0, 0, 3.4, 2.6, "#50565c");
-  b.hang("Veale Center", "Horsburgh Gymnasium · Pool · Courts", 0, 3.2, 3.4, 4.2, "x", "#ffffff", "#0a304e", 7.5);
-  b.box("wood", "#b98b5a", 4.4, 0, 3, 3.2, 1.05, 0.8);
-  b.npc(4.4, 4, 1, "Front desk", false, 0, ["Tap your CaseOne card and you're in.", "Track's open. Faster lanes on the inside.", "Pool is down the hall, past Horsburgh."]);
+  const LX = 3, LZ = 8.5, LH = 3.4;
+  b.rectH("terrazzo", "#e4e0d6", x0 + 0.05, 0.05, LX - 0.05, LZ - 0.05, 0.006);
+  b.partX(LZ, x0, LX, [[-2.5, 3]], "#f1f0ec", "block", LH);
+  b.partZ(LX, 0, LZ, [[4.6, 3]], "#f1f0ec", "block", LH);
+  b.box("block", "#f1f0ec", -2.5, 2.6, LZ + 0.1, 3, LH - 2.6, 0.2, false); // bulkheads over the two openings
+  b.box("block", "#f1f0ec", LX + 0.1, 2.6, 4.6, 0.2, LH - 2.6, 3, false);
+  b.rectH("ceiling", "#ffffff", x0, 0, LX + 0.2, LZ + 0.2, LH, false);
+  b.rectH("plaster", "#dfe2e6", x0, 0, LX + 0.2, LZ + 0.2, LH + 0.3);
+  b.wallV("plaster", "#1d3a6b", x0, LX + 0.2, LH, LH + 0.3, LZ + 0.2, 0);
+  b.wallV("plaster", "#1d3a6b", 0, LZ + 0.2, LH, LH + 0.3, LX + 0.2, 2);
+  for (const [x, z] of [[-5.5, 2.2], [-1, 2.2], [-5.5, 6.2], [-1, 6.2], [1.8, 4.4]]) b.light(x, z, 3.6, 0.3, true, LH);
+  b.sign("Veale Center", "Horsburgh Gymnasium · Pool · Courts", "#ffffff", "#0a304e", -2.5, 2.75, LZ - 0.12, 3.6, 1);
+  // front desk on the left: counter with a stone top, a screen and the card reader, the attendant behind
+  b.box("wood", "#8a6440", -6.1, 0, 3.6, 0.7, 1.05, 3.2);
+  b.m("marble", "#eeebe4").box(-6.15, 1.05, 3.6, 0.9, 0.04, 3.3);
+  monitor(b, -6.3, 1.09, 3, 3, 0.48, 13, false);
+  b.m("metal", "#1d1f22").box(-5.78, 1.09, 4.4, 0.12, 0.05, 0.1);
+  b.npc(-7.1, 3.6, 2, "Front desk", false, 0, ["Tap your CaseOne card and you're in.", "Track's open. Faster lanes on the inside.", "Pool is down the hall, past Horsburgh."]);
+  b.art(11, 3.6, 2.4, x0 + 0.05, 2.2, 0.7, 2);
+  // three card turnstiles across the way in, with glass wings
+  for (const x of [-3.85, -2.5, -1.15]) {
+    b.box("metal", "#b9bec4", x, 0, 6.7, 0.22, 1.0, 1.1);
+    b.m("metal", "#2a2d31").box(x, 1.0, 6.45, 0.18, 0.02, 0.22);
+    b.m("light", "#7cf0a0").box(x, 1.02, 6.45, 0.08, 0.005, 0.08);
+    if (x < -1.2) b.rectV("glass", "#dfeaf0", 6.7, 0.25, x + 0.35, 0.8, 0.7, 2);
+  }
+  // trophy case on the back wall, lit from inside; the hall of fame beside it
+  const TC = b.m("wood", "#4a3a2c");
+  TC.box(-6.4, 0, LZ - 0.32, 2.8, 0.9, 0.45); // base cabinet
+  TC.box(-6.4, 2.12, LZ - 0.32, 2.8, 0.1, 0.45); // top
+  for (const x of [-7.75, -5.05]) TC.box(x, 0.9, LZ - 0.32, 0.1, 1.22, 0.45);
+  b.collide(-7.8, -5, 0, 2.2, LZ - 0.55, LZ - 0.1);
+  b.rectV("light", "#fff3d6", -6.4, 0.9, LZ - 0.105, 2.6, 1.22, 1);
+  for (const sy of [0.95, 1.5]) {
+    b.m("glass", "#e8eef2").box(-6.4, sy, LZ - 0.32, 2.6, 0.02, 0.38);
+    for (let i = 0; i < 5; i++) {
+      const tx = -7.4 + i * 0.5, th = 0.22 + ((i * 7) % 3) * 0.08;
+      b.cyl("metal", "#d9b24a", tx, sy + 0.02, LZ - 0.32, 0.05, 0.06, 0.05, 8, false);
+      b.cyl("metal", "#e0bb55", tx, sy + 0.08, LZ - 0.32, 0.025, th - 0.12, 0.025, 6, false);
+      b.cyl("metal", "#e8c460", tx, sy + th - 0.06, LZ - 0.32, 0.04, 0.1, 0.08, 8, false);
+    }
+  }
+  b.rectV("glass", "#e8eef2", -6.4, 0.9, LZ - 0.545, 2.6, 1.25, 1);
+  b.sign("Spartan Hall of Fame", "", "#ffffff", "#1d3a6b", -6.4, 2.3, LZ - 0.1, 2.6, 1);
+  for (const z of [6.1, 7.1]) b.art(12, z, 1.45, x0 + 0.05, 0.6, 0.75, 2);
+  // bench under the front windows, vending, plant, bins
+  b.box("wood", "#b98b5a", -5.8, 0, 0.45, 2.4, 0.45, 0.45);
+  for (const x of [-6.6, -5]) b.stations.push({ kind: "sit", x, z: 0.85, y: 0, r: 0.7, label: "Sit", yaw: FACE_YAW[0] });
+  vending(b, LX - 0.52, 1.9, 3, "#7a1f24");
+  b.plant(x0 + 0.6, 0.6, 1.1);
+  b.bins(-3.2, 0.4, 0, 0);
   b.box("furn", "#4a3a2c", x1 - 0.4, 0, 8, 0.6, 2.2, 6);
   b.rectV("glass", "#dfeaf0", 8, 0.5, x1 - 0.72, 5.6, 1.6, 3);
   for (let z = 5.8; z < 10.5; z += 0.8) b.cyl("metal", "#e0b64a", x1 - 0.62, 1.0, z, 0.1, 0.4, 0.16, 8, false);
@@ -240,9 +292,9 @@ function veale(b: Builder) {
   b.npc(cx + Ri + 3, zb - 5, 1, student(b), false, 0, ["Lane four. Always lane four."]);
   b.npc(cx, za - 5.5, 0, "Coach", false, 0, ["Hustle! Two more laps!", "Intramurals sign-up is open.", "Hydrate, people!"]);
   b.stations.push({ kind: "toast", x: cx - Ri - 2.8, z: za + 10, y: 0, r: 2.2, label: "Run a lap", text: "One lap: 200 metres. Only seven more to the mile.", icon: "🏃" });
-  b.about("The Veale Convocation, Recreation and Athletic Center holds an indoor 200-metre track around a fieldhouse of courts.", -3.6);
+  b.about("The Veale Convocation, Recreation and Athletic Center holds an indoor 200-metre track around a fieldhouse of courts.", 1.4, 0);
 }
-export const VEALE: Plan = { rect: { x0: -8, x1: 34, d: 70 }, H: 13, sub: "Athletic center", build: veale };
+export const VEALE: Plan = { rect: { x0: -8, x1: 34, d: 70 + POOL_HALL }, H: 13, sub: "Athletic center", build: veale };
 
 // ---- Wyant --------------------------------------------------------------------------------------
 
@@ -438,13 +490,45 @@ function double(b: Builder, a: number, w: number, zDoor: number, s: 1 | -1, len:
   b.collide(R, R + 1.0, 0, 2.0, Math.min(Z(len - 2.25), Z(len - 0.2)), Math.max(Z(len - 2.25), Z(len - 0.2)));
   if (window) {
     const zw = Z(len), dir = s > 0 ? 1 : 0;
-    b.rectV("view", "#ffffff", c, 0.95, zw - s * 0.03, 1.3, 1.3, dir, [0.1, 0.12, 0.17, 0.5]);
-    for (const o of [-0.67, 0, 0.67]) b.m("plaster", "#f7f5f0").box(c + o, 0.9, zw - s * 0.06, 0.07, 1.4, 0.06);
-    for (let k = 0; k < 4; k++) b.m("plaster", "#f7f5f0").box(c, 1.85 + k * 0.11, zw - s * 0.08, 1.36, 0.07, 0.03);
-    b.lights.push({ x: c, z: Z(len - 1), y: 2, r: 2.8, k: 0.3 });
+    // when the building's own glass rules this wall, its windows are drawn there (glaze): only hang blinds over them
+    const own = b.ruled(zw, dir) ? b.glass.filter((g) => g.dir === dir && Math.abs(g.c - zw) < 0.2 && g.a0 < a + w - 0.3 && g.a1 > a + 0.3 && g.y0 < 2) : null;
+    if (!own) {
+      b.rectV("view", "#ffffff", c, 0.95, zw - s * 0.03, 1.3, 1.3, dir, [0.1, 0.12, 0.17, 0.5]);
+      for (const o of [-0.67, 0, 0.67]) b.m("plaster", "#f7f5f0").box(c + o, 0.9, zw - s * 0.06, 0.07, 1.4, 0.06);
+    }
+    const wins = own ? own.map((g) => [Math.max(g.a0, a + 0.15), Math.min(g.a1, a + w - 0.15), g.y1] as const) : [[c - 0.68, c + 0.68, 2.25] as const];
+    for (const [w0, w1, top] of wins) {
+      const n = Math.max(2, Math.round(2 + b.rc() * 3)); // blinds pulled part way down
+      for (let k = 0; k < n; k++) b.m("plaster", "#f7f5f0").box((w0 + w1) / 2, top - 0.1 - k * 0.11, zw - s * 0.09, w1 - w0, 0.07, 0.03);
+      b.m("plaster", "#f7f5f0").box((w0 + w1) / 2, top - 0.06, zw - s * 0.09, w1 - w0 + 0.06, 0.06, 0.06);
+      b.lights.push({ x: (w0 + w1) / 2, z: Z(len - 1), y: 2, r: 2.8, k: 0.3 });
+    }
   }
   b.art(b.r() < 0.5 ? 11 : 6, Z(len - 1.2), b.r() < 0.5 ? 1.3 : 1.2, L + 0.08, 1.1, b.r() < 0.5 ? 0.5 : 0.8, 3);
   b.lights.push({ x: c, z: Z(len / 2), y: 2.6, r: 3, k: 0.25 });
+  // what the two of them brought (b.rc, so the furniture above never moves): every room comes out different
+  const r = b.rc, pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
+  const z0 = (t0: number, t1: number) => Math.min(Z(t0), Z(t1)), z1 = (t0: number, t1: number) => Math.max(Z(t0), Z(t1));
+  if (r() < 0.85) b.rectH("fabric", pick(["#7d8fa6", "#b4675c", "#d6c49d", "#5f7f6b", "#8b7aa6", "#c9a24a", "#3f4a5c"]), c - 0.55, z0(1.25, len - 0.45), c + 0.55, z1(1.25, len - 0.45), 0.014);
+  // posters on the wall between the door and the loft
+  const posters = [6, 11, 4, 0, 12, 2];
+  for (const t of [1.3, 1.98]) if (r() < 0.8) b.art(pick(posters), Z(t), 1.15 + r() * 0.2, R - 0.08, 0.5 + r() * 0.12, 0.66 + r() * 0.14, 2);
+  // string lights along the loft rail
+  if (r() < 0.5) {
+    const col = pick(["#ffe7a8", "#ffd6e8", "#d8f0ff"]);
+    for (let t = len - 2.15; t < len - 0.25; t += 0.19) b.m("light", col).box(R + 1.03, 1.93 + Math.sin(t * 9) * 0.02, Z(t), 0.025, 0.025, 0.025);
+    b.lights.push({ x: R + 1.1, z: Z(len - 1.2), y: 1.9, r: 1.4, k: 0.08 });
+  }
+  // a lamp and books on the dresser, a bin, a laundry bag at the foot of the bed
+  b.cyl("metal", "#2d3136", L - 0.35, 1.1, Z(0.42), 0.06, 0.02, 0.06, 8, false);
+  b.cyl("metal", "#2d3136", L - 0.35, 1.12, Z(0.42), 0.012, 0.26, 0.012, 6, false);
+  b.cyl("light", pick(["#ffe2a8", "#f6efe2", "#9fd3c7"]), L - 0.35, 1.36, Z(0.42), 0.13, 0.15, 0.07, 10, false);
+  b.lights.push({ x: L - 0.4, z: Z(0.5), y: 1.45, r: 1.5, k: 0.12 });
+  b.clutter(L - 0.35, 1.1, Z(0.85), 0.5, 0.4);
+  b.cyl("metal", pick(["#2d3136", "#3b6aa0", "#e4e2dc"]), R + 0.22, 0, Z(2.12), 0.13, 0.32, 0.15, 10, false);
+  if (r() < 0.6) b.cyl("fabric", pick(["#cfc6b4", "#4b5f7a", "#7a3b44"]), L - 0.32, 0, Z(len - 2.5), 0.2, 0.46, 0.23, 10, false);
+  // flush ceiling light
+  b.cyl("light", "#fff6e6", c, b.H - 0.07, Z(len / 2), 0.24, 0.07, 0.2, 16, false);
 }
 
 export function house(b: Builder, name: string, brick: boolean) {
@@ -456,7 +540,8 @@ export function house(b: Builder, name: string, brick: boolean) {
   const L = two ? zc0 - RL : zc0; // lounge depth
   const n0 = Math.max(1, Math.floor(b.W / 3.7)), w0 = b.W / n0, mid0 = Math.max(0, Math.min(n0 - 1, Math.floor(-x0 / w0)));
   b.base = 0.5;
-  b.shell("stripe", "#b9b2a8", "plaster", "#f1ead9", "ceiling", "#ffffff");
+  b.wallK = "block"; // residence halls: painted concrete block, corridor and rooms
+  b.shell("stripe", "#b9b2a8", "block", "#f1ead9", "ceiling", "#ffffff");
   b.doors(0, 0, 0);
   b.sign(name, "", "#ffffff", "#0a304e", x0 + (mid0 + 0.5) * w0, 2.72, L - 0.14, Math.min(5, w0 + 1), 1);
   if (brick) b.wallV("brick", "#9a5a44", x0, x1, 0, H, 0.02, 0), b.doors(0, 0.02, 0);
@@ -486,12 +571,14 @@ export function house(b: Builder, name: string, brick: boolean) {
     if (s < 0 && mid + 1 < n) b.partZ(x0 + (mid + 1) * w, zDoor - RL, zDoor, [], "#f1ead9");
     if (s < 0 && mid > 0) b.partZ(x0 + mid * w, zDoor - RL, zDoor, [], "#f1ead9");
     b.partX(zDoor, x0, x1, gaps, "#f1ead9");
+    b.dressWall(x0, x1, zDoor - s * 0.1, s > 0 ? 1 : 0, gaps);
   };
   row(zc0 + CW, 1, true);
   if (two) {
     row(zc0, -1, false);
     b.partX(L, x0, x1, [[x0 + (mid + 0.5) * w, w - 0.6]], "#f1ead9");
   } else b.partX(zc0, x0, x1, [[Math.max(x0 + 2, Math.min(x1 - 2, 0)), 2.6]], "#f1ead9");
+  b.wearPath(x0, zc0 + 0.15, x1, zc0 + CW - 0.15);
   b.corridorEnd(zc0 + CW / 2, x0, 2, CW);
   b.corridorEnd(zc0 + CW / 2, x1, 3, CW);
   if (L <= 6) x1 > -x0 ? b.corridorEnd(L / 2, x1, 3, 2.6) : b.corridorEnd(L / 2, x0, 2, 2.6);
@@ -524,4 +611,16 @@ export function house(b: Builder, name: string, brick: boolean) {
     b.easy(lx + side * 2.6 * -1, L - 1, 1, "#4a6f8f");
   }
   b.plant(lx + side * 2.2 > x1 - 0.8 ? x1 - 0.8 : lx + side * 2.2 < x0 + 0.8 ? x0 + 0.8 : lx + side * 2.2, L - 0.7, 0.9);
+  // a floor lamp by the sofa, the RA's board and the house paintings on the back wall
+  const fx = lx - side * 1.95, fz = lz + 1.0;
+  b.cyl("metal", "#2d3136", fx, 0, fz, 0.16, 0.03, 0.16, 10, false);
+  b.cyl("metal", "#2d3136", fx, 0.03, fz, 0.015, 1.42, 0.015, 6, false);
+  b.cyl("light", "#fbe9c6", fx, 1.42, fz, 0.2, 0.26, 0.14, 12, false);
+  b.lights.push({ x: fx, z: fz, y: 1.5, r: 2.4, k: 0.16 });
+  const gc = two ? x0 + (mid + 0.5) * w : Math.max(x0 + 2, Math.min(x1 - 2, 0)), gh = two ? (w - 0.6) / 2 : 1.3;
+  if (Math.abs(ox - gc) > gh + 1.3 && ox > x0 + 1.2 && ox < x1 - 1.2) {
+    b.panel(14, ox, 1.05, L - 0.1, 1.8, 1.1, 1, "#6b4a2c");
+    b.sign("Floor news", "", "#ffffff", "#0a304e", ox, 2.25, L - 0.13, 1.2, 1);
+  }
+  for (const px of [lx - side * 3.6, gc + side * (gh + 1.3)]) if (px > x0 + 0.8 && px < x1 - 0.8 && Math.abs(px - lx) > 1.4 && Math.abs(px - gc) > gh + 0.6 && Math.abs(px - ox) > 1.5) b.panel(4 + Math.floor(b.rc() * 8), px, 1.3, L - 0.1, 0.9, 1.1, 1, "#3a2f26");
 }

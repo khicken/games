@@ -32,7 +32,10 @@ export const HAND = {
   r13212834: { doors: [{ x: 196, z: 358, dir: [-0.6, -0.8], main: true, kind: "glass2", acc: true }, { x: 191, z: 378, dir: [-0.9, 0.4], kind: "glass1" }] },
   // Susi ISEB (opens 2026-27): no. 2049, two pairs of doors up four steps (news5cleveland photo), and the MLK side (guess)
   w1563671790: { doors: [{ x: -60.6, z: 39.2, dir: [0.78, -0.63], main: true, free: true, kind: "model", w: 3.8 }, { x: -96, z: 80, dir: [-0.8, 0.6], kind: "glass2" }] },
-  w1389656150: { skip: true }, // the pool hall is inside Veale: in through Veale
+  // Veale Natatorium: the pool wing (outline from build-campus OUTLINE_FIX); its door is mid north-west wall. Real
+  // patrons go in at Veale's main entrance and down the All-American Hallway to the natatorium doors
+  // (athletics.case.edu facilities-admission-policies, facilities-allamerhall); which outer wall: guess (faces Glennan)
+  w1389656150: { doors: [{ x: 78.3, z: 294.6, dir: [-0.653, -0.758], main: true, kind: "glass2", w: 2.4, acc: true }] },
   // Art museum: 1916 bronze doors up the Wade Lagoon stairs, and the everyday north lobby
   // (north lobby is main: East Boulevard, where everybody goes in)
   w109114109: { doors: [{ x: -298, z: -612.4, dir: [0, -1], main: true, free: true, kind: "glass4", w: 4.4, acc: true }], drop: [[-287.6, -489.2]] },
@@ -81,10 +84,22 @@ export const HAND = {
   w409566391: { skip: true }, // a garden gate
   w1415891991: { skip: true }, // shed
   w1364855444: { skip: true }, // garage
+  w1045544470: { skip: true }, // kiosk on the slope: its guessed door stood four steps across the walk along its wall
   // unnamed house deep in the Murray Hill Rd / Paul Ave block, no walk mapped to it: the guessed door chose its side by a
   // few cm of slope, flipped to the back when the ground was refitted to the lidar, and stood on the way to the next house's
   // door. Kept on the side toward Murray Hill Rd (not checked on a photo).
   w999727072: { doors: [{ x: 781.3, z: -288, dir: [0.55, -0.84], main: true, kind: "wood1", w: 1.1 }] },
+  // South of campus (placement-test section 4, Dec 2026): the game's guessed doors stood on the wrong walls, their frames
+  // and pulls out on the sidewalk. Street View panos from Mayfield Rd, Paul Ave and Hessler Rd, county 2025 aerial.
+  // Mayfield Station Apartments: the lobby (glass door and sidelight) under the overhang, 1.5 m from the east end
+  w737611228: { doors: [{ x: 692.4, z: -522.1, dir: [0, 1], main: true, kind: "glass1", w: 1.2, acc: true }] },
+  // Paul Ave: the two-storey brick flats' red door, mid front, at grade
+  w984702801: { doors: [{ x: 783.7, z: -330.3, dir: [0.52, -0.86], main: true, kind: "wood1", w: 1 }] },
+  // Paul Ave: the dark brick two-family, its pair of doors mid front behind the porch's openwork brick wall
+  w984702798: { doors: [{ x: 749.7, z: -352.2, dir: [0.58, -0.82], main: true, kind: "wood2", w: 1.8 }] },
+  // Hessler Rd: the Tudor row's doors open onto its porches facing Hessler Road (the middle one here); the end on
+  // Hessler Court is a blank brick wall with an oriel
+  w981460175: { doors: [{ x: 220.6, z: -700.6, dir: [0.69, 0.72], main: true, kind: "wood1", w: 1 }] },
 };
 
 // CWRU campus map (map.case.edu), layer "Accessible Building Entrances", read 2026-12-10.

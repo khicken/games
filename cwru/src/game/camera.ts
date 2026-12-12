@@ -15,6 +15,8 @@ export interface CameraRigX extends CameraRig {
   swing(yaw: number): void;
   /** Look-at height above the feet (default 1.45; lower it while crawling). */
   setFocusHeight(h: number): void;
+  /** Driving: stay at least this far back (0 = off) and swing behind the car sooner. */
+  setMinDistance(d: number): void;
 }
 
 const MIN_D = 2.5;
@@ -33,7 +35,7 @@ const _shake = new THREE.Vector3();
 export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): CameraRigX {
   let yaw = 0;
   let pitch = 0.32;
-  let dist = 5.5, distGoal = 5.5;
+  let dist = 5.5, distGoal = 5.5, minDist = 0;
   let colDist = 5.5; // distance after collision
   let sinceLook = 99;
   let trauma = 0;
@@ -74,6 +76,9 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): 
     setFocusHeight(h) {
       focusHGoal = h;
     },
+    setMinDistance(d) {
+      minDist = d;
+    },
     shake(amount) {
       trauma = Math.min(1, trauma + Math.max(0, amount));
     },
@@ -105,14 +110,15 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): 
       lastTarget.copy(target);
 
       // gentle auto-recenter behind the player while moving, never while the player runs at the camera
-      if (moving && sinceLook > RECENTER_DELAY) {
+      const delay = minDist > 0 ? 0.5 : RECENTER_DELAY;
+      if (moving && sinceLook > delay) {
         const d = angDiff(playerYaw, yaw);
         const ad = Math.abs(d);
         if (ad < 2.2) {
           // aligned motion recenters fastest; a pure strafe (|d| ~ 90 deg) only slowly; 0 beyond 126 deg
           const align = Math.max(0, Math.cos(d * 0.71));
-          const ramp = Math.min(1, (sinceLook - RECENTER_DELAY) / 0.8);
-          const rate = RECENTER_RATE * align * ramp * Math.min(1, speedEst / 1.8);
+          const ramp = Math.min(1, (sinceLook - delay) / 0.8);
+          const rate = RECENTER_RATE * (minDist > 0 ? 2.4 : 1) * align * ramp * Math.min(1, speedEst / 1.8);
           const stepA = Math.sign(d) * Math.min(ad, rate * dt * Math.min(1, ad * 2));
           yaw += stepA;
           // ease pitch back toward a comfortable angle
@@ -135,7 +141,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): 
       }
 
       // distance: zoom eases; collision pulls in fast and lets out slowly
-      dist += (distGoal - dist) * (1 - Math.exp(-dt * 10));
+      dist += (Math.max(distGoal, minDist) - dist) * (1 - Math.exp(-dt * 10));
       const cp = Math.cos(pitch);
       _dir.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp); // focus -> camera
       // low pitch looking up: shorten so the camera does not dig into the ground

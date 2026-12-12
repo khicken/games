@@ -1,6 +1,8 @@
 // Rows for the streets round the campus: Little Italy and Murray Hill, Cedar and Carnegie, Stokes and Euclid, Wade Park.
 // What the fields mean: the types at the top of building-from-spec.ts.
 import type { Spec } from "./building-from-spec";
+import type { Building } from "./contracts";
+import { obb, signedArea } from "./buildings-shape";
 
 const SV = "Google Street View, May 2026";
 const SVold = "Google Street View, 2019 to 2024";
@@ -40,7 +42,7 @@ export const TOWN_SPECS: Record<string, Spec> = {
   w984701488: old("Murray Hill Galleries: the 1909 Murray Hill School, red brick, tall arched ground-floor windows, galleries inside", { year: 1909, col: "#c58370", floors: 3, gh: 4.2, ground: { as: "arch", every: 3.6, w: 1.8, h: 2.8 }, win: { as: "triple", every: 3.6, w: 2.4, h: 2 } }),
   w984700816: old("Murray Hill Condominiums: an old brick school turned flats, tall many-paned windows", { col: "#b47a66", floors: 4, win: { as: "steel", every: 3.4, w: 2.2, h: 2.2 }, sure: "photo" }),
   w984702806: newApts("Random Road Lofts: red brick lofts with a grey-green bay tower over the entrance", { year: 2006, col: "#c9826e", upper: undefined, floors: 4, win: { as: "sash", every: 3, w: 1.3, h: 1.9 }, bays: { on: "door", n: 1, w: 3.4, d: 0.8, from: 1, mat: "seam", col: "#8a9a92", win: "pair" } }),
-  w837952912: newApts("La Collina apartments over Mayfield Road, red brick below, white and grey panels above", { year: 2016, floors: 5, upper: { from: 2, wall: "plain", col: "#dcdfe1" }, strips: [{ every: 7.6, w: 3.6, col: "#8f9599", from: 2 }], balconies: { on: "front", every: 7.6, w: 2.6, d: 0.9, col: "#3a3f44", rail: "#3a3f44", from: 2 } }),
+  w837952912: newApts("La Collina apartments over Mayfield Road, red brick below, white and grey panels above, shop windows on Mayfield (Street View May 2026)", { year: 2016, floors: 5, ground: null, shop: { on: "N", frame: "#2a2d30" }, upper: { from: 2, wall: "plain", col: "#dcdfe1" }, strips: [{ every: 7.6, w: 3.6, col: "#8f9599", from: 2 }], balconies: { on: "front", every: 7.6, w: 2.6, d: 0.9, col: "#3a3f44", rail: "#3a3f44", from: 2 } }),
   w904908486: old("The Piscopo: dark red brick, stacked red porches, shops below", { col: "#9e6656", floors: 3, ground: null, shop: { on: "front", frame: "#3a2e28", awning: "#7a1f24" }, balconies: { on: "front", every: 6.5, w: 3.4, d: 1, col: "#a8352e", rail: "#a8352e", from: 1 } }),
   w984697957: old("Michaelangelo's restaurant, 2198 Murray Hill: dark brick, awnings, sign", { col: "#9e6a5c", floors: 2, sure: "guess", ground: null, shop: { on: "front", frame: "#2a2420", awning: "#2f4a34" }, sign: { text: "Michaelangelo's", as: "board", y: 3.4, w: 3, h: 0.5, bg: "#2f4a34", col: "#f1e6c8", serif: true } }),
   w984699714: { is: "Former Wolf Pack Chorus (closed February 2025): low beige stucco with black-framed windows", kind: "shop", src: SV, sure: "photo", wall: "plain", col: "#d6ccb6", floors: 1, gh: 4, win: { as: "big", every: 4, w: 2, h: 1.8, o: { frame: "#1f2124", cols: 2 } }, cope: "#c4b9a3" },
@@ -72,7 +74,7 @@ export const TOWN_SPECS: Record<string, Spec> = {
   },
 
   // ---- Euclid, Chester, Stokes, Carnegie
-  w460216987: newApts("One University Circle: 2019 apartment tower, light grey and white metal over a red brick garage base", { year: 2019, upper: { from: 5, wall: "seam", col: "#c9ced2" }, win: { as: "slider", every: 3.4, w: 1.4, h: 2, sill: 0.4, o: { frame: "#3a3f44", cols: 1 } }, strips: [{ every: 3.4, w: 0.9, col: "#eceeef", shift: 1.6, chance: 0.5, from: 5 }], ground: { as: "big", every: 5 }, sign: { text: "ONE UNIVERSITY CIRCLE", as: "letters", y: 4.6, h: 0.5, col: "#f1efe9" } }),
+  w460216987: newApts("One University Circle: 2019 apartment tower, light grey and white metal over a red brick garage base", { year: 2019, upper: { from: 5, wall: "seam", col: "#c9ced2" }, win: { as: "slider", every: 3.4, w: 1.4, h: 2, sill: 0.4, o: { frame: "#3a3f44", cols: 1, sill: undefined } }, strips: [{ every: 3.4, w: 0.9, col: "#eceeef", shift: 1.6, chance: 0.5, from: 5 }], ground: { as: "big", every: 5 }, sign: { text: "ONE UNIVERSITY CIRCLE", as: "letters", y: 4.6, h: 0.5, col: "#f1efe9" } }),
   w460216988: { is: "PNC Bank branch: one storey of red brick with green glass", kind: "shop", src: SV, sure: "photo", wall: "modbrick", col: "#c9826e", floors: 1, gh: 4.4, win: { as: "big", every: 3.6, w: 2.4, h: 2.2, o: { frame: "#2f343a", tint: "#9ec2b0" } }, cope: "#d6cbb6", sign: { text: "PNC", as: "letters", y: 3.6, h: 0.7, col: "#e87722" } },
   w500465277: old("Fenway Manor: 1920s twelve-storey red brick tower on a stone base, now a hotel", { col: "#c27460", base: { h: 4, col: "#d7c9ad" }, ground: { as: "big", every: 4 }, belts: { at: [1, 10], col: "#d7c9ad" } }),
   w636148875: old("Tudor Arms: 1933 Tudor-Gothic club tower in brown brick and stone, now a hotel", { year: 1933, col: "#9c6a58", base: { h: 4.2, col: "#cfc1a2" }, win: { as: "triple", every: 4, w: 2.2, h: 1.7, o: { frame: "#efe9dc", cols: 3, rows: 2, sill: "#cfc1a2", lintel: "#cfc1a2" } }, ground: { as: "lancet", every: 4, w: 1.6, h: 2.6 }, cornice: { col: "#cfc1a2", h: 1.2, out: 0.2 }, sign: { text: "TUDOR ARMS", as: "letters", y: 4.6, h: 0.5, col: "#efe9dc", serif: true } }),
@@ -86,7 +88,7 @@ export const TOWN_SPECS: Record<string, Spec> = {
   w649600375: clinic("Former IBM building on Cedar: grey panels with a blue window band", { col: "#c3c6c8", win: { as: "ribbon", h: 1.4 }, ground: "ribbon" }),
   w945069966: { is: "Cedar Avenue Service Center: huge pale yellow metal shed", kind: "industrial", src: SV, sure: "photo", wall: "seam", col: "#e6d9a4", win: null, cope: "#c9bd8a" },
   w1359186935: newApts("Skyline on Stokes: 2023 apartments, grey and tan panels with brown brick bands", { year: 2023, wall: "plain", col: "#b5b0a5", upper: { from: 1, wall: "plain", col: "#c9c4b8" }, strips: [{ every: 7.6, w: 3.4, col: "#9c6c5c", from: 1 }] }),
-  w1240504165: newApts("Medley: white and grey apartment block over a grocery store", { year: 2022, upper: { from: 1, wall: "plain", col: "#e6e8e8" }, col: "#9aa0a4", wall: "plain", strips: [{ every: 7.6, w: 3.6, col: "#b9bec2", from: 1 }] }),
+  w1240504165: newApts("Medley (2022, 10300 Cedar Avenue at East 105th): six storeys of cream brick striped with dark grey panels over a dark grey brick ground floor of shop windows; Fairfax Market on East 105th. Street View May 2026", { year: 2022, wall: "modbrick", col: "#6a6c6e", gh: 5.2, upper: { from: 1, wall: "buff", col: "#cfc8b9" }, strips: [{ every: 5.4, w: 1.8, col: "#55595d", from: 1 }], win: { as: "slider", every: 2.7, w: 1, h: 2, sill: 0.5, o: { frame: "#2a2d30", cols: 1 } }, ground: null, shop: { on: ["E", "N"], frame: "#1f2124", band: "#55595d" }, cope: "#55595d", sign: [{ text: "Fairfax Market", as: "board", on: "E", y: 4.3, w: 5, h: 0.8, bg: "#1f2124", col: "#f2efe6" }, { text: "Medley", as: "letters", on: "N", y: 4.4, h: 0.6, col: "#f2efe6" }] }),
   w1240507982: newApts("Aura at Innovation Square: grey and white panels with red brick wings", { year: 2022, upper: { from: 1, wall: "plain", col: "#cdd1d4" }, strips: [{ every: 11.4, w: 5, col: "#b5705e", mat: "modbrick", from: 1 }] }),
   w1197734092: newApts("The Ascent: red brick and white panels, balconies, green shop awnings", { year: 2021, upper: { from: 1, wall: "modbrick", col: "#d99a82" }, balconies: { on: "front", every: 7.6, w: 2.6, d: 1, col: "#e6e8e8", rail: "#3a3f44", from: 1 }, shop: { on: "front", frame: "#3a3f44", awning: "#2f5a3a" }, ground: null }),
   w1197734091: newApts("The Ascent: red brick and white panels, balconies", { year: 2021, upper: { from: 1, wall: "modbrick", col: "#d99a82" }, balconies: { on: "front", every: 7.6, w: 2.6, d: 1, col: "#e6e8e8", rail: "#3a3f44", from: 1 } }),
@@ -104,8 +106,8 @@ export const TOWN_SPECS: Record<string, Spec> = {
   // ---- the rest, mostly from a single look: plain but the right kind
   w242837834: clinic("Louis Stokes VA Medical Center, main building: pale precast panels and glass", { src: "Google Earth 3D", sure: "guess", col: "#d9d4c8", print: "modern" }),
   w426378870: clinic("VA Medical Center, Cares Tower: pale panels and glass", { src: "Google Earth 3D", sure: "guess", col: "#d9d4c8", print: "modern" }),
-  w426378869: clinic("VA Medical Center, administration building", { src: "Google Earth 3D", sure: "guess", col: "#cfc7b6", wall: "buff" }),
-  w218396280: { is: "Ronald McDonald House: red brick with steep grey gables, like a big house", kind: "brickhouse", src: "Google Earth 3D", sure: "guess", wall: "brick", col: "#c98a76", floors: 3, roof: { as: "gable", col: "#6f6b66", rise: 4 }, porch: { as: "porch", w: 6, d: 2.4, col: "#f1efe9" } },
+  w426378869: clinic("VA Medical Center, administration building", { src: "Google Earth 3D", sure: "guess", col: "#cfc7b6", wall: "buff", print: "buff" }),
+  w218396280: { is: "Ronald McDonald House: red brick with steep grey gables, like a big house", kind: "brickhouse", src: "Google Earth 3D", sure: "guess", wall: "brick", print: "brick", col: "#c98a76", floors: 3, roof: { as: "gable", col: "#6f6b66", rise: 4 }, porch: { as: "porch", w: 6, d: 2.4, col: "#f1efe9" } },
   w241983669: { is: "The College Club of Cleveland: brick mansion with a slate roof", kind: "brickhouse", src: "OpenStreetMap", sure: "guess", wall: "brick", col: "#b98472", floors: 2, roof: { as: "hip", col: "#6f6b66", rise: 3.4 }, dormers: { n: 2, w: 1.5, col: "#efeae0" }, chimneys: 2 },
   w981092612: clinic("Center for Dialysis Care: low brick and glass clinic", { src: "OpenStreetMap", sure: "guess", wall: "modbrick", col: "#c9906e", floors: 2 }),
   w979365281: clinic("Mt. Sinai Health Foundation offices", { src: "OpenStreetMap", sure: "guess", wall: "modbrick", col: "#c9906e" }),
@@ -118,3 +120,47 @@ export const TOWN_SPECS: Record<string, Spec> = {
   w531468193: { is: "Speed Wash laundromat", kind: "shop", src: "OpenStreetMap", sure: "guess", floors: 1, ground: null, shop: { on: "front", frame: "#2f343a" }, sign: { text: "Speed Wash", as: "board", y: 3.4, w: 2.2, h: 0.45, bg: "#2c4a8a" } },
   w533593933: { is: "Davidian Brothers: low brick commercial building", kind: "shop", src: "OpenStreetMap", sure: "guess", floors: 1, ground: null, shop: { on: "front", frame: "#2f343a" } },
 };
+
+// ------------------------------------------------------------------------------------------------ the houses
+// Every unnamed house on the map (none of them is on campus). The map knows a footprint and a height; Street View of
+// Coltman, East 120th, Wade Park Avenue, East 103rd, Murray Hill and Fairview (May 2026) shows what they are: two and
+// a half storey frame houses with the gable to the street, most with a front porch across the whole front (two
+// storeys on the two-family "Cleveland doubles"), a few foursquares with a hipped roof, painted white, cream, grey,
+// pale blue, yellow, green or dark shingle, and some brick; on the Heights bigger brick, stucco and frame houses with
+// a portico or a hood over the door. Which house is which is invented from its size and a hash of its id.
+const PAINT = ["#f4f2ec", "#ece6d2", "#d6d8d6", "#bcc6cc", "#c8d2bf", "#eadba6", "#dbc9a9", "#a3aaa8", "#8d7362", "#a9bccd", "#8e9c86", "#f4f2ec", "#e2ddd2"];
+const BRICK = ["#d8917a", "#d49c88", "#c98f7a", "#b98a76", "#e0b8a0"];
+const STUCCO = ["#efe6d0", "#e6dccb", "#f2efe6"];
+const PORCH = ["#f3f1ea", "#f3f1ea", "#f3f1ea", "#f3f1ea", "#e6e0d0", "#e6e0d0", "#7a6a5c", "#4f5a52"];
+const HOUSE: Pick<Spec, "kind" | "src" | "sure"> = { kind: "house", src: "Google Street View, May 2026, of the streets around", sure: "guess" };
+
+export function houseRow(b: Building): Spec | undefined {
+  if (b.name || b.style || b.minHeight || b.poly.length < 4 || (b.kind !== "house" && b.kind !== "brick")) return;
+  const A = Math.abs(signedArea(b.poly)), H = b.height || 8;
+  // under 5.5 m: a garage or shed behind the house
+  if (A < 45 || A > 330 || H > 12.5 || H < 5.5 || (b.kind === "brick" && (!b.roof || b.roof === "flat"))) return;
+  let h = 7;
+  for (let i = 0; i < b.id.length; i++) h = (Math.imul(h, 31) + b.id.charCodeAt(i)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  h = (h ^ (h >>> 16)) >>> 0; // neighbours have ids one apart: mix them well
+  const r = (h >>> 3) % 100, pick = <T>(a: T[], s = 0) => a[((h >>> (9 + s)) >>> 0) % a.length];
+  let cx = 0, cz = 0;
+  for (const p of b.poly) (cx += p[0] / b.poly.length), (cz += p[1] / b.poly.length);
+  const W = obb(b.poly).W, porchCol = pick(PORCH, 5), d = Math.min(2.6, Math.max(1.8, W * 0.3));
+  // the map's height is the top of the roof; the walls stop a roof's height lower
+  const wall = (rise: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, H - rise * 0.6));
+  if ((cx > 770 && cz > 100) || A > 220) {
+    // Cleveland Heights and the big houses: brick, stucco or frame, fewer porches
+    const mat = r % 3, hip = r % 2 === 1, rise = W * (hip ? 0.33 : 0.45);
+    const porch: Spec["porch"] = r < 30 ? { as: "portico", col: "#f3f1ea" } : r < 65 ? { as: "hood", col: "#f3f1ea" } : { as: "porch", fill: true, d, col: porchCol };
+    return { ...HOUSE, is: "a big house", print: mat === 0 ? "brick" : "house", col: mat === 0 ? pick(BRICK) : mat === 1 ? pick(STUCCO) : pick(PAINT), floors: 2, h: wall(rise, 6.2, 8), roof: { as: hip ? "hip" : "gable", rise }, porch };
+  }
+  const brick = b.kind === "brick" && r % 2 === 0, small = A < 70, hip = !small && r >= 40 && r < 70, double = !small && r < 40;
+  const rise = W * (hip ? 0.32 : small ? 0.5 : 0.55);
+  const porch: Spec["porch"] = r >= 90 ? { as: "hood", col: "#f3f1ea" } : { as: "porch", fill: true, d, col: porchCol, floors: double ? 2 : 1, h: double ? 2.7 : 2.9 };
+  return {
+    ...HOUSE, is: small ? "a cottage" : double ? "a two-family house with a two-storey porch" : hip ? "a foursquare" : "a frame house",
+    print: brick ? "brick" : "house", col: brick ? pick(BRICK) : pick(PAINT), floors: small ? 1 : 2, h: small ? wall(rise, 3.6, 4.4) : wall(rise, double ? 6.7 : 6.2, 7.4), roof: { as: hip ? "hip" : "gable", rise }, porch,
+  };
+}

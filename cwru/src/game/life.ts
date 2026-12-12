@@ -26,6 +26,8 @@ export interface LifeExt extends Life {
   /** Everybody outside, for the look-at card. */
   people(): readonly Npc[];
   setSelfId(id: string): void;
+  /** Spray (the snowball splash points) at a water surface: someone went in. */
+  splash(x: number, y: number, z: number, n: number): void;
   resetProgress(): void;
   // XP (and a stat count) from activities outside life (Spartan Dash, tag). Returns the level/toast events.
   award(xp: number, stat?: string): GameEvent[];
@@ -1130,6 +1132,7 @@ export function* createLife(scene: THREE.Scene, world: World, player: Player, mk
     setSelfId(id) {
       selfId = id;
     },
+    splash: (x, y, z, n) => fr.splash(x, y, z, n),
     setActHook(fn) {
       actHook = fn;
     },

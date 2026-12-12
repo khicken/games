@@ -1,0 +1,245 @@
+// Checks every window without a browser: builds the campus and every room in node and compares the glass.
+// usage: node scripts/window-audit.mjs [--only=Name] [--list] [--all]   (DBG=1 prints each pair it fails)
+// Outside (glass-openings.ts reads the glass off the built geometry):
+//   doubled   two panes of glass on top of each other (within 3 cm, overlapping)
+//   zfight    a window or clear glass laid flat on a printed wall (within 6 mm): both have the polygon offset, so they
+//             flicker. Glass with a plain trim in its plane only counts (trims=): the offset puts the trim in front.
+// Inside (every room, built as interiors.ts builds it):
+//   wall      a window outside with plain wall inside where the room's wall is the facade (not a door)
+//   window    a window or glass wall inside where the facade outside is wall
+//   covered   a pane inside with a picture, board or another pane over it
+// Prints how many rooms stand on the facade, how many windows they share with the outside, and the FAILs.
+import { spawnSync } from "node:child_process";
+import { registerHooks } from "node:module";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+if (!process.execArgv.includes("--experimental-transform-types")) {
+  const r = spawnSync(process.execPath, ["--experimental-transform-types", "--no-warnings", fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: "inherit" });
+  process.exit(r.status ?? 1);
+}
+const MAX_MESHES = 90; // own meshes: one per material, plus the few with their own texture
+const MAX_TRIS = 1_500_000;
+
+// ---- what the game modules expect of a browser ----
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec.startsWith(".") && ctx.parentURL && !/\.\w+$/.test(spec)) {
+      const u = new URL(spec + ".ts", ctx.parentURL);
+      if (existsSync(u)) return next(u.href, ctx);
+      const i = new URL(spec + "/index.ts", ctx.parentURL);
+      if (existsSync(i)) return next(i.href, ctx);
+    }
+    return next(spec, ctx);
+  },
+});
+const ctx2d = () => new Proxy({}, {
+  get: (_, p) => p === "getImageData" || p === "createImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w ?? x) * (h ?? y) * 4), width: w ?? x, height: h ?? y })
+    : p === "measureText" ? (t) => ({ width: String(t).length * 10 })
+    : /^create.*Gradient$/.test(String(p)) ? () => ({ addColorStop() {} }) : () => undefined,
+  set: () => true,
+});
+const canvas = () => { const c = { width: 1, height: 1, style: {}, getContext: () => (c.ctx ??= Object.assign(ctx2d(), {})), addEventListener() {} }; return c; };
+globalThis.document = { createElement: canvas, createElementNS: canvas, documentElement: {} };
+globalThis.window ??= globalThis;
+globalThis.getComputedStyle = () => ({ getPropertyValue: () => "" });
+
+const G = "../src/game/";
+const { CAMPUS } = await import(G + "data/campus.ts");
+const { createTerrain } = await import(G + "world-geom.ts");
+const { Geo } = await import(G + "buildings-geo.ts");
+const { RoomBook } = await import(G + "buildings-glass.ts");
+const { pointIn } = await import(G + "buildings-shape.ts");
+const { createBuildings } = await import(G + "buildings.ts");
+const O = await import(G + "glass-openings.ts");
+const IB = await import(G + "interiors-build.ts");
+
+const terrain = createTerrain(CAMPUS, 1);
+const world = { data: CAMPUS, heightAt: (x, z) => terrain.at(x, z), surfaceAt: () => "grass", collide: () => false, addColliders() {}, zoneAt: () => null };
+const order = [null];
+const begin = RoomBook.prototype.begin;
+RoomBook.prototype.begin = function (b, w) { order.push(b); return begin.call(this, b, w); };
+let doors = [];
+const rd = RoomBook.prototype.doors;
+RoomBook.prototype.doors = function (list) { doors = list; return rd.call(this, list); };
+const solid = []; // geometry with no glass in it (the see-through entrance glass is glass)
+const build = Geo.prototype.build;
+Geo.prototype.build = function (rooms) { if (!rooms && !new Error().stack.includes("finishQuadGlass")) solid.push({ p: this.p, n: this.n, rm: this.rm }); return build.call(this, rooms); };
+console.warn = () => {};
+for (const s of createBuildings({ add() {}, remove() {} }, world, "high"));
+
+const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7)?.toLowerCase();
+const pick = (b) => !only || (b.name ?? b.id).toLowerCase().includes(only);
+const fails = [];
+const fail = (b, kind, msg) => fails.push(`${kind.padEnd(8)}${b.name ?? "(no name)"} ${b.id}: ${msg}`);
+const at = (q, a) => [q.s * q.nx - q.nz * a, q.s * q.nz + q.nx * a].map((v) => v.toFixed(1)).join(",");
+
+// ---- outside ----
+// solid vertical triangles by building, as [nx, nz, s, a0, a1, y0, y1]
+const flat = new Map();
+for (const { p, n, rm } of solid)
+  for (let v = 0; v + 2 < rm.length; v += 3) {
+    const b = order[rm[v]];
+    if (!b || !pick(b) || Math.abs(n[v * 3 + 1]) > 0.3) continue;
+    let nx = n[v * 3], nz = n[v * 3 + 2];
+    const l = Math.hypot(nx, nz);
+    nx /= l; nz /= l;
+    let a0 = Infinity, a1 = -Infinity, y0 = Infinity, y1 = -Infinity, s = 0;
+    for (let j = 0; j < 3; j++) {
+      const x = p[(v + j) * 3], y = p[(v + j) * 3 + 1], z = p[(v + j) * 3 + 2], a = -x * nz + z * nx;
+      a0 = Math.min(a0, a); a1 = Math.max(a1, a); y0 = Math.min(y0, y); y1 = Math.max(y1, y); s += (x * nx + z * nz) / 3;
+    }
+    let L = flat.get(b);
+    if (!L) flat.set(b, (L = []));
+    L.push([nx, nz, s, a0, a1, y0, y1]);
+  }
+const lap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+let panes = 0, trims = 0;
+for (const b of CAMPUS.buildings) {
+  if (!pick(b)) continue;
+  // glass below the ground, facing into the building (the back of a glazed box set in the wall) or edge on
+  // (the side of one, 26 cm deep, hidden in the jamb) is no window
+  const P = O.panesOf(b.id).filter((q) => {
+    const m = (q.a0 + q.a1) / 2, x = q.s * q.nx - q.nz * m, z = q.s * q.nz + q.nx * m;
+    return q.a1 - q.a0 >= 0.3 && q.y1 > world.heightAt(x, z) + 0.2 && !pointIn(b.poly, b.holes, x + q.nx * 0.3, z + q.nz * 0.3);
+  });
+  panes += P.length;
+  let dbl = 0, zf = 0, dAt = "", zAt = "";
+  const W = O.wallsOf(b.id);
+  for (let i = 0; i < P.length; i++) {
+    const q = P[i];
+    for (let j = i + 1; j < P.length; j++) {
+      const r = P[j];
+      if (q.nx * r.nx + q.nz * r.nz < 0.995 || Math.abs(q.s - r.s) > 0.03) continue;
+      // the same window twice, or two kinds of glass over each other (pieces of one arched head share a corner, so
+      // glass of one kind only counts when the boxes match)
+      const same = Math.abs(q.a0 - r.a0) < 0.03 && Math.abs(q.a1 - r.a1) < 0.03 && Math.abs(q.y0 - r.y0) < 0.03 && Math.abs(q.y1 - r.y1) < 0.03;
+      if (!same && (q.src === r.src || lap(q.a0, q.a1, r.a0, r.a1) * lap(q.y0, q.y1, r.y0, r.y1) < 0.04)) continue;
+      dbl++;
+      dAt ||= `${at(q, q.a0)} y ${q.y0.toFixed(1)} (${q.src}/${r.src})`;
+      if (process.env.DBG) console.log("  d", JSON.stringify(q), JSON.stringify(r));
+    }
+    for (const t of flat.get(b) ?? []) {
+      if (q.nx * t[0] + q.nz * t[1] < 0.995 || Math.abs(q.s - t[2]) > 0.006) continue;
+      if (lap(q.a0, q.a1, t[3], t[4]) < 0.04 || lap(q.y0, q.y1, t[5], t[6]) < 0.04) continue;
+      trims++;
+      break;
+    }
+    if (q.src !== O.Src.Facade)
+      for (const t of W) {
+        if (q.nx * t[0] + q.nz * t[1] < 0.995 || Math.abs(q.s - t[2]) > 0.006) continue;
+        if (lap(q.a0, q.a1, t[3], t[4]) < 0.1 || lap(q.y0, q.y1, t[5], t[6]) < 0.1) continue;
+        zf++;
+      zAt ||= `${at(q, q.a0)} y ${q.y0.toFixed(1)}`;
+      if (process.env.DBG) console.log("  z", JSON.stringify(q), JSON.stringify(t));
+      break;
+    }
+  }
+  if (dbl) fail(b, "doubled", `${dbl} pane(s) on top of another, first at ${dAt}`);
+  if (zf) fail(b, "zfight", `${zf} pane(s) flat on a printed wall, first at ${zAt}`);
+}
+
+// ---- inside: places as interiors.ts makes them ----
+const byId = new Map(CAMPUS.buildings.map((b) => [b.id, b]));
+const places = new Map();
+for (const d of doors) {
+  const b = d.bid ? byId.get(d.bid) : undefined;
+  if (!b) continue;
+  let p = places.get(b.id);
+  if (!p) places.set(b.id, (p = { b, doors: [], out: [] }));
+  p.doors.push({ d, fx: d.x - d.nx * 0.5, fz: d.z - d.nz * 0.5, yaw: Math.atan2(-d.nx, -d.nz) });
+}
+let rooms = 0, ruled = 0, shared = 0, past = 0, dark = 0;
+for (const p of places.values()) {
+  if (!pick(p.b)) continue;
+  const m = p.doors.findIndex((D) => D.d.main);
+  if (m > 0) p.doors.unshift(...p.doors.splice(m, 1));
+  const D = p.doors[0], d = D.d, b = p.b;
+  let ins = 0;
+  for (let t = 0; t <= 20; t += 0.5)
+    if (pointIn(b.poly, b.holes, D.fx - d.nx * t, D.fz - d.nz * t) && pointIn(b.poly, b.holes, D.fx - d.nx * (t + 2), D.fz - d.nz * (t + 2))) { ins = t; break; }
+  const ox = D.fx - d.nx * ins, oz = D.fz - d.nz * ins, yaw = D.yaw, c = Math.cos(yaw), sn = Math.sin(yaw);
+  p.doors.forEach((q, k) => {
+    const rx = q.fx - ox, rz = q.fz - oz;
+    p.out.push(k === 0 ? { x: 0, z: 0, nx: 0, nz: -1, kind: d.kind } : { x: rx * c - rz * sn, z: rx * sn + rz * c, nx: q.d.nx * c - q.d.nz * sn, nz: q.d.nx * sn + q.d.nz * c, kind: q.d.kind });
+  });
+  const theme = IB.themeFor(b), rect = IB.rectFor(b, ox, oz, yaw, theme);
+  const glaze = O.glazeFor(b, ox, oz, yaw, d.y);
+  let it;
+  try { it = IB.buildInterior(b, theme, rect, p.out, glaze); } catch (e) { fail(b, "build", String(e).slice(0, 120)); continue; }
+  rooms++;
+  const walls = [[0, 0, it.x0, it.x1], [1, it.d, it.x0, it.x1], [2, it.x0, 0, it.d], [3, it.x1, 0, it.d]];
+  const plane = (bit, dir, c) => bit.dir === dir && Math.abs(bit.c - c) < 0.3;
+  const door = (bit) => bit.k === "view" && bit.y < 0.1; // a door's glass: the doors' business, not the windows'
+  const doors = it.bits.filter(door);
+  for (const [dir, cc, lo, hi] of walls) {
+    const want = glaze(dir, cc, lo, hi, it.H);
+    if (!want) { past++; continue; }
+    if (!it.rule[dir]) { fail(b, "rule", `wall ${dir} is on the facade but the room did not take its glass`); continue; }
+    ruled++;
+    const has = it.glass.filter((g) => g.dir === dir);
+    const doorAt = p.out.filter((o) => Math.abs((dir < 2 ? o.z : o.x) - cc) < 0.9).map((o) => (dir < 2 ? o.x : o.z));
+    for (const g of want) {
+      if (has.some((h) => Math.abs(h.a0 - g.a0) < 0.05 && Math.abs(h.a1 - g.a1) < 0.05 && Math.abs(h.y0 - g.y0) < 0.05)) { shared++; continue; }
+      if (g.y0 < 2.4 && doorAt.some((x) => x > g.a0 - 1.5 && x < g.a1 + 1.5)) continue;
+      if (it.bits.some((o) => o.k === "art" && plane(o, dir, cc) && lap(o.a - o.w / 2, o.a + o.w / 2, g.a0, g.a1) > 0.02 && lap(o.y, o.y + o.h, g.y0, g.y1) > 0.02)) continue; // stained glass of the plan's own
+      if (g.y0 < 2.8 && doors.some((o) => plane(o, dir, cc) && o.a - o.w / 2 - 0.3 < g.a1 && g.a0 < o.a + o.w / 2 + 0.3)) continue;
+      fail(b, "wall", `wall ${dir}: window outside at a ${g.a0.toFixed(1)}..${g.a1.toFixed(1)} y ${g.y0.toFixed(1)}, plain wall inside`);
+    }
+    // every room on an outer wall gets a window when the building has windows on that side. Outer, on its own terms:
+    // somewhere along it the outside is within 8 m (the room box is not the building). The wall is cut into rooms by
+    // the full-height partitions that meet it.
+    const co = Math.cos(yaw), si = Math.sin(yaw), WP = (lx, lz) => [ox + lx * co + lz * si, oz - lx * si + lz * co];
+    const NL = dir === 0 ? [0, -1] : dir === 1 ? [0, 1] : dir === 2 ? [-1, 0] : [1, 0], NW = [NL[0] * co + NL[1] * si, -NL[0] * si + NL[1] * co];
+    let outer = false;
+    for (let t = lo + 0.5; t < hi - 0.25 && !outer; t += 1) {
+      const [px, pz] = dir < 2 ? WP(t, cc) : WP(cc, t);
+      if (!pointIn(b.poly, b.holes, px - NW[0] * 0.8, pz - NW[1] * 0.8)) continue; // past the footprint
+      for (let k = 0.5; k <= 8 && !outer; k += 0.5) outer = !pointIn(b.poly, b.holes, px + NW[0] * k, pz + NW[1] * k);
+    }
+    const lit = O.panesOf(b.id).some((q) => q.nx * NW[0] + q.nz * NW[1] > 0.9 && q.y1 - q.y0 > 0.6);
+    if (want.length || (outer && lit)) {
+      const ax = dir < 2 ? 0 : 1, cuts = [lo, hi];
+      for (const q of it.boxes) {
+        const [t0, t1, n0, n1] = ax === 0 ? [q.x0, q.x1, q.z0, q.z1] : [q.z0, q.z1, q.x0, q.x1];
+        if (t1 - t0 > 0.3 || n1 - n0 < 1 || q.y0 > 0.1 || q.y1 < Math.min(2.3, it.H - 0.3)) continue;
+        if ((dir % 2 === 0 ? n0 - cc : cc - n1) > 0.35 || (dir % 2 === 0 ? n0 - cc : cc - n1) < -0.35) continue;
+        cuts.push((t0 + t1) / 2);
+      }
+      cuts.sort((p, q) => p - q);
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const u0 = cuts[i], u1 = cuts[i + 1];
+        if (u1 - u0 < 3) continue; // a corridor, its end, a closet, a stair alcove: a room is wider
+        if (has.some((h) => Math.min(h.a1, u1) - Math.max(h.a0, u0) > 0.3)) continue;
+        if (it.bits.some((o) => plane(o, dir, cc) && (o.k === "window" || o.k === "view" || o.k === "glass" || o.k === "art") && Math.min(o.a + o.w / 2, u1) - Math.max(o.a - o.w / 2, u0) > 0.3 && o.h > 0.4)) continue; // its own window, glass door or stained glass
+        if (p.out.some((o) => Math.abs((dir < 2 ? o.z : o.x) - cc) < 0.9 && (dir < 2 ? o.x : o.z) > u0 - 0.5 && (dir < 2 ? o.x : o.z) < u1 + 0.5)) continue; // the way in
+        dark++;
+        fail(b, "dark", `wall ${dir}: the room at a ${u0.toFixed(1)}..${u1.toFixed(1)} has no window, the building has some on this side`);
+      }
+    }
+    for (const bit of it.bits) {
+      if (!plane(bit, dir, cc) || door(bit) || (bit.k !== "window" && bit.k !== "view" && bit.k !== "glass")) continue;
+      if (has.some((h) => h.a0 < bit.a + bit.w / 2 - 0.02 && bit.a - bit.w / 2 < h.a1 - 0.02 && h.y0 < bit.y + bit.h - 0.02 && bit.y < h.y1 - 0.02)) continue;
+      if (bit.y < 2.6 && doorAt.some((x) => Math.abs(x - bit.a) < bit.w / 2 + 0.2)) continue; // a glass door
+      fail(b, "window", `wall ${dir}: ${bit.k} inside at a ${bit.a.toFixed(1)} y ${bit.y.toFixed(1)}, wall outside`);
+    }
+  }
+  // nothing hung over a pane
+  const glassy = it.bits.filter((x) => (x.k === "window" || x.k === "view") && !door(x));
+  for (const g of glassy)
+    for (const o of it.bits) {
+      if (o === g || door(o) || o.dir !== g.dir || Math.abs(o.c - g.c) > 0.08 || (o.k === "view" && g.k === "view") || (o.k === "window" && g.k === "window")) continue;
+      if (lap(g.a - g.w / 2, g.a + g.w / 2, o.a - o.w / 2, o.a + o.w / 2) * lap(g.y, g.y + g.h, o.y, o.y + o.h) < 0.05) continue;
+      fail(b, "covered", `${o.k} over a ${g.k} at a ${g.a.toFixed(1)} y ${g.y.toFixed(1)} (wall ${g.dir})`);
+      break;
+    }
+  if (process.argv.includes("--list")) console.log(`  ${b.name ?? b.id}: ${it.theme} ${rect.x0.toFixed(0)}..${rect.x1.toFixed(0)} x ${rect.d.toFixed(0)}, walls ruled ${it.rule.map(Number).join("")}, ${it.glass.length} windows`);
+  it.dispose();
+}
+console.log(`${panes} panes outside (trims=${trims}); ${rooms} rooms, ${ruled} walls on the facade (${past} past the footprint), ${shared} windows shared with the outside.`);
+const kinds = {};
+for (const f of fails) kinds[f.slice(0, 8).trim()] = (kinds[f.slice(0, 8).trim()] ?? 0) + 1;
+const shown = {};
+for (const f of fails) { const k = f.slice(0, 8).trim(); if ((shown[k] = (shown[k] ?? 0) + 1) <= (process.argv.includes("--all") ? 1e9 : 8)) console.log("FAIL", f); }
+console.log(fails.length ? `${fails.length} FAIL ${JSON.stringify(kinds)}` : "PASS");
+process.exit(fails.length ? 1 : 0);

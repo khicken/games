@@ -138,7 +138,7 @@ export interface CampusData {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   // Terrain: row-major grid of ground heights (meters), spacing `step`, starting at (bounds.minX, bounds.minZ).
   // University Circle is mostly flat but rises toward Cedar Hill / SRV in the southeast.
-  terrain: { step: number; cols: number; rows: number; h: number[] };
+  terrain: { step: number; cols: number; rows: number; h: ArrayLike<number> };
   buildings: Building[];
   paths: Path[];
   areas: Area[];
@@ -179,6 +179,9 @@ export interface World {
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number, soft?: boolean): number;
   // Greenery round a body: 0 none .. 1 low boughs and twigs, 2 a hedge. Slows walkers and riders. Optional for mocks.
   brushAt?(x: number, y: number, z: number): number;
+  // Swimmable / wadeable water under (x, z) for feet at y: fills out.level (surface) and out.bed (the bottom under it).
+  // False on dry land, frozen water, or water far below y (a bridge). Optional for mocks (player-swim.ts).
+  swimAt?(x: number, z: number, y: number, out: { level: number; bed: number }): boolean;
   zoneAt(x: number, z: number): Zone | null; // nearest zone whose radius contains the point
   zone(id: string): Zone | undefined;
   update(dt: number, focus: THREE.Vector3): void; // e.g. water animation, LOD
@@ -213,6 +216,8 @@ export interface Render {
   // Hours 0..24 local Cleveland time. Drives sun position, sky color, fog, lamp/window glow.
   setTime(hours: number): void;
   setWeather(w: Weather): void;
+  /** What lies on the ground from earlier weather (live data): snow cover and wetness 0..1, kept under any weather. */
+  setGroundCover(snow: number, wet: number): void;
   readonly night: number; // 0 day .. 1 full night, for buildings/lamps
   update(dt: number, focus: THREE.Vector3): void; // shadow camera follows focus (texel snapped), snow particles
   render(): void;
@@ -313,6 +318,9 @@ export type AnimState =
   | "scoot" // on an e-scooter: standing, both hands on the T-bar, left foot forward on the deck
   | "skate" // on a skateboard: side stance (regular, left foot forward), knees bent, arms out for balance
   | "push" // on a skateboard: front foot on the board, back foot kicks the ground
+  | "swim" // in deep water: front crawl at the surface (speed = stroke rate), breaststroke when slow
+  | "tread" // in deep water, not moving: treading water, head up
+  | "dive" // off a board or pool edge into deep water: arms overhead, tipping head first
   | EmoteId;
 
 /** What a player rides. "none" = on foot. */
@@ -407,6 +415,7 @@ export type NetEvent =
   // Activities. Every one is validated in net-wire.ts cleanEvent.
   | { t: "near"; text: string } // nearby chat: sent only to peers within NEAR_CHAT_M; receivers check the distance again
   | { t: "bell"; x: number; z: number } // bike bell, heard nearby
+  | { t: "car"; i: number; on: boolean; x: number; z: number; yaw: number } // drivable car i: sender got in (on) or left it at x, z, yaw
   | { t: "rack"; i: number; full: number } // bike rack / scooter dock i now has slot bitmask `full` (taken / docked)
   | { t: "dash"; ms: number; bike: boolean; mode?: DashMode } // finished the Spartan Dash: everyone shows a system line (bike kept for older clients)
   | { t: "tagInvite"; to: string; rid: string } // challenge `to` to a round of tag (rid: round id chosen by the inviter)
@@ -525,6 +534,7 @@ export type GameEvent =
   | { t: "place"; name: string; fact: string; n: number; of: number } // found a campus tour stop, the n-th of `of`
   | { t: "say"; who: string; text: string; x: number; y: number; z: number } // NPC speech bubble
   | { t: "shake"; amount: number }
+  | { t: "splash"; x: number; z: number; k: number } // into the water (k 0..1 how hard) or a swim stroke (k small)
   // Activities
   | { t: "bike"; kind: "summon" | "mount" | "dismount" | "bell" | "brake" | "crash"; x: number; z: number; far?: boolean; veh?: Vehicle }
   // Racks, scooters and skateboards: take / dock at a rack, board down / picked up, ollie pop, landing clack, kerb bump
@@ -542,7 +552,7 @@ export interface Audio {
   setVolume(master: number): void;
   ui(kind: "click" | "hover" | "open" | "close" | "chat" | "join" | "leave" | "xp"): void;
   /** Continuous ride sound for the local player: e-scooter whine, skateboard wheel roll. Call every frame. */
-  ride?(veh: Vehicle, speed: number, grounded: boolean): void;
+  ride?(veh: Vehicle | "car", speed: number, grounded: boolean, load?: number): void;
   dispose(): void;
 }
 // export function createAudio(): Audio
@@ -579,6 +589,7 @@ export interface HudState {
   held: Held;
   device: InputState["device"];
   people?: { name: string; me?: boolean }[]; // who is in my shard, for the people list
+  swim?: { on: boolean; wade: boolean; climb: boolean; dive?: boolean } | null; // in the water (or at a board's end): the hint bar shows swim controls
   act?: ActivityHud; // bike / Spartan Dash / tag / nearby chat; drawn by src/ui/activities.tsx
 }
 
@@ -593,6 +604,8 @@ export interface DashCheck {
 }
 
 export interface ActivityHud {
+  /** Driving a car (life-cars.ts): speed in m/s, + forward. */
+  car?: { speed: number } | null;
   bike: {
     riding: boolean;
     parkedNear: boolean;

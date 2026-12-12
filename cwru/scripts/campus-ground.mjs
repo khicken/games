@@ -64,7 +64,7 @@ const railLine = (t) => {
 };
 
 export function groundStructures(ctx) {
-  const { paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB } = ctx;
+  const { paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB, held } = ctx;
   const log = [];
   const cellXZ = (i, j) => [BOUNDS.minX + i * STEP, BOUNDS.minZ + j * STEP];
   const H0 = H.slice();
@@ -174,6 +174,9 @@ export function groundStructures(ctx) {
     return on;
   };
   let bedCells = 0;
+  // the last 2.5 m of bed before a rail bridge is the abutment, level with the deck 0.3 m under the rail top (the bed 0.55 m under it
+  // fell away a node before the deck began on the 2.5 m grid: a step of over STEP_UP onto the deck)
+  for (const o of samples) if (!o.br) RS.each(o.x, o.z, 3, (q) => { if (q.br && q.line === o.line && Math.hypot(q.x - o.x, q.z - o.z) < 2.6) o.abut = true; });
   {
     const [x0, z0, x1, z1] = samples.reduce((b, o) => [Math.min(b[0], o.x), Math.min(b[1], o.z), Math.max(b[2], o.x), Math.max(b[3], o.z)], [Infinity, Infinity, -Infinity, -Infinity]);
     const HW = 3.4, SH_MAX = 12, SIDE = 1; // side slopes 1:1: the 2019 lidar has steep banks and walls here (1:1.8 put the ground up to 2.5 m high beside the bed)
@@ -181,10 +184,10 @@ export function groundStructures(ctx) {
       let best = null, bd = Infinity;
       RS.each(x, z, HW + SH_MAX, (q) => { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; best = q; } });
       if (!best || best.br) return;
-      const bed = best.y - RAIL_UP, sh = Math.min(SH_MAX, Math.max(2, SIDE * Math.abs(H0[k] - bed)));
+      const bed = best.y - (best.abut ? 0.3 : RAIL_UP), sh = Math.min(SH_MAX, Math.max(2, SIDE * Math.abs(H0[k] - bed)));
       if (bd > HW + sh) return;
       // (the side slope stops at a street or walk beside the line: there the bank is a wall, as the lidar shows)
-      if (bd > 2 && onWay(x, z)) return;
+      if (bd > 2 && (onWay(x, z) || held?.[k])) return;
       const v = bd <= HW ? bed : bed + (H0[k] - bed) * smooth01((bd - HW) / sh);
       H[k] = v;
       bedCells++;

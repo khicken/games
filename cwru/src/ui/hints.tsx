@@ -5,6 +5,7 @@
 // session. Glyphs follow the active device. Plus the full controls list (pause > settings, or H).
 
 import { useEffect, useState } from "react";
+import type { HudState } from "../game/contracts";
 import { Key, Sheet, cx, type Device } from "./kit";
 import { markSeen, resetSeen, seen } from "./prefs";
 
@@ -29,10 +30,17 @@ export const HINTS: Hint[] = [
   { id: "crawl", keys: ["C"], label: "Crouch", codes: ["KeyC"] },
 ];
 
+// In the water these replace the list (no running or jumping there). Crawl fades once used; Climb out shows while it works.
+const SWIM_CRAWL: Hint = { id: "swim-crawl", keys: ["Shift"], label: "Crawl", codes: ["ShiftLeft", "ShiftRight"] };
+const SWIM_CLIMB: Hint = { id: "swim-climb", keys: ["Space"], label: "Climb out", codes: [] };
+const SWIM_DIVE: Hint = { id: "swim-dive", keys: ["Space"], label: "Dive", codes: [] };
+const DRY = new Set(["run", "jump"]);
+const swimRef = { on: false }; // read by the key listener
+
 const MAX_SHOWN = 4;
 const SESSION_MS = 60_000; // hints only for the first minute of a session
 
-export function HintBar({ device, hidden }: { device: Device; hidden?: boolean }) {
+export function HintBar({ device, hidden, swim }: { device: Device; hidden?: boolean; swim?: HudState["swim"] }) {
   const [, force] = useState(0);
   const [fading, setFading] = useState<Record<string, boolean>>({});
   const [late, setLate] = useState(false);
@@ -56,6 +64,7 @@ export function HintBar({ device, hidden }: { device: Device; hidden?: boolean }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       for (const h of HINTS) if (h.codes.includes(e.code)) use(h.id);
+      if (swimRef.on && SWIM_CRAWL.codes.includes(e.code)) use(SWIM_CRAWL.id);
     };
     let moved = 0;
     const mm = (e: MouseEvent) => {
@@ -71,11 +80,16 @@ export function HintBar({ device, hidden }: { device: Device; hidden?: boolean }
     };
   }, []);
 
-  if (device === "touch" || hidden || gone) return null;
-  const list = HINTS.filter((h) => !seen(h.id)).slice(0, MAX_SHOWN);
+  swimRef.on = !!swim?.on;
+  if (device === "touch" || hidden) return null;
+  let list: Hint[];
+  if (swim?.on) list = [...(seen(SWIM_CRAWL.id) ? [] : [SWIM_CRAWL]), ...(swim.climb ? [SWIM_CLIMB] : [])];
+  else if (swim?.dive) list = [SWIM_DIVE];
+  else if (gone) return null;
+  else list = HINTS.filter((h) => !seen(h.id) && !(swim && DRY.has(h.id))).slice(0, MAX_SHOWN);
   if (!list.length) return null;
   return (
-    <div className={cx("lbl on-world pointer-events-none flex items-center gap-[1.6rem] text-[.98rem] text-white transition-opacity duration-[1500ms]", late ? "opacity-0" : "opacity-100")}>
+    <div className={cx("lbl on-world pointer-events-none flex items-center gap-[1.6rem] text-[.98rem] text-white transition-opacity duration-[1500ms]", late && !swim?.on && !swim?.dive ? "opacity-0" : "opacity-100")}>
       {list.map((h) => (
         <div key={h.id} className={cx("flex items-center gap-[.55rem] whitespace-nowrap transition-all duration-700", fading[h.id] ? "opacity-0" : "opacity-100")}>
           {h.keys.map((k) => (k === "Hold" ? <span key={k}>Hold</span> : <Key key={k} k={k} device={device} className="text-[.82rem]" />))}
