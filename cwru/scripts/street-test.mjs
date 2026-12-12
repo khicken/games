@@ -257,7 +257,7 @@ if (URL_) {
     report("8. Buried road: terrain over the asphalt, z-fighting (FAIL)", group(res.buried, 10).filter((r) => r.n >= 3), true, (r) => `${nm(r.i)} ${r.n} samples, ${(r.v * 100).toFixed(1)} cm at ${at(r.x, r.z)}`);
     report("9. Floating road: asphalt over 35 cm above the ground (FAIL)", group(res.floating, 10), true, (r) => `${nm(r.i)} ${r.n} samples, up to ${r.v.toFixed(2)} m at ${at(r.x, r.z)}`);
     // a kink of the road surface itself (a seam, a step between ribbons, a deck end) fails; where the ground under the
-    // road bends as sharply the road only follows it (the terrain fit: campus-ground, smoothStreetGrades), and a drive
+    // road bends as sharply the road only follows it (the terrain fit: campus-geo.mjs roadTerms), and a drive
     // may really ramp up to a garage or a dock: those are shown
     const own = (c) => Math.abs(c[3] - c[4]) > 0.07, drive = (c) => P[c[0]].kind === "service";
     report("10. Kinks in the road surface a car would feel: the grade changes over 10 % within 1 m along a lane and the ground under it does not (FAIL)", group(res.bump.filter((c) => own(c) && !drive(c)), 6).filter((r) => r.n >= 2), true, (r) => `${nm(r.i)} ${r.n}x, ${(r.v * 100).toFixed(0)} % at ${at(r.x, r.z)}`);
