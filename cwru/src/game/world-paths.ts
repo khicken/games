@@ -337,8 +337,16 @@ function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ
       // (a walk that stops at the kerb: its ramp reaches 0.6 m past the end of its line)
       const walk = p.kind === "footway" || p.kind === "cycleway", j = v % 4096, ext = walk && L ? 0.6 / Math.sqrt(L) : 0;
       if (t < (j === 1 ? -ext : 0) || t > (j === p.pts.length - 1 ? 1 + ext : 1)) continue;
-      // a walk cuts the kerb only where it runs across it, not where a sidewalk runs along it
-      if (walk && !((flags[i] || 0) & 2) && Math.abs(dx * ux + dz * uz) > 0.6 * Math.sqrt(L)) continue;
+      // a walk cuts the kerb only where it runs across it, not where a sidewalk runs along it: a slanting one counts
+      // when its ends lie on both sides of the kerb line (a stub out to the street at 40 degrees; a sidewalk keeps to one)
+      // (or where its own line jogs onto the kerb: an OSM kink the walk's trimmed sides hide, sides 0.9/0, and a
+      // person walking it would trip on the kerb top)
+      const onLine = walk && t >= 0 && t <= 1 && Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < 0.25;
+      if (walk && !onLine && !((flags[i] || 0) & 2) && Math.abs(dx * ux + dz * uz) > 0.6 * Math.sqrt(L)) {
+        const l = Math.sqrt(L), e0 = j === 1 ? 0.6 / l : 0, e1 = j === p.pts.length - 1 ? 0.6 / l : 0;
+        const s0 = (a[0] - dx * e0 - x) * uz - (a[1] - dz * e0 - z) * ux, s1 = (b[0] + dx * e1 - x) * uz - (b[1] + dz * e1 - z) * ux;
+        if (s0 * s1 >= 0) continue;
+      }
       if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < p.width / 2 - 0.02) return true;
     }
     return false;
@@ -370,12 +378,17 @@ function curbCutter(data: CampusData, flags: Uint8Array): (own: number, line: XZ
 function offsetLine(pts: XZ[], off: number, ext?: Ends): XZ[] {
   const out: XZ[] = [];
   for (let i = 0; i < pts.length; i++) {
-    const a = (!i && ext?.[0]) || pts[Math.max(0, i - 1)], c = (i === pts.length - 1 && ext?.[1]) || pts[Math.min(pts.length - 1, i + 1)];
-    let tx = c[0] - a[0], tz = c[1] - a[1];
-    const l = Math.hypot(tx, tz) || 1;
-    tx /= l;
-    tz /= l;
-    out.push([pts[i][0] - tz * off, pts[i][1] + tx * off]);
+    // mitred as the ribbons are (lay): the bisector of the two pieces, pushed out 1/cos of the half angle (at most 2x);
+    // a chord normal alone pulls the line in along both pieces at a bend (Wade Park's kerb 0.5 m into the lane)
+    const p = pts[i], a = (!i && ext?.[0]) || pts[Math.max(0, i - 1)], c = (i === pts.length - 1 && ext?.[1]) || pts[Math.min(pts.length - 1, i + 1)];
+    const l1 = Math.hypot(p[0] - a[0], p[1] - a[1]), l2 = Math.hypot(c[0] - p[0], c[1] - p[1]);
+    const d1x = l1 > 1e-4 ? (p[0] - a[0]) / l1 : 0, d1z = l1 > 1e-4 ? (p[1] - a[1]) / l1 : 0, d2x = l2 > 1e-4 ? (c[0] - p[0]) / l2 : 0, d2z = l2 > 1e-4 ? (c[1] - p[1]) / l2 : 0;
+    let tx = d1x + d2x, tz = d1z + d2z;
+    const l = Math.hypot(tx, tz);
+    if (l < 1e-3) (tx = d1x || d2x), (tz = d1z || d2z);
+    else (tx /= l), (tz /= l);
+    const sc = l1 > 1e-4 && l2 > 1e-4 ? 1 / Math.max(0.5, tx * d1x + tz * d1z) : 1;
+    out.push([p[0] - tz * off * sc, p[1] + tx * off * sc]);
   }
   return out;
 }
@@ -534,7 +547,9 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
         if (!(++n % 200)) yield;
       }
     }
+  clip = clipFor.any; // stop bars stop at the kerb
   stopBars(data.paths, flags, sections, paint, (i) => !!((flags[i] || 0) & 4));
+  clip = null;
   yield;
   yield* parkingStalls(data.paths, flags, data.areas, data.buildings, paint);
 

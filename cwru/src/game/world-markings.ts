@@ -45,12 +45,17 @@ class Line {
 function offsetLine(pts: XZ[], off: number): XZ[] {
   const out: XZ[] = [];
   for (let i = 0; i < pts.length; i++) {
-    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)];
-    let tx = c[0] - a[0], tz = c[1] - a[1];
-    const l = Math.hypot(tx, tz) || 1;
-    tx /= l;
-    tz /= l;
-    out.push([pts[i][0] - tz * off, pts[i][1] + tx * off]);
+    // mitred as the ribbons are (lay): the bisector of the two pieces, pushed out 1/cos of the half angle (at most 2x);
+    // a chord normal alone pulls the line in along both pieces at a bend (Wade Park's kerb 0.5 m into the lane)
+    const p = pts[i], a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)];
+    const l1 = Math.hypot(p[0] - a[0], p[1] - a[1]), l2 = Math.hypot(c[0] - p[0], c[1] - p[1]);
+    const d1x = l1 > 1e-4 ? (p[0] - a[0]) / l1 : 0, d1z = l1 > 1e-4 ? (p[1] - a[1]) / l1 : 0, d2x = l2 > 1e-4 ? (c[0] - p[0]) / l2 : 0, d2z = l2 > 1e-4 ? (c[1] - p[1]) / l2 : 0;
+    let tx = d1x + d2x, tz = d1z + d2z;
+    const l = Math.hypot(tx, tz);
+    if (l < 1e-3) (tx = d1x || d2x), (tz = d1z || d2z);
+    else (tx /= l), (tz /= l);
+    const sc = l1 > 1e-4 && l2 > 1e-4 ? 1 / Math.max(0.5, tx * d1x + tz * d1z) : 1;
+    out.push([p[0] - tz * off * sc, p[1] + tx * off * sc]);
   }
   return out;
 }
@@ -503,6 +508,14 @@ export function* parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], 
     }
     return false;
   };
+  // a stall line stops at the lot's edge and at any other street's kerb, drive or walk it reaches (not at its own aisle)
+  const clear = (aisle: number) => (x: number, z: number) => {
+    for (const n of grid.get(Math.floor(x / cell) * 73856 + Math.floor(z / cell)) || []) {
+      const s = segs[n], k = paths[s.i].kind;
+      if (s.i !== aisle && segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.hw + (k === "footway" || k === "cycleway" || k === "steps" ? 0.05 : 0.35)) return false;
+    }
+    return true;
+  };
   const lotsNear = near(lots), bldsNear = near(blds);
   const inLot = (x: number, z: number) => lotsNear(x, z).some(({ a, bb }) => x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, a.poly) && !a.holes?.some((h) => pip(x, z, h)));
   const inBld = (x: number, z: number) => bldsNear(x, z).some(({ p, bb }) => x >= bb[0] - 0.5 && x <= bb[2] + 0.5 && z >= bb[1] - 0.5 && z <= bb[3] + 0.5 && pip(x, z, p));
@@ -531,7 +544,7 @@ export function* parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], 
     const p = paths[i];
     if (!((flags[i] || 0) & 128)) continue;
     yield;
-    const L = new Line(p.pts), len = L.length, hw = p.width / 2;
+    const L = new Line(p.pts), len = L.length, hw = p.width / 2, clr = clear(i), keep = (x: number, z: number) => clr(x, z) && inLot(x, z);
     for (const side of [1, -1]) {
       let prev = false; // the stall before this line was valid: close it with this line
       for (let s = 1.2; s <= len - 1.2; s += SW) {
@@ -557,7 +570,7 @@ export function* parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], 
         const line = (q: number) => {
           const x = a.x + a.tx * q, z = a.z + a.tz * q, h = 0.05;
           const e0: XZ = [x + nx * hw, z + nz * hw], e1: XZ = [x + nx * (hw + SD), z + nz * (hw + SD)];
-          paint.white([e0[0] - a.tx * h, e0[1] - a.tz * h], [e1[0] - a.tx * h, e1[1] - a.tz * h], [e1[0] + a.tx * h, e1[1] + a.tz * h], [e0[0] + a.tx * h, e0[1] + a.tz * h], 0.05);
+          clipQuad([e0[0] - a.tx * h, e0[1] - a.tz * h], [e1[0] - a.tx * h, e1[1] - a.tz * h], [e1[0] + a.tx * h, e1[1] + a.tz * h], [e0[0] + a.tx * h, e0[1] + a.tz * h], 0.05, keep, paint.white);
           count++;
         };
         if (here || prev) line(0);
@@ -611,7 +624,7 @@ interface ClipSeg {
  * beside a wall takes the paint with it), and not in the box of a junction. Lane lines stop where a crossing street's
  * carriageway begins; they run on past a side street that ends at this one (a T) and past a minor street crossing a
  * major one. A side-by-side street that is not this one's own continuation keeps its own paint. */
-export function paintClip(paths: Path[], flags: Uint8Array): (i: number) => (x: number, z: number) => boolean {
+export function paintClip(paths: Path[], flags: Uint8Array): ((i: number) => (x: number, z: number) => boolean) & { any: (x: number, z: number) => boolean } {
   const street = (p: Path) => p.kind === "major" || p.kind === "road";
   const half = (p: Path, k: number, sg: number) => (p.sides ? p.sides[k * 2 + (sg > 0 ? 1 : 0)] : p.width / 2);
   const C = 12, grid = new Map<number, ClipSeg[]>();
@@ -682,8 +695,25 @@ export function paintClip(paths: Path[], flags: Uint8Array): (i: number) => (x: 
         else boxes.set(key, [b]);
       }
   }
-  return (i) => {
-    return (x, z) => {
+  // on some street's carriageway, a little in from its kerb, or in the round of a bend (stop bars: they cross the
+  // whole road, and at a flared corner would run past the kerb)
+  const joints = new Map<number, [number, number, number][]>();
+  paths.forEach((p, i) => {
+    if (!street(p) || (flags[i] || 0) & 64) return;
+    p.pts.forEach((q, k) => {
+      if (k && k < p.pts.length - 1) (joints.get(cell(q[0], q[1])) || joints.set(cell(q[0], q[1]), []).get(cell(q[0], q[1]))!).push([q[0], q[1], Math.min(half(p, k, -1), half(p, k, 1))]);
+    });
+  });
+  const any = (x: number, z: number) => {
+    for (const s of grid.get(cell(x, z)) || []) {
+      const q = room(s, x, z);
+      if (q.t >= 0 && q.t <= 1 && q.r >= 0.04) return true;
+    }
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [jx, jz, h] of joints.get(cell(x, z) + a * 8192 + b) || []) if (Math.hypot(x - jx, z - jz) < h - 0.04) return true;
+    return false;
+  };
+  const per = (i: number) => {
+    return (x: number, z: number) => {
       const list = grid.get(cell(x, z)) || [];
       let mine: ClipSeg | null = null, best = -Infinity;
       for (const s of list)
@@ -705,6 +735,7 @@ export function paintClip(paths: Path[], flags: Uint8Array): (i: number) => (x: 
       return true;
     };
   };
+  return Object.assign(per, { any });
 }
 
 /** Quad a-b-c-d (a-b and d-c the long sides, or a-d and b-c) cut to the parts whose middle passes keep(), merged runs. */
@@ -715,9 +746,16 @@ export function clipQuad(a: XZ, b: XZ, c: XZ, d: XZ, lift: number, keep: (x: num
   const n = Math.max(1, Math.ceil(Math.max(ab, ad) / 0.75));
   const P = (s: XZ, e: XZ, t: number): XZ => [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t];
   let run = -1;
+  const mid = (t: number) => { const m0 = P(p0, p1, t), m1 = P(q0, q1, t); return keep((m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2); };
+  // where a run starts or stops between a slice's edge and its middle, find the edge of what keep() allows
+  const edge = (out: number, inn: number) => {
+    if (mid(out)) return out;
+    for (let j = 0; j < 6; j++) { const m = (out + inn) / 2; if (mid(m)) inn = m; else out = m; }
+    return inn;
+  };
   const flush = (k: number) => {
     if (run < 0) return;
-    const t0 = run / n, t1 = k / n;
+    const t0 = edge(run / n, (run + 0.5) / n), t1 = edge(k / n, (k - 0.5) / n);
     if (ab >= ad) put(P(p0, p1, t0), P(p0, p1, t1), P(q0, q1, t1), P(q0, q1, t0), lift);
     else put(P(p0, p1, t0), P(q0, q1, t0), P(q0, q1, t1), P(p0, p1, t1), lift);
     run = -1;
