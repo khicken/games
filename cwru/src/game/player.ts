@@ -136,6 +136,8 @@ export interface PlayerX extends Player {
   setLook(look: AvatarLook): void;
   /** With `y`, the feet go to the floor at or just below y (building interiors) instead of onto the terrain. */
   teleport(x: number, z: number, yaw: number, y?: number): void;
+  /** Driven into deep water (life-cars.ts): out at (x, z) on the bank, flying on along yaw into it at about sp m/s. */
+  throwIn(x: number, z: number, yaw: number, sp: number): void;
 }
 
 /** Seat height of a bench / ledge just behind (x, z) facing yaw, relative to feet y; 0 if none (sit on the ground). */
@@ -1137,6 +1139,14 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
         vz *= 0.6;
         pendingShake = Math.max(pendingShake, 0.15 + 0.3 * p);
       }
+    },
+    throwIn(x, z, yw, sp) {
+      player.teleport(x, z, yw);
+      const k = Math.min(4, Math.max(2.2, sp * 0.45));
+      vx = -Math.sin(yw) * k;
+      vz = -Math.cos(yw) * k;
+      vy = 3.2;
+      grounded = false;
     },
     teleport(x, z, yw, y) {
       if (y !== undefined && riding) getOff();

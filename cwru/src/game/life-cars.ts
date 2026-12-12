@@ -406,6 +406,8 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
   // ---- driving ----
   let mine: (typeof list)[number] | null = null;
   let exitWanted = false, hornCd = 0, bumpCd = 0, tipped = false;
+  let plunge = 0; // m/s: drove into deep water this frame; the car stays at the edge, the driver goes in (people)
+  const WET = { level: 0, bed: 0 };
   const seat: Seat = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
   const focus = new THREE.Vector3();
   const outbox: CarNet[] = [];
@@ -546,6 +548,10 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
     if (blocked || push > 0.004) {
       const hard = Math.abs(c.v);
       if (blocked) {
+        if (hard > 3 && c.v > 0 && c === mine) {
+          const L = SPECS[c.body].L / 2 + 2.5, fx2 = c.x - Math.sin(c.yaw) * L, fz2 = c.z - Math.cos(c.yaw) * L;
+          if (world.swimAt?.(fx2, fz2, world.heightAt(fx2, fz2) + 0.5, WET) && WET.level - WET.bed > 0.45) plunge = hard;
+        }
         x = c.x;
         z = c.z;
         c.v = hard > 2 ? -c.v * 0.2 : 0;
@@ -638,6 +644,13 @@ export function createCars(scene: THREE.Scene, world: World & { setMovers?(m: ((
           exitWanted = false;
           getOut(false);
         }
+        if (plunge > 0 && mine) {
+          const c = mine, L = SPECS[c.body].L / 2 + 0.4, v = plunge;
+          exitWanted = false;
+          getOut(true);
+          player.throwIn(c.x - Math.sin(c.yaw) * L, c.z - Math.cos(c.yaw) * L, c.yaw, v);
+        }
+        plunge = 0;
       }
       if (mine) {
         mine.dirty = true;
