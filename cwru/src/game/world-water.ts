@@ -11,6 +11,12 @@ export interface Water {
   group: THREE.Group;
   /** Water surface y at a point, or NaN if not over water. */
   levelAt(x: number, z: number): number;
+  /** Doan Brook: stream surface y at a point, or NaN if not in a stream. */
+  streamAt(x: number, z: number): number;
+  /** Swimmer i (0..3): rings and a V wake at (x, z) moving at (vx, vz) m/s, strength k 0..1. */
+  wake(i: number, x: number, z: number, vx: number, vz: number, k: number): void;
+  /** How many wakes to draw this frame (0 on low quality). */
+  wakes(n: number): void;
   dispose(): void;
 }
 
@@ -176,8 +182,15 @@ export function createWater(data: CampusData, waterY: Float32Array, inside: (x: 
     refl.on.value = 1;
   };
 
+  // swimmers (player-swim.ts / swim-fx.ts): ring ripples and a V wake, summed into the ripple normal
+  const wakeP = { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) };
+  const wakeV = { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) };
+  const wakeN = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ color: 0x2c3424, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.0 });
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWake = wakeP;
+    sh.uniforms.uWakeV = wakeV;
+    sh.uniforms.uWakeN = wakeN;
     sh.uniforms.uTime = ENV.time;
     sh.uniforms.uSnow = ENV.snow;
     sh.uniforms.uReflOn = refl.on;
@@ -195,7 +208,39 @@ varying vec3 vWW;
 uniform float uTime, uSnow, uReflOn, uReflY;
 uniform sampler2D tRefl;
 uniform mat4 uReflMtx;
+uniform vec4 uWake[4];
+uniform vec4 uWakeV[4];
+uniform int uWakeN;
 vec3 waterWN;
+// a swimmer: rings from the strokes, a V behind when moving (world xz, metres)
+float wK(vec2 w) {
+  float h = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (i >= uWakeN) break;
+    vec4 s = uWake[i];
+    vec2 d = w - s.xy;
+    float r = length(d);
+    if (r > 10.0) continue;
+    h += s.z * sin(r * 7.0 - uTime * 5.0) * exp(-r * 0.6) * smoothstep(0.2, 0.6, r);
+    vec2 v = uWakeV[i].xy;
+    float sp = length(v);
+    if (sp > 0.2) {
+      vec2 f = v / sp;
+      float back = -dot(d, f), side = abs(dot(d, vec2(-f.y, f.x)));
+      if (back > 0.0) h += s.z * min(1.0, sp) * 1.2 * sin(back * 6.0 + side * 2.0 - uTime * 4.0) * exp(-back * 0.3) * exp(-(side - back * 0.36) * (side - back * 0.36) * 4.0);
+    }
+  }
+  return h;
+}
+float wFoam(vec2 w) {
+  float f = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (i >= uWakeN) break;
+    float r = length(w - uWake[i].xy);
+    f += uWake[i].z * (1.0 - smoothstep(0.35, 1.1, r)) * (0.55 + 0.45 * sin(r * 13.0 - uTime * 7.0));
+  }
+  return clamp(f, 0.0, 1.0);
+}
 float wH(vec2 p) {
   // incommensurate directions so the pattern never reads as a grid
   return sin(dot(p, vec2(0.83, 0.31)) + uTime * 1.1) * 0.45 + sin(dot(p, vec2(-0.42, 1.21)) - uTime * 0.9) * 0.4
@@ -208,7 +253,8 @@ float wH(vec2 p) {
         `#include <map_fragment>
   float ice = smoothstep(0.45, 0.8, uSnow);
   float crack = smoothstep(0.92, 1.0, sin(vWW.x * 0.7 + sin(vWW.z * 0.3) * 3.0) * 0.5 + 0.5);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.87, 0.92) - crack * 0.12, ice);`,
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.87, 0.92) - crack * 0.12, ice);
+  if (uWakeN > 0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.8), wFoam(vWW.xz) * 0.45 * (1.0 - ice));`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
@@ -224,6 +270,11 @@ float wH(vec2 p) {
     float h0 = wH(p), hx = wH(p + vec2(e, 0.0)), hz = wH(p + vec2(0.0, e));
     float amp = 0.05 * mix(1.0, 0.35, smoothstep(25.0, 160.0, length(vViewPosition)));
     vec3 wn = normalize(vec3(-(hx - h0) / e * amp, 1.0, -(hz - h0) / e * amp));
+    if (uWakeN > 0) {
+      vec2 w = vWW.xz;
+      float ew = 0.08, k0 = wK(w), kx = wK(w + vec2(ew, 0.0)), kz = wK(w + vec2(0.0, ew));
+      wn = normalize(wn + vec3(-(kx - k0) / ew, 0.0, -(kz - k0) / ew) * 0.06);
+    }
     wn = normalize(mix(wn, vec3(0.0, 1.0, 0.0), ice));
     waterWN = wn;
     normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
@@ -244,7 +295,7 @@ float wH(vec2 p) {
 #endif`,
       );
   };
-  mat.customProgramCacheKey = () => "cwru-water2";
+  mat.customProgramCacheKey = () => "cwru-water3";
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.renderOrder = 1;
@@ -259,6 +310,27 @@ float wH(vec2 p) {
         if (inside(x, z, w.i)) return w.y;
       }
       return NaN;
+    },
+    streamAt(x, z) {
+      for (const s of streams) {
+        const p = s.pts, n = p.length / 3, hw = s.w / 2;
+        for (let k = 1; k < n; k++) {
+          const ax = p[k * 3 - 3], az = p[k * 3 - 1], bx = p[k * 3], bz = p[k * 3 + 2];
+          if (x < Math.min(ax, bx) - hw || x > Math.max(ax, bx) + hw || z < Math.min(az, bz) - hw || z > Math.max(az, bz) + hw) continue;
+          const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+          const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0;
+          if (Math.hypot(x - ax - dx * t, z - az - dz * t) <= hw) return p[k * 3 - 2] + (p[k * 3 + 1] - p[k * 3 - 2]) * t;
+        }
+      }
+      return NaN;
+    },
+    wake(i, x, z, vx, vz, k) {
+      if (i < 0 || i > 3) return;
+      wakeP.value[i].set(x, z, k, 0);
+      wakeV.value[i].set(vx, vz, 0, 0);
+    },
+    wakes(n) {
+      wakeN.value = Math.max(0, Math.min(4, n | 0));
     },
     dispose() {
       geo.dispose();

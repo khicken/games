@@ -612,6 +612,102 @@ function crawl(p: Pose, c: PoseCtx) {
   p[C.TAIL] = 0.8;
 }
 
+// ---- swimming (player-swim.ts): the root is 1.1 m under the water surface, so y 1.1 here is the waterline ----
+const SWIM_TMP = new Float32Array(POSE_N);
+/** Front crawl: body flat just under the surface, alternating overarm strokes, flutter kick, a breath every stroke. */
+function crawlStroke(p: Pose, c: PoseCtx) {
+  rest(p, c);
+  p[C.GROUND] = 0;
+  const ph = c.phase;
+  p[C.HX] = -1.5;
+  p[C.HY] = 0.02 + 0.02 * Math.sin(2 * ph);
+  p[C.HZ] = 0.1;
+  p[C.HROLL] = 0.38 * Math.sin(ph);
+  p[C.SY] = -0.1 * Math.sin(ph);
+  p[C.NX] = 0.75;
+  p[C.NY] = 0.85 * Math.max(0, Math.sin(ph + 0.6)) ** 2; // turn to breathe as the right arm recovers
+  const arm = (a: number, L: boolean) => {
+    const s = Math.PI - (a - TAU * Math.floor(a / TAU)); // reach (pi), pull (pi/2), push (0), recover over the top (< 0)
+    p[L ? C.LSX : C.RSX] = s;
+    p[L ? C.LE : C.RE] = s < 0 ? 1.4 * Math.sin(-s) + 0.2 : 0.25 + 0.3 * Math.sin(s);
+    p[L ? C.LSA : C.RSA] = s < 0 ? 0.25 + 0.35 * Math.sin(-s) : 0.1;
+    p[L ? C.LW : C.RW] = 0.1;
+  };
+  arm(ph, true);
+  arm(ph + Math.PI, false);
+  p[C.LFG] = p[C.RFG] = 0.05;
+  const k = Math.sin(ph * 3);
+  p[C.LTX] = 0.22 * k;
+  p[C.RTX] = -0.22 * k;
+  p[C.LK] = 0.25 + 0.2 * Math.max(0, k);
+  p[C.RK] = 0.25 + 0.2 * Math.max(0, -k);
+  p[C.LF] = p[C.RF] = -0.85;
+  p[C.LTA] = p[C.RTA] = 0.05;
+  p[C.MOUTH] = 0.3 * Math.max(0, Math.sin(ph + 0.6));
+  p[C.EYE] = 0.7;
+}
+/** Breaststroke: head up, both arms sweep out and in under the chest, then a frog kick and a glide. */
+function breastStroke(p: Pose, c: PoseCtx) {
+  rest(p, c);
+  p[C.GROUND] = 0;
+  const u = frac(c.phase / TAU);
+  p[C.HX] = -1.2 + 0.12 * key(u, [0, 0, 0.4, 1, 0.6, 0]);
+  p[C.HY] = 0.04 + 0.08 * key(u, [0, 0, 0.4, 1, 0.65, 0]);
+  p[C.HZ] = 0.08;
+  p[C.NX] = 1.15 + 0.15 * key(u, [0, 0, 0.4, 1, 0.7, 0]);
+  p[C.SX] = 0.1;
+  const sx = key(u, [0, 2.9, 0.3, 2.1, 0.48, 1.55, 0.7, 2.9]);
+  const sa = key(u, [0, 0.15, 0.3, 0.95, 0.48, 0.35, 0.7, 0.12]);
+  const e = key(u, [0, 0.15, 0.3, 0.8, 0.48, 1.9, 0.7, 0.15]);
+  p[C.LSX] = p[C.RSX] = sx;
+  p[C.LSA] = p[C.RSA] = sa;
+  p[C.LE] = p[C.RE] = e;
+  p[C.LW] = p[C.RW] = -0.3;
+  p[C.LFG] = p[C.RFG] = 0.05;
+  // legs: draw the heels up (thighs forward, knees out), whip round and snap together, glide
+  const tx = key(u, [0, 0, 0.35, 0, 0.55, 0.75, 0.72, 0.05, 1, 0]);
+  const kn = key(u, [0, 0.1, 0.35, 0.15, 0.55, 2.0, 0.72, 0.15, 1, 0.1]);
+  const ta = key(u, [0, 0.05, 0.4, 0.15, 0.58, 0.55, 0.72, 0.08, 1, 0.05]);
+  p[C.LTX] = p[C.RTX] = tx;
+  p[C.LK] = p[C.RK] = kn;
+  p[C.LTA] = p[C.RTA] = ta;
+  p[C.LF] = p[C.RF] = key(u, [0, -0.8, 0.45, -0.8, 0.58, 0.5, 0.75, -0.8]);
+  p[C.SMILE] = 0.3;
+}
+/** In deep water: breaststroke slow, front crawl fast (Shift), blended on the speed. */
+function swim(p: Pose, c: PoseCtx) {
+  const w = smooth((c.speed - 1.15) / 0.5);
+  if (w >= 1) return crawlStroke(p, c);
+  breastStroke(p, c);
+  if (w <= 0) return;
+  crawlStroke(SWIM_TMP, c);
+  for (let i = 0; i < POSE_N; i++) p[i] += (SWIM_TMP[i] - p[i]) * w;
+}
+/** Treading water: upright, shoulders at the waterline, hands sculling, eggbeater legs. */
+function tread(p: Pose, c: PoseCtx) {
+  rest(p, c);
+  p[C.GROUND] = 0;
+  const ph = c.phase, s = Math.sin(ph), t = Math.sin(c.time * 1.3 + c.seed * 5);
+  p[C.HY] = -0.12 + 0.03 * Math.sin(2 * ph);
+  p[C.HX] = -0.18;
+  p[C.SX] = 0.05;
+  p[C.NX] = 0.12 + 0.04 * t;
+  p[C.LSX] = 0.55 + 0.18 * s;
+  p[C.RSX] = 0.55 - 0.18 * s;
+  p[C.LSA] = 0.85 + 0.25 * s;
+  p[C.RSA] = 0.85 - 0.25 * s;
+  p[C.LE] = p[C.RE] = 1.0;
+  p[C.LW] = 0.3 * s;
+  p[C.RW] = -0.3 * s;
+  p[C.LTX] = 0.75 + 0.25 * s;
+  p[C.RTX] = 0.75 - 0.25 * s;
+  p[C.LK] = 1.35 + 0.35 * Math.cos(ph);
+  p[C.RK] = 1.35 - 0.35 * Math.cos(ph);
+  p[C.LTA] = p[C.RTA] = 0.4;
+  p[C.LF] = p[C.RF] = -0.4;
+  p[C.SMILE] = 0.7;
+}
+
 function sit(p: Pose, c: PoseCtx) {
   rest(p, c);
   p[C.GROUND] = 0;
@@ -1128,6 +1224,12 @@ export function computePose(anim: AnimState, p: Pose, c: PoseCtx) {
     case "talk":
       talk(p, c);
       break;
+    case "swim":
+      swim(p, c);
+      break;
+    case "tread":
+      tread(p, c);
+      break;
     case "wave":
       wave(p, c);
       break;
@@ -1166,6 +1268,7 @@ export function fadeTime(from: AnimState, to: AnimState): number {
   if (from === "knocked") return 0.45;
   if (to === "knocked") return 0.1;
   if (to === "crawl" || from === "crawl") return 0.3;
+  if (to === "swim" || from === "swim" || to === "tread" || from === "tread") return 0.4;
   if (to === "sit" || from === "sit") return 0.35;
   if (to === "ride" || from === "ride") return 0.25;
   if ((to === "skate" && from === "push") || (to === "push" && from === "skate")) return 0.16;
