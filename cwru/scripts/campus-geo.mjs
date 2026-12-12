@@ -123,11 +123,22 @@ export function smoothTerrain(H, cols, rows, step, { sigma = 1, s0 = 0.18, s1 = 
  * fixed: nodes kept as they are in H. own: the membrane only joins nodes that have samples of their own (so a node
  * fitted to the walk beside it is not pulled up the bank by a neighbour that has none).
  */
-export function fitTerrain(H, cols, rows, step, x0, z0, sample, { n = 4, lambda = 0.05, mu = 0.01, iters = 300, extra = [], fixed = null, own = false } = {}) {
+export function fitTerrain(H, cols, rows, step, x0, z0, sample, { n = 4, lambda = 0.05, mu = 0.01, iters = 300, extra = [], fixed = null, own = false, terms = [] } = {}) {
   const N = cols * rows, D = new Float64Array(N), R = new Float64Array(N);
-  // off-diagonal couplings: E (i+1), S (j+1), SE (i+1, j+1); the others are their mirrors
-  const E = new Float64Array(N), S = new Float64Array(N), SE = new Float64Array(N);
-  const add = (p, q, v) => { if (p === q) D[p] += v; else { const a = Math.min(p, q), d = Math.max(p, q) - a; (d === 1 ? E : d === cols ? S : SE)[a] += v; } };
+  // off-diagonal couplings: E (i+1), S (j+1), SE (i+1, j+1); the others are their mirrors; any other pair (the terms
+  // below reach farther) in a map
+  const E = new Float64Array(N), S = new Float64Array(N), SE = new Float64Array(N), far = new Map();
+  const add = (p, q, v) => {
+    if (p === q) { D[p] += v; return; }
+    const a = Math.min(p, q), d = Math.max(p, q) - a;
+    if (d === 1) E[a] += v; else if (d === cols) S[a] += v; else if (d === cols + 1) SE[a] += v; else far.set(a * N + a + d, (far.get(a * N + a + d) || 0) + v);
+  };
+  const bary = (x, z) => {
+    const fx = (x - x0) / step, fz = (z - z0) / step, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    if (i < 0 || j < 0 || i >= cols - 1 || j >= rows - 1) return null;
+    const k = j * cols + i;
+    return u >= v ? [[k, 1 - u], [k + 1, u - v], [k + cols + 1, v]] : [[k, 1 - v], [k + cols, v - u], [k + cols + 1, u]];
+  };
   const put = (x, z, w, y = sample(x, z)) => {
     const fx = (x - x0) / step, fz = (z - z0) / step, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     if (i < 0 || j < 0 || i >= cols - 1 || j >= rows - 1 || Number.isNaN(y)) return;
@@ -138,6 +149,17 @@ export function fitTerrain(H, cols, rows, step, x0, z0, sample, { n = 4, lambda 
   };
   for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) put(x0 + (i + (a + 0.5) / n) * step, z0 + (j + (b + 0.5) / n) * step, 1);
   for (const [x, z, w, y] of extra) put(x, z, w, y); // (y: a given height instead of the sample)
+  // linear terms: w * (sum of c * height at (x, z) - t)^2, e.g. a road's curvature along its line or its cross slope
+  for (const { p, t = 0, w } of terms) {
+    const m = new Map();
+    let ok = true;
+    for (const [x, z, c] of p) { const b = bary(x, z); if (!b) { ok = false; break; } for (const [k, wk] of b) m.set(k, (m.get(k) || 0) + c * wk); }
+    if (!ok) continue;
+    const L = [...m];
+    for (const [a, ca] of L) { R[a] += w * ca * t; for (const [b, cb] of L) if (a <= b) add(a, b, w * ca * cb); }
+  }
+  const FN = new Map(); // node -> [[other, coupling], ...] for the far pairs
+  for (const [key, v] of far) { const a = Math.floor(key / N), b = key - a * N; (FN.get(a) || FN.set(a, []).get(a)).push([b, v]); (FN.get(b) || FN.set(b, []).get(b)).push([a, v]); }
   const touched = new Uint8Array(N);
   for (let k = 0; k < N; k++) touched[k] = D[k] > 0 ? 1 : 0;
   // membrane between neighbours along the mesh edges, and the pull to the start
@@ -156,6 +178,8 @@ export function fitTerrain(H, cols, rows, step, x0, z0, sample, { n = 4, lambda 
     if (k >= cols) s -= S[k - cols] * h[k - cols];
     if (k + cols + 1 < N) s -= SE[k] * h[k + cols + 1];
     if (k >= cols + 1) s -= SE[k - cols - 1] * h[k - cols - 1];
+    const fn = FN.get(k);
+    if (fn) for (const [q, v] of fn) s -= v * h[q];
     h[k] = (h[k] + 1.5 * (s / D[k] - h[k])); // over-relaxed
   }
   return h;
@@ -305,7 +329,7 @@ export function gradeLimit(paths, at, g = 0.4, weight = 40, cut = false, skip = 
  * the bank starts one node further out, as a retaining wall would. keep(k): nodes that may not move.
  * Returns the walks that still have a step: [x, z, rise] at the worst.
  */
-export function smoothWalkSteps(paths, H, cols, rows, step, x0, z0, skip, keep, limit = 0.08, rounds = 60) {
+export function smoothWalkSteps(paths, H, cols, rows, step, x0, z0, skip, keep, limit = 0.06, rounds = 60) {
   const at = (x, z) => {
     const fx = Math.min(cols - 1.0001, Math.max(0, (x - x0) / step)), fz = Math.min(rows - 1.0001, Math.max(0, (z - z0) / step));
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * cols + i;
@@ -337,4 +361,46 @@ export function smoothWalkSteps(paths, H, cols, rows, step, x0, z0, skip, keep, 
     if (!moved) break;
   }
   return left;
+}
+
+/**
+ * Streets as part of the ground fit: along every street, drive and service way on the ground, three lines (the
+ * centre and 0.5 m in from each kerb) get a curvature term (h(a) - 2 h(b) + h(c) over 1.25 m stations, so a car feels
+ * no kink) and each station a cross term (straight across, kerb to kerb) and a cross slope term toward the survey's
+ * own fall clamped to 2.5 %. sample(x, z): the lidar (NaN where none). Returns the terms for fitTerrain.
+ */
+export function roadTerms(paths, sample, { curve = 30, flat = 10, fall = 4, d = 1.25 } = {}) {
+  const out = [];
+  for (const p of paths) {
+    if (!/^(major|road|service)$/.test(p.kind) || p.pts.length < 2) continue;
+    const t = p._t || {};
+    if (t.bridge || t.tunnel || t.covered === "yes" || (+t.layer || 0) !== 0 || (p._f || 0) & (4 | 32 | 64)) continue;
+    const st = [];
+    for (let k = 1; k < p.pts.length; k++) {
+      const [ax, az] = p.pts[k - 1], [bx, bz] = p.pts[k], L = Math.hypot(bx - ax, bz - az);
+      if (L < 1e-3) continue;
+      const tx = (bx - ax) / L, tz = (bz - az) / L, n = Math.max(1, Math.round(L / d)), w = p.w || null;
+      for (let s = st.length ? 1 : 0; s <= n; s++) {
+        const f = s / n;
+        const l = w ? w[k * 2 - 2] + (w[k * 2] - w[k * 2 - 2]) * f : p.width / 2, r = w ? w[k * 2 - 1] + (w[k * 2 + 1] - w[k * 2 - 1]) * f : p.width / 2;
+        st.push({ x: ax + (bx - ax) * f, z: az + (bz - az) * f, tx, tz, l, r });
+      }
+    }
+    const P = (q, o) => [q.x - q.tz * o, q.z + q.tx * o]; // o > 0: right of the line
+    for (let k = 1; k + 1 < st.length; k++) {
+      const a = st[k - 1], b = st[k], c = st[k + 1];
+      for (const f of [-1, 0, 1]) {
+        const o = (q) => (f < 0 ? -Math.max(0, q.l - 0.5) : f > 0 ? Math.max(0, q.r - 0.5) : 0);
+        out.push({ p: [[...P(a, o(a)), 1], [...P(b, o(b)), -2], [...P(c, o(c)), 1]], w: curve });
+      }
+    }
+    for (const q of st) {
+      const L = P(q, -q.l), C = P(q, 0), Rr = P(q, q.r), W = q.l + q.r;
+      if (W < 2) continue;
+      out.push({ p: [[...L, q.r / W], [...C, -1], [...Rr, q.l / W]], w: flat });
+      const yl = sample(...P(q, -q.l + 0.3)), yr = sample(...P(q, q.r - 0.3));
+      if (yl === yl && yr === yr) out.push({ p: [[...Rr, 1], [...L, -1]], t: Math.max(-0.025, Math.min(0.025, (yr - yl) / (W - 0.6))) * W, w: fall });
+    }
+  }
+  return out;
 }

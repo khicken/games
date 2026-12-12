@@ -6,14 +6,14 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { overpass } from "./campus-net.mjs";
-import { areaOf, benchNodes, gradeLimit, smoothWalkSteps, clipRect, createDem, fitTerrain, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
+import { areaOf, benchNodes, gradeLimit, roadTerms, smoothWalkSteps, clipRect, createDem, fitTerrain, metersPerDeg, simplify, smoothTerrain } from "./campus-geo.mjs";
 import { buildingZones, FEATURES, STYLES, styleBuilding } from "./campus-buildings.mjs";
 import { groundStructures } from "./campus-ground.mjs";
 import { BOX as DEM_REF_BOX, ensureDem, ensureFootprints, FOOTPRINTS, readDem } from "./spatial-ref.mjs";
 import { lidarMassing } from "./campus-lidar.mjs";
 import { linkWalks, packWalks, walkSurface } from "./campus-walks.mjs";
 import { clearProps, fitPavement, fitWidths, trimSides } from "./campus-pavement.mjs";
-import { fitCarriageways, smoothStreetGrades } from "./campus-streets.mjs";
+import { fitCarriageways } from "./campus-streets.mjs"; // (the street grades are part of the ground fit now: campus-geo.mjs roadTerms)
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "game", "data", "campus.ts");
@@ -639,13 +639,13 @@ H = smoothTerrain(H, cols, rows, STEP, { sigma: 1, s0: 0.18, s1: 0.3, dilate: 1 
 // off the lidar on a 2 m sample, and steepened or flattened every bank; the fit is 11 cm). Walks and streets count four
 // times: they are where the ground is seen and walked, and a bank beside them should take the slope rather than the
 // walk (centre lines every metre, and 0.6 m to each side; not bridges, tunnels or covered ways).
-// within 2 m of a rail line's centre: the bed is the rail's, walks do not reshape it
+// within 3.4 m of a rail line's centre (the flat bed, campus-ground.mjs): the bed is the rail's, walks do not reshape it
 const railNear = (() => {
   const segs = [];
   for (const p of paths) if (p.kind === "rail") for (let i = 1; i < p.pts.length; i++) segs.push([...p.pts[i - 1], ...p.pts[i]]);
   const g = new Map();
   for (const sg of segs) for (let x = Math.floor(Math.min(sg[0], sg[2]) / 8) - 1; x <= Math.floor(Math.max(sg[0], sg[2]) / 8) + 1; x++) for (let z = Math.floor(Math.min(sg[1], sg[3]) / 8) - 1; z <= Math.floor(Math.max(sg[1], sg[3]) / 8) + 1; z++) (g.get(x + "," + z) || g.set(x + "," + z, []).get(x + "," + z)).push(sg);
-  return (x, z, r = 2) => (g.get(Math.floor(x / 8) + "," + Math.floor(z / 8)) || []).some((sg) => segDist(x, z, ...sg)[0] < r);
+  return (x, z, r = 3.4) => (g.get(Math.floor(x / 8) + "," + Math.floor(z / 8)) || []).some((sg) => segDist(x, z, ...sg)[0] < r);
 })();
 let held = null; // grid nodes held at their walk's level (water, streams and rail beds leave them be)
 {
@@ -683,14 +683,17 @@ let held = null; // grid nodes held at their walk's level (water, streams and ra
   const fixed = benchNodes(paths.filter(level), BOUNDS, STEP, cols, rows);
   held = fixed.nodes;
   const onWalk = (x, z) => fixed.band(x, z);
-  const walkFit = (more = []) => fitTerrain(H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, (x, z) => (onWalk(x, z) ? sample(x, z) : NaN), { lambda: 0.4, iters: 150, extra: extra.concat(more), own: true });
+  // the streets are smooth in the same solve: a car feels no kink along a lane, and a street lies flat kerb to kerb
+  // with at most a 2.5 % fall (campus-geo.mjs roadTerms; before, a pass after the fit dragged the ground to a smoothed
+  // street profile and tipped the walks beside it)
+  const terms = roadTerms(paths, sample);
+  const walkFit = (more = []) => fitTerrain(H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, (x, z) => (onWalk(x, z) ? sample(x, z) : NaN), { lambda: 0.4, iters: 150, extra: extra.concat(more), own: true, terms });
   // and no walk steeper than 1:2.5 along its line: where the lidar has a wall or an unmapped flight across a walk, or a
   // walk runs straight down a bank, its climb is spread into a ramp (the walk samples there take the ramp's heights)
   const H1 = walkFit(), ramps = gradeLimit(paths.filter((p) => level(p) && !/^(major|road|service|rail)$/.test(p.kind)), (x, z) => triAt(H1, x, z), 0.4, 40, false, railNear);
   H = walkFit(ramps.samples);
-  if (process.env.DBG) { let m = 0, mk = 0; for (let k = 0; k < H.length; k++) if (Math.abs(H[k] - H1[k]) > m) { m = Math.abs(H[k] - H1[k]); mk = k; } console.log("DBG pass1 max change", m.toFixed(2), "at", BOUNDS.minX + (mk % cols) * STEP, BOUNDS.minZ + Math.floor(mk / cols) * STEP, "samples", ramps.samples.length, "max sample change", Math.max(...ramps.samples.map(([x, z, , y]) => Math.abs(y - triAt(H1, x, z)))).toFixed(2)); }
   H = fitTerrain(H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, sample, { lambda: 0.4, iters: 150, extra, fixed: fixed.nodes });
-  console.log(`  ${fixed.count} of ${cols * rows} nodes held at their walk's level; ${ramps.ramps} walks eased into ramps (${ramps.steep} too steep to ease)`);
+  console.log(`  ${terms.length} street terms; ${fixed.count} of ${cols * rows} nodes held at their walk's level; ${ramps.ramps} walks eased into ramps (${ramps.steep} too steep to ease)`);
 }
 // the grid's own triangles (as world-geom.ts draws them) over a height array A
 function triAt(A, x, z) {
@@ -810,7 +813,6 @@ for (const s of streams) for (const [x, z] of s.pts) streamGrid.add({ x, z, r: s
 const nearStream = (x, z, m) => { for (const p of streamGrid.near(x, z, m + 8)) if (Math.hypot(p.x - x, p.z - z) < p.r + m) return true; return false; };
 // Rail beds, bridge decks, underpasses, platforms, skywalks, retaining walls (campus-ground.mjs): edits H in place
 // and bakes per-vertex heights (path._y) for rail and bridge paths.
-for (const l of smoothStreetGrades(H, { cols, rows, STEP, minX: BOUNDS.minX, minZ: BOUNDS.minZ, paths })) console.log("  " + l); // graded streets (campus-streets.mjs)
 console.log("ground structures...");
 const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, rows, STEP, BOUNDS, gridH, buildings, streams, inB, held });
 // the rail beds, underpasses and fills just made can tip a walk beside them again: ease what is left, cutting only
@@ -818,7 +820,6 @@ const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, row
   // (by the flags the game uses: a boardwalk on the ground is a walk like any other now)
   const walks = paths.filter((p) => /^(footway|path|cycleway|pedestrian|track|steps_link)$/.test(p.kind) && !(p._f & (4 | 32 | 64)));
   const r = gradeLimit(walks, (x, z) => triAt(H, x, z), 0.4, 40, true, railNear);
-  if (process.env.DBG) { let m = 0, at = null; for (const [x, z, , y] of r.samples) { const d = Math.abs(y - triAt(H, x, z)); if (d > m) { m = d; at = [x, z]; } } console.log("DBG pass2 max sample change", m.toFixed(2), at?.map((v) => v.toFixed(0)), r.samples.length); }
   if (r.ramps) H.set(fitTerrain(H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, () => NaN, { lambda: 0.4, iters: 300, extra: r.samples, own: true }));
   console.log(`  ${r.ramps} walks eased again beside rail beds and fills (${r.steep} too steep to ease)`);
   // and what a walker would still trip on: a triangle under the walk with one corner down a bank (rail tracks and stair
@@ -826,10 +827,9 @@ const ground = groundStructures({ paths, ways, wayLL, toXZ, closed, H, cols, row
   const flights = paths.filter((p) => p.kind === "steps" || p.kind === "rail");
   const near = (x, z, d0) => flights.some((p) => p.pts.some((b, i) => i && segDist(x, z, p.pts[i - 1][0], p.pts[i - 1][1], b[0], b[1])[0] < p.width / 2 + d0));
   const nodeXZ = (k) => [BOUNDS.minX + (k % cols) * STEP, BOUNDS.minZ + Math.floor(k / cols) * STEP];
-  const keep = (k) => railNear(...nodeXZ(k), 1.2); // (the track and its sleepers)
+  const keep = (k) => railNear(...nodeXZ(k), 3.4); // (the rail bed: flat 3.4 m either side of the track)
   const left = smoothWalkSteps(walks.filter((p) => /^(footway|path|cycleway)$/.test(p.kind)), H, cols, rows, STEP, BOUNDS.minX, BOUNDS.minZ, (x, z) => near(x, z, 1), keep);
-  console.log(`  ${left.length} walks still with a step over 8 cm: ${left.map(([x, z, d]) => `${x.toFixed(0)},${z.toFixed(0)} ${(d * 100).toFixed(0)} cm`).join(", ")}`);
-  if (process.env.DBG) { const [qx, qz] = process.env.DBG.split(",").map(Number); paths.forEach((p) => { const d = Math.min(...p.pts.map(([x, z]) => Math.hypot(x - qx, z - qz))); if (d < 8) console.log("DBG", p.kind, p.id || "", JSON.stringify(p._t || {}).slice(0, 120), walks.includes(p), p.pts.map(([x, z]) => x.toFixed(1) + "," + z.toFixed(1) + ":" + triAt(H, x, z).toFixed(2)).join(" ")); }); }
+  console.log(`  ${left.length} walks still with a step over 6 cm: ${left.map(([x, z, d]) => `${x.toFixed(0)},${z.toFixed(0)} ${(d * 100).toFixed(0)} cm`).join(", ")}`);
 }
 for (const l of ground.log) console.log("  " + l);
 for (const p of paths) if (p._plain) trimSides(p); // bridges that lie on the ground are walks like any other
