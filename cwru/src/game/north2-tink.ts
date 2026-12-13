@@ -7,7 +7,7 @@ import { groundRange, type Kit } from "./buildings-kit";
 import { offset, polyColliders, positive, signedArea } from "./buildings-shape";
 import { face, nameAt, wallAt } from "./north2-kit";
 import { glassSpecFor } from "./data/glass-specs";
-import { groundPart, withPart } from "./glass-spec-pack";
+import { aboveGround, inGround } from "./glass-spec-pack";
 
 type P3 = [x: number, z: number, h: number];
 const xz = (p: P3): XZ => [p[0], p[1]];
@@ -24,7 +24,7 @@ export function tinkham(k: Kit, b: Building) {
   // the glass walls' mullions: the building's glass spec (data/glass-specs.ts), so outside and inside agree
   // (the ground storey under the white band takes the spec's ground part: dark storefront frames, set back)
   const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
-  const gs = glassSpecFor(b), gg = withPart(gs, groundPart(gs)?.spec), MULL = hex(gs.frame), GMULL = hex(gg.frame);
+  const gb = glassSpecFor(b), gs = aboveGround(gb), gg = inGround(gb) ?? gb, MULL = hex(gs.frame), GMULL = hex(gg.frame);
 
   // --- walls ---------------------------------------------------------------------------------
   /** A wall from height h0 up to the sloping roof edge a -> b: glass with white mullions, or white metal panels. */

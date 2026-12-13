@@ -29,7 +29,7 @@ export function packSpec(s: GlassSpec): number[] {
     s.pane.w, s.pane.h, s.clarity, s.pattern ? PATTERNS.indexOf(s.pattern) : 0,
     ...(s.spandrel !== undefined ? lin(s.spandrel) : [-1, -1, -1]), s.behind ? BEHINDS.indexOf(s.behind) : 0,
     KINDS.indexOf(s.kind), w?.w ?? 0, w?.sill ?? 0, w?.head ?? 0,
-    -1, 0, w?.spacing ?? 0, 0,
+    -1, 0, rhythmOf(s)?.spacing ?? 0, 0,
   ];
 }
 
@@ -37,16 +37,43 @@ export function packSpec(s: GlassSpec): number[] {
  *  (buildings-glass.ts, REMAP) and glass-openings.ts draw spec windows in place of the painted bays. */
 export function rhythmOf(s: GlassSpec) {
   const w = s.window;
+  // only from photos: the type defaults (data/glass-specs.ts) keep each facade's own painted bays
+  if (/^default by building type/.test(s.src)) return null;
   if (!w || !(s.kind === "punched" || s.kind === "arched" || s.kind === "leaded")) return null;
   if (!(w.w > 0.1 && w.spacing > w.w + 0.1 && w.head > w.sill + 0.3)) return null;
   return w;
 }
+// ---- where a part sits, from its free-text `where` (data/glass-specs-*.ts) ----
+const FACE = /\b(north|south|east|west)\b/i;
+const GROUND = /\b(ground|storefronts?|street|lobby|base|podium|basement|cellar)\b/i;
+const UPPER = /\bupper[- ](floors?|storeys?|stories|levels?)\b/i;
+/** Which band of the building a part covers: every face looking one way, the ground storey (below 4.2 m), the
+ *  storeys over it, or none the game can place (a named bay, stair, wing or street side: drawn with the main spec). */
+export function partPlace(where: string): "face" | "ground" | "upper" | null {
+  if (FACE.test(where)) return "face";
+  if (UPPER.test(where)) return "upper";
+  if (GROUND.test(where)) return "ground";
+  return null;
+}
 /** A part that covers a band of storeys from the ground ("ground floor", "storefront", "base", "lobby"). */
-export const groundPart = (s: GlassSpec) => s.parts?.find((p) => /ground|storefront|base|lobby|street/i.test(p.where));
+export const groundPart = (s: GlassSpec) => s.parts?.find((p) => partPlace(p.where) === "ground");
+/** A part that covers the storeys over the ground one ("upper floors", "upper storey"). */
+export const upperPart = (s: GlassSpec) => s.parts?.find((p) => partPlace(p.where) === "upper");
+/** A spec over the ground storey, and in it (the two bands the outside's table holds per slot). */
+export const aboveGround = (s: GlassSpec) => withPart(s, upperPart(s)?.spec);
+export function inGround(s: GlassSpec): GlassSpec | null {
+  const g = groundPart(s);
+  return g ? withPart(s, g.spec) : upperPart(s) ? s : null;
+}
+/** A landmark's own mullion geometry: the spec's frame colour (#rrggbb) and bar width (m), in the ground storey or over it. */
+export function mullOf(s: GlassSpec, ground: boolean) {
+  const t = ground ? (inGround(s) ?? s) : aboveGround(s);
+  return { col: "#" + t.frame.toString(16).padStart(6, "0"), w: t.mullion };
+}
 /** A part that covers the faces looking one way ("north face", "south side", ...). */
 export function facePart(s: GlassSpec, nx: number, nz: number) {
   for (const p of s.parts ?? []) {
-    const m = /\b(north|south|east|west)\b/i.exec(p.where);
+    const m = FACE.exec(p.where);
     if (!m) continue;
     const [dx, dz] = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] }[m[1].toLowerCase() as "north"]!;
     if (nx * dx + nz * dz > 0.7) return p;
@@ -78,17 +105,17 @@ export const specAt = (i: number) => slots[i] ?? N0;
 /** A building's spec as seen on a face looking (nx, nz): its face part laid over it. */
 export function specOf(i: number, nx: number, nz: number): GlassSpec {
   const s = specAt(i), p = facePart(s, nx, nz);
-  return p ? withPart(s, p.spec) : s;
+  return aboveGround(p ? withPart(s, p.spec) : s);
 }
 /** A room's glass on each of its walls (dir as interiors/kit.ts, the room turned by yaw): the wall's face part, then
  *  the ground storey's part, the order the outside's table lays them (specTable). */
 export function roomGlass(s: GlassSpec, yaw: number): (dir: 0 | 1 | 2 | 3) => GlassSpec {
-  const co = Math.cos(yaw), si = Math.sin(yaw), g = groundPart(s);
+  const co = Math.cos(yaw), si = Math.sin(yaw);
   const V = (lx: number, lz: number): [number, number] => [lx * co + lz * si, -lx * si + lz * co];
   return (dir) => {
     const [nx, nz] = dir === 0 ? V(0, -1) : dir === 1 ? V(0, 1) : dir === 2 ? V(-1, 0) : V(1, 0);
-    const p = facePart(s, nx, nz);
-    return withPart(p ? withPart(s, p.spec) : s, g?.spec);
+    const p = facePart(s, nx, nz), f = p ? withPart(s, p.spec) : s;
+    return inGround(f) ?? f; // the rooms are on the ground storey
   };
 }
 /** The slot a vertex reads: the building's own, or one of its face parts. */
@@ -121,10 +148,10 @@ export function specTable(): { data: Float32Array; w: number; h: number } {
   };
   const extra: [number, GlassSpec][] = [];
   for (let k = 0; k < slots.length; k++) {
-    const s = slots[k] ?? N0, v = packSpec(s), g = groundPart(s);
+    const s = slots[k] ?? N0, v = packSpec(aboveGround(s)), g = inGround(s);
     if (g) {
       const j = slots.length + extra.length;
-      extra.push([j, withPart(s, g.spec)]);
+      extra.push([j, g]);
       v[20] = j;
       v[21] = 4.2; // the ground storey
     }

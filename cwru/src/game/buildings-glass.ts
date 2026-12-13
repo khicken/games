@@ -173,6 +173,7 @@ vec4 gS0 = vec4( 0.3, 0.36, 0.38, 0.25 ), gS1 = vec4( 0.4, 0.41, 0.42, 0.05 ), g
 vec3 gReflC = vec3( 1.0 );
 vec4 gS4 = vec4( 0.0 ); // kind, window w, sill, head
 float gSpc = 0.0; // window spacing
+bool gWs = false; // a window the spec redraws (WIN_ROUGH): its frame and muntins don't glow
 bool gRm = false; // a printed wall redrawn to the spec's window rhythm (REMAP)
 vec2 gWinR = vec2( 0.0 ), gUv0 = vec2( 0.0 ); // that window's real size; the facade uv before the reveals
 void gSpec( float slot, float y ) {
@@ -329,7 +330,7 @@ vec3 gFlat( vec3 sky, vec3 lamp ) { return vec3( 0.46, 0.43, 0.38 ) * ( sky * 0.
 // the glass's reflectance head on (the spec's reflect: clear 0.15 -> 0.12, low-e 0.35 -> 0.27, mirror 0.75 -> 0.66: more than a
 // photometer says, as the screen squeezes a sky ten times brighter than the grass into twice as bright);
 // three's own is 0.04 for everything, which made every pane a hole in the wall by day
-float gF0() { return 0.04 + 0.9 * pow( gS0.w, 1.3 ); }
+float gF0() { return gS2.w > 2.5 ? 0.05 : 0.04 + 0.9 * pow( gS0.w, 1.3 ); }
 // share of the view that is still the inside rather than the reflection: 1 - Fresnel, and by day the room is far
 // dimmer than the street, so low-e and mirror glass mostly show the sky and trees (at night the lit room wins)
 float gClear( vec3 ray, vec3 n ) {
@@ -409,9 +410,10 @@ const REMAP = /* glsl */ `vec2 fuv = vMapUv;
 // ---- facades (the spec map has already been read: facGlass, facUv, facN, facT, facM from buildings-kit) ----
 const FACADE_ROUGH = /* glsl */ `
   gView();
-  bool gOn = uGlassK > 0.5 && vRoom.x > 0.5 && abs( facN.y ) < 0.4;
   // the building's own glass: its spec's tint, frame, muntin grid and spandrels over the printed facade
   gSpec( vRoom.z, vWp.y - vRoom.y );
+  // rooms behind the glass; a church or chapel (no room family) only behind stained glass, lit from inside
+  bool gOn = uGlassK > 0.5 && abs( facN.y ) < 0.4 && ( vRoom.x > 0.5 || ( vRoom.z > 0.5 && gS2.w > 2.5 ) );
   float gStainL = 0.0;
   vec3 gStainC = vec3( 0.0 );
   vec2 gLp = fract( facUv ) / vec2( uRepX, uRepY ), gLw = max( fwidth( gLp ), vec2( 1e-4 ) );
@@ -482,6 +484,7 @@ const FACADE_EMIT = /* glsl */ `
       // halls of residence, offices and class buildings put their lobbies and lounges behind the glass walls
       if ( beh < 0.5 && uPane.z > 0.5 && fam < 3.5 && ( open || ( fam > 2.5 && gHash( id + vec3( 8.0, 2.0, 6.0 ) ) < 0.5 ) ) ) row = 5.0;
       if ( beh > 2.5 && beh < 5.5 ) row = beh == 3.0 ? 0.0 : beh == 4.0 ? 1.0 : 2.0;
+      if ( fam < 0.5 ) row = 5.0; // a nave: lit like a lobby
       bool hall = open || row > 3.5;
       if ( hall ) id.x = 0.0;
       vec3 lamp = beh == 6.0 ? vec3( 0.0 ) : gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
@@ -511,7 +514,7 @@ const FACADE_EMIT = /* glsl */ `
       if ( beh == 6.0 ) c *= 0.45;
       vec3 tr = gTrans();
       // stained glass: the room's light comes through coloured, the cames dark
-      if ( gS2.w > 2.5 ) c = gStainC * ( sky * 0.5 + lamp * 1.6 + 0.04 ) * ( 1.0 - gStainL ) / max( tr, vec3( 0.05 ) );
+      if ( gS2.w > 2.5 ) c = gStainC * ( sky * 0.15 + lamp * 3.0 + vec3( 0.3, 0.24, 0.16 ) * uNight + 0.02 ) * ( 1.0 - gStainL ) / max( tr, vec3( 0.05 ) );
       totalEmissiveRadiance = mix( totalEmissiveRadiance, c * tr * gClear( gRay, facN ) + glow, facGlass );
     }
   }
@@ -560,8 +563,10 @@ const WIN_ROUGH = /* glsl */ `
   vec3 gPu = ( dFdx( vWp ) * guy.y - dFdy( vWp ) * gux.y ) / gud;
   float gmu = length( gPu ), gmv = length( dFdy( vWp ) * gux.x - dFdx( vWp ) * guy.x ) / abs( gud );
   vec2 gw = max( fwidth( gq ), vec2( 0.004 ) );
-  if ( uGlassK > 0.5 && vRoom.x > 0.5 && abs( gN.y ) < 0.4 ) {
+  // a church or chapel has no room family but its windows still follow its spec (vRoom.z)
+  if ( uGlassK > 0.5 && ( vRoom.x > 0.5 || vRoom.z > 0.5 ) && abs( gN.y ) < 0.4 ) {
     gSpec( vRoom.z, vWp.y - vRoom.y );
+    gWs = true;
     vec2 e = min( gf, 1.0 - gf ); // the outer frame, 6/128 of the cell
     gMask = smoothstep( 0.047 - gw.x, 0.047 + gw.x, e.x ) * smoothstep( 0.047 - gw.y, 0.047 + gw.y, e.y );
     // the spec's muntins on an even grid that fits the window
@@ -571,12 +576,19 @@ const WIN_ROUGH = /* glsl */ `
     gMask *= smoothstep( mw - lw.x, mw + lw.x, dd.x ) * smoothstep( mw - lw.y, mw + lw.y, dd.y );
     roughnessFactor = mix( 0.45, mix( 0.22, 0.04, gS0.w ), gMask );
     diffuseColor.rgb = mix( gAlb( gS1.rgb ), gAlb( gS0.rgb ) * ( 1.0 - mix( 0.8, 0.95, gNear ) ), gMask );
+    if ( gS2.w > 2.5 ) { // stained: deep colour in lead even by day
+      float ld;
+      vec3 st = gStain( gf * vec2( gmu, gmv ), gMpp, ld );
+      diffuseColor.rgb = mix( diffuseColor.rgb, mix( st * 0.22, vec3( 0.04 ), ld ), gMask );
+      roughnessFactor = mix( roughnessFactor, 0.3, gMask );
+    }
   }
 `;
 const WIN_EMIT = /* glsl */ `
   {
     vec3 lampU = totalEmissiveRadiance;
     totalEmissiveRadiance *= texture2D( emissiveMap, vMapUv ).rgb;
+    if ( gWs ) totalEmissiveRadiance = vec3( 0.0 ); // the frame and muntins are solid
     if ( gMask > 0.004 ) {
       float fam = floor( vRoom.x ), seed = gSeed( vRoom.x );
       float mu = gmu, mv = gmv;
@@ -587,10 +599,12 @@ const WIN_EMIT = /* glsl */ `
       float beh = floor( gS3.w + 0.5 );
       if ( beh > 2.5 && beh < 5.5 ) row = beh == 3.0 ? 0.0 : beh == 4.0 ? 1.0 : 2.0;
       else if ( beh == 1.0 || beh == 7.0 ) row = 5.0;
+      if ( fam < 0.5 ) row = 5.0; // a nave: lit like a lobby
       vec3 lamp = beh == 6.0 ? vec3( 0.0 ) : gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
       vec3 sky = gSkyLight() * uLamp.z;
       vec3 c = gFlat( sky, lamp );
-      if ( gNear > 0.0 ) {
+      if ( fam < 0.5 ) c *= 0.5; // a dim nave, no rooms
+      else if ( gNear > 0.0 ) {
         vec3 nW = inverseTransformDirection( normalize( vNormal ), viewMatrix ); // exact, as for facades
         vec3 d = vec3( dot( gRay, normalize( T - nW * dot( T, nW ) ) ), gRay.y, -dot( gRay, nW ) );
         float sill = mv > 2.6 ? 0.15 : 0.9;
@@ -600,7 +614,7 @@ const WIN_EMIT = /* glsl */ `
       if ( gS2.w > 2.5 ) { // stained: coloured light through lead
         float ld;
         vec3 st = gStain( gf * vec2( mu, mv ), gMpp, ld );
-        c = st * ( sky * 0.5 + lamp * 1.6 + 0.04 ) * ( 1.0 - ld ) / max( gTrans(), vec3( 0.05 ) );
+        c = st * ( sky * 0.15 + lamp * 3.0 + vec3( 0.3, 0.24, 0.16 ) * uNight + 0.02 ) * ( 1.0 - ld ) / max( gTrans(), vec3( 0.05 ) );
       }
       totalEmissiveRadiance = mix( totalEmissiveRadiance, c * gClear( gRay, gN ) * gTrans(), gMask );
     }

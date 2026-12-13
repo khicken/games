@@ -10,6 +10,8 @@ import { buildGeneric } from "./buildings";
 import { landmarkDoor } from "./interiors-doors";
 import { isebBrick } from "./landmarks-north";
 import { CAMPUS } from "./data/campus";
+import { glassSpecFor } from "./data/glass-specs";
+import { mullOf } from "./glass-spec-pack";
 import { pavementOf } from "./pavement";
 import { buildQuadLandmark } from "./landmarks-quad";
 import { cbg, cmaSouth, cmnh, moca, severanceSouth } from "./landmarks-south";
@@ -180,7 +182,7 @@ function ksl(k: Kit, b: Building) {
   const dx = -102.6 - F.ox, dz = -360.1 - F.oz;
   const ex = dx * F.c - dz * F.s, ez = -hz - sag * 0.8 * ((ex * 2) / CW) ** 2 - 0.6;
   const ep = F.p(ex, 0, ez - 0.6), ey = Math.max(lo + plat, k.world.heightAt(ep[0], ep[2]));
-  heroDoor(k, F, ex, ey, ez, "glass4", 4.4, "#e9e6dd");
+  heroDoor(k, F, ex, ey, ez, "glass4", 4.4, mullOf(glassSpecFor(b), true).col); // frames in the glass spec's colour
   landmarkDoor(k, F, b, ex, ez - 0.1, ey);
   k.lights.push({ ...xyz(F.p(ex, lo + 3.6, -hz - 1.5)), r: 3, color: "#fff0d0" });
   for (const x of [xs[2], xs[N - 3]]) k.lights.push({ ...xyz(F.p(x, lo + 3.2, zc(x) - 1)), r: 2.4, color: "#ffe6b8" });
@@ -438,7 +440,8 @@ function iseb(k: Kit, b: Building) {
   if (signedArea(gate) < 0) gate = rev(gate);
   walls(k.g.glass.setCol("#e6f2f5"), gate, g0 - 0.4, g0 + GH, g0, facadeTex("glass"));
   cap(pg.setCol("#e9ebec"), gate, undefined, g0 + GH);
-  for (let i = 0; i <= 6; i++) F.box(pg.setCol(metal), -GW / 2 + (GW * i) / 6, g0 - 0.3, -hz - GD - 0.1, 0.22, GH, 0.3); // mullions
+  const gm = mullOf(glassSpecFor(b), true); // the gateway's mullions: its glass spec's frame colour and width
+  for (let i = 0; i <= 6; i++) F.box(pg.setCol(gm.col), -GW / 2 + (GW * i) / 6, g0 - 0.3, -hz - GD - 0.1, Math.max(0.05, gm.w * 1.5), GH, 0.3); // mullions
   F.box(pg.setCol("#f2f3f3"), 0, g0 + GH, -hz - GD / 2 - 1, GW + 5, 0.6, GD + 5); // canopy slab
   colBox(k, F, 0, -hz - GD / 2 + 0.75, GW, GD + 1.5, g0 - 0.5, g0 + GH + 0.6);
   F.box(k.g.dark.setCol("#1c242b"), 0, g0, -hz - GD - 0.15, 5, 3.2, 0.3); // doors
