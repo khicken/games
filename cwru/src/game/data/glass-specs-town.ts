@@ -244,8 +244,8 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     window: { w: 1.4, sill: 1.8, head: 5.0, spacing: 4 }, pattern: "stained", behind: "dark",
     parts: [{ where: "great west window (the front on E 107th)", spec: { window: { w: 4.6, sill: 6.5, head: 13.2, spacing: 20 } } }],
   },
-  // Pentecostal Church of Christ: buff brick Romanesque; a big pointed traceried window flanked by two round-arched
-  // ones, all stained (blue, amber, red) in brown frames, plus a small rose up in the gable.
+  // Pentecostal Church of Christ: buff brick Romanesque; a big round-arched traceried window flanked by two round-arched
+  // ones, all stained (blue, amber, red) in brown frames, plus a carved stone rose (no glass) up in the gable.
   w218396278: {
     src: SV("Chester Ave") + "; centre window about 4.2 x 7.2 m against the 4 m side arches (the model's, fitted to the photo)",
     kind: "arched", tint: 0x4a5a78, reflect: 0.3, clarity: 0.3, frame: 0x6e5240, mullion: 0.1, pane: { w: 0.4, h: 0.6 },
