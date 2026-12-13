@@ -365,11 +365,15 @@ const REFLECT = /* glsl */ `
     // the sky map holds only sky: below a ragged skyline the glass shows the trees and walls across the way
     // (patchy green-grey, lit like the sky there), below the horizon the ground
     vec3 gR = reflect( gRay, gN );
-    float gAz = atan( gR.z, gR.x ), gSk = gSkyline( gRay, gN, vWp, GROUND );
+    float gGy = GROUND; // (one GROUND: the caller replaces only the first)
+    float gAz = atan( gR.z, gR.x ), gSk = gSkyline( gRay, gN, vWp, gGy );
     vec3 gAcross = mix( vec3( 0.3, 0.4, 0.22 ), vec3( 0.56, 0.5, 0.45 ), gNoise( gAz * 11.0 + dot( vWp.xz, vec2( 0.013, 0.021 ) ) ) );
     gAcross = mix( gAcross, vec3( 0.42, 0.44, 0.38 ), smoothstep( 0.0, -0.3, gR.y ) );
     // at night the sky map is lifted for the ground's sake; in glass it read as pale blue panes over dark rooms
-    radiance = mix( radiance, 3.0 * mix( radiance * gAcross * 1.4, radiance, gSk ) * gReflC * ( 1.0 - 0.6 * uNight ), gMask ); // 3: the sky map is scaled down for the diffuse fill
+    // near the street the glass mostly mirrors what is across it, often under a canopy, overhang or recess: darker,
+    // so the lobby shows through (PBL's entry under the steel, CMNH under its wave, MOCA, Tink's ground floor)
+    float gLow = mix( 0.5, 1.0, smoothstep( 1.5, 6.0, vWp.y - gGy ) );
+    radiance = mix( radiance, 3.0 * gLow * mix( radiance * gAcross * 1.4, radiance, gSk ) * gReflC * ( 1.0 - 0.6 * uNight ), gMask ); // 3: the sky map is scaled down for the diffuse fill
   }
 `;
 // the glass's own reflectance (gF0, coloured by its coating) for the sun's glint and the sky alike
