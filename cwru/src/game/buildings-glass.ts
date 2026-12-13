@@ -330,7 +330,7 @@ vec3 gFlat( vec3 sky, vec3 lamp ) { return vec3( 0.46, 0.43, 0.38 ) * ( sky * 0.
 // the glass's reflectance head on (the spec's reflect: clear 0.15 -> 0.12, low-e 0.35 -> 0.27, mirror 0.75 -> 0.66: more than a
 // photometer says, as the screen squeezes a sky ten times brighter than the grass into twice as bright);
 // three's own is 0.04 for everything, which made every pane a hole in the wall by day
-float gF0() { return gS2.w > 2.5 ? 0.05 : 0.04 + 0.9 * pow( gS0.w, 1.3 ); }
+float gF0() { return 0.04 + 0.9 * pow( gS0.w, 1.3 ); } // stained glass too: its clear protective glazing outside
 // share of the view that is still the inside rather than the reflection: 1 - Fresnel, and by day the room is far
 // dimmer than the street, so low-e and mirror glass mostly show the sky and trees (at night the lit room wins)
 float gClear( vec3 ray, vec3 n ) {
@@ -373,6 +373,8 @@ const REFLECT = /* glsl */ `
     // near the street the glass mostly mirrors what is across it, often under a canopy, overhang or recess: darker,
     // so the lobby shows through (PBL's entry under the steel, CMNH under its wave, MOCA, Tink's ground floor)
     float gLow = mix( 0.5, 1.0, smoothstep( 1.5, 6.0, vWp.y - gGy ) );
+    // dark glass mirrors darkly: what it reflects passes through the tint (MOCA black, Tink's pale aqua stays light)
+    gLow *= mix( 0.3, 1.0, smoothstep( 0.0, 0.12, dot( gS0.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) );
     radiance = mix( radiance, 3.0 * gLow * mix( radiance * gAcross * 1.4, radiance, gSk ) * gReflC * ( 1.0 - 0.6 * uNight ), gMask ); // 3: the sky map is scaled down for the diffuse fill
   }
 `;
@@ -464,9 +466,8 @@ const FACADE_ROUGH = /* glsl */ `
     } else if ( gS2.w > 1.5 && gS2.w < 2.5 ) { // frosted: milky and soft
       diffuseColor.rgb = mix( diffuseColor.rgb, gAlb( mix( gS0.rgb, vec3( 0.8 ), 0.6 ) ) * 0.8, facGlass );
       roughnessFactor = mix( roughnessFactor, 0.45, facGlass );
-    } else if ( gS2.w > 2.5 ) { // stained: coloured lights in lead
-      diffuseColor.rgb = mix( diffuseColor.rgb, mix( gStainC * 0.18, vec3( 0.05 ), gStainL ), facGlass );
-      roughnessFactor = mix( roughnessFactor, 0.3, facGlass );
+    } else if ( gS2.w > 2.5 ) { // stained behind clear protective glazing: by day the spec's tint, the colours faint
+      diffuseColor.rgb = mix( diffuseColor.rgb, mix( mix( diffuseColor.rgb, gStainC * 0.18, 0.12 ), vec3( 0.03 ), gStainL * 0.4 ), facGlass );
     }
   }
 `;
@@ -518,7 +519,8 @@ const FACADE_EMIT = /* glsl */ `
       if ( beh == 6.0 ) c *= 0.45;
       vec3 tr = gTrans();
       // stained glass: the room's light comes through coloured, the cames dark
-      if ( gS2.w > 2.5 ) c = gStainC * ( sky * 0.15 + lamp * 3.0 + vec3( 0.3, 0.24, 0.16 ) * uNight + 0.02 ) * ( 1.0 - gStainL ) / max( tr, vec3( 0.05 ) );
+      // (by day the nave is dim behind it: the colours glow only at night, lit from inside)
+      if ( gS2.w > 2.5 ) c = gStainC * ( sky * mix( 0.012, 0.15, uNight ) + ( lamp * 3.0 + vec3( 0.3, 0.24, 0.16 ) ) * uNight + mix( 0.003, 0.02, uNight ) ) * ( 1.0 - gStainL ) / max( tr, vec3( 0.05 ) );
       totalEmissiveRadiance = mix( totalEmissiveRadiance, c * tr * gClear( gRay, facN ) + glow, facGlass );
     }
   }
@@ -580,12 +582,30 @@ const WIN_ROUGH = /* glsl */ `
     gMask *= smoothstep( mw - lw.x, mw + lw.x, dd.x ) * smoothstep( mw - lw.y, mw + lw.y, dd.y );
     roughnessFactor = mix( 0.45, mix( 0.22, 0.04, gS0.w ), gMask );
     diffuseColor.rgb = mix( gAlb( gS1.rgb ), gAlb( gS0.rgb ) * ( 1.0 - mix( 0.8, 0.95, gNear ) ), gMask );
-    if ( gS2.w > 2.5 ) { // stained: deep colour in lead even by day
+    if ( gS2.w > 2.5 ) { // stained behind clear protective glazing: by day the spec's tint, the colours faint
       float ld;
       vec3 st = gStain( gf * vec2( gmu, gmv ), gMpp, ld );
-      diffuseColor.rgb = mix( diffuseColor.rgb, mix( st * 0.22, vec3( 0.04 ), ld ), gMask );
-      roughnessFactor = mix( roughnessFactor, 0.3, gMask );
+      diffuseColor.rgb = mix( diffuseColor.rgb, mix( mix( diffuseColor.rgb, st * 0.22, 0.12 ), vec3( 0.03 ), ld * 0.4 ), gMask );
     }
+  }
+`;
+// ---- hand-built see-through glass (lobbies, vestibules, stair towers: building-kit quadGlass) over a real room ----
+// the spec's tint and reflectance; how much of the room shows through follows the tint's darkness and the clarity
+const LOBBY_ROUGH = /* glsl */ `
+  float roughnessFactor = roughness;
+  gView();
+  if ( uGlassK > 0.5 && vRoom.z > 0.5 ) {
+    gSpec( vRoom.z, vWp.y - vRoom.y );
+    gMask = 1.0;
+    float lu = dot( gS0.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+    // by day the street is far brighter than the lobby: a dark or low-clarity glass shows little of it (Eldred's
+    // near-black lobby), a pale clear one most of it; at night the lit room comes through
+    float op = mix( 0.92, 0.2, smoothstep( 0.004, 0.2, lu ) ) + 0.3 * ( 1.0 - gS2.z );
+    if ( gS2.w > 1.5 && gS2.w < 2.5 ) op = max( op, 0.85 ); // frosted
+    op = mix( op, op * 0.75, uNight );
+    diffuseColor.rgb = gAlb( gS0.rgb ) * 0.15;
+    diffuseColor.a = clamp( op, 0.15, 0.95 );
+    roughnessFactor = mix( 0.22, 0.04, gS0.w );
   }
 `;
 const WIN_EMIT = /* glsl */ `
@@ -618,7 +638,7 @@ const WIN_EMIT = /* glsl */ `
       if ( gS2.w > 2.5 ) { // stained: coloured light through lead
         float ld;
         vec3 st = gStain( gf * vec2( mu, mv ), gMpp, ld );
-        c = st * ( sky * 0.15 + lamp * 3.0 + vec3( 0.3, 0.24, 0.16 ) * uNight + 0.02 ) * ( 1.0 - ld ) / max( gTrans(), vec3( 0.05 ) );
+        c = st * ( sky * mix( 0.012, 0.15, uNight ) + ( lamp * 3.0 + vec3( 0.3, 0.24, 0.16 ) ) * uNight + mix( 0.003, 0.02, uNight ) ) * ( 1.0 - ld ) / max( gTrans(), vec3( 0.05 ) );
       }
       totalEmissiveRadiance = mix( totalEmissiveRadiance, c * gClear( gRay, gN ) * gTrans(), gMask );
     }
@@ -696,6 +716,25 @@ export function glassPanel(m: THREE.MeshStandardMaterial, mode: "dark" | "window
     swap(sh, "#include <lights_fragment_maps>", REFLECT.replace("GROUND", "vRoom.y"), true);
   };
   m.customProgramCacheKey = () => "cwru-glass-" + mode;
+}
+
+/** The hand-built see-through glass (building-kit quadGlass): needs aRoom, as the shared meshes. Shared: don't dispose it. */
+let lobby: THREE.MeshStandardMaterial | null = null;
+export function lobbyGlass(): THREE.MeshStandardMaterial {
+  if (lobby) return lobby;
+  const m = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0, depthWrite: false, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    head(sh, false);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWp;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWp = ( modelMatrix * vec4( position, 1.0 ) ).xyz;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vWp;");
+    swap(sh, "#include <roughnessmap_fragment>", LOBBY_ROUGH);
+    swap(sh, "#include <lights_physical_fragment>", SPECULAR, true);
+    swap(sh, "#include <lights_fragment_maps>", REFLECT.replace("GROUND", "vRoom.y"), true);
+  };
+  m.customProgramCacheKey = () => "cwru-glass-lobby";
+  return (lobby = m);
 }
 
 /**
