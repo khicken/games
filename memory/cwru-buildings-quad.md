@@ -118,7 +118,8 @@ Code: landmarks-quad-list.ts (one entry per building), landmarks-quad-halls.ts (
 ## Glass specs, 13 December 2026
 - cwru/src/game/data/glass-specs-quad.ts: GLASS_QUAD, 28 buildings, one GlassSpec each with `src`. Sizes match the hand-built
   windows in landmarks-quad-*.ts (measured against storey height or doors in Street View). Thwing and Tinkham Veale are left
-  to north (they are in cwru-buildings-north.md); Severance is place's.
+  to north (they are in cwru-buildings-north.md). Severance (glass only; place keeps its shape), the Veale garage and One to One
+  were added after (31 in all).
 - From photos: Strosacker, Nord, Susi, Adelbert, Amasa, A. W. Smith, Wickenden, Sears, White, Clapp, Millis, Crawford, Eldred
   lobby, Kent Hale Smith, Rockefeller, Tomlinson centre window, Bingham, Hovorka, Veale, KSL.
 - Guesses (said so in src): Glennan and Olin (seen only through trees), think[box] outside (Street View is all indoors), DeGrace
