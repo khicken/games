@@ -59,6 +59,20 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
 - window-audit checks it: every spec value in range and every id a building (`spec`), and for all 1334 rooms the
   room's curtain frames and window uniforms equal the outside's texel for that wall, tint via gTrans (`match`).
   `--specs` lists the named buildings still on defaults. Unlisted buildings do not FAIL (data still coming).
+- Day look per spec (Dec 13, 2nd pass): F0 = 0.04 + 0.9 reflect^1.3 (`gF0`, also three's specularColor), so low-e
+  and mirror glass reads as glass by day; the reflection is the env map plus a fake surround (trees, brick, ground by
+  azimuth noise) under a ragged skyline, tinted by the spec. The interior is dimmed by daylight x reflect and comes
+  back at night (`gClear`, uNight). Tink by day: pale aqua, faint interior near the glass (photo-tink1.png).
+- Window rhythm per spec: punched/arched/leaded specs from photos (not the type defaults) with window w, sill,
+  head, spacing remap the painted tile per spec bay and storey (`REMAP`, needs the cell's first pane inside it);
+  glass-openings.ts makes the same windows (`rhythmOf`), so rooms and audit agree.
+- Parts placed by `partPlace(where)`: compass word = face slot; "upper floors/storey" = above 4.2 m (the slot's main
+  spec, base below); ground/storefront/street/lobby/base/podium/basement/cellar = below 4.2 m. window-audit prints
+  the counts; `--parts` lists the rest (128 of 205: named bays, stairs, wings, street sides, "lower sash").
+- Hand-built windows (win(), windowQ, Amasa's lancets, churches) read the spec through `aRoom.z` even with no room
+  family: stained glass is dark deep colour by day outside, glows in colour at night (nave lit), and inside the
+  look-out windows show it lit by day (`uWinGrid.w = 2`). Their frame and muntin pixels no longer glow.
+- Landmark mullion geometry from the spec (`mullOf`): Susi/ISEB gateway, PBL's glass under the hem, KSL's glass bay.
 
 ## What failed
 - Bounding boxes of triangles call an arched head "doubled": its fan slices share a corner. Only the same box twice,
@@ -99,10 +113,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
 ## Faults left (window-audit)
 - 709 room walls stand past the footprint (porches, pavilions): they keep the plan's own windows, unchecked.
 - Fills are plain framed panes: arched heads are not in the window list (frame colour now comes from the spec).
-- Spec fields not drawn yet: `window` (size, sill, spacing: the facades keep their painted bays) and free-text
-  parts other than ground and compass faces ("west Commons wall", "stair addition" only via think[box]).
-- Landmark builders with geometric mullions other than Tink and the think[box] stair (KSL, PBL, ISEB, chapels) keep
-  their own mullion colours; the shader glass behind them follows the spec.
+- Type-default specs keep the painted bays (their window sizes are guesses). Parts naming a top storey, a street
+  side, a bay or a stair are drawn with the main spec (no height or sub-mesh to hang them on).
+- Stone tracery (Amasa, Harkness `win()` frames) stays stone: the spec's frame is the lead/sash in the shader.
 - Photos were read by the area agents (cited in each spec's `src`); none were downloaded here.
 - think[box]'s stair is seen from outside only: inside the building, rooms may overlap the tower.
 - Unlit rooms look near black by day (as real windows do); a dark arched window is one of those, not a fault.

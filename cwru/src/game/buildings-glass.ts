@@ -171,6 +171,11 @@ varying vec3 vRoom;
 // spandrel + behind, kind + window. A part for the ground storey has its own slot (row 5).
 vec4 gS0 = vec4( 0.3, 0.36, 0.38, 0.25 ), gS1 = vec4( 0.4, 0.41, 0.42, 0.05 ), gS2 = vec4( 1.6, 3.0, 0.9, 0.0 ), gS3 = vec4( -1.0, -1.0, -1.0, 0.0 );
 vec3 gReflC = vec3( 1.0 );
+vec4 gS4 = vec4( 0.0 ); // kind, window w, sill, head
+float gSpc = 0.0; // window spacing
+bool gWs = false; // a window the spec redraws (WIN_ROUGH): its frame and muntins don't glow
+bool gRm = false; // a printed wall redrawn to the spec's window rhythm (REMAP)
+vec2 gWinR = vec2( 0.0 ), gUv0 = vec2( 0.0 ); // that window's real size; the facade uv before the reveals
 void gSpec( float slot, float y ) {
   int i = int( slot + 0.5 );
   ivec2 c = ivec2( i % 1024, ( i / 1024 ) * 6 );
@@ -180,7 +185,9 @@ void gSpec( float slot, float y ) {
   gS1 = texelFetch( uSpec, c + ivec2( 0, 1 ), 0 );
   gS2 = texelFetch( uSpec, c + ivec2( 0, 2 ), 0 );
   gS3 = texelFetch( uSpec, c + ivec2( 0, 3 ), 0 );
-  gReflC = mix( vec3( 1.0 ), gS0.rgb / max( max( gS0.r, max( gS0.g, gS0.b ) ), 0.02 ), 0.3 ) * mix( 0.55, 1.45, gS0.w );
+  gS4 = texelFetch( uSpec, c + ivec2( 0, 4 ), 0 );
+  gSpc = texelFetch( uSpec, c + ivec2( 0, 5 ), 0 ).z;
+  gReflC = mix( vec3( 1.0 ), gS0.rgb / max( max( gS0.r, max( gS0.g, gS0.b ) ), 0.02 ), 0.4 ); // the coating's colour
   if ( gS2.w > 1.5 && gS2.w < 2.5 ) gReflC *= 0.55; // frosted: a soft sheen
 }
 // the same light-to-albedo squeeze as the walls (buildings-kit color_fragment), so a white frame is not a lamp
@@ -320,11 +327,16 @@ vec3 gRoom( vec2 p, vec3 d, vec3 box, float row, vec3 id, float mpp, vec3 sky, v
 }
 // a room too far off to make out
 vec3 gFlat( vec3 sky, vec3 lamp ) { return vec3( 0.46, 0.43, 0.38 ) * ( sky * 0.4 + lamp * 0.85 ); }
-// share of the view that is still the inside rather than the reflection
+// the glass's reflectance head on (the spec's reflect: clear 0.15 -> 0.12, low-e 0.35 -> 0.27, mirror 0.75 -> 0.66: more than a
+// photometer says, as the screen squeezes a sky ten times brighter than the grass into twice as bright);
+// three's own is 0.04 for everything, which made every pane a hole in the wall by day
+float gF0() { return gS2.w > 2.5 ? 0.05 : 0.04 + 0.9 * pow( gS0.w, 1.3 ); }
+// share of the view that is still the inside rather than the reflection: 1 - Fresnel, and by day the room is far
+// dimmer than the street, so low-e and mirror glass mostly show the sky and trees (at night the lit room wins)
 float gClear( vec3 ray, vec3 n ) {
-  float c = 1.0 - clamp( -dot( ray, n ), 0.0, 1.0 );
-  float c2 = c * c;
-  return 0.94 * ( 1.0 - c2 * c2 * c );
+  float c = 1.0 - clamp( -dot( ray, n ), 0.0, 1.0 ), c2 = c * c, f0 = gF0();
+  float day = mix( 1.0 - 0.95 * smoothstep( 0.0, 0.5, gS0.w ), 1.0, uNight );
+  return ( 1.0 - f0 - ( 1.0 - f0 ) * c2 * c2 * c ) * day;
 }
 // Windows mirror the trees and buildings across the way, not an endless sky: darken the sky map below a ragged skyline.
 float gSkyline( vec3 ray, vec3 n, vec3 wp, float ground ) {
@@ -332,8 +344,8 @@ float gSkyline( vec3 ray, vec3 n, vec3 wp, float ground ) {
   float el = r.y / max( length( r.xz ), 0.05 );
   float az = atan( r.z, r.x );
   float far = dot( wp.xz, vec2( 0.021, 0.034 ) );
-  float top = ( 8.0 + 7.0 * gNoise( az * 5.0 + far ) + 2.5 * gNoise( az * 27.0 + far * 5.0 ) - clamp( wp.y - ground, 0.0, 40.0 ) ) / 34.0;
-  return mix( 0.3, 1.0, smoothstep( -0.05, 0.05, el - top ) );
+  float top = ( 8.0 + 7.0 * gNoise( az * 5.0 + far ) + 2.5 * gNoise( az * 27.0 + far * 5.0 ) - clamp( wp.y - ground, 0.0, 40.0 ) ) / 48.0;
+  return smoothstep( -0.05, 0.05, el - top );
 }
 float gMask = 0.0, gNear = 0.0, gMpp = 0.0;
 vec3 gRay = vec3( 0.0, 0.0, -1.0 ), gN = vec3( 0.0 );
@@ -349,16 +361,59 @@ void gView() {
 
 // Every kind ends here: gMask glass seen at gRay, `inside` behind it.
 const REFLECT = /* glsl */ `
-  // at night the sky map is lifted for the ground's sake; in glass it read as pale blue panes over dark rooms
-  if ( gMask > 0.0 ) radiance *= mix( vec3( 1.0 ), 2.2 * gSkyline( gRay, gN, vWp, GROUND ) * ( 1.0 - 0.6 * uNight ) * gReflC, gMask );
+  if ( gMask > 0.0 ) {
+    // the sky map holds only sky: below a ragged skyline the glass shows the trees and walls across the way
+    // (patchy green-grey, lit like the sky there), below the horizon the ground
+    vec3 gR = reflect( gRay, gN );
+    float gAz = atan( gR.z, gR.x ), gSk = gSkyline( gRay, gN, vWp, GROUND );
+    vec3 gAcross = mix( vec3( 0.3, 0.4, 0.22 ), vec3( 0.56, 0.5, 0.45 ), gNoise( gAz * 11.0 + dot( vWp.xz, vec2( 0.013, 0.021 ) ) ) );
+    gAcross = mix( gAcross, vec3( 0.42, 0.44, 0.38 ), smoothstep( 0.0, -0.3, gR.y ) );
+    // at night the sky map is lifted for the ground's sake; in glass it read as pale blue panes over dark rooms
+    radiance = mix( radiance, 3.0 * mix( radiance * gAcross * 1.4, radiance, gSk ) * gReflC * ( 1.0 - 0.6 * uNight ), gMask ); // 3: the sky map is scaled down for the diffuse fill
+  }
 `;
+// the glass's own reflectance (gF0, coloured by its coating) for the sun's glint and the sky alike
+const SPECULAR = /* glsl */ `
+  if ( gMask > 0.0 ) {
+    vec3 gF = vec3( gF0() ) * gReflC;
+    material.specularColor = mix( material.specularColor, gF, gMask );
+    material.specularColorBlended = mix( material.specularColorBlended, gF, gMask );
+  }
+`;
+
+// ---- a printed wall with the spec's window rhythm (punched, arched, leaded with a window size: rhythmOf): each
+// spec window shows the painted window of a bay, stretched onto the spec's width, sill and head, the wall around it
+// stretched to match. glass-openings.ts lays the same windows out for the rooms. Before the reveals and the grade fix.
+const REMAP = /* glsl */ `vec2 fuv = vMapUv;
+    gRm = false;
+    if ( vRoom.z > 0.5 && uGlassK > 0.5 ) {
+      gSpec( vRoom.z, 1e3 );
+      float fH = uPaneN.w, bw = uPaneN.z, ww = gS4.y, sp = gSpc, sill = gS4.z, hd = min( gS4.w, fH - 0.15 );
+      float kd = floor( gS4.x + 0.5 );
+      if ( ( kd == 2.0 || kd == 4.0 || kd == 5.0 ) && ww > 0.1 && sp > ww + 0.1 && hd > sill + 0.3 ) {
+        float j = floor( vRawU / sp ), f = floor( vRawV / fH );
+        int b = int( mod( j, uPaneN.x ) ), fi = int( mod( f, uPaneN.y ) );
+        vec4 r = texelFetch( uPaneT, ivec2( b + fi * int( uPaneN.x ), 0 ), 0 );
+        float bx = float( b ) * bw, by = float( fi ) * fH;
+        if ( r.y > r.x && r.x >= bx - 1e-3 && r.y <= bx + bw + 1e-3 && r.z >= by - 1e-3 && r.w <= by + fH + 1e-3 ) {
+          float lx = vRawU - j * sp, ly = vRawV - f * fH, a1 = 0.5 * ( sp - ww ), a2 = a1 + ww;
+          float px = lx < a1 ? mix( bx, r.x, lx / a1 ) : lx < a2 ? mix( r.x, r.y, ( lx - a1 ) / ww ) : mix( r.y, bx + bw, ( lx - a2 ) / ( sp - a2 ) );
+          float py = ly < sill ? mix( by, r.z, ly / max( sill, 1e-3 ) ) : ly < hd ? mix( r.z, r.w, ( ly - sill ) / ( hd - sill ) ) : mix( r.w, by + fH, ( ly - hd ) / max( fH - hd, 1e-3 ) );
+          fuv = floor( vMapUv ) + vec2( px * uRepX, py * uRepY );
+          gRm = true;
+          gWinR = vec2( ww, hd - sill );
+        }
+      }
+    }
+    gUv0 = fuv;`;
 
 // ---- facades (the spec map has already been read: facGlass, facUv, facN, facT, facM from buildings-kit) ----
 const FACADE_ROUGH = /* glsl */ `
   gView();
-  bool gOn = uGlassK > 0.5 && vRoom.x > 0.5 && abs( facN.y ) < 0.4;
   // the building's own glass: its spec's tint, frame, muntin grid and spandrels over the printed facade
   gSpec( vRoom.z, vWp.y - vRoom.y );
+  // rooms behind the glass; a church or chapel (no room family) only behind stained glass, lit from inside
+  bool gOn = uGlassK > 0.5 && abs( facN.y ) < 0.4 && ( vRoom.x > 0.5 || ( vRoom.z > 0.5 && gS2.w > 2.5 ) );
   float gStainL = 0.0;
   vec3 gStainC = vec3( 0.0 );
   vec2 gLp = fract( facUv ) / vec2( uRepX, uRepY ), gLw = max( fwidth( gLp ), vec2( 1e-4 ) );
@@ -378,10 +433,12 @@ const FACADE_ROUGH = /* glsl */ `
     if ( inP ) {
       // inside an opening: the spec's lights, its muntins (mullion wide) on an even grid that fits the opening
       vec2 wsz = pr.yw - pr.xz, wl = gLp - pr.xz;
-      vec2 cs = wsz / max( floor( wsz / max( gS2.xy, vec2( 0.12 ) ) + 0.5 ), 1.0 );
+      // (on a redrawn wall the painted opening is stretched onto the spec's: count the lights on the real one)
+      vec2 real = gRm ? gWinR : wsz, sq = wsz / real;
+      vec2 cs = wsz / max( floor( real / max( gS2.xy, vec2( 0.12 ) ) + 0.5 ), 1.0 );
       vec2 dd = abs( fract( wl / cs + 0.5 ) - 0.5 ) * cs;
-      float mw = gS1.w * 0.5;
-      float bar = max( 1.0 - smoothstep( mw - gLw.x, mw + gLw.x, dd.x ), 1.0 - smoothstep( mw - gLw.y, mw + gLw.y, dd.y ) );
+      vec2 mw = gS1.w * 0.5 * sq;
+      float bar = max( 1.0 - smoothstep( mw.x - gLw.x, mw.x + gLw.x, dd.x ), 1.0 - smoothstep( mw.y - gLw.y, mw.y + gLw.y, dd.y ) );
       float g = max( texelRoughness.r, frame ); // the printed muntins give way to the spec's
       facGlass = g * ( 1.0 - bar );
       frame = max( frame * ( 1.0 - g ), g * bar );
@@ -416,9 +473,9 @@ const FACADE_EMIT = /* glsl */ `
     if ( gOn ) totalEmissiveRadiance *= 0.0; // the painted lit windows give way to real rooms
     if ( gOn && facGlass > 0.004 ) {
       float fam = floor( vRoom.x ), seed = gSeed( vRoom.x );
-      vec2 rp = vec2( vRawU, vRawV ) + ( facUv - vMapUv ) / vec2( uRepX, uRepY );
+      vec2 rp = vec2( vRawU, vRawV ) + ( facUv - gUv0 ) / vec2( uRepX, uRepY );
       float fl = floor( rp.y / uFloorH );
-      float cw = uPane.x * uPane.y * ( uPane.z < 0.5 && gHash( vec3( seed, fl, 5.0 ) ) > 0.6 ? 2.0 : 1.0 );
+      float cw = gRm ? gSpc : uPane.x * uPane.y * ( uPane.z < 0.5 && gHash( vec3( seed, fl, 5.0 ) ) > 0.6 ? 2.0 : 1.0 );
       float ci = floor( rp.x / cw );
       float beh = floor( gS3.w + 0.5 ); // what the spec says is behind: 1 lobby, 2 blinds, 3 offices, 4 classrooms, 5 dorm, 6 dark, 7 stair
       bool open = ( uPane.z > 0.5 && ( fl < 0.5 || ( fam > 5.5 && fam < 6.5 ) ) ) || beh == 1.0 || beh == 7.0; // glass-walled ground floors and lobbies: one hall
@@ -427,6 +484,7 @@ const FACADE_EMIT = /* glsl */ `
       // halls of residence, offices and class buildings put their lobbies and lounges behind the glass walls
       if ( beh < 0.5 && uPane.z > 0.5 && fam < 3.5 && ( open || ( fam > 2.5 && gHash( id + vec3( 8.0, 2.0, 6.0 ) ) < 0.5 ) ) ) row = 5.0;
       if ( beh > 2.5 && beh < 5.5 ) row = beh == 3.0 ? 0.0 : beh == 4.0 ? 1.0 : 2.0;
+      if ( fam < 0.5 ) row = 5.0; // a nave: lit like a lobby
       bool hall = open || row > 3.5;
       if ( hall ) id.x = 0.0;
       vec3 lamp = beh == 6.0 ? vec3( 0.0 ) : gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
@@ -456,7 +514,7 @@ const FACADE_EMIT = /* glsl */ `
       if ( beh == 6.0 ) c *= 0.45;
       vec3 tr = gTrans();
       // stained glass: the room's light comes through coloured, the cames dark
-      if ( gS2.w > 2.5 ) c = gStainC * ( sky * 0.5 + lamp * 1.6 + 0.04 ) * ( 1.0 - gStainL ) / max( tr, vec3( 0.05 ) );
+      if ( gS2.w > 2.5 ) c = gStainC * ( sky * 0.15 + lamp * 3.0 + vec3( 0.3, 0.24, 0.16 ) * uNight + 0.02 ) * ( 1.0 - gStainL ) / max( tr, vec3( 0.05 ) );
       totalEmissiveRadiance = mix( totalEmissiveRadiance, c * tr * gClear( gRay, facN ) + glow, facGlass );
     }
   }
@@ -505,8 +563,10 @@ const WIN_ROUGH = /* glsl */ `
   vec3 gPu = ( dFdx( vWp ) * guy.y - dFdy( vWp ) * gux.y ) / gud;
   float gmu = length( gPu ), gmv = length( dFdy( vWp ) * gux.x - dFdx( vWp ) * guy.x ) / abs( gud );
   vec2 gw = max( fwidth( gq ), vec2( 0.004 ) );
-  if ( uGlassK > 0.5 && vRoom.x > 0.5 && abs( gN.y ) < 0.4 ) {
+  // a church or chapel has no room family but its windows still follow its spec (vRoom.z)
+  if ( uGlassK > 0.5 && ( vRoom.x > 0.5 || vRoom.z > 0.5 ) && abs( gN.y ) < 0.4 ) {
     gSpec( vRoom.z, vWp.y - vRoom.y );
+    gWs = true;
     vec2 e = min( gf, 1.0 - gf ); // the outer frame, 6/128 of the cell
     gMask = smoothstep( 0.047 - gw.x, 0.047 + gw.x, e.x ) * smoothstep( 0.047 - gw.y, 0.047 + gw.y, e.y );
     // the spec's muntins on an even grid that fits the window
@@ -516,12 +576,19 @@ const WIN_ROUGH = /* glsl */ `
     gMask *= smoothstep( mw - lw.x, mw + lw.x, dd.x ) * smoothstep( mw - lw.y, mw + lw.y, dd.y );
     roughnessFactor = mix( 0.45, mix( 0.22, 0.04, gS0.w ), gMask );
     diffuseColor.rgb = mix( gAlb( gS1.rgb ), gAlb( gS0.rgb ) * ( 1.0 - mix( 0.8, 0.95, gNear ) ), gMask );
+    if ( gS2.w > 2.5 ) { // stained: deep colour in lead even by day
+      float ld;
+      vec3 st = gStain( gf * vec2( gmu, gmv ), gMpp, ld );
+      diffuseColor.rgb = mix( diffuseColor.rgb, mix( st * 0.22, vec3( 0.04 ), ld ), gMask );
+      roughnessFactor = mix( roughnessFactor, 0.3, gMask );
+    }
   }
 `;
 const WIN_EMIT = /* glsl */ `
   {
     vec3 lampU = totalEmissiveRadiance;
     totalEmissiveRadiance *= texture2D( emissiveMap, vMapUv ).rgb;
+    if ( gWs ) totalEmissiveRadiance = vec3( 0.0 ); // the frame and muntins are solid
     if ( gMask > 0.004 ) {
       float fam = floor( vRoom.x ), seed = gSeed( vRoom.x );
       float mu = gmu, mv = gmv;
@@ -532,10 +599,12 @@ const WIN_EMIT = /* glsl */ `
       float beh = floor( gS3.w + 0.5 );
       if ( beh > 2.5 && beh < 5.5 ) row = beh == 3.0 ? 0.0 : beh == 4.0 ? 1.0 : 2.0;
       else if ( beh == 1.0 || beh == 7.0 ) row = 5.0;
+      if ( fam < 0.5 ) row = 5.0; // a nave: lit like a lobby
       vec3 lamp = beh == 6.0 ? vec3( 0.0 ) : gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
       vec3 sky = gSkyLight() * uLamp.z;
       vec3 c = gFlat( sky, lamp );
-      if ( gNear > 0.0 ) {
+      if ( fam < 0.5 ) c *= 0.5; // a dim nave, no rooms
+      else if ( gNear > 0.0 ) {
         vec3 nW = inverseTransformDirection( normalize( vNormal ), viewMatrix ); // exact, as for facades
         vec3 d = vec3( dot( gRay, normalize( T - nW * dot( T, nW ) ) ), gRay.y, -dot( gRay, nW ) );
         float sill = mv > 2.6 ? 0.15 : 0.9;
@@ -545,7 +614,7 @@ const WIN_EMIT = /* glsl */ `
       if ( gS2.w > 2.5 ) { // stained: coloured light through lead
         float ld;
         vec3 st = gStain( gf * vec2( mu, mv ), gMpp, ld );
-        c = st * ( sky * 0.5 + lamp * 1.6 + 0.04 ) * ( 1.0 - ld ) / max( gTrans(), vec3( 0.05 ) );
+        c = st * ( sky * 0.15 + lamp * 3.0 + vec3( 0.3, 0.24, 0.16 ) * uNight + 0.02 ) * ( 1.0 - ld ) / max( gTrans(), vec3( 0.05 ) );
       }
       totalEmissiveRadiance = mix( totalEmissiveRadiance, c * gClear( gRay, gN ) * gTrans(), gMask );
     }
@@ -604,8 +673,10 @@ export function glassFacade(sh: Shader, fac: Facade) {
   sh.uniforms.uPaneT = { value: paneTable(fac) };
   sh.uniforms.uPaneN = { value: new THREE.Vector4(fac.bays, fac.floors, fac.bayW, fac.floorH) };
   swap(sh, "#include <clipping_planes_pars_fragment>", "uniform vec3 uPane;\nuniform sampler2D uPaneT;\nuniform vec4 uPaneN;", true);
+  swap(sh, "vec2 fuv = vMapUv;", REMAP);
   swap(sh, "/*glass-rough*/", FACADE_ROUGH);
   swap(sh, "/*glass-emit*/", FACADE_EMIT);
+  swap(sh, "#include <lights_physical_fragment>", SPECULAR, true);
   swap(sh, "#include <lights_fragment_maps>", REFLECT.replace("GROUND", "( vGround > -1e4 && vGround < 9e3 ? vGround : vWp.y - vRawV )"), true);
 }
 
@@ -617,6 +688,7 @@ export function glassPanel(m: THREE.MeshStandardMaterial, mode: "dark" | "window
     head(sh, mode === "door");
     swap(sh, "#include <roughnessmap_fragment>", mode === "window" ? WIN_ROUGH : DARK_ROUGH);
     swap(sh, "#include <emissivemap_fragment>", mode === "window" ? WIN_EMIT : DARK_EMIT);
+    swap(sh, "#include <lights_physical_fragment>", SPECULAR, true);
     swap(sh, "#include <lights_fragment_maps>", REFLECT.replace("GROUND", "vRoom.y"), true);
   };
   m.customProgramCacheKey = () => "cwru-glass-" + mode;
