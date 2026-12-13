@@ -83,9 +83,13 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
   // Fribley Commons (2024): the dining hall's north and west walls are full-height glass between deep dark bronze
   // fins 1.5 m apart, a transom at 3 m, timber soffit over; red-brown brick elsewhere with few windows.
   w979435563: {
-    src: SV("Murray Hill Rd at the plaza steps, 2024-2026") + "; fin spacing against the 2.1 m doors",
-    kind: "curtain", tint: 0x3f4d55, reflect: 0.4, clarity: 0.9, frame: 0x2e2a26, mullion: 0.1, pane: { w: 1.5, h: 3.0 }, behind: "lobby",
-    parts: [{ where: "brick back and service walls", spec: { kind: "punched", pane: { w: 1.0, h: 1.4 }, window: { w: 1.0, sill: 1.0, head: 2.4, spacing: 6 }, behind: "dark" } }],
+    src: SV("Murray Hill Rd at the plaza steps, 2024-2026") + "; fin spacing against the 2.1 m doors; the glass faces Murray Hill Rd (west) and the plaza (north)",
+    kind: "punched", tint: 0x3f4d55, reflect: 0.4, clarity: 0.8, frame: 0x2e2a26, mullion: 0.08, pane: { w: 1.0, h: 1.4 },
+    window: { w: 1.0, sill: 1.0, head: 2.4, spacing: 6 }, behind: "dark",
+    parts: [
+      { where: "west face (dining hall glass)", spec: { kind: "curtain", clarity: 0.9, mullion: 0.1, pane: { w: 1.5, h: 3.0 }, behind: "lobby" } },
+      { where: "north face (plaza glass)", spec: { kind: "curtain", clarity: 0.9, mullion: 0.1, pane: { w: 1.5, h: 3.0 }, behind: "lobby" } },
+    ],
   },
   // The 1960s towers and blocks (Tippit, Alumni, Howe, Staley, Kusch, Glaser, Michelson): red brick ends and
   // faces of continuous windows, six white-framed lights across a bay (sliders, 1.0 x 1.1 m each), between bands of
@@ -238,7 +242,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     src: SV("E 107th St (the steps)") + "; great window about 6 x 9 m against the 2.4 m doors",
     kind: "leaded", tint: 0x3c4f66, reflect: 0.45, clarity: 0.3, frame: 0x8e877a, mullion: 0.15, pane: { w: 0.45, h: 0.6 },
     window: { w: 1.4, sill: 1.8, head: 5.0, spacing: 4 }, pattern: "stained", behind: "dark",
-    parts: [{ where: "great west window", spec: { window: { w: 6.0, sill: 6.0, head: 15.0, spacing: 20 } } }],
+    parts: [{ where: "great west window (the front on E 107th)", spec: { window: { w: 6.0, sill: 6.0, head: 15.0, spacing: 20 } } }],
   },
   // Pentecostal Church of Christ: buff brick Romanesque; a big pointed traceried window flanked by two round-arched
   // ones, all stained (blue, amber, red) in brown frames, plus a small rose up in the gable.
@@ -299,6 +303,64 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     kind: "ribbon", tint: 0x4f7bb0, reflect: 0.6, clarity: 0.6, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 1.4 },
     window: { w: 1.5, sill: 1.0, head: 2.4, spacing: 1.5 }, spandrel: 0xdcdcd8, behind: "offices",
     parts: [{ where: "corner stair tower", spec: { kind: "curtain", tint: 0x7fa8c8, pane: { w: 1.5, h: 2.0 }, behind: "stair" } }],
+  },
+  // Judson Assisted Living (Ambleside): brown brick, dark-framed punched windows, a glass lift and stair tower of
+  // grey-blue glass in dark frames.
+  w533593935: {
+    src: SV("Ambleside Dr") + "; window 1.2 x 1.5 m against the 3 m storey",
+    kind: "punched", tint: 0x4a5a64, reflect: 0.35, clarity: 0.75, frame: 0x3b332b, mullion: 0.07, pane: { w: 0.6, h: 1.5 },
+    window: { w: 1.2, sill: 0.8, head: 2.3, spacing: 3.2 }, behind: "dorm",
+    parts: [{ where: "glass lift and stair tower", spec: { kind: "curtain", tint: 0x5d7684, reflect: 0.5, pane: { w: 1.2, h: 1.5 }, behind: "stair" } }],
+  },
+  // Cedar Avenue Service Center: yellow metal shed over painted block; no glass on the faces the street sees.
+  w945069966: {
+    src: SV("E 108th St") + "; no windows on the street faces; this is a token high strip, a guess",
+    kind: "punched", tint: 0x434e54, reflect: 0.3, clarity: 0.3, frame: 0x8a8a80, mullion: 0.06, pane: { w: 1.0, h: 0.6 },
+    window: { w: 2.0, sill: 4.0, head: 4.6, spacing: 20 }, behind: "dark",
+  },
+  // Aura at Innovation Square (2024): red brick and white and grey panel blocks; black-framed windows of three
+  // lights (2.0 x 1.6 m); black storefront with orange fins on the ground floor.
+  w1240507982: {
+    ...NEWFLAT, src: SV("E 105th St (Oct 2026 pano)") + "; window 2.0 x 1.6 m against the 3 m storey",
+    pane: { w: 0.66, h: 1.6 }, window: { w: 2.0, sill: 0.7, head: 2.3, spacing: 3.6 },
+    parts: [{ where: "ground floor (lobby, shops)", spec: { ...SHOP, pane: { w: 1.5, h: 2.8 } } }],
+  },
+  // Tudor Arms: brown brick Tudor-Gothic; white-framed casements in twos and threes with transoms; round-arched
+  // leaded windows on the ground floor.
+  w636148875: {
+    src: SV("Wilbur Ave") + "; triple window 2.2 x 1.7 m against the 3.3 m storey",
+    kind: "punched", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xefe9dc, mullion: 0.08, pane: { w: 0.7, h: 1.1 },
+    window: { w: 2.2, sill: 0.9, head: 2.6, spacing: 4 }, behind: "dorm",
+    parts: [{ where: "ground-floor arches", spec: { kind: "leaded", tint: 0x56646b, clarity: 0.5, frame: 0x3a3430, pane: { w: 0.3, h: 0.4 }, window: { w: 1.6, sill: 0.8, head: 3.4, spacing: 3 }, behind: "lobby" } }],
+  },
+  // 11000 Cedar: a concrete frame of deep square bays, each with a dark recessed window wall.
+  w945069967: {
+    src: SV("Martin Luther King Jr Blvd at Cedar Ave") + "; bays 2.6 m wide, 3.6 m storey",
+    kind: "ribbon", tint: 0x3f4a50, reflect: 0.35, clarity: 0.5, frame: 0x2e3133, mullion: 0.06, pane: { w: 1.25, h: 1.8 },
+    window: { w: 2.5, sill: 0.9, head: 2.7, spacing: 2.9 }, spandrel: 0xc9c0ad, behind: "offices",
+  },
+  // Club Togo: a small rusticated block building, one barred window with a blind and an arched awning door.
+  w981468414: {
+    src: SV("Cedar Ave") + "; window 1.4 x 1.0 m against the 2.1 m door",
+    kind: "punched", tint: 0x3f4a50, reflect: 0.25, clarity: 0.3, frame: 0x6a6258, mullion: 0.06, pane: { w: 0.7, h: 1.0 },
+    window: { w: 1.4, sill: 1.1, head: 2.1, spacing: 6 }, behind: "blinds",
+  },
+  // The Artisan (2023): a blue reflective glass tower with white slab edges and glass balconies on the corners,
+  // over a garage podium of grey and white perforated metal panels; glass lobby at the foot.
+  r18786186: {
+    src: SV("Chester Ave (May and Oct 2026 panos)") + "; panes 1.5 x 3.0 m against the 3.2 m storey",
+    kind: "curtain", tint: 0x4f7bb0, reflect: 0.7, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 3.0 },
+    spandrel: 0xe8e8e4, behind: "dorm",
+    parts: [
+      { where: "garage podium (perforated panels, no glass)", spec: { kind: "punched", tint: 0x3f4a50, clarity: 0.2, window: { w: 1.0, sill: 1.0, head: 2.0, spacing: 30 }, behind: "dark" } },
+      { where: "lobby", spec: { ...SHOP, pane: { w: 1.5, h: 3.6 }, window: { w: 1.5, sill: 0.1, head: 4.0, spacing: 1.55 } } },
+    ],
+  },
+  // The Artisan's garage: a fence and trees hide it on Reserve Ct; assumed open-sided with the podium's panels.
+  w1364855444: {
+    src: SV("Reserve Ct") + "; the building is hidden: a guess from the tower's podium",
+    kind: "punched", tint: 0x3f4a50, reflect: 0.2, clarity: 0.2, frame: 0x8e9296, mullion: 0.05, pane: { w: 1.0, h: 1.0 },
+    window: { w: 1.0, sill: 1.0, head: 2.0, spacing: 30 }, behind: "dark",
   },
   // ================================================================ Little Italy and Mayfield Road
   // Holy Rosary (1909): round-arched windows in stone surrounds; the stained glass sits behind clear protective
@@ -401,7 +463,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     src: SV("East 125th St at Mayfield Rd") + "; muntins of the fanlight by eye",
     kind: "arched", tint: 0x46525a, reflect: 0.25, clarity: 0.75, frame: 0xeeeeea, mullion: 0.06, pane: { w: 0.55, h: 0.8 },
     window: { w: 1.2, sill: 0.9, head: 3.6, spacing: 3.2 }, behind: "classrooms",
-    parts: [{ where: "basement windows", spec: { kind: "punched", window: { w: 0.9, sill: 0.2, head: 1.0, spacing: 1.6 }, pane: { w: 0.45, h: 0.8 } } }],
+    parts: [{ where: "cellar windows", spec: { kind: "punched", window: { w: 0.9, sill: 0.2, head: 1.0, spacing: 1.6 }, pane: { w: 0.45, h: 0.8 } } }],
   },
   // Speed Wash (12300 Murray Hill): brick two-storey with white box bays upstairs, white one-over-one; ground floor
   // white-framed shop windows with a gridded transom, glass door between.
@@ -557,7 +619,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     window: { w: 1.8, sill: 0.6, head: 2.2, spacing: 3.6 }, behind: "blinds",
     parts: [
       { where: "ground floor (lobby, breakfast room)", spec: { ...SHOP, frame: 0xa9adb0, pane: { w: 1.5, h: 2.6 }, window: { w: 1.5, sill: 0.4, head: 3.4, spacing: 1.55 } } },
-      { where: "west glass corner bay", spec: { kind: "curtain", tint: 0x6a8f9c, reflect: 0.5, frame: 0xa9adb0, pane: { w: 1.5, h: 3.0 }, spandrel: 0x6a8f9c } },
+      { where: "glass corner bay", spec: { kind: "curtain", tint: 0x6a8f9c, reflect: 0.5, frame: 0xa9adb0, pane: { w: 1.5, h: 3.0 }, spandrel: 0x6a8f9c } },
     ],
   },
   // Hope Lodge (East 115th): two storeys of red brick with stone bands and chequered gables; cream-framed casement
@@ -598,7 +660,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     src: SV("East 117th St, from the car park") + "; window 1.0 x 1.8 m against the 3 m storey",
     kind: "punched", tint: 0x4d5d64, reflect: 0.35, clarity: 0.8, frame: 0xe8e8e4, mullion: 0.07, pane: { w: 1.0, h: 0.9 },
     window: { w: 1.0, sill: 0.6, head: 2.4, spacing: 3.0 }, behind: "dorm",
-    parts: [{ where: "west stair corner", spec: { kind: "curtain", frame: 0xa9adb0, tint: 0x5a7d8a, pane: { w: 1.5, h: 3.0 }, behind: "stair" } }],
+    parts: [{ where: "glass stair corner", spec: { kind: "curtain", frame: 0xa9adb0, tint: 0x5a7d8a, pane: { w: 1.5, h: 3.0 }, behind: "stair" } }],
   },
   // 1716 Apartments: 1920s brown brick walk-up with stone trim; white one-over-one sash, an arched stone entry.
   w981052860: { ...VINYL, src: SV("East 115th St at Ford Dr") + "; half behind trees, window size by eye", window: { w: 0.9, sill: 0.85, head: 2.4, spacing: 2.6 } },
@@ -611,11 +673,11 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     frame: 0xe8e8e4, pane: { w: 0.5, h: 0.75 }, window: { w: 1.0, sill: 0.9, head: 2.4, spacing: 2.2 },
     parts: [
       { where: "Seidman Cancer Center (Euclid end)", spec: { kind: "ribbon", tint: 0x4f7bb0, reflect: 0.65, clarity: 0.65, frame: 0xa9adb0, pane: { w: 1.5, h: 1.8 }, window: { w: 1.5, sill: 0.9, head: 2.7, spacing: 1.5 }, spandrel: 0xc9ccd0, pattern: "frit", behind: "offices" } },
-      { where: "Horvitz Tower and its east wing", spec: { frame: 0x2e3f52, tint: 0x4b6470, pane: { w: 0.6, h: 1.0 }, window: { w: 1.2, sill: 0.9, head: 2.5, spacing: 2.4 } } },
-      { where: "Horvitz ground floor and glass stair stack", spec: { kind: "curtain", tint: 0x3f6f6c, reflect: 0.45, frame: 0x2f4a45, pane: { w: 1.2, h: 1.6 }, behind: "lobby" } },
+      { where: "Horvitz Tower and its wing", spec: { frame: 0x2e3f52, tint: 0x4b6470, pane: { w: 0.6, h: 1.0 }, window: { w: 1.2, sill: 0.9, head: 2.5, spacing: 2.4 } } },
+      { where: "Horvitz glass stair stack and its foot", spec: { kind: "curtain", tint: 0x3f6f6c, reflect: 0.45, frame: 0x2f4a45, pane: { w: 1.2, h: 1.6 }, behind: "lobby" } },
       { where: "Rainbow Babies round glass bays", spec: { kind: "curtain", tint: 0x8fb5b8, reflect: 0.4, clarity: 0.8, frame: 0xe8e8e4, pane: { w: 1.2, h: 1.2 }, spandrel: 0xe8e8e4, behind: "dorm" } },
       { where: "MacDonald women's hospital", spec: { pane: { w: 0.55, h: 0.9 }, window: { w: 1.2, sill: 0.8, head: 2.6, spacing: 2.6 }, spandrel: 0x3d64b0 } },
-      { where: "Adelbert Rd wing south of Lerner", spec: { pane: { w: 0.8, h: 0.8 }, window: { w: 2.4, sill: 0.8, head: 3.2, spacing: 3.0 }, frame: 0xeeeeea, behind: "offices" } },
+      { where: "Adelbert Rd wing past Lerner", spec: { pane: { w: 0.8, h: 0.8 }, window: { w: 2.4, sill: 0.8, head: 3.2, spacing: 3.0 }, frame: 0xeeeeea, behind: "offices" } },
       { where: "Lerner Tower round bays on Adelbert", spec: { kind: "curtain", tint: 0x8fb5b8, reflect: 0.4, frame: 0xdfe3e0, pane: { w: 1.2, h: 3.0 }, behind: "dorm" } },
     ],
   },
@@ -822,7 +884,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     pane: { w: 1.0, h: 1.4 }, window: { w: 1.0, sill: 0.45, head: 2.45, spacing: 2.9 },
     parts: [
       { where: "ground floor (shops, Fairfax Market, leasing office)", spec: { ...SHOP, pane: { w: 1.5, h: 3.4 }, window: { w: 1.5, sill: 0.3, head: 4.4, spacing: 1.55 } } },
-      { where: "the market's East 105th St corner", spec: { kind: "storefront", pattern: "frosted", clarity: 0.5, pane: { w: 1.5, h: 4.4 }, window: { w: 1.5, sill: 0.3, head: 4.7, spacing: 1.55 } } },
+      { where: "the market corner at E 105th", spec: { kind: "storefront", pattern: "frosted", clarity: 0.5, pane: { w: 1.5, h: 4.4 }, window: { w: 1.5, sill: 0.3, head: 4.7, spacing: 1.55 } } },
     ],
   },
 };
