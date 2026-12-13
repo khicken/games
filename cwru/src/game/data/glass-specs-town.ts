@@ -119,20 +119,186 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     window: { w: 5.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xb8ab90, behind: "dorm",
   },
   r13185170: {
-    src: SV("Carlton Rd (a retaining wall hides it)") + "; assumed the same as Kusch: guess",
+    src: SV("Cedar Ave (a retaining wall hides it)") + "; assumed the same as Kusch: guess",
     kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
     window: { w: 5.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xb8ab90, behind: "dorm",
   },
   w108629794: {
-    src: SV("Murray Hill Rd (trees hide it)") + "; assumed the same as Kusch: guess",
+    src: SV("Cedar Ave (trees hide it)") + "; assumed the same as Kusch: guess",
     kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
     window: { w: 5.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xb8ab90, behind: "dorm",
   },
+  // The Greek houses on Carlton and Murray Hill (1960s): red brick; dark bronze aluminium windows, a continuous
+  // band of four-light strips under the oversailing top eave, two-light windows 1.4 x 1.2 m below, wide windows in
+  // the one-storey wings; glass entry doors in dark frames.
+  ...Object.fromEntries(["w110310888", "w109766618", "w109766616", "w110258966", "w110258969", "w110258967", "w110258965"].map((id) => [id, {
+    src: SV("Carlton Rd and Murray Hill Rd") + "; window 1.4 x 1.2 m against the 2.8 m storey; houses behind trees assumed the same",
+    kind: "punched", tint: 0x434e54, reflect: 0.35, clarity: 0.7, frame: 0x3b332b, mullion: 0.07, pane: { w: 0.7, h: 1.2 },
+    window: { w: 1.4, sill: 0.9, head: 2.1, spacing: 3.0 }, behind: "dorm",
+    parts: [
+      { where: "top-floor band under the eave", spec: { kind: "ribbon", pane: { w: 0.8, h: 0.9 }, window: { w: 3.4, sill: 1.2, head: 2.1, spacing: 3.6 }, spandrel: 0x3b332b } },
+      { where: "one-storey wing", spec: { pane: { w: 0.9, h: 1.3 }, window: { w: 3.6, sill: 0.8, head: 2.1, spacing: 4.5 }, behind: "lobby" } },
+    ],
+  } satisfies GlassSpec])),
+  // Phi Delta Theta: the same brick, but punched dark-framed windows only (no band under the eave).
+  w110258968: {
+    src: SV("Murray Hill Rd (brick paving)") + "; window 1.0 x 1.4 m against the 2.8 m storey",
+    kind: "punched", tint: 0x434e54, reflect: 0.35, clarity: 0.7, frame: 0x3b332b, mullion: 0.07, pane: { w: 1.0, h: 0.7 },
+    window: { w: 1.0, sill: 0.8, head: 2.2, spacing: 3.0 }, behind: "dorm",
+  },
+  // CWRU Art Studio: low brown brick, a round window in the gable end, small dark-framed windows.
+  w109767280: {
+    src: SV("Adelbert Rd at Murray Hill Rd") + "; round window about 1.6 m across",
+    kind: "punched", tint: 0x434e54, reflect: 0.3, clarity: 0.6, frame: 0x3b332b, mullion: 0.06, pane: { w: 0.4, h: 0.4 },
+    window: { w: 1.2, sill: 1.0, head: 2.4, spacing: 4 }, behind: "classrooms",
+    parts: [{ where: "round gable window", spec: { kind: "arched", window: { w: 1.6, sill: 1.2, head: 2.8, spacing: 10 } } }],
+  },
+  // Case EMS: grey frame house with a porch, white one-over-one.
+  w981092611: { ...VINYL, src: SV("Murray Hill Rd") + "; house windows 0.85 x 1.5 m" },
+  // Lockwood/Thompson (Phi Sigma Rho): an old red brick house with a steep gable, white sash; seen far across a lawn.
+  w179733732: { ...HOUSE_STYLES.woodSash, src: SV("Carlton Rd, across the lawn") + "; far: muntins a guess", frame: 0xeeeeea },
   // Carlton Commons: cream concrete under a white overhanging roof with a clerestory of dark fins (Google Earth 3D);
   // Street View sees only its retaining wall.
   w108629787: {
-    src: "Google Earth 3D (2023); Street View on Carlton Rd sees only the retaining wall: glass is a guess",
+    src: "Google Earth 3D (2023); Street View on Cedar Ave sees only the retaining wall: glass is a guess",
     kind: "curtain", tint: 0x3f4d55, reflect: 0.4, clarity: 0.85, frame: 0x2e3133, mullion: 0.09, pane: { w: 1.5, h: 2.6 }, behind: "lobby",
+  },
+  // ================================================================ Houses and flats east of the village (Overlook, Harcourt, Cedar Hill)
+  // Barry House: cream stucco Tudor with a half-timbered gable; dark-framed casement groups.
+  w981090400: { ...HOUSE_STYLES.casement, src: SV("Carlton Rd") + "; across the lawn: leaded lights a guess", frame: 0x3a3430 },
+  // Harcourt House: red brick Georgian mansion, white six-over-six sash, white columned doorway.
+  w547132972: {
+    ...HOUSE_STYLES.woodSash, src: SV("Harcourt Dr") + "; six over six by eye, window 1.0 x 1.8 m",
+    frame: 0xf1efe9, pane: { w: 0.33, h: 0.45 }, window: { w: 1.0, sill: 0.8, head: 2.6, spacing: 2.6 }, parts: undefined,
+  },
+  // Harcourt Manor: stone Tudor flats behind a wall and trees; casement groups assumed.
+  w547132971: { ...HOUSE_STYLES.casement, src: SV("Harcourt Dr") + "; behind trees: casements are a guess" },
+  // 2310 (a small block off Murray Hill by the car park): not visible from the street.
+  w1463192298: { ...VINYL, src: SV("Murray Hill Rd at Adelbert Rd") + "; the building is hidden: a guess" },
+  // Overlook Park Apartments: 1920s red brick walk-up round a court, white one-over-one sash in pairs.
+  w984707559: { ...VINYL, src: SV("Overlook Rd") + "; window 0.9 x 1.5 m against the 3 m storey", window: { w: 0.9, sill: 0.8, head: 2.3, spacing: 1.4 } },
+  // Overlook House: hidden by trees from Herrick Mews; one storey under shingled mansards (Google Earth 3D).
+  r16196639: { ...VINYL, src: "Google Earth 3D (2023); Street View on Herrick Mews sees only trees: windows a guess", frame: 0x3b332b, window: { w: 1.2, sill: 0.9, head: 2.2, spacing: 3 } },
+  // The Ascent (Top of the Hill, 2023): a tower of white and grey brick with black-framed windows 1.4 x 1.8 m and
+  // recessed balconies; black storefront with awnings on the ground floor.
+  w1197734092: {
+    ...NEWFLAT, src: SV("Euclid Heights Blvd") + "; window 1.4 x 1.8 m against the 3 m storey",
+    pane: { w: 0.7, h: 1.8 }, window: { w: 1.4, sill: 0.5, head: 2.3, spacing: 3.0 },
+    parts: [{ where: "ground floor (shops, lobby)", spec: { ...SHOP, pane: { w: 1.5, h: 3.0 }, window: { w: 1.5, sill: 0.3, head: 3.6, spacing: 1.55 } } }],
+  },
+  // The Ascent's low wing (the shop and garage podium): black storefront.
+  w1197734091: { ...SHOP, src: SV("Cedar Rd") + "; shop window 1.5 x 3.0 m" },
+
+  // ================================================================ Overlook Rd, Cedar Hill, the Little Italy edge, E 107th and Chester
+  // Nottingham Spirk (the 1931 Christian Science church): tall round-arched windows of clear glass, white frames,
+  // three lights across and five up; trees hide it from the street this year.
+  w174830196: {
+    src: "building-specs-town.ts (Street View May 2026, arches 2.2 x 5 m, 3 x 5 lights); our Overlook Rd pano 2026 sees only trees",
+    kind: "arched", tint: 0x56646b, reflect: 0.4, clarity: 0.6, frame: 0xf1efe9, mullion: 0.06, pane: { w: 0.7, h: 1.0 },
+    window: { w: 2.2, sill: 1.6, head: 6.6, spacing: 5 }, behind: "lobby",
+  },
+  // Waldorf Towers: 1960s brick slab, aluminium sliders in pairs; seen through trees.
+  w716708030: {
+    src: SV("Overlook Rd, through trees") + "; sliders 1.6 x 1.2 m against the 2.7 m storey, frames read silver",
+    kind: "punched", tint: 0x4f5f68, reflect: 0.35, clarity: 0.75, frame: 0xa9adb0, mullion: 0.05, pane: { w: 0.8, h: 1.2 },
+    window: { w: 1.6, sill: 0.9, head: 2.1, spacing: 3.6 }, behind: "dorm",
+  },
+  // College Club: brick Tudor mansion across a lawn; dark leaded casements by the look of it.
+  w241983669: { ...HOUSE_STYLES.casement, src: SV("Overlook Rd, across the lawn") + "; far: leaded casements a guess" },
+  // The Piscopo (Little Italy edge): 1920s brick flats, white one-over-one in threes, red-painted porch rails;
+  // shopfronts below.
+  w904908486: {
+    ...VINYL, src: SV("Murray Hill Rd") + "; triple windows 2.4 x 1.5 m against the 3 m storey",
+    pane: { w: 0.8, h: 0.75 }, window: { w: 2.4, sill: 0.8, head: 2.3, spacing: 4.5 },
+    parts: [{ where: "ground-floor shops", spec: { ...SHOP, frame: 0x3b2a22 } }],
+  },
+  // Michaelangelo's: a cream brick two-family, white sash, porches.
+  w984697957: { ...VINYL, src: SV("Cornell Rd") + "; window 0.9 x 1.5 m", frame: 0xeeeeea },
+  // Wolf Pack Chorus hall: low beige stucco with three square black-framed windows, 1.6 m.
+  w984699714: {
+    src: SV("Random Rd") + "; window 1.6 x 1.6 m against the 2.1 m door",
+    kind: "punched", tint: 0x434e54, reflect: 0.3, clarity: 0.7, frame: 0x1d1f21, mullion: 0.06, pane: { w: 0.8, h: 1.6 },
+    window: { w: 1.6, sill: 0.9, head: 2.5, spacing: 4 }, behind: "lobby",
+  },
+  // Park Lane Villa and Judson Manor: 1920s buff brick over a cream terracotta base; white sash six over one above;
+  // the base has tall round arches (Park Lane) or a long run of big white-framed gridded windows (Judson).
+  w627286965: {
+    ...HOUSE_STYLES.woodSash, src: SV("Park Lane") + "; sash 1.0 x 1.6 m against the 3 m storey",
+    frame: 0xeeeeea, window: { w: 1.0, sill: 0.8, head: 2.4, spacing: 2.4 },
+    parts: [{ where: "arched terracotta ground floor", spec: { kind: "arched", pane: { w: 0.5, h: 0.6 }, window: { w: 2.0, sill: 0.6, head: 3.4, spacing: 4 }, behind: "lobby" } }],
+  },
+  w627286966: {
+    ...HOUSE_STYLES.woodSash, src: SV("E 107th St") + "; base windows 2.4 x 2.4 m, 4 x 4 lights",
+    frame: 0xeeeeea, window: { w: 1.0, sill: 0.8, head: 2.4, spacing: 2.4 },
+    parts: [{ where: "stone ground floor", spec: { pane: { w: 0.4, h: 0.5 }, window: { w: 2.4, sill: 0.6, head: 3.2, spacing: 2.6 }, behind: "lobby" } }],
+  },
+  // University Circle United Methodist: grey stone Gothic; the great traceried window over the door reads dark blue
+  // leaded glass from the street, lancets in the wings the same.
+  w420179626: {
+    src: SV("E 107th St (the steps)") + "; great window about 6 x 9 m against the 2.4 m doors",
+    kind: "leaded", tint: 0x3c4f66, reflect: 0.45, clarity: 0.3, frame: 0x8e877a, mullion: 0.15, pane: { w: 0.45, h: 0.6 },
+    window: { w: 1.4, sill: 1.8, head: 5.0, spacing: 4 }, pattern: "stained", behind: "dark",
+    parts: [{ where: "great west window", spec: { window: { w: 6.0, sill: 6.0, head: 15.0, spacing: 20 } } }],
+  },
+  // Pentecostal Church of Christ: buff brick Romanesque; a big pointed traceried window flanked by two round-arched
+  // ones, all stained (blue, amber, red) in brown frames, plus a small rose up in the gable.
+  w218396278: {
+    src: SV("Chester Ave") + "; centre window about 3.2 x 7 m against the 4 m side arches",
+    kind: "arched", tint: 0x4a5a78, reflect: 0.4, clarity: 0.3, frame: 0x6e5240, mullion: 0.1, pane: { w: 0.4, h: 0.6 },
+    window: { w: 1.4, sill: 2.0, head: 5.8, spacing: 4.5 }, pattern: "stained", behind: "dark",
+    parts: [{ where: "centre traceried window of the front", spec: { kind: "leaded", window: { w: 3.2, sill: 1.6, head: 8.6, spacing: 10 } } }],
+  },
+  // ================================================================ Stokes, Deering, E 105th and Carnegie
+  // One University Circle (2019): above a red brick and striped silver metal garage base with narrow slot windows,
+  // a tower of blue-tinted window wall between white slab edges and glass balcony rails.
+  w460216987: {
+    src: SV("Deering Ave (garage base) and Stokes Blvd (the tower over PNC)") + "; storey 3 m, panes 1.5 x 2.6 m",
+    kind: "curtain", tint: 0x4f7bb0, reflect: 0.6, clarity: 0.75, frame: 0xd8dadb, mullion: 0.07, pane: { w: 1.5, h: 2.6 },
+    spandrel: 0xeeeeea, behind: "dorm",
+    parts: [{ where: "garage base", spec: { kind: "punched", tint: 0x3f4a50, frame: 0x2e3133, pane: { w: 0.4, h: 2.2 }, window: { w: 0.4, sill: 0.6, head: 2.8, spacing: 4.5 }, behind: "dark" } }],
+  },
+  // PNC Bank: red brick and white render; dark green-tinted storefront in black frames.
+  w460216988: {
+    ...SHOP, src: SV("Stokes Blvd") + "; storefront 2.4 m high against the 2.1 m door",
+    tint: 0x3c5a50, reflect: 0.45, clarity: 0.6, pane: { w: 1.5, h: 2.4 }, window: { w: 3.0, sill: 0.5, head: 2.9, spacing: 3.6 },
+  },
+  // W. O. Walker Center: brown brick with one continuous dark blue ribbon high in the wall and a glass slot at the
+  // entrance.
+  r3313936: {
+    src: SV("E 105th St") + "; band 1.6 m high against the 4.5 m storey",
+    kind: "ribbon", tint: 0x2f4466, reflect: 0.55, clarity: 0.5, frame: 0x2e3133, mullion: 0.06, pane: { w: 1.5, h: 1.6 },
+    window: { w: 1.5, sill: 2.4, head: 4.0, spacing: 1.5 }, spandrel: 0x8a6a5c, behind: "offices",
+    parts: [{ where: "entrance slot", spec: { kind: "curtain", pane: { w: 1.2, h: 2.0 }, behind: "lobby" } }],
+  },
+  // Park View Dwellings: dark red brick walk-up, white one-over-one sash in pairs.
+  w979441198: { ...VINYL, src: SV("Stearns Rd") + "; paired sash 1.8 x 1.5 m", pane: { w: 0.85, h: 0.75 }, window: { w: 1.8, sill: 0.8, head: 2.3, spacing: 3.4 } },
+  // Davidian Brothers: a brick warehouse with a white roller door and almost no windows.
+  w533593933: {
+    src: SV("Carnegie Ave, across the lot") + "; no windows on the visible face besides a high strip: a guess",
+    kind: "punched", tint: 0x434e54, reflect: 0.3, clarity: 0.4, frame: 0x2e3133, mullion: 0.06, pane: { w: 0.8, h: 0.6 },
+    window: { w: 1.6, sill: 2.4, head: 3.0, spacing: 6 }, behind: "dark",
+  },
+  // Skyline on Stokes (2023): buff and grey panel bays with tall dark-framed windows 1.2 x 2.0 m; grey glass stair
+  // bays; black storefront on the ground floor.
+  w1359186935: {
+    ...NEWFLAT, src: SV("Stokes Blvd") + "; window 1.2 x 2.0 m against the 3 m storey",
+    pane: { w: 0.6, h: 2.0 }, window: { w: 1.2, sill: 0.4, head: 2.4, spacing: 2.6 },
+    parts: [{ where: "ground floor", spec: { ...SHOP, pane: { w: 1.2, h: 2.8 } } }],
+  },
+  // Cedar Glen Parkway condominiums: 1920s red brick round a car court; white multi-pane windows in threes, a
+  // stone tower of stacked glazed porches in the middle.
+  w857852821: {
+    ...HOUSE_STYLES.woodSash, src: SV("Cedar Glen Pkwy (the court)") + "; triple windows 2.6 x 1.6 m",
+    frame: 0xeeeeea, pane: { w: 0.29, h: 0.5 }, window: { w: 2.6, sill: 0.8, head: 2.4, spacing: 4 },
+    parts: [{ where: "stacked porch tower", spec: { pane: { w: 0.4, h: 0.6 }, window: { w: 4.4, sill: 0.8, head: 2.8, spacing: 5 } } }],
+  },
+  // The former IBM building on E 105th: white panels with one continuous blue glass band per floor and a blue
+  // curtain-wall stair tower at the corner.
+  w649600375: {
+    src: SV("E 105th St") + "; band 1.4 m in the 4 m storey",
+    kind: "ribbon", tint: 0x4f7bb0, reflect: 0.6, clarity: 0.6, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 1.4 },
+    window: { w: 1.5, sill: 1.0, head: 2.4, spacing: 1.5 }, spandrel: 0xdcdcd8, behind: "offices",
+    parts: [{ where: "corner stair tower", spec: { kind: "curtain", tint: 0x7fa8c8, pane: { w: 1.5, h: 2.0 }, behind: "stair" } }],
   },
   // ================================================================ Little Italy and Mayfield Road
   // Holy Rosary (1909): round-arched windows in stone surrounds; the stained glass sits behind clear protective
