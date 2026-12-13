@@ -7,16 +7,17 @@ import type { Geo } from "./buildings-geo";
 import { pointIn } from "./buildings-shape";
 import type { GlassSpec } from "./glass-spec";
 import { glassSpecFor } from "./data/glass-specs";
-import { roomGlass } from "./glass-spec-pack";
+import { rhythmOf, roomGlass, specOf } from "./glass-spec-pack";
 
 /** Facade glass painted in a texture tile: tile size and its panes [u0, u1, v0, v1] in metres. */
-export interface PaneTile { tw: number; th: number; panes: [number, number, number, number][] }
+export interface PaneTile { tw: number; th: number; panes: [number, number, number, number][]; bays?: number; floors?: number }
 
 // Per building: flat runs of 9 numbers. Real glass: [0, nx, nz, s, a0, a1, y0, y1, src]. Printed facade triangle:
 // [1, nx, nz, s, tile, al, be, ga, de] followed by its corners (a, y) x3 and the ground under it (16 in all).
 const BOOK = new Map<string, number[]>();
 const TILES: PaneTile[] = [];
 const IDS: string[] = [""]; // RoomBook index -> building id
+const IX = new Map<string, number>(); // and back
 
 export const Src = { Atlas: 0, Clear: 1, Facade: 2, Lobby: 3 } as const;
 export type Src = (typeof Src)[keyof typeof Src];
@@ -24,6 +25,7 @@ export type Src = (typeof Src)[keyof typeof Src];
 /** RoomBook.begin tells us which building number is which. */
 export function noteBuilding(i: number, id: string) {
   IDS[i] = id;
+  IX.set(id, i);
 }
 export function clearOpenings() {
   BOOK.clear();
@@ -157,20 +159,38 @@ export function panesOf(id: string): Pane[] {
     const A = [L[k + 9], L[k + 11], L[k + 13]], Y = [L[k + 10], L[k + 12], L[k + 14]];
     const ua = al + be * Math.min(...A), ub = al + be * Math.max(...A), va = ga + de * Math.min(...Y), vb = ga + de * Math.max(...Y);
     const u0 = Math.min(ua, ub), u1 = Math.max(ua, ub), v0 = Math.min(va, vb), v1 = Math.max(va, vb);
+    const push = (pu0: number, pu1: number, pv0: number, pv1: number) => {
+      const cu = (pu0 + pu1) / 2, cv = (pv0 + pv1) / 2;
+      if (cu < u0 || cu > u1 || cv < v0 || cv > v1) return;
+      if (!inTri((cu - al) / be, (cv - ga) / de, L, k + 9)) return;
+      const xa = (pu0 - al) / be, xb = (pu1 - al) / be, ya = (pv0 - ga) / de, yb = (pv1 - ga) / de;
+      if (Math.min(ya, yb) < L[k + 15] + 0.35) return; // the facade shader walls up windows at or below grade
+      // the other triangle of the same quad finds it too
+      if (out.some((o) => o.src === Src.Facade && Math.abs(o.a0 - Math.min(xa, xb)) < 0.01 && Math.abs(o.y0 - Math.min(ya, yb)) < 0.01 && o.nx * nx + o.nz * nz > 0.99 && Math.abs(o.s - s) < 0.02)) return;
+      out.push({ nx, nz, s, a0: Math.min(xa, xb), a1: Math.max(xa, xb), y0: Math.min(ya, yb), y1: Math.max(ya, yb), src: Src.Facade });
+    };
+    // the spec's window rhythm (as the shader's REMAP): window j of storey f wherever the painted bay j % bays of
+    // storey f % floors has an opening that stays inside it
+    const ix = IX.get(id), rh = ix !== undefined && T.bays && T.floors ? rhythmOf(specOf(ix, nx, nz)) : null;
+    if (rh && T.bays && T.floors) {
+      const bw = T.tw / T.bays, fH = T.th / T.floors, hd = Math.min(rh.head, fH - 0.15);
+      if (hd > rh.sill + 0.3) {
+        for (let j = Math.floor(u0 / rh.spacing); j * rh.spacing < u1; j++)
+          for (let f = Math.floor(v0 / fH); f * fH < v1; f++) {
+            const b = ((j % T.bays) + T.bays) % T.bays, fi = ((f % T.floors) + T.floors) % T.floors, bx = b * bw, by = fi * fH;
+            // the first painted pane that covers the cell (paneTable's order)
+            const q = T.panes.find((p) => Math.floor(p[0] / bw + 1e-3) <= b && b <= Math.floor(p[1] / bw - 1e-3) && Math.floor(p[2] / fH + 1e-3) <= fi && fi <= Math.floor(p[3] / fH - 1e-3));
+            if (!q || q[0] < bx - 1e-3 || q[1] > bx + bw + 1e-3 || q[2] < by - 1e-3 || q[3] > by + fH + 1e-3) continue;
+            const c = j * rh.spacing + rh.spacing / 2;
+            push(c - rh.w / 2, c + rh.w / 2, f * fH + rh.sill, f * fH + hd);
+          }
+        k += 16;
+        continue;
+      }
+    }
     for (let i = Math.floor(u0 / T.tw); i * T.tw < u1; i++)
       for (let j = Math.floor(v0 / T.th); j * T.th < v1; j++)
-        for (const q of T.panes) {
-          const pu0 = q[0] + i * T.tw, pu1 = q[1] + i * T.tw, pv0 = q[2] + j * T.th, pv1 = q[3] + j * T.th;
-          const cu = (pu0 + pu1) / 2, cv = (pv0 + pv1) / 2;
-          if (cu < u0 || cu > u1 || cv < v0 || cv > v1) continue;
-          const pa = (cu - al) / be, py = (cv - ga) / de;
-          if (!inTri(pa, py, L, k + 9)) continue;
-          const xa = (pu0 - al) / be, xb = (pu1 - al) / be, ya = (pv0 - ga) / de, yb = (pv1 - ga) / de;
-          if (Math.min(ya, yb) < L[k + 15] + 0.35) continue; // the facade shader walls up windows at or below grade
-          // the other triangle of the same quad finds it too
-          if (out.some((o) => o.src === Src.Facade && Math.abs(o.a0 - Math.min(xa, xb)) < 0.01 && Math.abs(o.y0 - Math.min(ya, yb)) < 0.01 && o.nx * nx + o.nz * nz > 0.99 && Math.abs(o.s - s) < 0.02)) continue;
-          out.push({ nx, nz, s, a0: Math.min(xa, xb), a1: Math.max(xa, xb), y0: Math.min(ya, yb), y1: Math.max(ya, yb), src: Src.Facade });
-        }
+        for (const q of T.panes) push(q[0] + i * T.tw, q[1] + i * T.tw, q[2] + j * T.th, q[3] + j * T.th);
     k += 16;
   }
   return out;

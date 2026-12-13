@@ -29,10 +29,18 @@ export function packSpec(s: GlassSpec): number[] {
     s.pane.w, s.pane.h, s.clarity, s.pattern ? PATTERNS.indexOf(s.pattern) : 0,
     ...(s.spandrel !== undefined ? lin(s.spandrel) : [-1, -1, -1]), s.behind ? BEHINDS.indexOf(s.behind) : 0,
     KINDS.indexOf(s.kind), w?.w ?? 0, w?.sill ?? 0, w?.head ?? 0,
-    -1, 0, 0, 0,
+    -1, 0, w?.spacing ?? 0, 0,
   ];
 }
 
+/** The window rhythm a spec sets on a printed wall (punched, arched or leaded with a window size): the shader
+ *  (buildings-glass.ts, REMAP) and glass-openings.ts draw spec windows in place of the painted bays. */
+export function rhythmOf(s: GlassSpec) {
+  const w = s.window;
+  if (!w || !(s.kind === "punched" || s.kind === "arched" || s.kind === "leaded")) return null;
+  if (!(w.w > 0.1 && w.spacing > w.w + 0.1 && w.head > w.sill + 0.3)) return null;
+  return w;
+}
 /** A part that covers a band of storeys from the ground ("ground floor", "storefront", "base", "lobby"). */
 export const groundPart = (s: GlassSpec) => s.parts?.find((p) => /ground|storefront|base|lobby|street/i.test(p.where));
 /** A part that covers the faces looking one way ("north face", "south side", ...). */
