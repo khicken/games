@@ -141,7 +141,7 @@ OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level f
 - Sources that worked: Commons by API (`/w/api.php?generator=search&gsrnamespace=6&prop=imageinfo&iiurlwidth=`) laid
   out as a contact sheet in one page; Street View by URL `google.com/maps/@LAT,LON,3a,75y,<heading>h,92t/data=!3m1!1e1`
   (Juniper Rd May 2026, E 115th Sep 2022); case.edu for think[box] (entry is quad's file, which wins the merge).
-- Failed: Maps place photos load too slowly to batch; Street View on Bellflower is all trees. Tink: aqua upper curtain wall, dark set-back ground floor, west wall a double skin with shades. MOCA walls are steel.
+- Failed: Maps place photos load too slowly to batch; summer Street View on Bellflower/Juniper is mostly trees, so aim from service roads and the far side (compute LAT/LON from world x,z); some panos open indoors (Coffee House, Clarke, Leutner). Commons has nothing for Mather Quad. case.edu student-center pages carry exterior photos (Thwing). Tink: aqua upper curtain wall, dark set-back ground floor, west wall a double skin with shades. MOCA walls are steel.
 - Compare sheets (photo beside game) wait for the renderer to read glassSpecFor().
 
 ## Speed

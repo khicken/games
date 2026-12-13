@@ -5,7 +5,8 @@
 import type { GlassSpec } from "../glass-spec";
 
 const C = "commons.wikimedia.org/wiki/File:";
-const SV = (place: string, date: string) => `Street View, ${place}, ${date}`;
+const TH = "case.edu/studentlife/studentcenters/programming-spaces/thwing-student-center";
+const SV = (place: string, date = "") => `Street View, ${place}${date ? `, ${date}` : ""}`;
 
 // ---- shared looks -------------------------------------------------------------------------------------------------
 
@@ -244,11 +245,15 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     ],
   },
   w108358035: {
-    src: "3D (red brick, slate roofs, half-moon gable windows). Guess: white-painted sash, small panes",
-    kind: "punched", tint: 0x46535a, reflect: 0.2, clarity: 0.8, frame: 0xeeeeea, mullion: 0.05, pane: { w: 0.4, h: 0.5 },
-    window: { w: 1.0, sill: 0.85, head: 2.6, spacing: 2.6 }, behind: "offices",
-    parts: [{ where: "half-moon windows high in the end gables", spec: { kind: "arched", pane: { w: 0.3, h: 0.4 } } }],
+    src: `${SV("Bellflower Rd side lot, looking south-west", "summer")}. Two-storey red brick with pale stone bands: wide window units, a square-gridded middle light between narrow side lights, white frames, dark glass; glazed double doors with sidelights in dark green frames. Sizes against the 2.4 m door. Guess: the half-moon gable windows (3D)`,
+    kind: "punched", tint: 0x3f4a50, reflect: 0.25, clarity: 0.75, frame: 0xeeeeea, mullion: 0.05, pane: { w: 0.35, h: 0.35 },
+    window: { w: 2.4, sill: 0.9, head: 2.6, spacing: 3.6 }, behind: "offices",
+    parts: [
+      { where: "entry doors with sidelights and transom", spec: { kind: "storefront", tint: 0x34403f, frame: 0x2f4a3e, mullion: 0.08, pane: { w: 0.9, h: 2.2 }, behind: "lobby" } },
+      { where: "half-moon windows high in the end gables", spec: { kind: "arched", pane: { w: 0.3, h: 0.4 } } },
+    ],
   },
+
   w108445641: {
     src: `${C}Allen_Memorial_Medical_Library_Exterior.jpg; ${C}Allen_Memorial_Medical_Library_02-2024.jpg. Tall windows in stone hoods with dark small-pane metal casements and iron balconets; square windows above. Sizes against the 2.6 m door`,
     kind: "punched",
@@ -265,34 +270,38 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
 
   // ---- Mather Quad -------------------------------------------------------------------------------------------------------
   w108358309: {
-    src: "3D (two brick clubhouses and a glass atrium between them with saw-tooth skylights on a white grid). Guess: atrium pane size, the old halls' sash",
+    src: `${TH} (photo of the south entrance); ${SV("11111 Euclid Ave", "May 2026")}. Red brick halls: white one-over-one sash in pale stone surrounds; the east hall has tall round-arched windows. Between them a three-storey atrium front of clear glass on a white grid (about 1.4 m lights, four bays), a white two-column porch at the door, white fins stepping up above; inside, cream steel trusses under a skylight roof. Sizes against the 3.6 m storey`,
     kind: "punched",
     tint: 0x46535a,
     reflect: 0.2,
     clarity: 0.8,
-    frame: 0xe6e2d6,
+    frame: 0xeeece4,
     mullion: 0.05,
-    pane: { w: 0.45, h: 0.6 },
-    window: { w: 1.1, sill: 0.85, head: 2.7, spacing: 2.8 },
+    pane: { w: 1.0, h: 0.9 },
+    window: { w: 1.0, sill: 0.85, head: 2.7, spacing: 2.6 },
     behind: "offices",
     parts: [
-      { where: "glass atrium between the two old halls (white grid, saw-tooth skylights)", spec: { kind: "curtain", tint: 0x7896a0, reflect: 0.35, clarity: 0.85, frame: 0xe8e8e4, mullion: 0.08, pane: { w: 1.5, h: 2.0 }, behind: "lobby" } },
+      { where: "glass atrium front between the two old halls (south, on Euclid) and its skylight roof", spec: { kind: "curtain", tint: 0x8fb0bd, reflect: 0.45, clarity: 0.85, frame: 0xf0f0ec, mullion: 0.08, pane: { w: 1.4, h: 1.4 }, behind: "lobby" } },
+      { where: "east hall: tall round-arched windows (ballroom and Room 101)", spec: { kind: "arched", frame: 0xeeece4, pane: { w: 0.6, h: 0.9 }, window: { w: 1.4, sill: 0.9, head: 4.0, spacing: 3.2 } } },
     ],
   },
+
   w409566395: STAINED(`${C}Church_of_the_Covenant_(Presbyterian)_-_panoramio.jpg; ${C}Another_angle_of_Church_of_the_Covenant_(Euclid_Avenue_Presbyterian_Church).jpg. Rose window over a row of arched windows; the colours seen from inside are guesses`, 0x4a4a6a),
   r18151387: STAINED(`${C}CWRU_Harkness_Chapel_at_night.JPG; 3D. Golden sandstone chapel with pointed windows; the glass colours are guesses`, 0x5a5070),
   w108357457: {
-    src: "3D (red brick and pale stone, one huge arched window). Guess: stone-mullioned leaded windows, clear",
-    kind: "leaded", tint: 0x4d5a5c, reflect: 0.25, clarity: 0.65, frame: 0xd6d0c2, mullion: 0.04, pane: { w: 0.3, h: 0.4 },
-    window: { w: 1.4, sill: 0.9, head: 3.0, spacing: 3.0 }, behind: "classrooms",
+    src: `${SV("service road west of Clark Hall, looking east")}. Red brick with stepped gables and a stone stair: windows split into two or three lights by stone mullions, with a transom, pale frames, dark glass. Leading too fine to see, so leaded stays a guess. The huge arched window is from the 3D`,
+    kind: "leaded", tint: 0x46535a, reflect: 0.25, clarity: 0.65, frame: 0xd6d0c2, mullion: 0.08, pane: { w: 0.45, h: 0.6 },
+    window: { w: 1.6, sill: 0.9, head: 3.0, spacing: 3.0 }, behind: "classrooms",
     parts: [{ where: "the huge arched window", spec: { kind: "arched", window: { w: 4.0, sill: 1.0, head: 7.0, spacing: 0 } } }],
   },
+
   r18151390: {
-    src: "3D (cream brick, round window in the cross gable). Guess: white one-over-one sash",
+    src: `${SV("11081 Bellflower Rd", "summer")}, through trees: cream walls, white-framed sash. Guess: one-over-one, pane sizes, the round gable window (3D)`,
     kind: "punched", tint: 0x46535a, reflect: 0.2, clarity: 0.8, frame: 0xeeeeea, mullion: 0.05, pane: { w: 0.9, h: 0.8 },
     window: { w: 1.0, sill: 0.85, head: 2.6, spacing: 2.8 }, behind: "offices",
     parts: [{ where: "round window in the cross gable", spec: { kind: "arched", pane: { w: 0.3, h: 0.3 } } }],
   },
+
   w108357458: {
     src: `${C}Haydn_Hall.jpg; 3D. Red brick Tudor: windows in pale stone surrounds with stone mullions, small casement lights. Guess: muntin count`,
     kind: "punched",
@@ -318,15 +327,19 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     behind: "classrooms",
   },
   r18151393: {
-    src: "3D (dark red brick, white stone, limestone tower). Guess: stone-mullioned leaded casements, clear",
-    kind: "leaded", tint: 0x4d5a5c, reflect: 0.25, clarity: 0.65, frame: 0xd6d0c2, mullion: 0.04, pane: { w: 0.3, h: 0.4 },
-    window: { w: 1.4, sill: 0.9, head: 3.0, spacing: 3.0 }, behind: "classrooms",
+    src: `${SV("1961 Ford Dr, looking south-west", "summer")}. Red brick with pale stone surrounds: paired lights split by a stone mullion, each with a transom, cream frames, dark glass; small basement windows. Sizes against the 4 m storey. Guess: the tower's glass`,
+    kind: "punched", tint: 0x3f4a50, reflect: 0.25, clarity: 0.7, frame: 0xe2ddd0, mullion: 0.08, pane: { w: 0.5, h: 0.65 },
+    window: { w: 2.2, sill: 1.0, head: 3.2, spacing: 3.4 }, behind: "classrooms",
+    parts: [{ where: "basement windows at the foot of the wall", spec: { window: { w: 1.0, sill: 0.1, head: 0.6, spacing: 3.4 }, behind: "dark" } }],
   },
+
   w108358037: {
-    src: "guess: brick dance studios, large clear studio windows in dark frames",
-    kind: "punched", tint: 0x46535a, reflect: 0.25, clarity: 0.85, frame: 0x3b3d3e, mullion: 0.06, pane: { w: 1.2, h: 1.8 },
-    window: { w: 2.4, sill: 0.9, head: 3.2, spacing: 3.6 }, behind: "classrooms",
+    src: `${SV("service road east of the building, looking west-south-west")}. Red brick with bracketed eaves: tall two-light casements in stone surrounds, dark brown frames; round-arched stone doorway with a glazed wooden door. Sizes against that door. Guess: the studio windows on the far side`,
+    kind: "punched", tint: 0x3d474c, reflect: 0.25, clarity: 0.75, frame: 0x3a302a, mullion: 0.06, pane: { w: 0.6, h: 0.9 },
+    window: { w: 1.3, sill: 1.0, head: 3.0, spacing: 3.4 }, behind: "classrooms",
+    parts: [{ where: "round-arched entry door", spec: { kind: "arched", frame: 0x5a2e22, pane: { w: 0.4, h: 0.5 }, window: { w: 1.6, sill: 0.0, head: 3.0, spacing: 0 }, behind: "lobby" } }],
   },
+
 
   // ---- Bellflower, Glidden, Alumni, Admission --------------------------------------------------------------------------
   w109733156: {
@@ -348,26 +361,29 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     window: { w: 1.0, sill: 0.8, head: 2.6, spacing: 2.6 }, behind: "offices",
   },
   w109394543: HOUSE(`${C}Bellflower_Hall,_Case_Western_Reserve_University,_Cleveland,_OH_(28593955417).jpg. Queen Anne brick house: white one-over-one sash, gable windows`, 0xeeeeea, { w: 0.85, h: 0.8 }),
-  w109394544: HOUSE("3D (brick fraternity house). Guess: white sash"),
-  w109394545: HOUSE("3D (brick house). Guess: white sash"),
-  w109394546: HOUSE("3D (house). Guess: white sash"),
-  w109394547: HOUSE("3D (house). Guess: white sash"),
+  w109394544: HOUSE(`${SV("11311 Bellflower Rd", "summer")}. Red brick Georgian house with dormers and a white columned porch: white small-pane sash`, 0xeeeeea, { w: 0.45, h: 0.55 }),
+  w109394545: HOUSE(`${SV("11416 Bellflower Rd", "summer")}: the row is red brick foursquares and clapboard houses with white sash. Guess: which house is which, pane sizes`),
+  w109394546: HOUSE(`${SV("11416 Bellflower Rd", "summer")}: as Steiner. Guess`),
+  w109394547: HOUSE("Street View on Juniper and Bellflower is all trees. Guess: white sash"),
   w108349158: { ...HOUSE("3D (brick house, now the admission welcome center). Guess: white small-pane sash, offices behind", 0xeeeeea, { w: 0.4, h: 0.5 }), behind: "offices" },
   w108358036: {
-    src: "3D (Wolstein Hall: modern brick). Guess: dark-framed windows and a glass entry",
-    kind: "punched", tint: 0x4c5c62, reflect: 0.3, clarity: 0.8, frame: 0x3a3d40, mullion: 0.07, pane: { w: 1.4, h: 1.8 },
-    window: { w: 1.4, sill: 0.8, head: 2.7, spacing: 2.4 }, behind: "offices",
+    src: `${SV("1901 Hessler Ct, looking south", "winter")}, through bare trees: stone and stucco Tudor house, steep gables, tall chimney, small-pane casements in dark frames. The 3D read it as modern brick, so check this in the compare sheet`,
+    kind: "punched", tint: 0x3f4a50, reflect: 0.2, clarity: 0.7, frame: 0x3a3530, mullion: 0.05, pane: { w: 0.35, h: 0.45 },
+    window: { w: 1.2, sill: 0.9, head: 2.6, spacing: 3.0 }, behind: "offices",
   },
+
   w152411126: {
-    src: "3D ([U]Tech, former house). Guess: white sash",
+    src: `${SV("1712 E 115th St")} is all trees; from Bellflower the row is brick and clapboard houses. Guess: white sash`,
     kind: "punched", tint: 0x4a5558, reflect: 0.2, clarity: 0.8, frame: 0xeeeeea, mullion: 0.06, pane: { w: 0.8, h: 0.8 },
     window: { w: 0.9, sill: 0.8, head: 2.4, spacing: 2.6 }, behind: "offices",
   },
+
   w109733147: {
-    src: "3D (Coffee House, stucco house). Guess: small-pane sash",
+    src: "3D (Coffee House, stucco house); Street View only has the inside (wood trim, white walls). Guess: small-pane sash",
     kind: "punched", tint: 0x4a5558, reflect: 0.2, clarity: 0.85, frame: 0xeeeeea, mullion: 0.05, pane: { w: 0.45, h: 0.55 },
     window: { w: 1.0, sill: 0.8, head: 2.4, spacing: 2.6 }, behind: "lobby",
   },
+
   w109766612: {
     src: "3D (L'Albatros, the old carriage house). Guess: small-pane dark wood windows",
     kind: "punched", tint: 0x3f4a50, reflect: 0.2, clarity: 0.85, frame: 0x6b4a2e, mullion: 0.05, pane: { w: 0.45, h: 0.55 },
@@ -394,11 +410,13 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
   w108334919: VILLAGE, // Raymond
   w108349147: {
     ...VILLAGE,
-    src: "3D (Clarke Tower over the village). Guess: the village houses' pale-framed sliders, stacked as punched windows",
+    src: `${SV("1607 E 115th St, looking west")}, from about 80 m: buff brick tower, windows in pairs between brick piers, dark glass, narrow pale frames. Guess: pane sizes`,
     kind: "punched",
-    window: { w: 1.5, sill: 0.9, head: 2.2, spacing: 3.2 },
+    tint: 0x3e4a50,
+    window: { w: 2.4, sill: 0.9, head: 2.2, spacing: 3.6 },
     parts: VILLAGE.parts?.slice(0, 1),
   },
+
   w463523417: {
     src: "Google Maps place photo (Stephanie Tubbs Jones Residence Hall); 3D. Brick wings with stacked punched windows in dark frames; blue-green curtain-glass lounges at the wing ends; glass ground floor under the columns. Sizes against the 3 m storey",
     kind: "punched",
@@ -426,16 +444,22 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     window: { w: 1.0, sill: 0.8, head: 2.6, spacing: 2.4 }, behind: "dorm",
   },
   w108335021: {
-    src: "3D (Leutner Commons: white ribbed wall, tall corner glass under a deep cream overhang). Guess: pane sizes",
+    src: "3D (Leutner Commons: white ribbed wall, tall corner glass under a deep cream overhang); Street View from the service road only shows the concrete loading dock. Guess: pane sizes",
     kind: "curtain", tint: 0x5d7f8f, reflect: 0.35, clarity: 0.85, frame: 0xa9adb0, mullion: 0.08, pane: { w: 1.5, h: 2.6 }, behind: "lobby",
   },
+
   w981086047: {
     src: "guess: open pavilion, a few storefront panes",
     kind: "storefront", tint: 0x4c5c62, reflect: 0.25, clarity: 0.9, frame: 0xa9adb0, mullion: 0.05, pane: { w: 1.5, h: 2.4 }, behind: "lobby",
   },
   w463523483: {
-    src: "3D (Wyant: long hall with a pale curved roof, brick and glass block at the east end). Guess: the entry glass",
-    kind: "glassblock", tint: 0xc2cdcf, reflect: 0.2, clarity: 0.35, frame: 0xd6dadb, mullion: 0.02, pane: { w: 0.2, h: 0.2 }, pattern: "frosted", behind: "dark",
-    parts: [{ where: "entry and lobby glass", spec: { kind: "storefront", tint: 0x4c5c62, reflect: 0.3, clarity: 0.9, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 2.7 }, behind: "lobby" } }],
+    src: `${SV("Finnegan's Way, looking south", "Sep 2022")}. Red brick under a curved grey metal roof: big punched windows on a silver grid (about four lights by three), pairs above, a low strip near the ground; dark glass; a silver curtain-wall block at the corner. Sizes against the 2 m sill-to-head of the big windows. The east-end glass block is from the 3D`,
+    kind: "punched", tint: 0x3e4b52, reflect: 0.35, clarity: 0.7, frame: 0xc4c8c8, mullion: 0.07, pane: { w: 0.9, h: 0.9 },
+    window: { w: 3.6, sill: 1.0, head: 3.6, spacing: 6.0 }, behind: "lobby",
+    parts: [
+      { where: "corner curtain-wall block and the entry", spec: { kind: "curtain", tint: 0x4c5c62, clarity: 0.85, pane: { w: 1.5, h: 2.0 } } },
+      { where: "east end (3D)", spec: { kind: "glassblock", tint: 0xc2cdcf, reflect: 0.2, clarity: 0.35, frame: 0xd6dadb, mullion: 0.02, pane: { w: 0.2, h: 0.2 }, pattern: "frosted", behind: "dark" } },
+    ],
   },
+
 };
