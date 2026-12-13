@@ -25,7 +25,8 @@ import type {
   Weather,
 } from "./contracts";
 import { NEAR_CHAT_M } from "./contracts";
-import { CAMPUS } from "./data/campus";
+import { CAMPUS, CAMPUS_EXTRA } from "./data/campus";
+import { ambPlaces } from "./audio-amb-rec";
 import { createInput } from "./input";
 import { createInteract, createRideMenu } from "./interact";
 import { doing, playerDoing, tipFor } from "./people-lines";
@@ -380,6 +381,8 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
   const cardOf = new Map<string, Person>(); // reused card entries, by person
   let cardHours = 12;
   const audio = createAudio();
+  audio.setPlaces?.(ambPlaces(CAMPUS, CAMPUS_EXTRA.streams)); // lagoon, brook, Euclid and the fair, for the recorded ambience
+  let roomBid: string | null = null, room: "pool" | "room" | null = null;
   const input = createInput(canvas);
   const player = createPlayer(render.scene, world, opts.look);
   const cam = createCameraRig(render.camera, world);
@@ -918,7 +921,9 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
     if (net) for (const r of bikes.racks.drain()) net.send({ t: "rack", i: r.i, full: r.full });
     st.interact = pressE && eFor === "car";
     const carThr = st.moveY;
-    route(cars.update(dt, st, net ? net.players() : NO_PLAYERS, life.people(), eFor === "car" ? (ePick!.ref as CarOffer) : undefined));
+    const carEvs = cars.update(dt, st, net ? net.players() : NO_PLAYERS, life.people(), eFor === "car" ? (ePick!.ref as CarOffer) : undefined);
+    for (const e of carEvs) if (e.t === "bike" || e.t === "ride") e.car = true; // a car's door, horn and knocks, not a bike's
+    route(carEvs);
     if (net) for (const c of cars.drain()) net.send(c);
     if (cars.driving) {
       // driving: no jabs, grabs, emotes or jumps (Space is the handbrake)
@@ -1103,7 +1108,13 @@ async function openGame(host: HTMLElement, opts: GameOptions): Promise<Game> {
       const dx = p.x - ps.x, dz = p.z - ps.z;
       if (dx * dx + dz * dz < 900) crowd++;
     }
-    audio.setAmbience({ hours, weather: interiors.inside ? "clear" : sky.weather, zone: interiors.inside ? null : zoneId || null, crowd: Math.min(1, crowd / 8 + 0.15) });
+    if (!interiors.inside) roomBid = room = null;
+    else if (roomBid === null) {
+      const inf = interiors.info(); // once per visit: which room tone
+      roomBid = inf.bid ?? "";
+      room = /natatorium|pool|veale/i.test(`${inf.title ?? ""} ${inf.theme ?? ""}`) ? "pool" : "room";
+    }
+    audio.setAmbience({ hours: render.hours, weather: render.weather, zone: interiors.inside ? null : zoneId || null, crowd: Math.min(1, crowd / 8 + 0.15), x: ps.x, z: ps.z, inside: interiors.inside, room });
 
     // HUD at 10 Hz
     if (now - hudAt >= HUD_MS && game.onHud) {

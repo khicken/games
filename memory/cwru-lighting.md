@@ -65,5 +65,5 @@ Plain facts about the light on campus, how the game does it, and what is still a
 - On Low quality there is no colour grade, so grass under lamps is greener than it should be.
 - Lamp positions come from the props data, about every 24-32 m; not checked lamp by lamp.
 - Steam vents are placed by rule (biggest flat roofs), not from photos of real vents and stacks.
-- Ambient sound is still synthesized (audio-amb.ts); real recordings need the owner's go-ahead to download.
+- Ambient sound: see cwru-sound.md (recorded pipeline built; the files are not downloaded yet).
 - Wet glints come only from lamps in the lamp light map, not from lit windows, signs or car lights.

@@ -1,4 +1,5 @@
-// Ambience beds: wind, distant Euclid Ave traffic, snow hush, rain, crowd murmur, and sparse birds / crickets.
+// Synthesized ambience, used only when public/sfx has no recordings (audio-amb-rec.ts is the real one): wind, distant
+// Euclid Ave traffic, snow hush, rain, crowd murmur, and sparse birds / crickets.
 // Beds are looping noise sources whose gains and filters are ridden toward targets on a slow timer (not per frame).
 
 import type { Weather } from "./contracts";
@@ -9,6 +10,10 @@ export interface AmbState {
   weather: Weather;
   zone: string | null;
   crowd: number;
+  x?: number;
+  z?: number;
+  inside?: boolean;
+  room?: "pool" | "room" | null;
 }
 
 interface Bed {
