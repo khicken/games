@@ -1,7 +1,10 @@
 // Recorded sound check: the sample manifest loads, every clip that loads on Play decodes, each bed plays where it
 // should (fair, Euclid, lagoon, brook, night, rain, snow, a building, Veale's pool), steps / car door / horn / engine
 // fetch their clips, the settings page shows the CC BY credits, no page errors, and no OscillatorNode starts during
-// play except UI cues (every start is counted; the game counts the ones on its UI bus).
+// play except UI cues (every start is counted; the game counts the ones on its UI bus). The mix: at spawn, on Euclid,
+// at the lagoon, in KSL and in Veale an AnalyserNode on the summed output (tapped where the game connects to the
+// speakers) and one on each of the ambience and UI buses: no clipping, and a UI click / chime stands above the beds.
+// Loops: Chrome's own decode of each loop file is as long as the manifest says and has no step at the seam.
 // usage: node scripts/audio-test.mjs [baseUrl]   (default http://localhost:4002/cwru)   Screenshots: shots/audio/.
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -32,6 +35,17 @@ await ctx.addInitScript(() => {
     if (C.oscAt.length < 40) C.oscAt.push(String(new Error().stack).split("\n").slice(2, 9).map((s) => s.trim().split(" ")[1]).join("<"));
     return os.apply(this, a);
   };
+  // tap the summed output: whatever the game connects to the speakers also feeds an analyser
+  const cn = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (d, ...r) {
+    if (d instanceof AudioDestinationNode && !window.__outTap) {
+      const an = this.context.createAnalyser();
+      an.fftSize = 2048;
+      cn.call(this, an);
+      window.__outTap = an;
+    }
+    return cn.call(this, d, ...r);
+  };
   const bs = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (...a) {
     C.buf++;
@@ -51,6 +65,52 @@ const key = async (k, ms = 80) => {
 const beds = () => W(() => window.__cwruAudio.beds());
 const tp = (x, z, yaw = 0) => W(([x, z, yaw]) => window.__cwru.player.teleport(x, z, yaw), [x, z, yaw]);
 const settle = () => sleep(2600); // two ambience ticks and the gain ramps
+const dB = (v) => +(20 * Math.log10(Math.max(v, 1e-6))).toFixed(1);
+const mixes = [];
+/** Peak and RMS (dBFS) of the output and the ambience bus with only the beds, then of the UI bus and output while a
+ *  click and an xp chime play. */
+async function mix(label) {
+  const r = await W(async () => {
+    const A = window.__cwruAudio, c = A.core(), ctx = c.ctx, buf = new Float32Array(2048);
+    const mk = (n) => {
+      const a = ctx.createAnalyser();
+      a.fftSize = 2048;
+      n.connect(a);
+      return a;
+    };
+    const an = { out: window.__outTap, amb: mk(c.amb), ui: mk(c.ui) };
+    const meas = async (ms) => {
+      const m = {};
+      for (const k in an) m[k] = { pk: 0, ss: 0, n: 0 };
+      const t0 = performance.now();
+      while (performance.now() - t0 < ms) {
+        for (const k in an) {
+          an[k].getFloatTimeDomainData(buf);
+          let s = 0, p = 0;
+          for (let i = 0; i < buf.length; i++) (s += buf[i] * buf[i]), (p = Math.max(p, Math.abs(buf[i])));
+          m[k].pk = Math.max(m[k].pk, p);
+          m[k].ss += s / buf.length;
+          m[k].n++;
+        }
+        await new Promise((r) => setTimeout(r, 35));
+      }
+      for (const k in m) m[k] = { pk: m[k].pk, rms: Math.sqrt(m[k].ss / Math.max(1, m[k].n)) };
+      return m;
+    };
+    const beds = await meas(3000);
+    const cue = meas(1600);
+    A.ui("click");
+    setTimeout(() => A.ui("xp"), 700);
+    const withCue = await cue;
+    an.amb.disconnect();
+    an.ui.disconnect();
+    return { beds, withCue };
+  });
+  const m = { at: label, outPk: dB(Math.max(r.beds.out.pk, r.withCue.out.pk)), outRms: dB(r.beds.out.rms), ambPk: dB(r.beds.amb.pk), ambRms: dB(r.beds.amb.rms), uiPk: dB(r.withCue.ui.pk) };
+  mixes.push(m);
+  console.log("      mix " + JSON.stringify(m));
+  return m;
+}
 
 // ---- before Play: no audio, credits on the title settings ----
 await page.goto(`${BASE}?room=au${Date.now() % 100000}&t=12&w=clear&offline=1`, { timeout: 180000 });
@@ -78,6 +138,8 @@ for (let i = 0; i < 40; i++) {
 check("every clip that loads on Play decodes", eager.every((n) => got.includes(n)), `missing ${eager.filter((n) => !got.includes(n)).join(",") || "none"}`);
 const lazyEarly = Object.entries(man.files).filter(([n, f]) => f.lazy && got.includes(n)).map(([n]) => n);
 check("lazy clips wait until they are needed", lazyEarly.length <= 1, lazyEarly.join(","));
+await sleep(1500);
+await mix("spawn");
 
 const places = await W(() => window.__cwruAudio.places());
 const R = (h, w) => W(([h, w]) => (window.__cwru.render.setTime(h), window.__cwru.render.setWeather(w)), [h, w]);
@@ -97,6 +159,7 @@ await settle();
 b = await beds();
 const busLoaded = (await W(() => window.__cwruAudio.samples())).includes("bus");
 check("on Euclid: traffic up close, the bus clip loaded", b.traffic > 0.5 && busLoaded && b.crowd < 0.2, JSON.stringify({ traffic: b.traffic, crowd: b.crowd, busLoaded }));
+await mix("Euclid");
 
 // ---- water: lagoon shore, then the brook ----
 async function nearestLand(pts, from) {
@@ -126,6 +189,7 @@ if (lag) {
   await settle();
   b = await beds();
   check("at the lagoon edge: lapping water", b.lagoon > 0.1, JSON.stringify({ lagoon: b.lagoon, at: [Math.round(lag.x), Math.round(lag.z)] }));
+  await mix("lagoon");
 } else check("found a dry spot by the water", false);
 const brk = places.brook.length ? await nearestLand(places.brook, [places.brook[0], places.brook[1]]) : null;
 if (brk) {
@@ -196,6 +260,7 @@ if (ksl) {
   await sleep(3500);
   b = await beds();
   check(`inside ${ksl.name}: room tone, no pool`, b.room > 0.3 && b.pool === 0, JSON.stringify({ room: b.room, pool: b.pool }));
+  await mix("KSL");
   await W(() => window.__cwru.interiors.exit());
   await sleep(2000);
 }
@@ -204,6 +269,7 @@ if (veale) {
   await sleep(3500);
   b = await beds();
   check("inside Veale Natatorium: the pool hall", b.pool > 0.4 && b.room === 0, JSON.stringify({ pool: b.pool, room: b.room }));
+  await mix("Veale");
   const s0 = await W(() => window.__audioCount.buf);
   await W(() => window.__cwru.game && 0);
   await W(() => window.__cwru.interiors.exit());
@@ -214,6 +280,31 @@ if (veale) {
 // ---- oscillators: only UI cues during play ----
 const osc = await W(() => ({ all: window.__audioCount.osc, ui: window.__cwruAudio.oscUi(), at: window.__audioCount.oscAt, ev: window.__cwruAudio.events(), world: window.__cwruAudio.oscWorld() }));
 check("no OscillatorNode starts in play except UI cues", osc.all - osc.ui === 0, JSON.stringify(osc));
+
+// ---- the mix ----
+check("mix: no clipping on the summed output (peak under -0.5 dBFS everywhere)", mixes.length === 5 && mixes.every((m) => m.outPk < -0.5), mixes.map((m) => `${m.at} ${m.outPk}`).join(", "));
+// a cue's peak 9 dB+ over the beds' RMS (the beds vary from run to run: random loop starts, wind); a bus pass or a
+// chirp in a bed can still peak near a click, which is fine (shown, not judged)
+check("mix: UI cues stand 9 dB+ over the beds", mixes.every((m) => m.uiPk >= m.ambRms + 9), mixes.map((m) => `${m.at} ui ${m.uiPk} / beds rms ${m.ambRms} pk ${m.ambPk}`).join(", "));
+
+// ---- loops: Chrome's decode has the manifest's length and a smooth seam ----
+const seams = await W(async (files) => {
+  const out = {};
+  for (const [n, f] of files) {
+    const b = await fetch(`/cwru/sfx/${n}.ogg`).then((r) => r.arrayBuffer()).then((a) => new OfflineAudioContext(1, 48000, 48000).decodeAudioData(a));
+    const sr = b.sampleRate, P = Math.round((f.pad ?? 0) * sr), N = f.pad ? Math.round(f.dur * sr) : b.length;
+    let worst = 0;
+    for (let c = 0; c < b.numberOfChannels; c++) {
+      const x = b.getChannelData(c), d = [];
+      for (let i = P + N - sr; i < P + N - 1; i++) d.push(Math.abs(x[i + 1] - x[i]));
+      d.sort((p, q) => p - q);
+      worst = Math.max(worst, Math.abs(x[P] - x[P + N - 1]) / Math.max(1e-6, d[Math.floor(d.length * 0.99)]));
+    }
+    out[n] = { len: b.length - Math.round((f.dur + 2 * (f.pad ?? 0)) * sr), seam: +worst.toFixed(2) };
+  }
+  return out;
+}, Object.entries(man.files).filter(([, f]) => f.loop));
+check("loops: decoded length matches, seam step under 3x the 99th-percentile sample step", Object.values(seams).every((v) => Math.abs(v.len) <= 2 && v.seam < 3), JSON.stringify(seams));
 
 // ---- the credits on the settings page ----
 await key("Escape");
