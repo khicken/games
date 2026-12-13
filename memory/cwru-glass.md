@@ -42,7 +42,23 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   a transom per floor, and a switchback stair behind (two flights a storey, landings, steel rails). Landing soffits
   and the back wall are warm `k.g.dark`, so the tower glows at night with the stair in silhouette. The generic walls
   skip those edges (`walls(..., skip)`, `towerEdge`). No new draw calls (230 at the tower, 57 fps).
-- Draw calls and fps unchanged (60 fps, 190 to 260 draw calls in the survey shots).
+- Draw calls and fps unchanged (60 fps, 190 to 300 draw calls in the survey shots).
+- Glass per building, not per facade kind (Dec 13): one `GlassSpec` per building id (`glass-spec.ts`), filled from
+  photos by the area agents (`data/glass-specs-{quad,north,town}.ts`, 137 of 282 named), the rest on type defaults
+  (`data/glass-specs.ts`: house, brick academic, hospital, ...). `glass-spec-pack.ts` packs them in one float
+  data texture (`uSpec`, 6 rows a slot: tint+reflect, frame+mullion, pane w/h+clarity+pattern, spandrel+behind,
+  kind+window, ground slot); face parts ("north face") get their own slot, ground parts ("ground floor",
+  "storefront") one used below 4.2 m. Vertices carry the slot in `aRoom.z`, so no new materials or draw calls.
+  Facade, clear-lobby and atlas glass shaders read it: tint, reflection, frame and muntin colour and width, an even
+  pane grid fitted to each opening (`paneTable`: each facade's painted rects), spandrels, frit/frosted/stained
+  (leaded cells), night clarity, and `behind` (lobby, blinds, dark, ...). Entrance `quadGlass` takes the tint.
+- Inside uses the same entry: `roomGlass(spec, yaw)` per room wall (face part, then ground part); curtains and door
+  frames take its frame, mullion and grid (`Builder.glassOf`); the look-out windows take its frame, muntin grid
+  and tint (`setInteriorGlass`, interiors-view.ts). Tink's own builder (north2-tink.ts) and the think[box] stair
+  read it too: Tink is light frames at 1.6 x 2.1 m above the band, dark storefront frames below, inside and out.
+- window-audit checks it: every spec value in range and every id a building (`spec`), and for all 1334 rooms the
+  room's curtain frames and window uniforms equal the outside's texel for that wall, tint via gTrans (`match`).
+  `--specs` lists the named buildings still on defaults. Unlisted buildings do not FAIL (data still coming).
 
 ## What failed
 - Bounding boxes of triangles call an arched head "doubled": its fan slices share a corner. Only the same box twice,
@@ -82,7 +98,12 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
 
 ## Faults left (window-audit)
 - 709 room walls stand past the footprint (porches, pavilions): they keep the plan's own windows, unchecked.
-- Fills are plain framed panes: arched heads and a facade's frame colour are not in the window list.
+- Fills are plain framed panes: arched heads are not in the window list (frame colour now comes from the spec).
+- Spec fields not drawn yet: `window` (size, sill, spacing: the facades keep their painted bays) and free-text
+  parts other than ground and compass faces ("west Commons wall", "stair addition" only via think[box]).
+- Landmark builders with geometric mullions other than Tink and the think[box] stair (KSL, PBL, ISEB, chapels) keep
+  their own mullion colours; the shader glass behind them follows the spec.
+- Photos were read by the area agents (cited in each spec's `src`); none were downloaded here.
 - think[box]'s stair is seen from outside only: inside the building, rooms may overlap the tower.
 - Unlit rooms look near black by day (as real windows do); a dark arched window is one of those, not a fault.
 
@@ -91,7 +112,7 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
 |---|---|---|
 | Tinkham Veale | West wall is a double skin, about 1 m apart, clear enough to see in and out ([dcarchcenter](https://dcarchcenter.org/sites/default/files/hero-images/Merit%20ARCH104%20CaseWesternReserveUniversity--Perkins%20+%20Will.pdf), [SCUP](https://www.scup.org/award-winner/case-western-reserve-university-tinkham-veale-university-center/)) | written. Game: clear glass, one skin |
 | ISEB | "Large expanses of glass" facing the quad and MLK Drive ([case.edu](https://case.edu/news/where-problems-are-solved-get-know-new-interdisciplinary-science-and-engineering-building-case-western-reserve-university)) | written. Game: clear curtain wall |
-| Everything else | Tint and mirror not checked against photos | guess |
+| Everything else | See each entry's `src` in data/glass-specs-*.ts (area agents, Street View and Commons) | per entry |
 
 ## Traps found
 - World axes far from the origin magnify noise: use the vertex normal for anything that multiplies a world position.

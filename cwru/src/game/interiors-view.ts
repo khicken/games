@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { XZ } from "./contracts";
 import { interiorMat } from "./interiors-tex";
 import { ENV } from "./render-env";
+import type { GlassSpec } from "./glass-spec";
 
 const TX = Math.tan(THREE.MathUtils.degToRad(60)); // half width of a shot at distance 1
 const ASPECT = 1.6, TY = TX / ASPECT;
@@ -15,7 +16,33 @@ const U = {
   uOutK: { value: 0 },
   uOutF: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, 1)) }, // which way each shot looks
   uOutC: { value: new THREE.Vector3() }, // the spot in the room the shots are centred on
+  // the building's glass (data/glass-specs.ts, as the outside shows it): frame colour, pane w h + mullion, see-through tint
+  uWinFrame: { value: new THREE.Color(0x9a9ea2) },
+  uWinGrid: { value: new THREE.Vector4(0, 0, 0.05, 0) }, // pane w, h, mullion, 1 = draw the spec's grid
+  uWinTint: { value: new THREE.Color(0.8, 0.86, 0.85) },
 };
+
+/** The numbers the room's windows take from a spec (window-audit compares them with the outside's table). */
+export function interiorGlassValues(s: GlassSpec) {
+  const t = new THREE.Color(s.tint), m = Math.max(t.r, t.g, t.b, 0.02);
+  const pat = s.pattern === "frosted" ? 0.25 : s.pattern === "frit" ? 0.7 : 1;
+  const k = (0.3 + 0.7 * s.clarity) * pat; // as gTrans() in buildings-glass.ts
+  return {
+    frame: new THREE.Color(s.frame),
+    grid: new THREE.Vector4(s.pane.w, s.pane.h, s.mullion, 1),
+    tint: new THREE.Color(1 + (t.r / m - 1) * 0.55, 1 + (t.g / m - 1) * 0.55, 1 + (t.b / m - 1) * 0.55).multiplyScalar(k),
+  };
+}
+/** Set the room's windows to a building's glass: call on entering it. */
+export function setInteriorGlass(s: GlassSpec | undefined) {
+  if (!s) return;
+  const v = interiorGlassValues(s);
+  U.uWinFrame.value.copy(v.frame);
+  U.uWinGrid.value.copy(v.grid);
+  U.uWinTint.value.copy(v.tint);
+}
+/** What the room's windows show now (window-audit). */
+export const interiorGlassNow = () => ({ frame: U.uWinFrame.value.clone(), grid: U.uWinGrid.value.clone(), tint: U.uWinTint.value.clone() });
 
 const FRAG = /* glsl */ `
   if ( uOutK > 0.5 && outPane( vMapUv ) ) {
@@ -31,15 +58,37 @@ const FRAG = /* glsl */ `
       vec2 uv = clamp( t / vec2( ${TX.toFixed(4)}, ${TY.toFixed(4)} ), -0.985, 0.985 ) * 0.5 + 0.5;
       sum += vec4( textureLod( uOut, ( uv + vec2( float( k % 2 ), float( k / 2 ) ) ) * 0.5, 0.0 ).rgb, 1.0 ) * w;
     }
-    diffuseColor.rgb = sum.rgb / max( sum.a, 1e-3 ) * vec3( 0.8, 0.86, 0.85 );
+    diffuseColor.rgb = sum.rgb / max( sum.a, 1e-3 ) * uWinTint;
+  }
+`;
+// the window sheet's own frame and bars give way to the building's: its frame colour, its muntins on an even grid
+const GRID = /* glsl */ `
+  {
+    vec3 px = dFdx( vOutW ), py = dFdy( vOutW );
+    vec2 ux = dFdx( vMapUv ), uy = dFdy( vMapUv );
+    float ud = ux.x * uy.y - ux.y * uy.x;
+    vec2 wsz = abs( ud ) > 1e-12 ? vec2( 0.498 * length( px * uy.y - py * ux.y ), length( py * ux.x - px * uy.x ) ) / abs( ud ) : vec2( 1.0 );
+    vec2 lw = max( fwidth( vMapUv ) * vec2( 1.0 / 0.498, 1.0 ) * wsz, vec2( 1e-4 ) );
+    if ( uWinGrid.w > 0.5 && vMapUv.x < 0.5 ) {
+      vec2 mg = vec2( 8.0 / 512.0, 8.0 / 1024.0 ) * wsz, in2 = wsz - 2.0 * mg;
+      vec2 wl = vec2( vMapUv.x / 0.498, vMapUv.y ) * wsz - mg;
+      vec2 cs = in2 / max( floor( in2 / max( uWinGrid.xy, vec2( 0.12 ) ) + 0.5 ), 1.0 );
+      vec2 dd = abs( fract( wl / cs + 0.5 ) - 0.5 ) * cs;
+      float mw = uWinGrid.z * 0.5;
+      wBar = max( 1.0 - smoothstep( mw - lw.x, mw + lw.x, dd.x ), 1.0 - smoothstep( mw - lw.y, mw + lw.y, dd.y ) );
+      bool edge = wl.x < 0.0 || wl.y < 0.0 || wl.x > in2.x || wl.y > in2.y;
+      diffuseColor.rgb = mix( diffuseColor.rgb, uWinFrame, edge ? 1.0 : wBar );
+    }
   }
 `;
 // where the panes are in each texture (interiors-tex.ts)
 const PANES: Record<"window" | "panel" | "view", string> = {
   // left half of the window sheet: the clear window, inside its painted frame, middle bar and cross bar
-  window: `bool outPane( vec2 c ) {
+  window: `float wBar = 0.0;
+  bool outPane( vec2 c ) {
     if ( c.x > 0.5 ) return false;
     vec2 p = vec2( c.x, 1.0 - c.y ) * 1024.0;
+    if ( uWinGrid.w > 0.5 ) return p.x > 8.0 && p.x < 504.0 && p.y > 8.0 && p.y < 1016.0 && wBar < 0.5;
     return p.x > 8.0 && p.x < 504.0 && p.y > 8.0 && p.y < 1016.0 && abs( p.x - 256.0 ) > 3.0 && abs( p.y - 361.0 ) > 3.0;
   }`,
   view: "bool outPane( vec2 c ) { return true; }",
@@ -65,8 +114,8 @@ function patch() {
         .replace("#include <common>", "#include <common>\nvarying vec3 vOutW;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvOutW = ( modelMatrix * vec4( position, 1.0 ) ).xyz;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", `#include <common>\nuniform sampler2D uOut;\nuniform float uOutK;\nuniform vec3 uOutF[ 4 ];\nuniform vec3 uOutC;\nvarying vec3 vOutW;\n${PANES[k]}`)
-        .replace("#include <map_fragment>", "#include <map_fragment>\n" + FRAG);
+        .replace("#include <common>", `#include <common>\nuniform sampler2D uOut;\nuniform float uOutK;\nuniform vec3 uOutF[ 4 ];\nuniform vec3 uOutC;\nuniform vec3 uWinFrame;\nuniform vec4 uWinGrid;\nuniform vec3 uWinTint;\nvarying vec3 vOutW;\n${PANES[k]}`)
+        .replace("#include <map_fragment>", "#include <map_fragment>\n" + (k === "window" ? GRID : "") + FRAG);
     };
     m.customProgramCacheKey = () => "cwru-outside-" + k;
     m.needsUpdate = true;

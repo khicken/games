@@ -629,7 +629,7 @@ export function finishQuadGlass(k: Kit) {
   // each building's entrance glass in its own spec's tint (data/glass-specs.ts), brighter than it reads in a facade
   const t = new THREE.Color();
   for (let v = 0; v < g.rm.length; v++) {
-    if (!g.rm[v]) continue;
+    if (!g.rm[v] || g.c[v * 3] + g.c[v * 3 + 1] + g.c[v * 3 + 2] < 2.999) continue; // a builder's own glass colour stays
     t.setHex(specOf(g.rm[v], g.n[v * 3], g.n[v * 3 + 2]).tint);
     const k = 0.45 / Math.max(t.r, t.g, t.b, 0.02);
     g.c[v * 3] = t.r * k;
