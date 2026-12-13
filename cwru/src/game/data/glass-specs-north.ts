@@ -42,24 +42,6 @@ const STAINED = (src: string, tint: number): GlassSpec => ({
   window: { w: 1.5, sill: 1.8, head: 6.0, spacing: 3.6 }, pattern: "stained", behind: "dark",
 });
 
-/** Uptown (2015): panel walls with scattered tall windows and shop glass. */
-const UPTOWN: GlassSpec = {
-  src: "Google Maps 360 photo from the MOCA plaza; 3D. Tall narrow dark windows scattered in the panel walls, flat slots in pairs, dark shop glass behind piers on the ground floor. Guess: exact window widths",
-  kind: "punched",
-  tint: 0x39444a,
-  reflect: 0.4,
-  clarity: 0.75,
-  frame: 0x3a3d40,
-  mullion: 0.06,
-  pane: { w: 0.9, h: 2.3 },
-  window: { w: 0.9, sill: 0.4, head: 2.7, spacing: 2.8 },
-  behind: "dorm",
-  parts: [
-    { where: "ground-floor shops", spec: { kind: "storefront", tint: 0x2f383d, reflect: 0.35, clarity: 0.9, frame: 0x2e3133, pane: { w: 1.8, h: 3.2 }, behind: "lobby" } },
-    { where: "two-storey window under the roof at the Mayfield curve, and the tall glass gateway", spec: { kind: "curtain", tint: 0x4a5e66, pane: { w: 1.5, h: 3.0 }, frame: 0x8f9599 } },
-  ],
-};
-
 export const GLASS_NORTH: Record<string, GlassSpec> = {
   // ---- Tinkham Veale University Center (Perkins+Will, 2014): the owner's reference ----------------------------------
   // Upper storey: pale blue-green low-e glass on a silver-white grid, two lights per storey (transom a bit above the
@@ -228,11 +210,6 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     src: "guess: the CIA theatre wing, mostly blank, glass only at the lobby",
     kind: "storefront", tint: 0x2f3638, reflect: 0.4, clarity: 0.8, frame: 0x2a2c2e, mullion: 0.05, pane: { w: 1.8, h: 3.0 }, behind: "lobby",
   },
-
-  // ---- Uptown ------------------------------------------------------------------------------------------------------------
-  w208907499: UPTOWN,
-  w174828095: { ...UPTOWN, src: `${UPTOWN.src} (East building: four floors, same system as the South building; guess)` },
-  w174828096: { ...UPTOWN, src: `${UPTOWN.src} (North building: four floors, same system as the South building; guess)` },
 
   // ---- Law, Mandel, Dively, Allen ----------------------------------------------------------------------------------------
   w108349143: {
@@ -460,41 +437,5 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     src: "3D (Wyant: long hall with a pale curved roof, brick and glass block at the east end). Guess: the entry glass",
     kind: "glassblock", tint: 0xc2cdcf, reflect: 0.2, clarity: 0.35, frame: 0xd6dadb, mullion: 0.02, pane: { w: 0.2, h: 0.2 }, pattern: "frosted", behind: "dark",
     parts: [{ where: "entry and lobby glass", spec: { kind: "storefront", tint: 0x4c5c62, reflect: 0.3, clarity: 0.9, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 2.7 }, behind: "lobby" } }],
-  },
-
-  // ---- South of the quad, assigned to north ----------------------------------------------------------------------------
-  // think[box]: the 1920s Lincoln Storage warehouse, pale concrete with tall narrow window strips between piers, and a
-  // glass stair addition of deep blue reflective glass on angled silver mullions.
-  r13212834: {
-    src: "case.edu/thinkbox/about (exterior photo). Warehouse: tall strips of dark blue-grey glass between pale piers, small square windows along the ground floor; addition: deep blue glass on diagonal silver mullions. Sizes against the 4.5 m storey",
-    kind: "punched",
-    tint: 0x3e5568,
-    reflect: 0.4,
-    clarity: 0.7,
-    frame: 0x2e3133,
-    mullion: 0.06,
-    pane: { w: 1.1, h: 1.5 },
-    window: { w: 1.1, sill: 0.3, head: 4.2, spacing: 4.6 },
-    behind: "classrooms",
-    parts: [
-      { where: "glass stair addition (diagonal mullions)", spec: { kind: "curtain", tint: 0x2f5a86, reflect: 0.6, clarity: 0.8, frame: 0xb4b9bc, mullion: 0.1, pane: { w: 1.5, h: 2.2 }, behind: "stair" } },
-      { where: "small square ground-floor windows", spec: { window: { w: 1.0, sill: 1.0, head: 2.2, spacing: 2.3 } } },
-    ],
-  },
-  // Roger E. Susi Interdisciplinary Research Building (HGA, opened October 2026).
-  w1563671790: {
-    src: "case.edu/susi-building/about/facility (architect's rendering, not a photo); case.edu/news (HGA, large glass expanses to the quad and MLK). Tall clear low-e glass between champagne-bronze vertical fins, grey metal floor bands, stone-clad columns at the ground floor. Guess: frame colour on the built building, pane width",
-    kind: "curtain",
-    tint: 0x6f8c96,
-    reflect: 0.4,
-    clarity: 0.85,
-    frame: 0xb39b78,
-    mullion: 0.1,
-    pane: { w: 1.5, h: 4.4 },
-    spandrel: 0x9da3a6,
-    behind: "offices",
-    parts: [
-      { where: "quad-level lobby floor and the three-storey gateway", spec: { kind: "storefront", tint: 0x4c6068, reflect: 0.3, clarity: 0.92, pane: { w: 1.8, h: 4.4 }, behind: "lobby" } },
-    ],
   },
 };

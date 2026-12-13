@@ -140,7 +140,7 @@ OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level f
 ## Glass (`data/glass-specs-north.ts`, one GlassSpec per building id, read by the glass renderer)
 - Sources that worked: Commons by API (`/w/api.php?generator=search&gsrnamespace=6&prop=imageinfo&iiurlwidth=`) laid
   out as a contact sheet in one page; Street View by URL `google.com/maps/@LAT,LON,3a,75y,<heading>h,92t/data=!3m1!1e1`
-  (Juniper Rd May 2026, E 115th Sep 2022); case.edu pages for think[box] and the Susi building (rendering only).
+  (Juniper Rd May 2026, E 115th Sep 2022); case.edu for think[box] (entry is quad's file, which wins the merge).
 - Failed: Maps place photos load too slowly to batch; Street View on Bellflower is all trees. Tink: aqua upper curtain wall, dark set-back ground floor, west wall a double skin with shades. MOCA walls are steel.
 - Compare sheets (photo beside game) wait for the renderer to read glassSpecFor().
 
