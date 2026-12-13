@@ -8,7 +8,7 @@
 //   wall      a window outside with plain wall inside where the room's wall is the facade (not a door)
 //   window    a window or glass wall inside where the facade outside is wall
 //   covered   a pane inside with a picture, board or another pane over it
-// Glass specs (data/glass-specs.ts; --specs lists the named buildings still on type defaults):
+// Glass specs (data/glass-specs.ts; --specs lists the named buildings still on type defaults, --parts the parts placed nowhere):
 //   spec      an entry with a value out of range, or an id that is no building
 //   match     a room's glass (curtain frames and mullions, the window uniforms interiors-view.ts sets) that differs
 //             from the outside's spec texture for that wall (tint, frame, mullion, pane grid)
@@ -116,6 +116,16 @@ for (const [id, s] of [...Object.entries(GS.GLASS_SPECS), ...Object.entries(GS.G
 const named = CAMPUS.buildings.filter((b) => b.name), listed = named.filter((b) => GS.GLASS_SPECS[b.id]);
 console.log(`glass specs: ${specN} checked; ${listed.length} of ${named.length} named buildings listed from photos, ${named.length - listed.length} on type defaults`);
 if (process.argv.includes("--specs")) for (const b of named) if (!GS.GLASS_SPECS[b.id]) console.log("  default " + GS.glassDefault(b).padEnd(10) + " " + b.name + " " + b.id);
+// where each part sits (glass-spec-pack partPlace): a face, the ground storey, the storeys over it, or nowhere (--parts lists those)
+const placed = { face: 0, ground: 0, upper: 0, none: [] };
+for (const [id, sp] of Object.entries(GS.GLASS_SPECS))
+  for (const p of sp.parts ?? []) {
+    const k = PK.partPlace(p.where);
+    if (k) placed[k]++;
+    else placed.none.push((CAMPUS.buildings.find((b) => b.id === id)?.name ?? id) + ": " + p.where);
+  }
+console.log(`glass parts: ${placed.face} on a face, ${placed.ground} on the ground storey, ${placed.upper} over it, ${placed.none.length} drawn with the main spec (a named bay, stair, wing or street side)`);
+if (process.argv.includes("--parts")) for (const x of placed.none) console.log("  unplaced " + x);
 let matched = 0;
 // the outside's numbers (spec texture rows 0-4) for a building's wall facing (nx, nz), ground storey (the rooms are)
 function outside(i, nx, nz) {

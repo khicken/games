@@ -455,7 +455,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     else if (key === "dark") scanGlass(geo, Src.Clear, true);
     else if ((FACADES as string[]).includes(key)) {
       const f = facadeTex(key as FacadeKind);
-      scanFacade(geo, { tw: f.bayW * f.bays, th: f.floorH * f.floors, panes: f.panes });
+      scanFacade(geo, { tw: f.bayW * f.bays, th: f.floorH * f.floors, panes: f.panes, bays: f.bays, floors: f.floors });
     }
     yield;
     const mesh = new THREE.Mesh(geo.build(key === "dark" || key === "window" || (FACADES as string[]).includes(key) ? rooms.at : undefined), mats.m[key]);
