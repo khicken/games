@@ -5,6 +5,9 @@
 import type { Building, XZ } from "./contracts";
 import type { Geo } from "./buildings-geo";
 import { pointIn } from "./buildings-shape";
+import type { GlassSpec } from "./glass-spec";
+import { glassSpecFor } from "./data/glass-specs";
+import { roomGlass } from "./glass-spec-pack";
 
 /** Facade glass painted in a texture tile: tile size and its panes [u0, u1, v0, v1] in metres. */
 export interface PaneTile { tw: number; th: number; panes: [number, number, number, number][] }
@@ -253,7 +256,10 @@ export interface Opening { a0: number; a1: number; y0: number; y1: number; big: 
 /** dir 0 = front wall (z = c), 1 = back wall (z = c), 2 = left (x = c), 3 = right (x = c), as interiors/kit.ts.
  *  Returns the openings on that wall, [] for a wall with no glass or deep inside the building, null when the room
  *  wall stands outside the footprint (the plan decides). */
-export type Glaze = (dir: 0 | 1 | 2 | 3, c: number, a0: number, a1: number, H: number) => Opening[] | null;
+export type Glaze = ((dir: 0 | 1 | 2 | 3, c: number, a0: number, a1: number, H: number) => Opening[] | null) & {
+  /** The building's glass on each wall of the room (data/glass-specs.ts), as the outside shows it. */
+  spec?: (dir: 0 | 1 | 2 | 3) => GlassSpec;
+};
 
 /** The windows a room sees, for a room whose door frame sits at (ox, oz) turned by yaw with its floor at floorY. */
 export function glazeFor(b: Building, ox: number, oz: number, yaw: number, floorY: number): Glaze {
@@ -262,7 +268,7 @@ export function glazeFor(b: Building, ox: number, oz: number, yaw: number, floor
   const V = (lx: number, lz: number): [number, number] => [lx * co + lz * si, -lx * si + lz * co];
   const inside = (x: number, z: number) => pointIn(b.poly as XZ[], b.holes as XZ[][] | undefined, x, z);
   let all: Pane[] | null = null;
-  return (dir, c, a0, a1, H) => {
+  const fn: Glaze = (dir, c, a0, a1, H) => {
     const O = dir < 2 ? W(0, c) : W(c, 0), T = dir < 2 ? V(1, 0) : V(0, 1);
     const N = dir === 0 ? V(0, -1) : dir === 1 ? V(0, 1) : dir === 2 ? V(-1, 0) : V(1, 0);
     // which kind of wall: on the facade, deep inside the building, or out past the footprint
@@ -395,4 +401,6 @@ export function glazeFor(b: Building, ox: number, oz: number, yaw: number, floor
     for (const r of res) r.big = r.a1 - r.a0 > 2.6 || r.y1 - r.y0 > 3.2;
     return res;
   };
+  fn.spec = roomGlass(glassSpecFor(b), yaw);
+  return fn;
 }

@@ -12,7 +12,7 @@ import type { AvatarX } from "./avatar";
 import { pointIn } from "./buildings-shape";
 import { boxTop, buildInterior, POCKET_Y, rectFor, themeFor, type Interior, type OutDoor, type RoomExit, type Station } from "./interiors-build";
 import { glazeFor } from "./glass-openings";
-import type { OutsideView } from "./interiors-view";
+import { setInteriorGlass, type OutsideView } from "./interiors-view";
 import { npcLook } from "./life-npcs";
 import { insidePerson, tipFor } from "./people-lines";
 import type { Person } from "./person-card";
@@ -359,6 +359,7 @@ export function createInteriors(o: {
     const B = getBuilt(D.place);
     cur = B;
     lastDoor = D;
+    setInteriorGlass(B.it.glassSpec); // the windows' frames, grid and tint: the building's own, as outside
     lookOut(B);
     scene.add(B.it.group);
     world.setCollisionExt(ext);

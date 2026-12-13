@@ -72,6 +72,17 @@ export function specOf(i: number, nx: number, nz: number): GlassSpec {
   const s = specAt(i), p = facePart(s, nx, nz);
   return p ? withPart(s, p.spec) : s;
 }
+/** A room's glass on each of its walls (dir as interiors/kit.ts, the room turned by yaw): the wall's face part, then
+ *  the ground storey's part, the order the outside's table lays them (specTable). */
+export function roomGlass(s: GlassSpec, yaw: number): (dir: 0 | 1 | 2 | 3) => GlassSpec {
+  const co = Math.cos(yaw), si = Math.sin(yaw), g = groundPart(s);
+  const V = (lx: number, lz: number): [number, number] => [lx * co + lz * si, -lx * si + lz * co];
+  return (dir) => {
+    const [nx, nz] = dir === 0 ? V(0, -1) : dir === 1 ? V(0, 1) : dir === 2 ? V(-1, 0) : V(1, 0);
+    const p = facePart(s, nx, nz);
+    return withPart(p ? withPart(s, p.spec) : s, g?.spec);
+  };
+}
 /** The slot a vertex reads: the building's own, or one of its face parts. */
 export function slotFor(i: number, nx: number, nz: number) {
   const s = slots[i];
