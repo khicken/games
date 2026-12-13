@@ -4,7 +4,10 @@ import { crawlPitch, newPose, pose, type Pose } from "./titan-anim";
 import { BN, buildVariant, makeRig, rand, type Limb, type Rig, type Spec, type Variant } from "./titan-model";
 import { createJaw } from "./titan-jaw";
 import { createRocks } from "./titan-rocks";
-import { BOSS, bossFor, damageK, isBoss, pickKind as pickFor, quotaFor, speedK, type BossKind } from "./titan-waves";
+import { BOSS, bossFor, damageK, isBoss, pickKind as pickFor, quotaFor, speedK, TITAN_SCALE, type BossKind } from "./titan-waves";
+
+// Canon-scale height, for tuning that must not grow with the drawn size.
+const base = (h: number) => h / TITAN_SCALE;
 import { toon } from "./toon";
 import { WALL_H, WALL_R, WALL_T } from "./world-town";
 
@@ -217,7 +220,8 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
   const sfx = (name: Sfx, at?: THREE.Vector3, volume?: number) => out.push({ type: "sfx", name, at: at?.clone(), volume });
 
   function spawn(kind: TitanKind, h: number, at: THREE.Vector3, force?: number) {
-    const pool = kind === "normal" && h < 5.5 ? SMALL : POOL[kind];
+    const pool = kind === "normal" && base(h) < 5.5 ? SMALL : POOL[kind];
+    const hb = base(h);
     const vi = force ?? pool[Math.floor(rnd() * pool.length)];
     const v = variants[vi];
     const tint = new THREE.Color().setHSL(0.03 * (rnd() - 0.5), 0.15 * rnd(), 0.88 + rnd() * 0.12);
@@ -230,8 +234,8 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     mk("body", BN.chest); mk("body", BN.head); mk("armL", BN.armL); mk("armL", BN.foreL); mk("armR", BN.armR); mk("armR", BN.foreR);
     mk("legL", BN.thighL); mk("legL", BN.shinL); mk("legR", BN.thighR); mk("legR", BN.shinR);
     const p = newPose(rnd());
-    p.hunch = v.spec.body === "elderly" ? 0.45 : v.spec.body === "lanky" ? 0.15 : v.spec.body === "beast" ? 0.35 : 0;
-    const ws = speedK(wave) * ({ female: 4.5, armored: 4.2, beast: 3.6, crawler: 8 + rnd() * 2, abnormal: 2.8 + h * 0.24, runner: 3 + h * 0.3, smiler: 1.3 + h * 0.18, climber: 2 + h * 0.2, jaw: 8.5, normal: 1.5 + h * 0.22 } as Record<TitanKind, number>)[kind];
+    p.hunch = v.spec.body === "elderly" ? 0.45 : v.spec.body === "lanky" ? 0.15 : v.spec.body === "beast" ? 0.5 : 0;
+    const ws = speedK(wave) * ({ female: 4.5, armored: 4.2, beast: 3.6, crawler: 8 + rnd() * 2, abnormal: 2.8 + hb * 0.24, runner: 3 + hb * 0.3, smiler: 1.3 + hb * 0.18, climber: 2 + hb * 0.2, jaw: 8.5, normal: 1.5 + hb * 0.22 } as Record<TitanKind, number>)[kind];
     const name = KIND_NAME[kind] ?? (kind === "abnormal" ? `Abnormal ${NOUN[v.spec.body]}` : `${ADJ[v.spec.face]} ${NOUN[v.spec.body]}`);
     const ti: T = {
       id: nextId++, kind, name, height: h, pos: at.clone(), yaw: Math.atan2(world.breach.x - at.x, world.breach.z - at.z), alive: true,
@@ -459,7 +463,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     const fwdDot = Math.sin(ti.yaw) * _a.x + Math.cos(ti.yaw) * _a.z;
     const boss = isBoss(ti.kind);
     ti.fall = fwdDot >= 0 || boss ? 1 : -1;
-    const pts = Math.round((boss ? BOSS[ti.kind as BossKind].points : 100 + H * 15 + Math.max(0, blade.speed - 20) * 4) * (crit ? 1.5 : 1));
+    const pts = Math.round((boss ? BOSS[ti.kind as BossKind].points : 100 + base(H) * 15 + Math.max(0, blade.speed - 20) * 4) * (crit ? 1.5 : 1));
     events.push(
       { type: "hitstop", duration: 0.12 },
       { type: "impact", kind: "kill" },
@@ -532,7 +536,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
         fx.steam(pt, 1.5, 0.6);
         return { events, zone: "nape", titan: t, killed: false };
       }
-      const need = H * 2.75 * (t.kind === "female" ? 1.3 : t.kind === "armored" ? 1.2 : t.kind === "beast" ? 1.8 : 1);
+      const need = base(H) * 2.75 * (t.kind === "female" ? 1.3 : t.kind === "armored" ? 1.2 : t.kind === "beast" ? 1.8 : 1);
       t.hp.nape -= P / need;
       if (isBoss(t.kind) && blade.charge < 0.7) t.hp.nape = Math.max(0.15, t.hp.nape);
       if (t.hp.nape <= 0.001) {
@@ -558,7 +562,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
       if (t.act !== "hold" && t.act !== "climb" && !(t.kind === "jaw" && t.act === "bite")) startAct(t, "flinch");
     } else if (part !== "body") {
       const k = LIMB_IDX[part];
-      const need = ((k < 2 ? 1.9 : 2.2) * H + 6) * (t.kind === "armored" && k >= 2 ? 0.65 : 1);
+      const need = ((k < 2 ? 1.9 : 2.2) * base(H) + 6) * (t.kind === "armored" && k >= 2 ? 0.65 : 1);
       t.hp[part] -= P / need;
       if (t.hp[part] <= 0) {
         sever(t, k, blade.dir, events);
@@ -1151,7 +1155,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
           if ((ti.kind === "female" || ti.kind === "beast") && wave > 0) {
             let n = 0;
             for (let k = 0; k < (ti.kind === "female" ? 2 : 3) && aliveCount() < MAX_ALIVE; k++) {
-              const [kind, h] = rnd() < 0.5 ? (["abnormal", R(6, 12)] as const) : (["normal", R(5, 13)] as const);
+              const [kind, h] = rnd() < 0.5 ? (["abnormal", R(6, 12) * TITAN_SCALE] as const) : (["normal", R(5, 13) * TITAN_SCALE] as const);
               const nt = spawn(kind, h, spawnPoint(_d));
               nt.ignore = false;
               quota++;
@@ -1574,7 +1578,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     drill(n) {
       if (wave !== 0) return;
       for (let i = 0; i < n; i++) {
-        const t = spawn("normal", R(5, 7), nearBreach(_d, true));
+        const t = spawn("normal", R(5, 7) * TITAN_SCALE, nearBreach(_d, true));
         t.yaw = Math.atan2(inward.x, inward.z);
         t.cool = R(2, 3);
         place(t);
@@ -1878,7 +1882,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
         queued.push(...out);
         out.length = 0;
       },
-      debugSpawn(kind: TitanKind, h = 12) {
+      debugSpawn(kind: TitanKind, h = 12 * TITAN_SCALE) {
         const t = isBoss(kind) ? spawnBoss(kind) : spawn(kind, h, nearBreach(_d, kind !== "climber"));
         queued.push(...out);
         out.length = 0;
