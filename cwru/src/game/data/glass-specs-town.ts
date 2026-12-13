@@ -293,16 +293,86 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
       { where: "ground floor (bank)", spec: { ...SHOP } },
     ],
   },
+  // Uptown Garage (East 116th): open deck behind silver metal bands, brick stair towers with no glass to speak of.
+  w543917928: {
+    src: SV("East 116th St") + "; stair windows not seen: a guess",
+    kind: "punched", tint: 0x3c4448, reflect: 0.3, clarity: 0.5, frame: 0x6d7173, mullion: 0.06, pane: { w: 0.6, h: 1.2 },
+    window: { w: 0.6, sill: 1.0, head: 2.2, spacing: 6 }, behind: "stair",
+  },
+  // Commodore Apartments (1925): brown brick over two floors of cream terra cotta; white one-over-one sash in pairs,
+  // 0.9 x 1.6 m against the 3 m storey; round-headed windows on the third floor; dark shop fronts on Euclid.
+  w349306190: {
+    ...VINYL, src: SV("Euclid Ave at Ford Dr") + "; window 0.9 x 1.6 m, pairs 2.7 m apart",
+    window: { w: 0.9, sill: 0.8, head: 2.4, spacing: 1.35 }, behind: "blinds",
+    parts: [
+      { where: "third floor (terra cotta, round heads)", spec: { kind: "arched", window: { w: 1.0, sill: 0.8, head: 2.7, spacing: 2.7 } } },
+      { where: "ground floor on Euclid (shops, lobby)", spec: { ...SHOP, frame: 0x2a2622 } },
+    ],
+  },
+  // Courtyard Marriott (2015): orange and dark grey brick; silver-framed hotel windows 1.8 x 1.6 m, two lights;
+  // a blue-green glass corner bay on the west; lobby in clear storefront under a dark canopy on Cornell.
+  w349306191: {
+    src: SV("Cornell Rd") + "; window 1.8 x 1.6 m against the 3 m storey",
+    kind: "punched", tint: 0x51646c, reflect: 0.4, clarity: 0.7, frame: 0xa9adb0, mullion: 0.07, pane: { w: 0.9, h: 1.6 },
+    window: { w: 1.8, sill: 0.6, head: 2.2, spacing: 3.6 }, behind: "blinds",
+    parts: [
+      { where: "ground floor (lobby, breakfast room)", spec: { ...SHOP, frame: 0xa9adb0, pane: { w: 1.5, h: 2.6 }, window: { w: 1.5, sill: 0.4, head: 3.4, spacing: 1.55 } } },
+      { where: "west glass corner bay", spec: { kind: "curtain", tint: 0x6a8f9c, reflect: 0.5, frame: 0xa9adb0, pane: { w: 1.5, h: 3.0 }, spandrel: 0x6a8f9c } },
+    ],
+  },
+  // Hope Lodge (East 115th): two storeys of red brick with stone bands and chequered gables; cream-framed casement
+  // pairs 1.2 x 1.5 m with stone sills, curtains behind.
+  w979418663: {
+    src: SV("East 115th St") + "; window 1.2 x 1.5 m against the 3.2 m storey",
+    kind: "punched", tint: 0x46535a, reflect: 0.3, clarity: 0.75, frame: 0xe8e4da, mullion: 0.07, pane: { w: 0.6, h: 1.5 },
+    window: { w: 1.2, sill: 0.8, head: 2.3, spacing: 4.2 }, behind: "dorm",
+  },
+  // Cozad-Bates House (1853, Italianate): tall round-headed windows, dark-painted two-over-two sash, 0.8 x 2.2 m.
+  w981467975: {
+    src: SV("East 115th St") + "; sash colour seen through trees",
+    kind: "arched", tint: 0x434e54, reflect: 0.25, clarity: 0.6, frame: 0x2f3430, mullion: 0.06, pane: { w: 0.38, h: 0.55 },
+    window: { w: 0.8, sill: 0.7, head: 2.9, spacing: 2.2 }, behind: "dark",
+  },
+  // Transplant House: a grey frame house with a deep porch, white one-over-one; and a four-storey red brick walk-up
+  // with dark one-over-one sash and iron balconies.
+  w985635293: { ...VINYL, src: SV("East 115th St") + "; window 0.9 x 1.5 m, by the porch door" },
+  w985635294: {
+    ...VINYL, src: SV("East 115th St") + "; window 0.9 x 1.6 m against the 3 m storey",
+    frame: 0x2a2f2c, window: { w: 0.9, sill: 0.8, head: 2.4, spacing: 2.4 },
+  },
+  // Euclid 116 (2014): red brick and wood-look siding bays; white vinyl windows of four lights (a pair, split
+  // across), 1.3 x 1.3 m.
+  w436966884: {
+    ...VINYL, src: SV("East 116th Pl") + "; window 1.3 x 1.3 m against the 3 m storey",
+    pane: { w: 0.62, h: 0.62 }, window: { w: 1.3, sill: 0.9, head: 2.2, spacing: 3.0 },
+  },
+  // Euclid 3 (2016): red brick lower floors, grey and white metal panels above; white vinyl windows 1.0 x 1.5 m in
+  // two lights, scattered; white-framed glass at the entries.
+  w460216992: {
+    ...VINYL, src: SV("East 115th St at Euclid Ave") + "; window 1.0 x 1.5 m against the 3 m storey",
+    pane: { w: 0.5, h: 1.5 }, window: { w: 1.0, sill: 0.8, head: 2.3, spacing: 2.8 },
+  },
+  // CIA Residence Hall (2014): grey standing-seam panel with orange inserts; tall white-framed windows 1.0 x 1.8 m,
+  // two lights stacked, in vertical stripes; a glass stair corner on the west.
+  w839914460: {
+    src: SV("East 117th St, from the car park") + "; window 1.0 x 1.8 m against the 3 m storey",
+    kind: "punched", tint: 0x4d5d64, reflect: 0.35, clarity: 0.8, frame: 0xe8e8e4, mullion: 0.07, pane: { w: 1.0, h: 0.9 },
+    window: { w: 1.0, sill: 0.6, head: 2.4, spacing: 3.0 }, behind: "dorm",
+    parts: [{ where: "west stair corner", spec: { kind: "curtain", frame: 0xa9adb0, tint: 0x5a7d8a, pane: { w: 1.5, h: 3.0 }, behind: "stair" } }],
+  },
+  // 1716 Apartments: 1920s brown brick walk-up with stone trim; white one-over-one sash, an arched stone entry.
+  w981052860: { ...VINYL, src: SV("East 115th St at Ford Dr") + "; half behind trees, window size by eye", window: { w: 0.9, sill: 0.85, head: 2.4, spacing: 2.6 } },
   // ================================================================ Cedar Avenue and East 105th
   // Medley (2022): six storeys of tall narrow black-framed windows, mostly paired with a dark grey panel, over a
   // grey-brick ground floor of black storefront 4.5 m high with a transom at 3.5 m; Fairfax Market wraps the
-  // East 105th corner in full-height glass, shelves and produce behind.
+  // East 105th corner in full-height glass, shelves and produce behind; printed produce graphics cover many of its
+  // panes (frosted here).
   w1240504165: {
     ...NEWFLAT, src: SV("Cedar Ave and East 105th St, May 2026") + "; window 1.0 x 2.0 m against the 3 m storey",
     pane: { w: 1.0, h: 1.4 }, window: { w: 1.0, sill: 0.45, head: 2.45, spacing: 2.9 },
     parts: [
       { where: "ground floor (shops, Fairfax Market, leasing office)", spec: { ...SHOP, pane: { w: 1.5, h: 3.4 }, window: { w: 1.5, sill: 0.3, head: 4.4, spacing: 1.55 } } },
-      { where: "the market's East 105th St corner", spec: { kind: "storefront", pane: { w: 1.5, h: 4.4 }, window: { w: 1.5, sill: 0.3, head: 4.7, spacing: 1.55 } } },
+      { where: "the market's East 105th St corner", spec: { kind: "storefront", pattern: "frosted", clarity: 0.5, pane: { w: 1.5, h: 4.4 }, window: { w: 1.5, sill: 0.3, head: 4.7, spacing: 1.55 } } },
     ],
   },
 };
