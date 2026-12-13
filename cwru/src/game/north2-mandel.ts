@@ -247,6 +247,31 @@ export function ciaNew(k: Kit, b: Building) {
       }
     }
   }
+  // compare sheet 04 (Street View, May 2026): at the theatre end of the long wall a blue glass box hangs out over the
+  // orange entry, deep blue glazed tile covers the top floor over it and runs on along floors 2 and 3
+  const D = (d: number) => X(sw.L - d), fb = y1 + 2 * fh, OUT = 1.6;
+  const tile = (d0: number, d1: number, ya: number, yb: number) => {
+    const a = Math.min(D(d0), D(d1)), e = Math.max(D(d0), D(d1)), g = k.g.plain.setCol("#3a4790");
+    face(k.g.plain.setCol("#262f6c"), sw.F, a, e, ya, yb, -0.14);
+    for (let x = a + 0.9; x < e - 0.3; x += 0.9) face(g, sw.F, x - 0.025, x + 0.025, ya, yb, -0.15);
+    for (let y = ya + 0.9; y < yb - 0.3; y += 0.9) face(g, sw.F, a, e, y - 0.025, y + 0.025, -0.15);
+  };
+  tile(9, 34, y1, fb);
+  tile(0.4, 9, fb, top - 0.35);
+  {
+    const a = Math.min(D(0.4), D(9)), e = Math.max(D(0.4), D(9)), c = (a + e) / 2, fr = k.g.plain.setCol("#262b31");
+    sw.F.box(k.g.plain.setCol("#2c4258"), c, y1, -OUT / 2, e - a, fb - y1, OUT);
+    sw.F.box(k.g.plain.setCol("#e9eaea"), c, y1 - 0.3, -OUT / 2, e - a + 0.2, 0.3, OUT + 0.1);
+    for (let i = 0; i <= 4; i++) slab(fr, sw.F, a + ((e - a) * i) / 4 - 0.06, a + ((e - a) * i) / 4 + 0.06, y1, fb, 0.04, -OUT);
+    slab(fr, sw.F, a, e, y1 + fh - 0.06, y1 + fh + 0.06, 0.04, -OUT);
+    // the orange frame round the entry under it, where there is a door
+    const dr = ds.find((q) => { const u = along(sw, q.x, q.z); return u > a - 3 && u < e + 3 && Math.abs((q.x - sw.a[0]) * sw.F.s + (q.z - sw.a[1]) * sw.F.c) < 3; });
+    if (dr) {
+      const u = along(sw, dr.x, dr.z), og = k.g.plain.setCol("#e0562c");
+      for (const s of [-1, 1]) slab(og, sw.F, u + s * 2.2 - 0.2, u + s * 2.2 + 0.2, g0 - 0.3, y1 - 0.45, 0.45, -0.06);
+      slab(og, sw.F, u - 2.4, u + 2.4, y1 - 1.1, y1 - 0.45, 0.45, -0.06);
+    }
+  }
   // the tall dark window half way along, and the screen near Euclid
   const a0 = Math.min(X(46), X(56)), a1 = a0 + 10;
   face(k.g.plain.setCol("#3b4148"), sw.F, a0, a1, y1 + fh * 0.4, top - 0.35, -0.1);
@@ -264,10 +289,11 @@ export function ciaNew(k: Kit, b: Building) {
   for (const [x, d] of [[xa, -1], [xb, 1]]) k.g.plain.setCol("#e9eaea").quadOut(R(x, top, 11.2), R(x, top, 14.4), R(x, top + 2.8, 14.4), R(x, top + 0.5, 11.2), sw.F.c * d, 0, -sw.F.s * d);
 }
 
-/** The white film theatre (Cinematheque) at the East 116th end. */
+/** The film theatre (Cinematheque) at the East 116th end: a beige block (compare sheet 04, May 2026) with a tall glass
+ *  corner where it meets the long building. */
 export function ciaTheatre(k: Kit, b: Building) {
   const O = positive(b.poly), { lo, hi } = groundRange(k.world, O), top = Math.max(lo + b.height, hi + 6), ds = doorsOf(k.world, b);
-  mass(k, O, lo - 1.5, top, "concrete", "#f0f0ec");
+  mass(k, O, lo - 1.5, top, "concrete", "#dccfb6");
   massCol(k, O, lo - 1.5, top);
   flat(k, O, top, 0.45, "#f4f4f1", "#e4e4e0", "plain");
   course(k, O, lo - 1.5, hi + 0.5, 0.05, "#6b7076", "plain");
@@ -281,4 +307,9 @@ export function ciaTheatre(k: Kit, b: Building) {
       face(k.g.plain.setCol("#9aa0a8"), w.F, x - 2.2, x + 2.2, top - 1.6, top - 1.25, -0.04);
     }
   }
+  const sw = sideAt(O, 491.7, -642.9), u = along(sw, 482, -652.2), a = u < sw.L / 2 ? 0.2 : sw.L - 6.6;
+  const gq = sw.F.p(a + 3.2, 0, -0.5), gy = k.world.heightAt(gq[0], gq[2]);
+  glass(k, sw, a, a + 6.4, gy + 0.1, top - 0.3, { col: "#3a4b57", frame: "#c9ccc8", step: 1.6, z: -0.3 });
+  for (const y of [gy + 3.4, gy + 6.6]) slab(k.g.plain.setCol("#c9ccc8"), sw.F, a, a + 6.4, y - 0.05, y + 0.05, 0.09, -0.3);
+  slab(k.g.plain.setCol("#e9eaea"), sw.F, a - 0.1, a + 6.5, top - 0.3, top + 0.2, 0.4, -0.25);
 }
