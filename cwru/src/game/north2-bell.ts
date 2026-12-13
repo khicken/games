@@ -131,9 +131,11 @@ export function dively(k: Kit, b: Building) {
   mass(k, [P(20.6, 5), P(28.6, 5), P(28.6, 22.4), P(20.6, 22.4)], eave - 0.2, eave + 0.7, "brick", RED);
   for (const [s, t] of [[17.5, 17], [32, 10.5]]) chimney(k, P(s, t)[0], P(s, t)[1], eave + 2, eave + 10.6, 1.5, 2.2, Math.PI / 4, "brick", RED);
   const inside = P(22, 13.6);
-  // gable ends of the cross wings: a tall middle light flanked by two, a small one high up
-  for (const s of [8.2, 41.2]) for (const t of [0.2, 27.1]) {
-    const W = wallAt(P(s - 8.2, t), P(s + 8.2, t), inside);
+  // gable ends of the cross wings: a tall middle light flanked by two, a small one high up. All the gable windows sit
+  // on the footprint's own edges: lines drawn from the roof's (t = 0.2 / 27.1, s = -5 / 49.5) put the glass of
+  // three of the six gables up to 20 cm inside the brick, so by day the wall showed through (the glass was behind it)
+  for (const [i, j] of [[4, 5], [9, 10], [0, 1], [13, 14]]) {
+    const W = wallAt(O[i], O[j], inside);
     for (const x of [3.2, W.L / 2, W.L - 3.2]) {
       lights(k, W.F, x, g0 + 1, 3, 0.75, 1.7, { ...opt, transom: true });
       lights(k, W.F, x, g0 + 4.4, 3, 0.75, 1.4, opt);
@@ -148,8 +150,8 @@ export function dively(k: Kit, b: Building) {
     for (let x = 2.6; x < L - 1.6; x += 3.6) (lights(k, F, x, g0 + 1, 2, 0.8, 1.7, { ...opt, transom: true }), lights(k, F, x, g0 + 4.4, 2, 0.8, 1.4, opt));
   });
   // end gables with the half-moon window over tall lights; the south-west one is the front door
-  for (const s of [-5, 49.5]) {
-    const W = wallAt(P(s, 5.2), P(s, 21.9), inside), x = W.L / 2;
+  for (const [i, j] of [[6, 7], [14, 0]]) {
+    const W = wallAt(O[i], O[j], inside), x = W.L / 2;
     win(k, W.F, x, eave + 1.2, 3.8, 0.1, { arch: "round", rise: 1.9, trim: ST, tw: 0.3, jambs: false, sill: ST, frame: "#e6e4dd", cols: 5, rows: 1 });
     for (const e of [-5.4, 5.4]) {
       lights(k, W.F, x + e, g0 + 1, 2, 0.85, 1.8, { ...opt, transom: true });

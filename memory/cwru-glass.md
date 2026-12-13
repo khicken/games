@@ -58,7 +58,8 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   more see-through at night). It had been a plain transparent material brightened to 0.45: always pale. Skywalk
   glass (world-bridges.ts) takes the nearest building's tint and clarity. window-audit `unspec` fails on a built
   glass mesh without aRoom + glass shader, or a see-through glass material in a file reading no spec (cars and the
-  RTA shelter panels are allowed: no building's).
+  RTA shelter panels are allowed: no building's). The Botanical glasshouse facets are quadGlass too (Dec 13,
+  north2-garden.ts): clear, with palms and beds inside (plain kit); grey k.g.dark facets read as solid wall.
 - Inside uses the same entry: `roomGlass(spec, yaw)` per room wall (face part, then ground part); curtains and door
   frames take its frame, mullion and grid (`Builder.glassOf`); the look-out windows take its frame, muntin grid
   and tint (`setInteriorGlass`, interiors-view.ts). Tink's own builder (north2-tink.ts) and the think[box] stair
@@ -77,7 +78,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   glass-openings.ts makes the same windows (`rhythmOf`), so rooms and audit agree.
 - Parts placed by `partPlace(where)`: compass word = face slot; "upper floors/storey" = above 4.2 m (the slot's main
   spec, base below); ground/storefront/street/lobby/base/podium/basement/cellar = below 4.2 m. window-audit prints
-  the counts; `--parts` lists the rest (128 of 205: named bays, stairs, wings, street sides, "lower sash").
+  the counts; `--parts` lists the rest (142 of 206 after north's rewording: named bays, stairs, wings, street sides).
+- Brick showing in a hand-built window = the glass is behind the wall (win() glass sits 2.5 cm out): draw it on the
+  footprint's own edges (`wallAt(O[i], O[j])`), not on lines from the roof grid. Dively's gables were 12-20 cm in.
 - Hand-built windows (win(), windowQ, Amasa's lancets, churches) read the spec through `aRoom.z` even with no room
   family. Stained glass sits behind clear protective glazing: outside by day the spec's tint and reflect (gF0 no
   longer fixed at 0.05), colours at 12% (Street View: Holy Rosary, the Methodist, Pentecostal blue-grey); at night
