@@ -6,6 +6,7 @@
 export interface SampleInfo {
   dur: number;
   loop?: boolean;
+  pad?: number; // loops: s of the loop stored before and after it; play loopStart = pad .. loopEnd = pad + dur
   takes?: [number, number][]; // sprite: [start, length] of each take, seconds
   lazy?: boolean;
 }
@@ -106,9 +107,11 @@ export class SampleBed {
       if (b) {
         const src = this.ctx.createBufferSource();
         src.buffer = b;
+        const info = this.s.info(this.name), pad = info?.pad ?? 0, len = pad && info ? info.dur : b.duration;
         src.loop = true;
+        if (pad) (src.loopStart = pad), (src.loopEnd = pad + len);
         src.connect(this.g);
-        src.start(this.ctx.currentTime, Math.random() * b.duration);
+        src.start(this.ctx.currentTime, pad + Math.random() * len);
         this.src = src;
       }
     }

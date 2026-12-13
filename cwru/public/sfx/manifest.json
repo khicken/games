@@ -3,16 +3,18 @@
  "fake": false,
  "files": {
   "campus-day": {
-   "dur": 80,
+   "dur": 45.5,
    "loop": true,
    "lazy": false,
-   "src": 391480
+   "src": 391480,
+   "pad": 0.1
   },
   "campus-night": {
-   "dur": 80,
+   "dur": 77.4,
    "loop": true,
    "lazy": false,
-   "src": 723696
+   "src": 723696,
+   "pad": 0.1
   },
   "birds-spring": {
    "dur": 70,
@@ -21,10 +23,11 @@
    "src": 267715
   },
   "birds-winter": {
-   "dur": 70,
+   "dur": 52.5,
    "loop": true,
    "lazy": false,
-   "src": 454024
+   "src": 454024,
+   "pad": 0.1
   },
   "wind": {
    "dur": 40,
@@ -33,10 +36,11 @@
    "src": 405561
   },
   "traffic": {
-   "dur": 70,
+   "dur": 67.4,
    "loop": true,
    "lazy": false,
-   "src": 454072
+   "src": 454072,
+   "pad": 0.1
   },
   "bus": {
    "dur": 8.81,
@@ -56,16 +60,18 @@
    "src": 452441
   },
   "crowd": {
-   "dur": 90,
+   "dur": 29.14,
    "loop": true,
    "lazy": false,
-   "src": 769034
+   "src": 769034,
+   "pad": 0.1
   },
   "lagoon": {
-   "dur": 50,
+   "dur": 47.4,
    "loop": true,
    "lazy": true,
-   "src": 326097
+   "src": 326097,
+   "pad": 0.1
   },
   "brook": {
    "dur": 50,
@@ -74,10 +80,11 @@
    "src": 138573
   },
   "room": {
-   "dur": 40,
+   "dur": 37.506,
    "loop": true,
    "lazy": true,
-   "src": 474458
+   "src": 474458,
+   "pad": 0.1
   },
   "pool": {
    "dur": 60,
@@ -122,10 +129,11 @@
    "src": 433585
   },
   "car-idle": {
-   "dur": 3,
+   "dur": 2.5,
    "loop": true,
    "lazy": true,
-   "src": 200973
+   "src": 200973,
+   "pad": 0.1
   },
   "car-rev": {
    "dur": 2.5,
