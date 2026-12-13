@@ -60,6 +60,80 @@ export const HOUSE_STYLES: Record<"vinyl" | "woodSash" | "storm" | "casement", G
 };
 
 export const GLASS_TOWN: Record<string, GlassSpec> = {
+  // ================================================================ South Residential Village
+  // Noyes and Fayette (2024): tan-red brick with black-framed windows in deep reveals, a tall fixed light beside a
+  // narrow vent sash (1.0 x 1.8 m); the plaza bays and stair slots are blue-tinted curtain wall in black frames;
+  // the ground floor is dark stone with black storefront at the lounges.
+  w1287485113: {
+    ...NEWFLAT, src: SV("Murray Hill Rd and the village plaza, 2024-2026") + "; window 1.0 x 1.8 m against the 3 m storey",
+    pane: { w: 0.5, h: 1.8 }, window: { w: 1.0, sill: 0.6, head: 2.4, spacing: 2.6 },
+    parts: [
+      { where: "plaza glass box and the glass slots", spec: { kind: "curtain", tint: 0x4f6f94, reflect: 0.5, pane: { w: 1.2, h: 1.5 }, behind: "lobby" } },
+      { where: "ground floor (lounges)", spec: { ...SHOP, pane: { w: 1.5, h: 2.8 }, window: { w: 1.5, sill: 0.3, head: 3.2, spacing: 1.55 } } },
+    ],
+  },
+  w1287485114: {
+    ...NEWFLAT, src: SV("the village plaza from Murray Hill Rd, 2024-2026") + "; same windows as Noyes",
+    pane: { w: 0.5, h: 1.8 }, window: { w: 1.0, sill: 0.6, head: 2.4, spacing: 2.6 },
+    parts: [
+      { where: "four-storey blue glass bay on the plaza", spec: { kind: "curtain", tint: 0x4f6f94, reflect: 0.5, pane: { w: 1.2, h: 1.5 }, behind: "lobby" } },
+      { where: "ground floor", spec: { ...SHOP, pane: { w: 1.5, h: 2.8 }, window: { w: 1.5, sill: 0.3, head: 3.2, spacing: 1.55 } } },
+    ],
+  },
+  // Fribley Commons (2024): the dining hall's north and west walls are full-height glass between deep dark bronze
+  // fins 1.5 m apart, a transom at 3 m, timber soffit over; red-brown brick elsewhere with few windows.
+  w979435563: {
+    src: SV("Murray Hill Rd at the plaza steps, 2024-2026") + "; fin spacing against the 2.1 m doors",
+    kind: "curtain", tint: 0x3f4d55, reflect: 0.4, clarity: 0.9, frame: 0x2e2a26, mullion: 0.1, pane: { w: 1.5, h: 3.0 }, behind: "lobby",
+    parts: [{ where: "brick back and service walls", spec: { kind: "punched", pane: { w: 1.0, h: 1.4 }, window: { w: 1.0, sill: 1.0, head: 2.4, spacing: 6 }, behind: "dark" } }],
+  },
+  // The 1960s towers and blocks (Tippit, Alumni, Howe, Staley, Kusch, Glaser, Michelson): red brick ends and
+  // faces of continuous windows, six white-framed lights across a bay (sliders, 1.0 x 1.1 m each), between bands of
+  // pebbled buff precast; curtains and blinds behind.
+  w108626615: {
+    src: SV("Murray Hill Rd") + "; light 1.0 x 1.1 m against the 2.8 m storey",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xdcdcd6, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 6.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xc9bc9e, behind: "dorm",
+    parts: [{ where: "ground floor of buff panels", spec: { pane: { w: 1.0, h: 1.3 } } }],
+  },
+  w108626619: {
+    src: SV("Murray Hill Rd") + "; same as Tippit",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xdcdcd6, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 6.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xc9bc9e, behind: "dorm",
+    parts: [{ where: "ground floor of buff panels", spec: { pane: { w: 1.0, h: 1.3 } } }],
+  },
+  w108626616: {
+    src: SV("the Fribley drive off Murray Hill Rd") + "; light 1.0 x 1.1 m against the 2.8 m storey",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xdcdcd6, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 6.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xc9bc9e, behind: "dorm",
+    parts: [{ where: "brick wings (single windows)", spec: { kind: "punched", window: { w: 1.0, sill: 0.9, head: 2.1, spacing: 3.0 } } }],
+  },
+  w108626617: {
+    src: SV("Murray Hill Rd, looking up the cross") + "; same as Howe",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xdcdcd6, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 6.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xc9bc9e, behind: "dorm",
+  },
+  w108629799: {
+    src: SV("Carlton Rd at the Kusch entrance") + "; silver frames, stacked strips",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 5.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xb8ab90, behind: "dorm",
+  },
+  r13185170: {
+    src: SV("Carlton Rd (a retaining wall hides it)") + "; assumed the same as Kusch: guess",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 5.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xb8ab90, behind: "dorm",
+  },
+  w108629794: {
+    src: SV("Murray Hill Rd (trees hide it)") + "; assumed the same as Kusch: guess",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 5.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xb8ab90, behind: "dorm",
+  },
+  // Carlton Commons: cream concrete under a white overhanging roof with a clerestory of dark fins (Google Earth 3D);
+  // Street View sees only its retaining wall.
+  w108629787: {
+    src: "Google Earth 3D (2023); Street View on Carlton Rd sees only the retaining wall: glass is a guess",
+    kind: "curtain", tint: 0x3f4d55, reflect: 0.4, clarity: 0.85, frame: 0x2e3133, mullion: 0.09, pane: { w: 1.5, h: 2.6 }, behind: "lobby",
+  },
   // ================================================================ Little Italy and Mayfield Road
   // Holy Rosary (1909): round-arched windows in stone surrounds; the stained glass sits behind clear protective
   // glazing, so in daylight it reads blue-grey and reflective with the figures faint behind it. Nave windows about
@@ -363,6 +437,22 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
   // 1716 Apartments: 1920s brown brick walk-up with stone trim; white one-over-one sash, an arched stone entry.
   w981052860: { ...VINYL, src: SV("East 115th St at Ford Dr") + "; half behind trees, window size by eye", window: { w: 0.9, sill: 0.85, head: 2.4, spacing: 2.6 } },
   // ================================================================ University Hospitals and the medical school
+  // University Hospitals main campus (one outline for all the wings). The body is the old hospital round the
+  // Abington lawn and on Adelbert: tan brick with white- or dark-framed sash 1.0 x 1.5 m in rows, some boarded.
+  // Parts for the wings that differ.
+  r1544595: {
+    ...HOSP, src: SV("Abington Rd lawn, Adelbert Rd, Euclid Ave at the Seidman end, the Horvitz service court, Rainbow drop-off") + "; window 1.0 x 1.5 m against the 3.6 m storey; Lerner's bays from Google Earth 3D (2023), their tint a guess",
+    frame: 0xe8e8e4, pane: { w: 0.5, h: 0.75 }, window: { w: 1.0, sill: 0.9, head: 2.4, spacing: 2.2 },
+    parts: [
+      { where: "Seidman Cancer Center (Euclid end)", spec: { kind: "ribbon", tint: 0x4f7bb0, reflect: 0.65, clarity: 0.65, frame: 0xa9adb0, pane: { w: 1.5, h: 1.8 }, window: { w: 1.5, sill: 0.9, head: 2.7, spacing: 1.5 }, spandrel: 0xc9ccd0, pattern: "frit", behind: "offices" } },
+      { where: "Horvitz Tower and its east wing", spec: { frame: 0x2e3f52, tint: 0x4b6470, pane: { w: 0.6, h: 1.0 }, window: { w: 1.2, sill: 0.9, head: 2.5, spacing: 2.4 } } },
+      { where: "Horvitz ground floor and glass stair stack", spec: { kind: "curtain", tint: 0x3f6f6c, reflect: 0.45, frame: 0x2f4a45, pane: { w: 1.2, h: 1.6 }, behind: "lobby" } },
+      { where: "Rainbow Babies round glass bays", spec: { kind: "curtain", tint: 0x8fb5b8, reflect: 0.4, clarity: 0.8, frame: 0xe8e8e4, pane: { w: 1.2, h: 1.2 }, spandrel: 0xe8e8e4, behind: "dorm" } },
+      { where: "MacDonald women's hospital", spec: { pane: { w: 0.55, h: 0.9 }, window: { w: 1.2, sill: 0.8, head: 2.6, spacing: 2.6 }, spandrel: 0x3d64b0 } },
+      { where: "Adelbert Rd wing south of Lerner", spec: { pane: { w: 0.8, h: 0.8 }, window: { w: 2.4, sill: 0.8, head: 3.2, spacing: 3.0 }, frame: 0xeeeeea, behind: "offices" } },
+      { where: "Lerner Tower round bays on Adelbert", spec: { kind: "curtain", tint: 0x8fb5b8, reflect: 0.4, frame: 0xdfe3e0, pane: { w: 1.2, h: 3.0 }, behind: "dorm" } },
+    ],
+  },
   // Emergency Medicine (2007): white metal panel, hardly a window; under the ambulance canopy clear sliding doors in
   // silver storefront and a band of white translucent glass up the wall.
   w945069965: {
