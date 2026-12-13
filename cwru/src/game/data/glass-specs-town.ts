@@ -1,5 +1,161 @@
 // Glass specs for the south campus, Uptown and off-campus buildings, from photos and Street View (one entry per building id, as campus.ts).
 // See ../glass-spec.ts for the fields; data/glass-specs.ts merges this with the other areas and the defaults.
+// Sizes are measured against storey height (about 3 m in flats, 3.6-4 m in offices and labs) or doors (2.1 m) in
+// the Street View frames; an entry or field that was not seen says "guess" in its src. Sources: Google Street View
+// through Google Earth web, the latest pano at each spot (2024 to 2026 captures), viewed December 2026.
 import type { GlassSpec } from "../glass-spec";
 
-export const GLASS_TOWN: Record<string, GlassSpec> = {};
+const SV = (where: string) => `Street View, ${where}, latest pano (viewed Dec 2026)`;
+
+// ---- Common glass, the values each entry starts from
+/** Black or dark bronze aluminium shop front, clear glass (Little Italy, Medley, Uptown ground floors). */
+const SHOP: Omit<GlassSpec, "src" | "parts"> = {
+  kind: "storefront", tint: 0x4a565c, reflect: 0.3, clarity: 0.9, frame: 0x1d1f21, mullion: 0.06,
+  pane: { w: 1.5, h: 2.4 }, window: { w: 1.5, sill: 0.45, head: 3.0, spacing: 1.56 }, behind: "lobby",
+};
+/** White vinyl double-hung, one over one: flats and houses of the 1910s-20s, replaced windows. */
+const VINYL: Omit<GlassSpec, "src" | "parts"> = {
+  kind: "punched", tint: 0x46525a, reflect: 0.25, clarity: 0.8, frame: 0xeeeeea, mullion: 0.07,
+  pane: { w: 0.78, h: 0.7 }, window: { w: 0.9, sill: 0.8, head: 2.25, spacing: 2.2 }, behind: "dorm",
+};
+/** Black-framed apartment windows of the 2015-2024 blocks: tall fixed light over an awning or casement. */
+const NEWFLAT: Omit<GlassSpec, "src" | "parts"> = {
+  kind: "punched", tint: 0x4d5b62, reflect: 0.35, clarity: 0.8, frame: 0x1d1f21, mullion: 0.07,
+  pane: { w: 0.9, h: 1.3 }, window: { w: 1.0, sill: 0.45, head: 2.45, spacing: 3.0 }, behind: "dorm",
+};
+/** Tan-brick hospital and lab blocks: aluminium windows in rows, blue-grey tint, blinds. */
+const HOSP: Omit<GlassSpec, "src" | "parts"> = {
+  kind: "punched", tint: 0x51646c, reflect: 0.4, clarity: 0.7, frame: 0xa9adb0, mullion: 0.07,
+  pane: { w: 0.75, h: 1.6 }, window: { w: 1.5, sill: 0.8, head: 2.5, spacing: 3.0 }, behind: "blinds",
+};
+
+// ---- Houses: the glass for unnamed houses, by style (houseRow in building-specs-town.ts draws the houses).
+// Street View May 2026 of East 120th, Coltman, Murray Hill, Wade Park Avenue, East 103rd and the Heights streets:
+// most houses near campus have white vinyl one-over-one replacements (about two in three on the doubles of East
+// 120th, Coltman and Little Italy); the bigger Heights and Wade Park houses keep painted wood sash, often with
+// muntins in the upper sash, and many of those have aluminium storm windows over them. Shares are by eye.
+export const HOUSE_STYLES: Record<"vinyl" | "woodSash" | "storm" | "casement", GlassSpec> = {
+  vinyl: {
+    ...VINYL, src: SV("East 120th St and Coltman Rd doubles; Mayfield Rd houses over the shops") + "; window 0.85-0.9 m wide, head at door height",
+  },
+  // painted wood double-hung, three or six lights over one (Craftsman and foursquare), cream or white trim
+  woodSash: {
+    kind: "punched", tint: 0x44515a, reflect: 0.2, clarity: 0.8, frame: 0xe8e4da, mullion: 0.06, pane: { w: 0.3, h: 0.7 },
+    window: { w: 0.95, sill: 0.75, head: 2.3, spacing: 2.4 }, behind: "dorm",
+    parts: [{ where: "lower sash (one light)", spec: { pane: { w: 0.85, h: 0.72 } } }],
+    src: SV("Wade Park Ave, Harcourt Dr, Chestnut Hills Dr") + "; muntin count by eye (3 or 6 over 1)",
+  },
+  // aluminium triple-track storm window over an old wood sash: silver frame, two layers of glass, more reflection
+  storm: {
+    kind: "punched", tint: 0x56626a, reflect: 0.4, clarity: 0.65, frame: 0xa9adb0, mullion: 0.05, pane: { w: 0.85, h: 0.72 },
+    window: { w: 0.95, sill: 0.75, head: 2.3, spacing: 2.4 }, behind: "blinds",
+    src: SV("Wade Park Ave, East 103rd St, Ambleside Dr") + "; which houses have them: guess",
+  },
+  // brick Tudor cottages (Coltman, Hessler): small dark casements in groups, some leaded diamonds
+  casement: {
+    kind: "leaded", tint: 0x434e54, reflect: 0.25, clarity: 0.7, frame: 0x3a3430, mullion: 0.05, pane: { w: 0.22, h: 0.3 },
+    window: { w: 1.4, sill: 0.9, head: 2.2, spacing: 2.6 }, behind: "dorm",
+    src: SV("Coltman Rd brick Tudor, Hessler Rd row") + "; leaded lights are a guess from the size of the frames",
+  },
+};
+
+export const GLASS_TOWN: Record<string, GlassSpec> = {
+  // ================================================================ Little Italy and Mayfield Road
+  // Holy Rosary (1909): round-arched windows in stone surrounds; the stained glass sits behind clear protective
+  // glazing, so in daylight it reads blue-grey and reflective with the figures faint behind it. Nave windows about
+  // 1.0 x 3.4 m, the small ones in the front 0.7 x 1.5 m, measured against the 3.2 m door arches.
+  w531468207: {
+    src: SV("Mayfield Rd at Coltman Rd and Coltman Rd side") + "; colours of the glass inside: guess",
+    kind: "arched", tint: 0x6f7f8c, reflect: 0.45, clarity: 0.3, frame: 0x3b332b, mullion: 0.03, pane: { w: 0.25, h: 0.3 },
+    window: { w: 1.0, sill: 1.5, head: 4.9, spacing: 3.4 }, pattern: "stained", behind: "dark",
+    parts: [
+      { where: "front (Mayfield) lower windows beside the doors", spec: { window: { w: 0.7, sill: 1.4, head: 2.9, spacing: 2.4 } } },
+      { where: "front lunette over the centre bay", spec: { window: { w: 1.9, sill: 4.4, head: 5.4, spacing: 4 } } },
+      { where: "doors (oak, small arched lights)", spec: { kind: "arched", clarity: 0.2, window: { w: 1.5, sill: 2.2, head: 3.2, spacing: 1.9 } } },
+    ],
+  },
+  // Mayfield Station Apartments (2021): white vinyl-look casements and fixed lights in white frames over the white
+  // brick, rust panel end bay; frameless glass balcony rails. Ground floor set back behind dark columns: two glass
+  // overhead garage doors and the lobby door with a sidelight, black aluminium.
+  w737611228: {
+    src: SV("Mayfield Rd east of the rail bridge") + "; window 1.5 x 1.9 m against the 3 m storey",
+    kind: "punched", tint: 0x4b5a62, reflect: 0.35, clarity: 0.8, frame: 0xeeeeea, mullion: 0.07, pane: { w: 0.75, h: 1.9 },
+    window: { w: 1.5, sill: 0.5, head: 2.4, spacing: 3.2 }, behind: "dorm",
+    parts: [
+      { where: "ground floor on Mayfield (garage doors and lobby)", spec: { kind: "storefront", frame: 0x1d1f21, tint: 0x3a4246, pane: { w: 0.6, h: 0.55 }, window: { w: 2.8, sill: 0, head: 2.6, spacing: 3.2 }, behind: "dark" } },
+      { where: "balcony doors", spec: { window: { w: 0.9, sill: 0, head: 2.4, spacing: 3.2 }, pane: { w: 0.9, h: 2.4 } } },
+    ],
+  },
+  // Presti's Bakery: dark-framed shop windows wrapping the Mayfield and Coltman corner under the PRESTI'S BAKERY
+  // letters, café tables behind; the grey clapboard house above has small white one-over-one windows and a bay.
+  w202864696: {
+    ...SHOP, src: SV("Mayfield Rd at Coltman Rd, Coltman Rd side wall") + "; shop window 1.6 x 2.6 m against the door",
+    frame: 0x2a2622, pane: { w: 1.6, h: 2.2 }, window: { w: 1.6, sill: 0.5, head: 2.9, spacing: 1.7 },
+    parts: [{ where: "upper floors (clapboard house)", spec: { ...VINYL, window: { w: 0.8, sill: 0.85, head: 2.1, spacing: 2.6 } } }],
+  },
+  // Maxi's: shop front under the black awning, open in summer; two grey box bays upstairs with white one-over-one sash.
+  w531468201: {
+    ...SHOP, src: SV("Mayfield Rd at 12113") + "; bay windows 0.9 x 1.5 m",
+    parts: [{ where: "upper floors (bays and gable)", spec: { ...VINYL, frame: 0xe8e8e4, window: { w: 0.9, sill: 0.8, head: 2.3, spacing: 1.3 } } }],
+  },
+  // La Barberia (Tavern of Little Italy): dark-framed shop window and door on Mayfield, grey siding with white sash above.
+  w531468202: {
+    ...SHOP, src: SV("Mayfield Rd at Murray Hill Rd") + "; upstairs windows: one each side, by eye",
+    parts: [{ where: "upper floor", spec: { ...VINYL, frame: 0x2b2b2b, window: { w: 0.8, sill: 0.85, head: 2.2, spacing: 2.4 } } }],
+  },
+  // Mayfield Smoke Shop: small shop window under the black awning, cigars on shelves behind; white bay sash above.
+  w531468185: {
+    ...SHOP, src: SV("Mayfield Rd, 12300 block") + "; shop glass 2.6 m wide, two lights",
+    pane: { w: 1.3, h: 1.8 }, window: { w: 2.6, sill: 0.7, head: 2.6, spacing: 3 },
+    parts: [{ where: "upper floor bay", spec: { ...VINYL, window: { w: 0.85, sill: 0.8, head: 2.2, spacing: 1.2 } } }],
+  },
+  // Guarino's (1918): buff brick with dark shutters and white one-over-one sash upstairs; ground floor under a
+  // string of lights and a dark canopy, small-paned windows.
+  w531468184: {
+    ...VINYL, src: SV("Mayfield Rd at East 123rd St") + "; ground-floor windows hidden behind a parked van: guess",
+    window: { w: 0.9, sill: 0.85, head: 2.3, spacing: 2.6 }, behind: "blinds",
+    parts: [{ where: "ground floor (restaurant)", spec: { kind: "punched", frame: 0x2a2622, pane: { w: 0.4, h: 0.5 }, window: { w: 1.4, sill: 0.8, head: 2.6, spacing: 2.4 }, behind: "lobby", clarity: 0.6 } }],
+  },
+  // Cleveland Montessori: three storeys of 1920s school windows, wide groups of white-framed lights (four across,
+  // the bottom two of each a hopper), small square windows at the stair; storey 3.9 m.
+  w531468206: {
+    src: SV("East 120th St, 2025-2026") + "; window group 3.6 x 1.9 m against the 3.9 m storey",
+    kind: "punched", tint: 0x4a5860, reflect: 0.3, clarity: 0.75, frame: 0xe8e8e4, mullion: 0.07, pane: { w: 0.9, h: 0.95 },
+    window: { w: 3.6, sill: 0.9, head: 2.8, spacing: 4.7 }, behind: "classrooms",
+    parts: [{ where: "stair bays (small square windows)", spec: { window: { w: 0.8, sill: 1.4, head: 2.2, spacing: 4.7 }, pane: { w: 0.8, h: 0.8 }, behind: "stair" } }],
+  },
+  // Trattoria on the Hill: low stucco with a red tile roof, set back behind its car park; small white-framed windows
+  // and a glass door.
+  w531468198: {
+    ...VINYL, src: SV("Mayfield Rd at East 123rd St, from the car park") + "; window sizes by eye, far",
+    window: { w: 1.2, sill: 0.9, head: 2.1, spacing: 3.2 }, pane: { w: 1.1, h: 1.1 }, behind: "lobby",
+  },
+  // Mama Santa's block on East 123rd: three storeys of red brick, white one-over-one sash with window air
+  // conditioners, barred basement-level windows on the ground floor.
+  w531468186: {
+    ...VINYL, src: SV("East 123rd St at Mayfield Rd") + "; window 0.9 x 1.6 m against the 3.1 m storey",
+    window: { w: 0.9, sill: 0.85, head: 2.4, spacing: 2.0 },
+    parts: [{ where: "ground floor (barred)", spec: { window: { w: 0.8, sill: 1.5, head: 2.3, spacing: 2.0 }, behind: "dark", clarity: 0.4 } }],
+  },
+  // La Collina (2018): brick and grey panel, black-framed windows, Juliet balconies; dark storefront below.
+  w837952912: {
+    ...NEWFLAT, src: SV("Mayfield Rd at East 123rd St") + "; window 1.5 x 1.9 m against the 3 m storey",
+    pane: { w: 0.75, h: 1.9 }, window: { w: 1.5, sill: 0.5, head: 2.4, spacing: 3.0 },
+    parts: [
+      { where: "ground floor on Mayfield (shops)", spec: { ...SHOP, window: { w: 2.6, sill: 0.4, head: 3.2, spacing: 3.0 } } },
+      { where: "Juliet balcony doors in the grey panel bays", spec: { pane: { w: 0.8, h: 2.3 }, window: { w: 1.6, sill: 0, head: 2.4, spacing: 3.0 } } },
+    ],
+  },
+  // ================================================================ Cedar Avenue and East 105th
+  // Medley (2022): six storeys of tall narrow black-framed windows, mostly paired with a dark grey panel, over a
+  // grey-brick ground floor of black storefront 4.5 m high with a transom at 3.5 m; Fairfax Market wraps the
+  // East 105th corner in full-height glass, shelves and produce behind.
+  w1240504165: {
+    ...NEWFLAT, src: SV("Cedar Ave and East 105th St, May 2026") + "; window 1.0 x 2.0 m against the 3 m storey",
+    pane: { w: 1.0, h: 1.4 }, window: { w: 1.0, sill: 0.45, head: 2.45, spacing: 2.9 },
+    parts: [
+      { where: "ground floor (shops, Fairfax Market, leasing office)", spec: { ...SHOP, pane: { w: 1.5, h: 3.4 }, window: { w: 1.5, sill: 0.3, head: 4.4, spacing: 1.55 } } },
+      { where: "the market's East 105th St corner", spec: { kind: "storefront", pane: { w: 1.5, h: 4.4 }, window: { w: 1.5, sill: 0.3, head: 4.7, spacing: 1.55 } } },
+    ],
+  },
+};

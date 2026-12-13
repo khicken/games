@@ -76,3 +76,8 @@ Game coordinates: x east, z south, metres (lat = 41.50402 - z/111063.63, lon = -
 ## Still generic or wrong
 The hospital's east side, Cedar station house. Off campus: no shrubs or hedges at the houses, no fences, no parked cars (details), trees bare; the side streets' poles are too few.
 
+
+## Glass (data/glass-specs-town.ts, Dec 2026)
+- One GlassSpec per building id (type in glass-spec.ts), each with its Street View spot in `src`; sizes against the storey (3 m flats, 3.6-4 m labs) or a 2.1 m door. Unseen fields say "guess".
+- `HOUSE_STYLES` for unnamed houses: vinyl one-over-one (most doubles near campus), painted wood sash with muntins (Wade Park, Heights), aluminium storms over old sash, leaded casements on the brick Tudors.
+- Holy Rosary: stained glass behind clear protective glazing, so blue-grey and reflective by day, faint figures; round arches in stone.
