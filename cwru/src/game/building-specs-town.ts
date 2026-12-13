@@ -2,7 +2,13 @@
 // What the fields mean: the types at the top of building-from-spec.ts.
 import type { Spec } from "./building-from-spec";
 import type { Building } from "./contracts";
+import type { XZ } from "./contracts";
+import type { Frame } from "./buildings-geo";
+import type { Kit } from "./buildings-kit";
 import { obb, signedArea } from "./buildings-shape";
+import { face, letters, slab, win } from "./building-kit";
+import { colBox, steps } from "./landmarks-kit";
+import { pavementOf } from "./pavement";
 
 const SV = "Google Street View, May 2026";
 const SVold = "Google Street View, 2019 to 2024";
@@ -34,6 +40,163 @@ const cupola: NonNullable<Spec["extra"]> = ({ k, ring, top }) => {
   w.box(x, top + 11.8, z, 4.4, 4.5, 4.4, Math.PI / 8);
   k.g.seam.setCol("#7f9a8c").box(x, top + 16.3, z, 3, 1.6, 3, Math.PI / 8);
   w.box(x, top + 17.9, z, 0.6, 6, 0.6);
+};
+
+/** The wall of a spec building nearest a point: its frame (local x along, -z outward), length, and where the point is along it. */
+const wallNear = (walls: Parameters<NonNullable<Spec["extra"]>>[0]["walls"], p: XZ) => {
+  let best = walls[0], bd = Infinity, bt = 0;
+  for (const w of walls) {
+    const a = w.F.p(0, 0, 0), q = w.F.p(w.L, 0, 0), dx = (q[0] - a[0]) / w.L, dz = (q[2] - a[2]) / w.L;
+    const t = Math.max(0, Math.min(w.L, (p[0] - a[0]) * dx + (p[1] - a[2]) * dz)), d = Math.hypot(a[0] + dx * t - p[0], a[2] + dz * t - p[1]);
+    if (d < bd) (bd = d), (best = w), (bt = t);
+  }
+  return { F: best.F, L: best.L, t: bt, w: best };
+};
+/** Broad stone steps from a wall down to the first pavement, in two flights with a landing between, a top landing at the door. */
+function broadSteps(k: Kit, F: Frame, c: number, wTop: number, wLow: number, yT: number, col: string) {
+  const P = pavementOf(k.world.data);
+  let D = 1;
+  while (D < 14 && [-wLow / 2, 0, wLow / 2].every((x) => { const p = F.p(c + x, 0, -D - 0.1); return P.depth(p[0], p[2]) <= 0.08; })) D += 0.1;
+  const bot = F.p(c, 0, -D), y0 = k.world.heightAt(bot[0], bot[2]), n = Math.round((yT - y0) / 0.165);
+  if (n < 1 || D < 2.5) return;
+  const g = k.g.ashlar.setCol(col), nU = Math.ceil(n / 2), nL = n - nU, rise = (yT - y0) / n, tread = Math.min(0.34, (D - 2.2) / n), yM = y0 + rise * nL;
+  const zU = -1.6 - nU * tread, zL = -D + nL * tread;
+  F.box(g, c, y0 - 0.3, -0.8, wTop, yT - y0 + 0.3, 1.6); // top landing
+  colBox(k, F, c, -0.8, wTop, 1.6, y0 - 0.3, yT);
+  steps(k, F, c, wTop, zU, -1.6, yM, yT, col);
+  if (zL < zU - 0.05) {
+    F.box(g, c, y0 - 0.3, (zU + zL) / 2, wLow, yM - y0 + 0.3, zU - zL);
+    colBox(k, F, c, (zU + zL) / 2, wLow, zU - zL, y0 - 0.3, yM);
+  }
+  if (nL) steps(k, F, c, wLow, -D, zL, y0, yM, col);
+}
+
+/** University Circle United Methodist (Street View May 2026 from E 107th St): the west front is a tall stone tower face,
+ *  a great traceried window over a pointed-arch doorway with twin lancets either side, and broad steps to the street. */
+const ucumcFront: NonNullable<Spec["extra"]> = ({ k, walls, g0, lo }) => {
+  const { F, L } = wallNear(walls, [-396, -201.5]), c = L / 2, H = g0 + 17, STONE = "#8f826f", TRIM = "#cfc3a6", LEAD = "#3b3a36";
+  const st = () => k.g.ashlar.setCol(STONE), tr = () => k.g.ashlar.setCol(TRIM);
+  F.box(st(), c, lo - 0.5, 6, L + 0.1, H - lo + 0.5, 12.1); // the tower, 12 m back into the church
+  F.box(tr(), c, H, 6, L + 0.3, 0.45, 12.3); // coping
+  for (const x of [0.35, L - 0.35]) F.box(st(), x, lo - 0.5, -0.1, 0.7, H - lo - 1.5, 0.1); // corner buttresses
+  F.box(tr(), c, g0 + 5.9, -0.1, L - 1.6, 0.25, 0.1); // string course under the great window
+  win(k, F, c, g0 + 6.5, 4.6, 4, { arch: "pointed", rise: 2.7, frame: LEAD, cols: 5, rows: 4, trim: TRIM, tw: 0.35, sill: TRIM, hood: true, z: -0.05 });
+  // the doorway: oak doors under a pointed fanlight in a deep moulded surround
+  face(k.g.plain.setCol("#6d4c30"), F, c - 1.2, c + 1.2, g0, g0 + 2.9, -0.07);
+  win(k, F, c, g0 + 2.9, 2.4, 0.05, { arch: "pointed", rise: 1.4, frame: LEAD, cols: 3, trim: TRIM, tw: 0.45, hood: true, z: -0.05 });
+  for (const s of [-1, 1]) {
+    F.box(tr(), c + s * 1.45, g0, -0.12, 0.5, 2.95, 0.12);
+    for (const d of [-0.33, 0.33]) win(k, F, c + s * 3.6 + d, g0 + 1.1, 0.42, 1.5, { arch: "pointed", frame: LEAD, trim: TRIM, tw: 0.12, sill: TRIM, z: -0.05 });
+  }
+  broadSteps(k, F, c, L - 1, L + 3, g0, "#c9c3b6");
+};
+
+/** Where a world point falls along a spec wall (metres from its start). */
+const tOn = (F: Frame, L: number, p: XZ) => { const a = F.p(0, 0, 0), q = F.p(L, 0, 0); return ((p[0] - a[0]) * (q[0] - a[0]) + (p[1] - a[2]) * (q[2] - a[2])) / L; };
+/** A disc in a wall plane (z negative = proud), facing out. */
+function disc(k: Kit, col: string, F: Frame, x: number, y: number, r: number, z: number, n = 16) {
+  const g = k.g.ashlar.setCol(col);
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    g.triOut(F.p(x, y, z), F.p(x + r * Math.cos(a0), y + r * Math.sin(a0), z), F.p(x + r * Math.cos(a1), y + r * Math.sin(a1), z), -F.s, 0, -F.c);
+  }
+}
+/** A round-arched opening: dark inside, a stone arch ring and jambs; y0 its floor, sp the springing. */
+function archOpen(k: Kit, F: Frame, x: number, y0: number, sp: number, w: number, dark: string, trim: string, tw = 0.3) {
+  const r = w / 2, n = 10, o: [number, number, number] = [-F.s, 0, -F.c];
+  face(k.g.plain.setCol(dark), F, x - r, x + r, y0, sp, -0.06);
+  const g = k.g.plain.setCol(dark);
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI, a1 = ((i + 1) / n) * Math.PI;
+    g.triOut(F.p(x, sp, -0.06), F.p(x + r * Math.cos(a0), sp + r * Math.sin(a0), -0.06), F.p(x + r * Math.cos(a1), sp + r * Math.sin(a1), -0.06), ...o);
+  }
+  const s = k.g.ashlar.setCol(trim), R = r + tw;
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI, a1 = ((i + 1) / n) * Math.PI, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    s.quadOut(F.p(x + r * c0, sp + r * s0, -0.1), F.p(x + r * c1, sp + r * s1, -0.1), F.p(x + R * c1, sp + R * s1, -0.1), F.p(x + R * c0, sp + R * s0, -0.1), ...o);
+  }
+  slab(s, F, x - R, x - r, y0, sp, 0.1);
+  slab(s, F, x + r, x + R, y0, sp, 0.1);
+}
+
+/** Pentecostal Church of Christ (Street View May 2026 from Chester): the south front is a buff brick gable with a
+ *  corbel table under its rakes and a stone rose at the top, over a great round-arched traceried window between two
+ *  round-headed lights; a stone ledge runs across it two metres up. East of it a low arcaded porch with a red tile roof. */
+const pentecostalFront: NonNullable<Spec["extra"]> = ({ k, walls, g0, top }) => {
+  const { F, L } = wallNear(walls, [-558.5, -178]), c = L / 2, TRIM = "#ddd2b8", LEAD = "#3b3a36", EAVE = g0 + 12, RISE = 3.3;
+  const sill = Math.max(g0 + 3.2, top + 0.9); // the stone ledge is the low wings' roof line, the windows a metre over it
+  win(k, F, c, sill, 4.2, 5.1, { arch: "round", frame: LEAD, cols: 4, rows: 4, trim: TRIM, tw: 0.35, sill: TRIM, hood: true });
+  for (const s of [-1, 1]) win(k, F, c + s * 3.9, sill, 1.25, 3.3, { arch: "round", frame: LEAD, rows: 3, cols: 2, trim: TRIM, tw: 0.2, sill: TRIM });
+  slab(k.g.ashlar.setCol(TRIM), F, 0, L, top - 0.3, top + 0.05, 0.2); // the ledge
+  // the rose: a carved stone wheel in the gable
+  disc(k, TRIM, F, c, EAVE + 0.4, 1.35, -0.1);
+  disc(k, "#a8987c", F, c, EAVE + 0.4, 0.95, -0.12);
+  disc(k, TRIM, F, c, EAVE + 0.4, 0.4, -0.14, 10);
+  // corbel table under the rakes and cornices on the corner piers
+  const st = k.g.ashlar.setCol(TRIM), yr = (x: number) => EAVE + RISE * (1 - Math.abs(x - c) / c);
+  for (const s of [-1, 1]) {
+    const x0 = s < 0 ? 0 : L, x1 = c;
+    st.quadOut(F.p(x0, EAVE - 0.45, -0.12), F.p(x1, yr(x1) - 0.45, -0.12), F.p(x1, yr(x1) - 0.25, -0.12), F.p(x0, EAVE - 0.25, -0.12), -F.s, 0, -F.c);
+    for (let d = 2.2; d < c - 0.3; d += 0.75) { const x = x0 - s * d; slab(st, F, x - 0.11, x + 0.11, yr(x) - 0.95, yr(x) - 0.45, 0.12); }
+    slab(st, F, Math.min(x0, x0 - s * 2), Math.max(x0, x0 - s * 2), EAVE - 0.4, EAVE + 0.05, 0.3);
+  }
+  // the porch: arches on its west and south faces, a hipped red tile roof over a stone cornice
+  const W = wallNear(walls, [-548.5, -174]), S = wallNear(walls, [-546, -170]), ARCH = "#2f2a25";
+  const gS = k.world.heightAt(-546, -169.5), gW = k.world.heightAt(-549, -174);
+  archOpen(k, S.F, S.L / 2, gS, gS + 2.4, 3, ARCH, TRIM);
+  const tB = tOn(W.F, W.L, [-548.5, -172.2]), tP = tOn(W.F, W.L, [-548.5, -176.4]);
+  archOpen(k, W.F, tB, gW, gW + 2.4, 3, ARCH, TRIM);
+  for (const d of [-0.5, 0.5]) archOpen(k, W.F, tP + d, gW + 2.2, gW + 3.3, 0.7, ARCH, TRIM, 0.12);
+  const x0 = -548.5, x1 = -543.5, z0 = -180.4, z1 = -170, ov = 0.35, h = 1.5, y = top + 0.3;
+  k.g.ashlar.setCol(TRIM).box((x0 + x1) / 2, top - 0.25, (z0 + z1) / 2, x1 - x0 + 0.3, 0.55, z1 - z0 + 0.3);
+  const R = k.g.slate.setCol("#a0573f"), a = x0 - ov, b = x1 + ov, n = z0, sz = z1 + ov, m = (a + b) / 2, rz = sz - (b - a) / 2;
+  R.quadOut([a, y, sz], [a, y, n], [m, y + h, n], [m, y + h, rz], -1, 1, 0);
+  R.quadOut([b, y, sz], [b, y, n], [m, y + h, n], [m, y + h, rz], 1, 1, 0);
+  R.triOut([a, y, sz], [b, y, sz], [m, y + h, rz], 0, 1, 1);
+};
+
+/** Aura (Street View May 2026 from E 105th St): the ground floor of the south part of the east front is a black
+ *  storefront of big panes between panels of orange wood fins, the name in letters on a black band. */
+const auraFront: NonNullable<Spec["extra"]> = ({ k, walls, g0 }) => {
+  const { F, L, w } = wallNear(walls, [-605, 845]), tS = tOn(F, L, [-604.95, 863.1]), tN = tOn(F, L, [-604.95, 825]);
+  const a0 = Math.min(tS, tN), a1 = Math.max(tS, tN), dir = tS < tN ? 1 : -1, y1 = g0 + 4;
+  const doors = w.taken.filter((r) => r.y0 < g0 + 1 && r.x1 > a0 && r.x0 < a1);
+  const clear = (x0: number, x1: number) => !doors.some((r) => r.x1 > x0 - 0.1 && r.x0 < x1 + 0.1);
+  // the black frame, in pieces between the doors
+  let x = a0;
+  for (const r of [...doors].sort((p, q) => p.x0 - q.x0)) { if (r.x0 - 0.1 > x + 0.3) face(k.g.plain.setCol("#25272a"), F, x, r.x0 - 0.1, g0 - 0.6, y1, -0.18); x = Math.max(x, r.x1 + 0.1); }
+  if (a1 > x + 0.3) face(k.g.plain.setCol("#25272a"), F, x, a1, g0 - 0.6, y1, -0.18);
+  const mod = [["fins", 2], ["sign", 3.2], ["glass", 3.4], ["fins", 1.4], ["glass", 3.4], ["fins", 2.2], ["glass", 4.2], ["fins", 1.4]] as const;
+  for (let t = tS + dir * 0.3, i = 0; (tN - t) * dir > 0.8; i++) {
+    const [kind, wd] = mod[i % mod.length], t2 = t + dir * Math.min(wd, Math.abs(tN - t)), p = Math.min(t, t2) + 0.12, q = Math.max(t, t2) - 0.12;
+    if (clear(p, q)) {
+      if (kind === "fins") {
+        face(k.g.plain.setCol("#c4743e"), F, p, q, g0, y1 - 0.25, -0.2);
+        const sl = k.g.plain.setCol("#6e3d1f");
+        for (let u = p + 0.2; u < q - 0.05; u += 0.24) face(sl, F, u - 0.03, u + 0.03, g0, y1 - 0.25, -0.21);
+      } else if (kind === "sign") {
+        face(k.g.glass.setCol("#46545b"), F, p, q, g0, y1 - 1.4, -0.2);
+        letters(k, F, "AURA", (p + q) / 2, y1 - 1.05, -0.21, 0.55, "#d8d2c4", "plain", 0.12, 0.03);
+      } else {
+        face(k.g.glass.setCol("#46545b"), F, p, q, g0, y1 - 0.25, -0.2);
+        const mu = k.g.plain.setCol("#1d1f22");
+        face(mu, F, (p + q) / 2 - 0.04, (p + q) / 2 + 0.04, g0, y1 - 0.25, -0.21);
+        face(mu, F, p, q, g0 + 2.5, g0 + 2.56, -0.21);
+      }
+    }
+    t = t2;
+  }
+};
+
+/** Taussig (Street View May 2026, from the east): the north half of the east front is one blue glass curtain wall. */
+const taussigGlass: NonNullable<Spec["extra"]> = ({ k, walls, g0, top }) => {
+  const { F, L } = wallNear(walls, [-629, 262]), a = F.p(0, 0, 0), q = F.p(L, 0, 0);
+  const tAt = (z: number) => (L * (z - a[2])) / (q[2] - a[2]), x0 = Math.max(0.2, Math.min(tAt(234.6), tAt(253))), x1 = Math.min(L - 0.2, Math.max(tAt(234.6), tAt(253)));
+  const y1 = top + 1.5, M = k.g.plain.setCol("#5b6a78");
+  face(k.g.glass.setCol("#4f7fae"), F, x0, x1, g0, y1, -0.1);
+  for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / Math.round((x1 - x0) / 1.5)) F.box(M, x, g0, -0.14, 0.08, y1 - g0, 0.08);
+  for (let y = g0 + 5; y < y1; y += 4.2) F.box(M, (x0 + x1) / 2, y, -0.14, x1 - x0, 0.1, 0.08);
+  F.box(k.g.plain.setCol("#4f7fae"), (x0 + x1) / 2, top - 0.2, 2, x1 - x0, y1 - top + 0.2, 4); // its top storey, back from the face
 };
 
 export const TOWN_SPECS: Record<string, Spec> = {
@@ -80,16 +243,18 @@ export const TOWN_SPECS: Record<string, Spec> = {
   w636148875: old("Tudor Arms: 1933 Tudor-Gothic club tower in brown brick and stone, now a hotel", { year: 1933, col: "#9c6a58", base: { h: 4.2, col: "#cfc1a2" }, win: { as: "triple", every: 4, w: 2.2, h: 1.7, o: { frame: "#efe9dc", cols: 3, rows: 2, sill: "#cfc1a2", lintel: "#cfc1a2" } }, ground: { as: "lancet", every: 4, w: 1.6, h: 2.6 }, cornice: { col: "#cfc1a2", h: 1.2, out: 0.2 }, sign: { text: "TUDOR ARMS", as: "letters", y: 4.6, h: 0.5, col: "#efe9dc", serif: true } }),
   w627286966: old("Judson Manor: the 1923 Wade Park Manor, cream stone and terracotta below, buff brick above", { year: 1923, wall: "buff", col: "#e6cfa6", base: { h: 7.5, col: "#ebe3d2" }, ground: { as: "arch", every: 4.2, w: 1.8, h: 2.6 }, cornice: { col: "#ebe3d2", h: 1.4, out: 0.6 } }),
   w627286965: old("Park Lane Villa: 1920s buff brick and cream terracotta, arched ground floor, green copper roof pavilion", { wall: "buff", col: "#e6cfa6", base: { h: 6, col: "#ebe3d2" }, ground: { as: "arch", every: 4, w: 2, h: 2.8 }, cornice: { col: "#ebe3d2", h: 1.2, out: 0.5 }, penthouse: { h: 3.5, inset: 8, col: "#7f9a8c", mat: "seam" } }),
-  w218396278: { is: "Pentecostal Church of Christ: brick church", kind: "church", src: "OpenStreetMap", sure: "guess", wall: "brick", col: "#b5786a", fh: 7, win: { as: "lancet", every: 4 } },
-  w420179626: { is: "University Circle United Methodist Church: grey stone Gothic, a great traceried window over broad steps", kind: "church", year: 1927, src: SV, sure: "photo", wall: "greystone", col: "#bdb3a2", fh: 8, win: { as: "lancet", every: 4.4, w: 1.6, h: 5 }, roof: { as: "gable", col: "#5a5552", rise: 7 } },
+  w218396278: { is: "Pentecostal Church of Christ: buff brick Romanesque church; the south gable has a stone rose over a great round-arched traceried window, lower wings either side and an arcaded porch at its east corner", kind: "church", src: SV, sure: "photo", wall: "buff", col: "#bfae8f", cope: "#c6b694", fh: 5.4, h: 5.5, roof: { as: "flat", ph: 0.3 }, win: { as: "lancet", every: 4, w: 1.1, h: 2.4, sill: 1.2, o: { arch: "round", frame: "#3b3a36", trim: "#ddd2b8", sill: "#ddd2b8" } }, sides: [{ on: [[-558.5, -178], [-546, -170], [-548.5, -174]], blank: true }],
+    parts: [{ poly: [[-569.5, -177.9], [-548.5, -177.9], [-548.5, -219.3], [-569.5, -219.3]], h: 12, roof: { as: "gable", rise: 3.3, col: "#a0573f" } }, { poly: [[-569.5, -180.2], [-573.8, -180.3], [-576.9, -183.8], [-577.2, -187.1], [-579.5, -187.5], [-579.5, -189.1], [-583.6, -189.5], [-583.5, -206.5], [-579.5, -206.6], [-579.4, -209.1], [-577.4, -209.2], [-577.5, -211.4], [-577, -213.3], [-573.6, -216.9], [-570.7, -216.8], [-570.8, -219.3], [-569.5, -219.3]], h: 8.5, roof: { as: "hip", rise: 1.4, col: "#a0573f" }, cornice: { col: "#ddd2b8", h: 0.5, out: 0.3 } }, { poly: [[-548.5, -180.4], [-543.7, -180.4], [-541.6, -180.6], [-541.8, -193.3], [-542.5, -193.5], [-542.7, -203.6], [-541.7, -203.7], [-542.1, -217], [-547.9, -217.1], [-547.9, -219.4], [-548.5, -219.4]], h: 8.5, roof: { as: "hip", rise: 1.4, col: "#a0573f" }, cornice: { col: "#ddd2b8", h: 0.5, out: 0.3 } }],
+    extra: pentecostalFront },
+  w420179626: { is: "University Circle United Methodist Church: grey stone Gothic, a great traceried window over broad steps", kind: "church", year: 1927, src: SV, sure: "photo", wall: "greystone", col: "#bdb3a2", fh: 8, win: { as: "lancet", every: 4.4, w: 1.6, h: 5 }, roof: { as: "gable", col: "#5a5552", rise: 7 }, sides: [{ on: [[-396, -201.5], [-394, -195], [-394, -208]], blank: true }], extra: ucumcFront },
   r3313936: { is: "W. O. Walker Center: long brown brick block with dark window bands", kind: "office", src: "Google Street View, 2007", sure: "photo", wall: "modbrick", col: "#b27a63", win: { as: "ribbon", h: 1.6 }, cope: "#8a6a5c", units: 6 },
-  r13238583: clinic("Taussig Cancer Center: glass curtain walls and white metal (Cleveland Clinic, 2017)", { year: 2017 }),
+  r13238583: clinic("Taussig Cancer Center: white metal with window bands, the north half of its east front one blue glass curtain wall (Cleveland Clinic, 2017)", { year: 2017, src: SV, extra: taussigGlass }),
   w217377312: clinic("Tomsich Pathology Laboratories: blue glass bands and white metal (Cleveland Clinic)"),
   w649600375: clinic("Former IBM building on Cedar: grey panels with a blue window band", { col: "#c3c6c8", win: { as: "ribbon", h: 1.4 }, ground: "ribbon" }),
   w945069966: { is: "Cedar Avenue Service Center: huge pale yellow metal shed", kind: "industrial", src: SV, sure: "photo", wall: "seam", col: "#e6d9a4", win: null, cope: "#c9bd8a" },
-  w1359186935: newApts("Skyline on Stokes: 2023 apartments, grey and tan panels with brown brick bands", { year: 2023, wall: "plain", col: "#b5b0a5", upper: { from: 1, wall: "plain", col: "#c9c4b8" }, strips: [{ every: 7.6, w: 3.4, col: "#9c6c5c", from: 1 }] }),
+  w1359186935: newApts("Skyline on Stokes: 2023 apartments, grey metal bays between tan brick bands", { year: 2023, wall: "plain", col: "#b5b0a5", upper: { from: 1, wall: "plain", col: "#8e9397" }, strips: [{ every: 7.6, w: 2.6, col: "#bdb29e", from: 1, balc: "#26292c" }], win: { as: "slider", every: 2.533, w: 2.1, h: 1.5, sill: 0.9, o: { frame: "#2a2d30", cols: 3 } } }),
   w1240504165: newApts("Medley (2022, 10300 Cedar Avenue at East 105th): six storeys of cream brick striped with dark grey panels over a dark grey brick ground floor of shop windows; Fairfax Market on East 105th. Street View May 2026", { year: 2022, wall: "modbrick", col: "#6a6c6e", gh: 5.2, upper: { from: 1, wall: "buff", col: "#cfc8b9" }, strips: [{ every: 5.4, w: 1.8, col: "#55595d", from: 1 }], win: { as: "slider", every: 2.7, w: 1, h: 2, sill: 0.5, o: { frame: "#2a2d30", cols: 1 } }, ground: null, shop: { on: ["E", "N"], frame: "#1f2124", band: "#55595d" }, cope: "#55595d", sign: [{ text: "Fairfax Market", as: "board", on: "E", y: 4.3, w: 5, h: 0.8, bg: "#1f2124", col: "#f2efe6" }, { text: "Medley", as: "letters", on: "N", y: 4.4, h: 0.6, col: "#f2efe6" }] }),
-  w1240507982: newApts("Aura at Innovation Square: grey and white panels with red brick wings", { year: 2022, upper: { from: 1, wall: "plain", col: "#cdd1d4" }, strips: [{ every: 11.4, w: 5, col: "#b5705e", mat: "modbrick", from: 1 }] }),
+  w1240507982: newApts("Aura at Innovation Square: grey and white panels with red brick wings; a black storefront with orange wood fins under the south part of its east front", { year: 2022, win: { as: "slider", every: 3.4, w: 1.6, h: 1.5, sill: 0.8, o: { frame: "#26292c", cols: 2, rows: 2 } }, upper: { from: 1, wall: "plain", col: "#cdd1d4" }, strips: [{ every: 11.4, w: 5, col: "#b5705e", mat: "modbrick", from: 1 }], extra: auraFront }),
   w1197734092: newApts("The Ascent: red brick and white panels, balconies, green shop awnings", { year: 2021, upper: { from: 1, wall: "modbrick", col: "#d99a82" }, balconies: { on: "front", every: 7.6, w: 2.6, d: 1, col: "#e6e8e8", rail: "#3a3f44", from: 1 }, shop: { on: "front", frame: "#3a3f44", awning: "#2f5a3a" }, ground: null }),
   w1197734091: newApts("The Ascent: red brick and white panels, balconies", { year: 2021, upper: { from: 1, wall: "modbrick", col: "#d99a82" }, balconies: { on: "front", every: 7.6, w: 2.6, d: 1, col: "#e6e8e8", rail: "#3a3f44", from: 1 } }),
   w1345173966: newApts("Library Lofts: 2024 eleven-storey apartments over a Cleveland Public Library branch", { year: 2024, sure: "written", src: "Cleveland Magazine; neo-trans.blog", upper: { from: 2, wall: "plain", col: "#c9cdd0" }, ground: null, shop: { on: "front", frame: "#2f343a" }, sign: { text: "Cleveland Public Library", as: "letters", y: 4.6, h: 0.45, col: "#f1efe9" } }),

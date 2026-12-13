@@ -536,19 +536,23 @@ export type GameEvent =
   | { t: "shake"; amount: number }
   | { t: "splash"; x: number; z: number; k: number } // into the water (k 0..1 how hard) or a swim stroke (k small)
   // Activities
-  | { t: "bike"; kind: "summon" | "mount" | "dismount" | "bell" | "brake" | "crash"; x: number; z: number; far?: boolean; veh?: Vehicle }
+  | { t: "bike"; kind: "summon" | "mount" | "dismount" | "bell" | "brake" | "crash"; x: number; z: number; far?: boolean; veh?: Vehicle; car?: boolean } // car: from life-cars (door, horn)
   // Racks, scooters and skateboards: take / dock at a rack, board down / picked up, ollie pop, landing clack, kerb bump
-  | { t: "ride"; kind: "take" | "dock" | "board" | "pickup" | "pop" | "clack" | "bump"; veh: Vehicle; x: number; z: number }
+  | { t: "ride"; kind: "take" | "dock" | "board" | "pickup" | "pop" | "clack" | "bump"; veh: Vehicle; x: number; z: number; car?: boolean }
   | { t: "dash"; kind: "count" | "go" | "check" | "finish" | "best" | "quit" }
   | { t: "tag"; kind: "invite" | "start" | "it" | "tagged" | "end" | "win" | "lose" | "no" };
 
 // ---------------------------------------------------------------------------------------------
-// Audio (ui agent). Web Audio, synthesized only (no files). Create AudioContext on the Play click.
+// Audio. Web Audio; ambience and world sounds are recordings from public/sfx (audio-samples.ts), synthesis only for
+// UI cues. Create AudioContext on the Play click.
 // ---------------------------------------------------------------------------------------------
 
 export interface Audio {
   play(ev: GameEvent): void;
-  setAmbience(o: { hours: number; weather: Weather; zone: string | null; crowd: number }): void;
+  /** x, z: the player; inside: behind walls (outdoor beds muffled); room: "pool" in a natatorium, else room tone. */
+  setAmbience(o: { hours: number; weather: Weather; zone: string | null; crowd: number; x?: number; z?: number; inside?: boolean; room?: "pool" | "room" | null }): void;
+  /** Where place sounds come from (lagoon, brook, Euclid, the fair). Set once after the world is built. */
+  setPlaces?(p: AmbPlaces): void;
   setVolume(master: number): void;
   ui(kind: "click" | "hover" | "open" | "close" | "chat" | "join" | "leave" | "xp"): void;
   /** Continuous ride sound for the local player: e-scooter whine, skateboard wheel roll. Call every frame. */
@@ -556,6 +560,14 @@ export interface Audio {
   dispose(): void;
 }
 // export function createAudio(): Audio
+
+/** Flat [x, z, x, z, ...] samples of where each place sound comes from. */
+export interface AmbPlaces {
+  water: number[]; // lake and lagoon shores
+  brook: number[]; // open stream centre lines
+  euclid: number[]; // Euclid Avenue centre line (traffic, HealthLine buses)
+  fair: [number, number]; // the activities fair
+}
 
 // ---------------------------------------------------------------------------------------------
 // HUD (ui agent). game.ts pushes HudState at ~10 Hz; per-frame labels go through Labels (DOM refs).

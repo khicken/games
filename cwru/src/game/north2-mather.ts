@@ -135,7 +135,7 @@ export function harkness(k: Kit, b: Building) {
   // s runs north-west from the east corner, t... the grid's t points north-east, so south-west is negative
   const P = grid([76.3, -579.1], [-0.72, -0.694]), Q: Grid = (s, v) => P(s, v); // v: toward the south-west
   const g0 = groundRange(k.world, b.poly).lo, y = (h: number) => g0 + h;
-  const MAT = "limestone" as MatKey, ST = "#e0cdab", TR = "#b5a482", SL = "#b9b4ae", COP = "#86b09c";
+  const MAT = "limestone" as MatKey, ST = "#9d8b72", TR = "#b3a184", SL = "#8f8b86", COP = "#86b09c"; // compare sheet 07 (May 2026): weathered brown-grey rock-faced sandstone, dark slate roof
   const E = 8.4, RISE = 9.4, nave = box(Q, 7.6, 39.6, -0.6, 14), aisle = box(Q, 10, 35, -4.2, -0.6), narthex = box(Q, 0.2, 7.6, 0, 18.6), tower = box(Q, 6.6, 12.2, 17, 21.4), porch = box(Q, 12.2, 22, 14, 18.8), vestry = box(Q, 22, 31.5, 14, 17.4);
   for (const [r, e, ph] of [[nave, E, 0], [aisle, 4.2, 0.5], [narthex, 4.6, 0.6], [porch, 8.2, 0.7], [vestry, 4.4, 0.6]] as const) {
     mass(k, r, g0 - 0.8, y(e), MAT, ST);

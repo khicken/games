@@ -6,7 +6,7 @@ import { Geo, type V3 } from "./buildings-geo";
 import { NORTH_FACADES, NORTH_SOLID } from "./buildings-tex-north";
 import { glassFacade, glassPanel } from "./buildings-glass";
 import { ENV, NOISE_GLSL } from "./render-env";
-import { ashlarTex, FACADE_DEPTH, facadeTex, wallDetail, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
+import { ashlarTex, FACADE_DEPTH, facadeTex, wallDetail, wallLum, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
 import { shingleTex } from "./north2-tex";
 
 export type MatKey = FacadeKind | "ashlar" | "plain" | "roofFlat" | "slate" | "seam" | "steel" | "window" | "dark" | "shingle";
@@ -101,6 +101,7 @@ uniform vec2 uDetM;
 uniform vec3 uMortar;
 uniform vec3 uDetK; // on/off, tone, bump
 uniform vec3 uSunDir;
+uniform float uWallLum;
 varying float vGround;
 varying float vRawV;
 varying float vRawU;
@@ -241,7 +242,7 @@ export function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
     ? {
         uFloorH: { value: fac.floorH }, uRepY: { value: 1 / (fac.floorH * fac.floors) }, uRepX: { value: 1 / (fac.bayW * fac.bays) }, uSolid: { value: new THREE.Vector2(...SOLID[fac.kind]) },
         uDet: { value: det.tex }, uDetM: { value: new THREE.Vector2(...det.meters) }, uMortar: { value: new THREE.Color(ms?.mortar ?? "#888888") },
-        uDetK: { value: new THREE.Vector3(ms ? 1 : 0, ms?.tone ?? 0, ms?.bump ?? 0) }, uSunDir: ENV.sunDir,
+        uDetK: { value: new THREE.Vector3(ms ? 1 : 0, ms?.tone ?? 0, ms?.bump ?? 0) }, uSunDir: ENV.sunDir, uWallLum: { value: wallLum(fac.kind) },
       }
     : null;
   m.onBeforeCompile = (sh) => {
@@ -273,7 +274,19 @@ export function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), s);
         }`,
       );
-    if (fac) glassFacade(sh, fac.kind, fac.bayW);
+    // a wall in its own colour (wallTrue, buildings-tex.ts: vertex colour + 2): the bare wall recoloured with the
+    // painted masonry's light and dark kept; frames, trim and glass as painted
+    if (fu)
+      sh.fragmentShader = sh.fragmentShader.replace(
+        "#include <color_fragment>",
+        `vec3 facPre = diffuseColor.rgb;
+        #include <color_fragment>
+        #ifdef USE_COLOR
+        if ( vColor.r > 1.5 && uWallLum > 0.0 )
+          diffuseColor.rgb = mix( facPre, ( vColor.rgb - 2.0 ) * dot( facPre, vec3( 0.2126, 0.7152, 0.0722 ) ) / uWallLum, facWall );
+        #endif`,
+      );
+    if (fac) glassFacade(sh, fac);
   };
   m.customProgramCacheKey = () => (fu ? "cwru-bld-facade" : "cwru-bld-snow");
 }

@@ -8,10 +8,17 @@
 //   wall      a window outside with plain wall inside where the room's wall is the facade (not a door)
 //   window    a window or glass wall inside where the facade outside is wall
 //   covered   a pane inside with a picture, board or another pane over it
+// Glass specs (data/glass-specs.ts; --specs lists the named buildings still on type defaults, --parts the parts placed nowhere):
+//   spec      an entry with a value out of range, or an id that is no building
+//   unspec    glass that does not read its building's spec: a built glass mesh without aRoom or the glass shader
+//             (buildings-glass.ts), or a see-through glass material in a file that takes no spec (cars and the RTA
+//             shelter's panels are no building's: NOT_BUILDING)
+//   match     a room's glass (curtain frames and mullions, the window uniforms interiors-view.ts sets) that differs
+//             from the outside's spec texture for that wall (tint, frame, mullion, pane grid)
 // Prints how many rooms stand on the facade, how many windows they share with the outside, and the FAILs.
 import { spawnSync } from "node:child_process";
 import { registerHooks } from "node:module";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 if (!process.execArgv.includes("--experimental-transform-types")) {
@@ -53,6 +60,10 @@ const { pointIn } = await import(G + "buildings-shape.ts");
 const { createBuildings } = await import(G + "buildings.ts");
 const O = await import(G + "glass-openings.ts");
 const IB = await import(G + "interiors-build.ts");
+const GS = await import(G + "data/glass-specs.ts");
+const PK = await import(G + "glass-spec-pack.ts");
+const IV = await import(G + "interiors-view.ts");
+const THREE = await import("three");
 
 const terrain = createTerrain(CAMPUS, 1);
 const world = { data: CAMPUS, heightAt: (x, z) => terrain.at(x, z), surfaceAt: () => "grass", collide: () => false, addColliders() {}, zoneAt: () => null };
@@ -66,13 +77,93 @@ const solid = []; // geometry with no glass in it (the see-through entrance glas
 const build = Geo.prototype.build;
 Geo.prototype.build = function (rooms) { if (!rooms && !new Error().stack.includes("finishQuadGlass")) solid.push({ p: this.p, n: this.n, rm: this.rm }); return build.call(this, rooms); };
 console.warn = () => {};
-for (const s of createBuildings({ add() {}, remove() {} }, world, "high"));
+const added = [];
+for (const s of createBuildings({ add(o) { added.push(o); }, remove() {} }, world, "high"));
 
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7)?.toLowerCase();
 const pick = (b) => !only || (b.name ?? b.id).toLowerCase().includes(only);
 const fails = [];
 const fail = (b, kind, msg) => fails.push(`${kind.padEnd(8)}${b.name ?? "(no name)"} ${b.id}: ${msg}`);
 const at = (q, a) => [q.s * q.nx - q.nz * a, q.s * q.nz + q.nx * a].map((v) => v.toFixed(1)).join(",");
+
+// ---- glass specs: every value in range, every id a building ----
+const ids = new Set(CAMPUS.buildings.map((b) => b.id));
+const hexOk = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
+const inR = (v, a, b) => typeof v === "number" && v >= a && v <= b;
+function specBad(s, part) {
+  const bad = [];
+  if (!part && !(typeof s.src === "string" && s.src.length > 3)) bad.push("src");
+  if (s.kind !== undefined && !PK.KINDS.includes(s.kind)) bad.push("kind " + s.kind);
+  for (const k of ["tint", "frame", "spandrel"]) if (s[k] !== undefined && !hexOk(s[k])) bad.push(k);
+  for (const k of ["reflect", "clarity"]) if (s[k] !== undefined && !inR(s[k], 0, 1)) bad.push(k);
+  if (s.mullion !== undefined && !inR(s.mullion, 0.01, 0.6)) bad.push("mullion");
+  if (s.pane && !(inR(s.pane.w ?? 1, 0.08, 8) && inR(s.pane.h ?? 1, 0.08, 8))) bad.push("pane");
+  const w = s.window;
+  // spacing 0: the one window of its kind; sills up to 10 m: clerestories and lunettes
+  if (w && !(inR(w.w, 0.2, 14) && inR(w.sill, 0, 10) && inR(w.head, w.sill + 0.2, 16) && (w.spacing === 0 || inR(w.spacing, w.w * 0.9, 40)))) bad.push("window");
+  if (s.pattern !== undefined && !PK.PATTERNS.includes(s.pattern)) bad.push("pattern");
+  if (s.behind !== undefined && !PK.BEHINDS.includes(s.behind)) bad.push("behind");
+  if (!part) {
+    for (const k of ["kind", "tint", "reflect", "clarity", "frame", "mullion", "pane"]) if (s[k] === undefined) bad.push("no " + k);
+    for (const p of s.parts ?? []) for (const x of specBad(p.spec ?? {}, true)) bad.push("part '" + String(p.where).slice(0, 30) + "' " + x);
+  }
+  return bad;
+}
+let specN = 0;
+for (const [id, s] of [...Object.entries(GS.GLASS_SPECS), ...Object.entries(GS.GLASS_DEFAULTS).map(([k, v]) => ["default:" + k, v])]) {
+  const nb = { id, name: id.startsWith("default:") ? id : (CAMPUS.buildings.find((b) => b.id === id)?.name ?? "(no building)") };
+  if (!id.startsWith("default:") && !ids.has(id)) fail(nb, "spec", "no building has this id");
+  const bad = specBad(s, false);
+  if (bad.length) fail(nb, "spec", bad.join(", "));
+  specN++;
+}
+const named = CAMPUS.buildings.filter((b) => b.name), listed = named.filter((b) => GS.GLASS_SPECS[b.id]);
+console.log(`glass specs: ${specN} checked; ${listed.length} of ${named.length} named buildings listed from photos, ${named.length - listed.length} on type defaults`);
+if (process.argv.includes("--specs")) for (const b of named) if (!GS.GLASS_SPECS[b.id]) console.log("  default " + GS.glassDefault(b).padEnd(10) + " " + b.name + " " + b.id);
+// where each part sits (glass-spec-pack partPlace): a face, the ground storey, the storeys over it, or nowhere (--parts lists those)
+const placed = { face: 0, ground: 0, upper: 0, none: [] };
+for (const [id, sp] of Object.entries(GS.GLASS_SPECS))
+  for (const p of sp.parts ?? []) {
+    const k = PK.partPlace(p.where);
+    if (k) placed[k]++;
+    else placed.none.push((CAMPUS.buildings.find((b) => b.id === id)?.name ?? id) + ": " + p.where);
+  }
+console.log(`glass parts: ${placed.face} on a face, ${placed.ground} on the ground storey, ${placed.upper} over it, ${placed.none.length} drawn with the main spec (a named bay, stair, wing or street side)`);
+if (process.argv.includes("--parts")) for (const x of placed.none) console.log("  unplaced " + x);
+// ---- every glass takes its building's spec ----
+// (a printed facade, bld-glass among them, reads it in the kit's own shader through glassFacade: aRoom is enough)
+const { FACADES } = await import(G + "buildings-kit.ts");
+let glassMeshes = 0;
+for (const o of added)
+  o.traverse((m) => {
+    if (!m.isMesh || !(/glass/i.test(m.name) || /^bld-(near-)?(dark|window)$/.test(m.name))) return;
+    glassMeshes++;
+    const fac = FACADES.includes(m.name.replace(/^bld-(near-)?/, ""));
+    const progs = [m.material].flat().map((mt) => mt.customProgramCacheKey?.() ?? "");
+    if (!m.geometry.getAttribute("aRoom") || !(fac || progs.every((k) => k.startsWith("cwru-glass")))) fail({ name: m.name, id: "mesh" }, "unspec", "glass that does not read its building's spec (aRoom + buildings-glass.ts)");
+  });
+const NOT_BUILDING = { "life-cars-model.ts": "car windows", "world-rail.ts": "the RTA shelters' back panels" };
+const SRC = fileURLToPath(new URL(G, import.meta.url));
+let glassFiles = 0;
+for (const f of readdirSync(SRC)) {
+  if (!f.endsWith(".ts") || NOT_BUILDING[f]) continue;
+  const src = readFileSync(SRC + f, "utf8");
+  if (!src.split("\n").some((l) => /transparent:\s*true/.test(l) && /glass/i.test(l))) continue;
+  glassFiles++;
+  if (f !== "buildings-glass.ts" && !/from "\.\/(data\/glass-specs|glass-spec-pack|buildings-glass)"/.test(src)) fail({ name: f, id: "source" }, "unspec", "a see-through glass material in a file that reads no glass spec");
+}
+console.log(`glass meshes: ${glassMeshes} built glass meshes and ${glassFiles} files with see-through glass checked against the spec (not a building's: ${Object.values(NOT_BUILDING).join(", ")})`);
+let matched = 0;
+// the outside's numbers (spec texture rows 0-4) for a building's wall facing (nx, nz), ground storey (the rooms are)
+function outside(i, nx, nz) {
+  let k = PK.slotFor(i, nx, nz);
+  const T = PK.specTable();
+  const px = (s, r) => { const o = ((Math.floor(s / 1024) * PK.SPEC_ROWS + r) * T.w + (s % 1024)) * 4; return [...T.data.subarray(o, o + 4)]; };
+  const g = px(k, 5);
+  if (g[0] >= 0) k = g[0];
+  return [0, 1, 2, 3, 4].map((r) => px(k, r));
+}
+const near = (a, b, e = 2e-3) => a.every((v, j) => Math.abs(v - b[j]) < e);
 
 // ---- outside ----
 // solid vertical triangles by building, as [nx, nz, s, a0, a1, y0, y1]
@@ -168,6 +259,30 @@ for (const p of places.values()) {
   let it;
   try { it = IB.buildInterior(b, theme, rect, p.out, glaze); } catch (e) { fail(b, "build", String(e).slice(0, 120)); continue; }
   rooms++;
+  // the room's glass against the outside's: curtain frames and mullions per wall, the window uniforms for the room
+  {
+    const bi = order.indexOf(b), co = Math.cos(yaw), si = Math.sin(yaw);
+    const NWd = (dir) => { const L = dir === 0 ? [0, -1] : dir === 1 ? [0, 1] : dir === 2 ? [-1, 0] : [1, 0]; return [L[0] * co + L[1] * si, -L[0] * si + L[1] * co]; };
+    const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+    const f3 = (a) => a.map((v) => v.toFixed(3)).join(",");
+    let bad = "";
+    if (bi > 0) {
+      for (const g of it.glassLog ?? []) {
+        const o = outside(bi, ...NWd(g.dir));
+        if (!near(lin(g.frame), o[1].slice(0, 3)) || Math.abs(g.mullion - o[1][3]) > 1e-3 || Math.abs(g.step - o[2][0]) > 1e-3 || Math.abs(g.rowH - o[2][1]) > 1e-3)
+          bad ||= `wall ${g.dir} curtain ${g.frame} ${g.mullion} ${g.step}x${g.rowH}, outside frame ${f3(o[1])} grid ${o[2][0]}x${o[2][1]}`;
+      }
+      IV.setInteriorGlass(it.glassSpec);
+      const u = IV.interiorGlassNow(), o = outside(bi, ...NWd(0));
+      const t = o[0].slice(0, 3), m = Math.max(...t, 0.02), pat = o[2][3], k = (0.3 + 0.7 * o[2][2]) * (pat > 1.5 && pat < 2.5 ? 0.25 : pat > 0.5 && pat < 1.5 ? 0.7 : 1);
+      const tr = t.map((v) => (1 + (v / m - 1) * 0.55) * k); // gTrans() in buildings-glass.ts
+      const ut = [u.tint.r, u.tint.g, u.tint.b];
+      if (!near([u.frame.r, u.frame.g, u.frame.b], o[1].slice(0, 3)) || !near([u.grid.x, u.grid.y, u.grid.z], [o[2][0], o[2][1], o[1][3]]) || !near(ut, tr))
+        bad ||= `windows: frame ${u.frame.getHexString()} grid ${u.grid.x}x${u.grid.y}/${u.grid.z} tint ${f3(ut)}, outside ${f3(o[1])} ${o[2][0]}x${o[2][1]} tint ${f3(tr)}`;
+      if (bad) fail(b, "match", bad);
+      else matched++;
+    }
+  }
   const walls = [[0, 0, it.x0, it.x1], [1, it.d, it.x0, it.x1], [2, it.x0, 0, it.d], [3, it.x1, 0, it.d]];
   const plane = (bit, dir, c) => bit.dir === dir && Math.abs(bit.c - c) < 0.3;
   const door = (bit) => bit.k === "view" && bit.y < 0.1; // a door's glass: the doors' business, not the windows'
@@ -236,6 +351,7 @@ for (const p of places.values()) {
   if (process.argv.includes("--list")) console.log(`  ${b.name ?? b.id}: ${it.theme} ${rect.x0.toFixed(0)}..${rect.x1.toFixed(0)} x ${rect.d.toFixed(0)}, walls ruled ${it.rule.map(Number).join("")}, ${it.glass.length} windows`);
   it.dispose();
 }
+console.log(`glass: ${matched} rooms match the outside's spec (tint, frame, mullion, pane grid)`);
 console.log(`${panes} panes outside (trims=${trims}); ${rooms} rooms, ${ruled} walls on the facade (${past} past the footprint), ${shared} windows shared with the outside.`);
 const kinds = {};
 for (const f of fails) kinds[f.slice(0, 8).trim()] = (kinds[f.slice(0, 8).trim()] ?? 0) + 1;

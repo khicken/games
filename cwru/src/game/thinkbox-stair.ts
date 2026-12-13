@@ -6,8 +6,9 @@ import type { XZ } from "./contracts";
 import { Frame } from "./buildings-geo";
 import { cap, type Kit } from "./buildings-kit";
 import { offset, positive } from "./buildings-shape";
-import { doorLight, pane, sides, slab } from "./building-kit";
+import { doorLight, pane, quadGlass, sides, slab } from "./building-kit";
 import type { Geo } from "./buildings-geo";
+import type { GlassSpec } from "./glass-spec";
 
 /** The tower's corners in the OSM footprint; the last to the first runs inside the building (its back wall). */
 export const TOWER: XZ[] = [[202.8, 359.5], [197.6, 357.1], [196.1, 360.5], [194, 363.4], [199.6, 366.9]];
@@ -19,7 +20,10 @@ export const towerEdge = (a: XZ, b: XZ) => {
 };
 
 /** The tower's glass and stair; walls go from lo - 0.4 to y1, the main roof is at top. */
-export function thinkboxStair(k: Kit, lo: number, top: number, y1: number, levels: number) {
+export function thinkboxStair(k: Kit, lo: number, top: number, y1: number, levels: number, gs: GlassSpec) {
+  const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
+  // the glass in its own tint (finishQuadGlass leaves coloured entrance glass alone), brighter as entrance glass is
+  const tc = new THREE.Color(gs.tint), tk = 0.45 / Math.max(tc.r, tc.g, tc.b, 0.02);
   const ring = offset(positive(TOWER), 0.2);
   const [a, b] = [TOWER[4], TOWER[0]], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const S = new Frame(a[0], lo, a[1], Math.atan2(-(b[1] - a[1]) / L, (b[0] - a[0]) / L)); // x along the back wall, inside at -z
@@ -39,12 +43,16 @@ export function thinkboxStair(k: Kit, lo: number, top: number, y1: number, level
       inward(k.g.dark.setCol("#d8d4ca"), w.F, 0, w.L, lo - 0.4, y1, 0.22);
       continue;
     }
+    quadGlass(k).col.setRGB(tc.r * tk, tc.g * tk, tc.b * tk);
     pane(k, w.F, 0, w.L, lo - 0.4, y1, 0);
+    quadGlass(k).col.setRGB(1, 1, 1);
     // the panelled north side (thinkbox-skin.ts) shows its plain back through the glass
     if (c[2] < 358.6) inward(k.g.plain.setCol("#3a4046"), w.F, 0, w.L - 1.3, lo - 0.4, y1, 0.1);
-    const f = k.g.plain.setCol("#262b30"), n = Math.max(1, Math.round(w.L / 1.5));
-    for (let i = 0; i <= n; i++) slab(f, w.F, (w.L * i) / n - 0.04, (w.L * i) / n + 0.04, lo - 0.4, y1, 0.1);
-    for (let l = 1; l <= levels; l++) slab(f, w.F, 0, w.L, lo + l * sh - 0.07, lo + l * sh + 0.07, 0.08);
+    // mullions and transoms: the spec's frame colour, width and pane grid
+    const f = k.g.plain.setCol(hex(gs.frame)), n = Math.max(1, Math.round(w.L / gs.pane.w)), m = gs.mullion / 2;
+    for (let i = 0; i <= n; i++) slab(f, w.F, (w.L * i) / n - m, (w.L * i) / n + m, lo - 0.4, y1, 0.1);
+    const rows = Math.max(1, Math.round(sh / gs.pane.h));
+    for (let l = 1; l <= levels * rows; l++) slab(f, w.F, 0, w.L, lo + (l * sh) / rows - m, lo + (l * sh) / rows + m, 0.08);
   }
 
   // switchback in the back wall's frame: floor landings x 5.8..7.85, half landings x 1.15..2.6, flights between

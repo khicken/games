@@ -9,6 +9,8 @@ import { band, cap, rev, walls, type Kit } from "./buildings-kit";
 import { offset, pointIn, polyColliders, positive, type OBB } from "./buildings-shape";
 import { thinkboxSkin } from "./thinkbox-skin";
 import { thinkboxStair } from "./thinkbox-stair";
+import { glassSpecFor } from "./data/glass-specs";
+import { withPart } from "./glass-spec-pack";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 import { nearestOnPath, signAt } from "./landmarks-kit";
 
@@ -579,7 +581,8 @@ function thinkbox(c: Ctx, F: Frame): number {
     walls(k.g[mat].setCol(col), ring, lo - 0.4, y1, lo, null, 0);
     cap(k.g.roofFlat.setCol("#cfcbc2"), ring, undefined, y1);
   };
-  thinkboxStair(k, lo, top, top + 1.1, c.b.levels || 7); // the glass stair tower, with its stair
+  const gs = glassSpecFor(c.b), sp = gs.parts?.find((p) => /stair/i.test(p.where)); // its glass: the spec's stair part
+  thinkboxStair(k, lo, top, top + 1.1, c.b.levels || 7, sp ? withPart(gs, sp.spec) : gs); // the glass stair tower, with its stair
   shell([[213.8, 361.7], [204.2, 357.1], [200.9, 364], [210.5, 368.6]], "seam", "#9aa0a4", 0.2, top + 1.3);
   shell([[215.4, 363], [211, 360.8], [207.4, 367.9], [211.8, 370.2]], "seam", "#b9bec1", 0.2, lo + 29.4);
   // bridge: glass box between white trusses, second floor to second floor

@@ -100,8 +100,11 @@ export const HAND = {
   // Hessler Rd: the Tudor row's doors open onto its porches facing Hessler Road (the middle one here); the end on
   // Hessler Court is a blank brick wall with an oriel
   w981460175: { doors: [{ x: 220.6, z: -700.6, dir: [0.69, 0.72], main: true, kind: "wood1", w: 1 }] },
+  // Robbins: the map's accessible door on the west side is at street level; on Circle Drive the building stands on a
+  // terrace 3.5 m up behind a retaining wall (Street View May 2026), and a glass door opens onto it mid front (its
+  // place is a guess: the wall hides the ground floor from the street). The terrace and its steps are in landmarks-south2.ts.
+  w108756516: { doors: [{ x: 407.5, z: -58.2, dir: [0.73, 0.68], kind: "glass2", w: 2.2, rise: 3.5 }] },
 };
-
 // CWRU campus map (map.case.edu), layer "Accessible Building Entrances", read 2026-12-10.
 export const ADA = [
   [41.504581, -81.620705, "Samson Pavilion - West"],

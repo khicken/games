@@ -19,6 +19,7 @@ Positions are game metres: x east, z south, origin near Case Quad.
 | Trees and seasons | [cwru-trees.md](cwru-trees.md) |
 | Brick, stone, grass, road and roof colours | [cwru-materials.md](cwru-materials.md) |
 | Day and night light | [cwru-lighting.md](cwru-lighting.md) |
+| Ambient sound, recorded clips and credits | [cwru-sound.md](cwru-sound.md) |
 | Students, the E key, jab | [cwru-people.md](cwru-people.md) |
 | Bikes, scooters, racks; wheels or feet that sink into the ground | [cwru-bikes.md](cwru-bikes.md) |
 | Cars you can drive | [cwru-vehicles.md](cwru-vehicles.md) |

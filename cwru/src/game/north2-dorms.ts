@@ -31,5 +31,5 @@ const house = (brick: string, panel: string) => (k: Kit, b: Building) => {
   });
 };
 
-export const tanHouse = house("#d8b8a8", "#e4d5bd");
+export const tanHouse = house("#e8d6bc", "#d9c3a0"); // compare sheets (Juniper and E 115th, 2022-2026): pale cream brick, tan panels under the windows
 export const greyHouse = house("#dcc6b6", "#e9e4d8");

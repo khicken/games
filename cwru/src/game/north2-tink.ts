@@ -6,6 +6,8 @@ import type { V3 } from "./buildings-geo";
 import { groundRange, type Kit } from "./buildings-kit";
 import { offset, polyColliders, positive, signedArea } from "./buildings-shape";
 import { face, nameAt, wallAt } from "./north2-kit";
+import { glassSpecFor } from "./data/glass-specs";
+import { aboveGround, inGround } from "./glass-spec-pack";
 
 type P3 = [x: number, z: number, h: number];
 const xz = (p: P3): XZ => [p[0], p[1]];
@@ -19,6 +21,10 @@ export function tinkham(k: Kit, b: Building) {
   const v = b.poly;
   const at = (i: number, h: number): P3 => [v[i][0], v[i][1], h];
   const C: XZ = [-45, -440], N: XZ = [-52, -500];
+  // the glass walls' mullions: the building's glass spec (data/glass-specs.ts), so outside and inside agree
+  // (the ground storey under the white band takes the spec's ground part: dark storefront frames, set back)
+  const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
+  const gb = glassSpecFor(b), gs = aboveGround(gb), gg = inGround(gb) ?? gb, MULL = hex(gs.frame), GMULL = hex(gg.frame);
 
   // --- walls ---------------------------------------------------------------------------------
   /** A wall from height h0 up to the sloping roof edge a -> b: glass with white mullions, or white metal panels. */
@@ -29,10 +35,16 @@ export function tinkham(k: Kit, b: Building) {
     const top = (x: number) => Y(p[2] + ((q[2] - p[2]) * x) / W.L) - 0.4, bot = (x: number) => Y(hb[0] + ((hb[1] - hb[0]) * x) / W.L);
     const g = o.white ? k.g.plain.setCol("#dfe2e2") : k.g.dark.setCol(GLASS);
     g.quadOut(W.F.p(0, bot(0), 0), W.F.p(W.L, bot(W.L), 0), W.F.p(W.L, top(W.L), 0), W.F.p(0, top(0), 0), -W.F.s, 0, -W.F.c);
-    const st = o.white ? 2.4 : o.step ?? 1.7, n = Math.max(1, Math.round(W.L / st)), m = k.g.plain.setCol(o.white ? "#c3c8c9" : "#dfe3e4");
+    const st = o.white ? 2.4 : o.step ?? gs.pane.w, n = Math.max(1, Math.round(W.L / st)), m = k.g.plain.setCol(o.white ? "#c3c8c9" : MULL);
+    const yb = Y(o.band ?? 4.1);
     for (let i = 0; i <= n; i++) {
-      const x = Math.min(W.L - 0.06, Math.max(0.06, (i * W.L) / n));
-      W.F.box(m, x, bot(x), o.white ? 0 : -0.05, o.white ? 0.05 : i % 4 === 0 ? 0.2 : 0.08, top(x) - bot(x), o.white ? 0.03 : 0.22);
+      const x = Math.min(W.L - 0.06, Math.max(0.06, (i * W.L) / n)), b0 = bot(x), t0 = top(x);
+      if (o.white) W.F.box(m, x, b0, 0, 0.05, t0 - b0, 0.03);
+      else {
+        const split = b0 < yb && yb < t0 ? yb : b0;
+        if (split > b0) W.F.box(k.g.plain.setCol(GMULL), x, b0, -0.05, i % 4 === 0 ? 0.2 : gg.mullion, split - b0, 0.22);
+        W.F.box(k.g.plain.setCol(MULL), x, split, -0.05, i % 4 === 0 ? 0.2 : gs.mullion, t0 - split, 0.22);
+      }
     }
     if (o.white) {
       for (const s of o.strips ?? []) {
@@ -43,9 +55,10 @@ export function tinkham(k: Kit, b: Building) {
       // floor edge and transoms
       const lowTop = Math.min(top(0), top(W.L));
       const rail = (h: number, t: number, col: string) => Y(h) > bot(0) + 0.2 && Y(h) > bot(W.L) + 0.2 && Y(h) + t < lowTop && W.F.box(k.g.plain.setCol(col), W.L / 2, Y(h), -0.06, W.L, t, 0.2);
-      rail(o.band ?? 4.1, 0.55, "#e6e9e9");
-      rail(2.6, 0.07, "#cfd5d7");
-      rail(7.2, 0.07, "#cfd5d7");
+      const band = o.band ?? 4.1;
+      rail(band, 0.55, "#e6e9e9");
+      if (gg.pane.h < band - 0.3) rail(gg.pane.h, gg.mullion, GMULL);
+      for (let h = band + 0.55 + gs.pane.h; h < 30; h += gs.pane.h) rail(h, gs.mullion, MULL);
     }
     return W;
   };

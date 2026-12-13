@@ -1,0 +1,270 @@
+{
+ "v": 1,
+ "fake": false,
+ "files": {
+  "campus-day": {
+   "dur": 45.5,
+   "loop": true,
+   "lazy": false,
+   "src": 391480,
+   "pad": 0.1
+  },
+  "campus-night": {
+   "dur": 77.4,
+   "loop": true,
+   "lazy": false,
+   "src": 723696,
+   "pad": 0.1
+  },
+  "birds-spring": {
+   "dur": 70,
+   "loop": true,
+   "lazy": true,
+   "src": 267715
+  },
+  "birds-winter": {
+   "dur": 52.5,
+   "loop": true,
+   "lazy": false,
+   "src": 454024,
+   "pad": 0.1
+  },
+  "wind": {
+   "dur": 40,
+   "loop": true,
+   "lazy": false,
+   "src": 405561
+  },
+  "traffic": {
+   "dur": 67.4,
+   "loop": true,
+   "lazy": false,
+   "src": 454072,
+   "pad": 0.1
+  },
+  "bus": {
+   "dur": 8.81,
+   "lazy": true,
+   "src": 217611
+  },
+  "rain": {
+   "dur": 50,
+   "loop": true,
+   "lazy": true,
+   "src": 189171
+  },
+  "snow": {
+   "dur": 60,
+   "loop": true,
+   "lazy": false,
+   "src": 452441
+  },
+  "crowd": {
+   "dur": 29.14,
+   "loop": true,
+   "lazy": false,
+   "src": 769034,
+   "pad": 0.1
+  },
+  "lagoon": {
+   "dur": 47.4,
+   "loop": true,
+   "lazy": true,
+   "src": 326097,
+   "pad": 0.1
+  },
+  "brook": {
+   "dur": 50,
+   "loop": true,
+   "lazy": true,
+   "src": 138573
+  },
+  "room": {
+   "dur": 37.506,
+   "loop": true,
+   "lazy": true,
+   "src": 474458,
+   "pad": 0.1
+  },
+  "pool": {
+   "dur": 60,
+   "loop": true,
+   "lazy": true,
+   "src": 495399
+  },
+  "swim": {
+   "dur": 6.48,
+   "takes": [
+    [
+     0,
+     0.98
+    ],
+    [
+     1.08,
+     0.98
+    ],
+    [
+     2.16,
+     0.98
+    ],
+    [
+     3.24,
+     0.98
+    ],
+    [
+     4.32,
+     0.98
+    ],
+    [
+     5.4,
+     0.98
+    ]
+   ],
+   "lazy": true,
+   "src": 422996
+  },
+  "car-door": {
+   "dur": 2.36,
+   "lazy": true,
+   "src": 433585
+  },
+  "car-idle": {
+   "dur": 2.5,
+   "loop": true,
+   "lazy": true,
+   "src": 200973,
+   "pad": 0.1
+  },
+  "car-rev": {
+   "dur": 2.5,
+   "lazy": true,
+   "src": 200973
+  },
+  "car-horn": {
+   "dur": 0.8,
+   "lazy": true,
+   "src": 717553
+  },
+  "step-grass": {
+   "dur": 3.6,
+   "takes": [
+    [
+     0,
+     0.35
+    ],
+    [
+     0.45,
+     0.35
+    ],
+    [
+     0.9,
+     0.35
+    ],
+    [
+     1.35,
+     0.35
+    ],
+    [
+     1.8,
+     0.35
+    ],
+    [
+     2.25,
+     0.35
+    ],
+    [
+     2.7,
+     0.35
+    ],
+    [
+     3.15,
+     0.35
+    ]
+   ],
+   "lazy": false,
+   "src": 556042
+  },
+  "step-hard": {
+   "dur": 3.44,
+   "takes": [
+    [
+     0,
+     0.33
+    ],
+    [
+     0.43,
+     0.33
+    ],
+    [
+     0.86,
+     0.33
+    ],
+    [
+     1.29,
+     0.33
+    ],
+    [
+     1.72,
+     0.33
+    ],
+    [
+     2.15,
+     0.33
+    ],
+    [
+     2.58,
+     0.33
+    ],
+    [
+     3.01,
+     0.33
+    ]
+   ],
+   "lazy": false,
+   "src": 558472
+  },
+  "step-floor": {
+   "dur": 3.44,
+   "takes": [
+    [
+     0,
+     0.33
+    ],
+    [
+     0.43,
+     0.33
+    ],
+    [
+     0.86,
+     0.33
+    ],
+    [
+     1.29,
+     0.33
+    ],
+    [
+     1.72,
+     0.33
+    ],
+    [
+     2.15,
+     0.33
+    ],
+    [
+     2.58,
+     0.33
+    ],
+    [
+     3.01,
+     0.33
+    ]
+   ],
+   "lazy": true,
+   "src": 555868
+  }
+ },
+ "attribution": [
+  "\"Wind, Realistic, A.wav\" by InspectorJ, https://freesound.org/s/405561/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Edited (cut, looped, levelled). Used as wind.ogg.",
+  "\"RAIN_STREET_5-22-2013.AIF\" by edwardewilliams, https://freesound.org/s/189171/, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Edited (cut, looped, levelled). Used as rain.ogg."
+ ]
+}
