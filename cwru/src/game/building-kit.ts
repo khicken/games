@@ -18,6 +18,7 @@ import { Frame, Geo, type V3 } from "./buildings-geo";
 import { band, cap, rev, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
 import { offset, polyColliders, positive } from "./buildings-shape";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
+import { specOf } from "./glass-spec-pack";
 import { colBox, signAt, windowQ } from "./landmarks-kit";
 
 const SOLID = () => 1e4; // ground far above: the facade shader shows its window-free masonry
@@ -625,7 +626,17 @@ export function quadGlass(k: Kit): Geo {
 export function finishQuadGlass(k: Kit) {
   const g = glassOf.get(k);
   if (!g?.count) return;
-  const mat = new THREE.MeshStandardMaterial({ color: "#8fa6b0", vertexColors: true, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.35, depthWrite: false, side: THREE.DoubleSide });
+  // each building's entrance glass in its own spec's tint (data/glass-specs.ts), brighter than it reads in a facade
+  const t = new THREE.Color();
+  for (let v = 0; v < g.rm.length; v++) {
+    if (!g.rm[v]) continue;
+    t.setHex(specOf(g.rm[v], g.n[v * 3], g.n[v * 3 + 2]).tint);
+    const k = 0.45 / Math.max(t.r, t.g, t.b, 0.02);
+    g.c[v * 3] = t.r * k;
+    g.c[v * 3 + 1] = t.g * k;
+    g.c[v * 3 + 2] = t.b * k;
+  }
+  const mat = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.35, depthWrite: false, side: THREE.DoubleSide });
   const m = new THREE.Mesh(g.build(), mat);
   m.name = "bld-entrance-glass";
   m.matrixAutoUpdate = false;

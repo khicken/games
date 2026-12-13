@@ -273,7 +273,7 @@ export function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), s);
         }`,
       );
-    if (fac) glassFacade(sh, fac.kind, fac.bayW);
+    if (fac) glassFacade(sh, fac);
   };
   m.customProgramCacheKey = () => (fu ? "cwru-bld-facade" : "cwru-bld-snow");
 }

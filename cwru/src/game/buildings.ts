@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { Building, BuildingStyle, Buildings, Collider, LandmarkId, Quality, World, XZ } from "./contracts";
 import { buildFeatures, nameSign } from "./buildings-features";
 import { towerEdge } from "./thinkbox-stair";
+import { specTexture } from "./glass-spec-pack";
 import { Frame, Geo } from "./buildings-geo";
 import { glassTick, RoomBook } from "./buildings-glass";
 import { clearOpenings, scanFacade, scanGlass, Src } from "./glass-openings";
@@ -492,6 +493,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     yield;
   }
   group.userData.lod = { cells, size: LOD_CELL, near: LOD_NEAR }; // building-audit counts the worst view
+  specTexture(); // every building's glass spec, face parts included, now that all walls are built
   for (const o of kit.extra) group.add(o);
 
   // Night glow sprites at entrances / lamps (one Points draw call).
