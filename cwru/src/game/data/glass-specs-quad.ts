@@ -3,7 +3,7 @@
 // Sizes are measured against storey height or doors in the photos, and match the hand-built windows in
 // landmarks-quad-*.ts. "SV" is Google Street View: quad walks November 2017 (unchanged since, except Susi), Adelbert
 // Road and MLK Drive May 2026. Anything not seen in a photo says "guess" in its src.
-// Not here: Thwing Center and Tinkham Veale are in north's note (memory/cwru-buildings-north.md); Severance is place's.
+// Not here: Thwing Center and Tinkham Veale are in north's note (memory/cwru-buildings-north.md). Severance's glass is here (place owns its shape).
 import type { GlassSpec } from "../glass-spec";
 
 export const GLASS_QUAD: Record<string, GlassSpec> = {
@@ -207,5 +207,25 @@ export const GLASS_QUAD: Record<string, GlassSpec> = {
     kind: "punched", tint: 0x4b5658, reflect: 0.25, clarity: 0.8, frame: 0x3b3d3e, mullion: 0.05,
     pane: { w: 0.9, h: 1.2 }, window: { w: 2.7, sill: 0.9, head: 3.6, spacing: 3.6 }, behind: "classrooms",
     parts: [{ where: "glass stair tower", spec: { kind: "curtain", tint: 0x5d7f8f, reflect: 0.4, frame: 0x8f9599, pane: { w: 1.5, h: 2 }, behind: "stair" } }],
+  },
+  // Severance Music Center (place owns the building; glass is ours): tall many-paned windows in limestone
+  w108400841: {
+    src: "SV Euclid May 2026 and East Blvd Nov 2017 (gs/sev, g4/sv2): tall dark-framed small-pane windows, multi-pane doors on the terrace; sizes against the doors, rotunda and back guess",
+    kind: "punched", tint: 0x3f494e, reflect: 0.25, clarity: 0.6, frame: 0x3a3d38, mullion: 0.05,
+    pane: { w: 0.45, h: 0.6 }, window: { w: 1.8, sill: 1, head: 5.5, spacing: 4.5 }, behind: "lobby",
+    parts: [{ where: "multi-pane doors and windows at terrace level", spec: { pane: { w: 0.4, h: 0.5 }, window: { w: 1.6, sill: 0, head: 2.8, spacing: 2.4 } } }],
+  },
+  // Veale Center Parking Garage: brick walls to Adelbert Road, open decks; glass only at the stairs
+  w108481333: {
+    src: "SV Adelbert Rd May 2026 (g4/vg): brick walls, no glazing seen; stair glass guess",
+    kind: "punched", tint: 0x3c4448, reflect: 0.3, clarity: 0.6, frame: 0x6d7173, mullion: 0.06,
+    pane: { w: 1.2, h: 1.5 }, window: { w: 1.2, sill: 0.9, head: 2.4, spacing: 6 }, behind: "stair",
+  },
+  // One to One Fitness Center: red brick, white-framed grid windows below, a row of small windows above
+  w108535061: {
+    src: "SV quad walk Nov 2017 (g4/oo, oo2): grid windows about 3 x 2.2 m against the doors; upper windows 1.6 x 0.9 m",
+    kind: "punched", tint: 0x45525a, reflect: 0.25, clarity: 0.75, frame: 0xe8e8e4, mullion: 0.06,
+    pane: { w: 0.75, h: 0.73 }, window: { w: 3, sill: 0.8, head: 3, spacing: 3.6 }, behind: "lobby",
+    parts: [{ where: "row of small windows high on the upper storey", spec: { pane: { w: 0.8, h: 0.9 }, window: { w: 1.6, sill: 1.6, head: 2.5, spacing: 2.4 } } }],
   },
 };
