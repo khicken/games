@@ -51,7 +51,14 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   "storefront") one used below 4.2 m. Vertices carry the slot in `aRoom.z`, so no new materials or draw calls.
   Facade, clear-lobby and atlas glass shaders read it: tint, reflection, frame and muntin colour and width, an even
   pane grid fitted to each opening (`paneTable`: each facade's painted rects), spandrels, frit/frosted/stained
-  (leaded cells), night clarity, and `behind` (lobby, blinds, dark, ...). Entrance `quadGlass` takes the tint.
+  (leaded cells), night clarity, and `behind` (lobby, blinds, dark, ...).
+- All hand-built see-through glass reads it too (Dec 13): `quadGlass` (lobbies, `entrance()` vestibules, the
+  think[box] stair) is one mesh with aRoom and `lobbyGlass()` (buildings-glass.ts): tint, reflectance, ground part,
+  and opacity from the tint's darkness and clarity (Eldred's lobby near black, pale clear glass mostly see-through,
+  more see-through at night). It had been a plain transparent material brightened to 0.45: always pale. Skywalk
+  glass (world-bridges.ts) takes the nearest building's tint and clarity. window-audit `unspec` fails on a built
+  glass mesh without aRoom + glass shader, or a see-through glass material in a file reading no spec (cars and the
+  RTA shelter panels are allowed: no building's).
 - Inside uses the same entry: `roomGlass(spec, yaw)` per room wall (face part, then ground part); curtains and door
   frames take its frame, mullion and grid (`Builder.glassOf`); the look-out windows take its frame, muntin grid
   and tint (`setInteriorGlass`, interiors-view.ts). Tink's own builder (north2-tink.ts) and the think[box] stair
@@ -64,7 +71,7 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   azimuth noise) under a ragged skyline, tinted by the spec. The interior is dimmed by daylight x reflect and comes
   back at night (`gClear`, uNight). Low glass (under 6 m) mirrors at half strength (`gLow`: canopies, recesses, the
   street across), so PBL's entry, CMNH's wave wall and Tink's ground floor read darker with the lobby showing, as
-  in their photos. Photo-vs-game pairs: shots/glass/twoup/ (not committed).
+  in their photos. Dark tints mirror darkly (x0.3 at luminance 0, full from 0.12: MOCA black, Tink pale). Photo-vs-game pairs: shots/glass/twoup/ (not committed).
 - Window rhythm per spec: punched/arched/leaded specs from photos (not the type defaults) with window w, sill,
   head, spacing remap the painted tile per spec bay and storey (`REMAP`, needs the cell's first pane inside it);
   glass-openings.ts makes the same windows (`rhythmOf`), so rooms and audit agree.
@@ -72,8 +79,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   spec, base below); ground/storefront/street/lobby/base/podium/basement/cellar = below 4.2 m. window-audit prints
   the counts; `--parts` lists the rest (128 of 205: named bays, stairs, wings, street sides, "lower sash").
 - Hand-built windows (win(), windowQ, Amasa's lancets, churches) read the spec through `aRoom.z` even with no room
-  family: stained glass is dark deep colour by day outside, glows in colour at night (nave lit), and inside the
-  look-out windows show it lit by day (`uWinGrid.w = 2`). Their frame and muntin pixels no longer glow.
+  family. Stained glass sits behind clear protective glazing: outside by day the spec's tint and reflect (gF0 no
+  longer fixed at 0.05), colours at 12% (Street View: Holy Rosary, the Methodist, Pentecostal blue-grey); at night
+  it glows in colour (nave lit); inside the look-out windows show it lit by day (`uWinGrid.w = 2`). Their frame and muntin pixels no longer glow.
 - Landmark mullion geometry from the spec (`mullOf`): Susi/ISEB gateway, PBL's glass under the hem, KSL's glass bay.
 
 ## What failed
@@ -113,6 +121,7 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
   `view` and front-door `panel` materials show it by direction. Retaken about every 12 minutes of game clock.
 
 ## Faults left (window-audit)
+- CMA spot cm1: 271-275 draw calls, with rare 400-416 frames on release 4 (8add4e7) as well: not from this round.
 - 709 room walls stand past the footprint (porches, pavilions): they keep the plan's own windows, unchecked.
 - Fills are plain framed panes: arched heads are not in the window list (frame colour now comes from the spec).
 - Type-default specs keep the painted bays (their window sizes are guesses). Parts naming a top storey, a street

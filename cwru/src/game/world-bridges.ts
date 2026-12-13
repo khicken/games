@@ -4,8 +4,9 @@
 // over a bridge and also under it (the world's collide() ignores boxes entirely above the head).
 
 import * as THREE from "three";
-import type { CampusData, Collider, Path } from "./contracts";
+import type { CampusData, Collider, Path, XZ } from "./contracts";
 import type { CampusExtra } from "./data/campus";
+import { glassSpecFor } from "./data/glass-specs";
 import { addSnow } from "./render-env";
 import { Mesher } from "./world-kit";
 import { pointInRing, triangulate, type Terrain } from "./world-geom";
@@ -203,7 +204,26 @@ export function createBridges(data: CampusData, extra: Pick<CampusExtra, "pathFl
 
   // ---------------------------------------------------------------------------------------------
   // Skywalks: enclosed bridges between buildings: floor slab, glazed sides between spandrel bands, roof.
+  // a skywalk's glass is the spec's of the building it leaves from (the nearest wall to its ends): tint, and how much
+  // shows through (a dark tint or a low clarity hides the walkway)
+  const skySpec = (poly: XZ[]) => {
+    let best = Infinity, bb: (typeof data.buildings)[number] | null = null;
+    for (const b of data.buildings)
+      for (let i = 0; i < b.poly.length; i++) {
+        const [ax, az] = b.poly[i], [bx, bz] = b.poly[(i + 1) % b.poly.length], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+        for (const [px, pz] of poly) {
+          const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)), d = (ax + dx * t - px) ** 2 + (az + dz * t - pz) ** 2;
+          if (d < best) (best = d), (bb = b);
+        }
+      }
+    return bb ? glassSpecFor(bb) : null;
+  };
+  let skyOp = 0, skyN = 0;
   for (const sk of extra.ground.skywalks) {
+    const gs = skySpec(sk.poly), skyTint = gs?.tint ?? 0x9fc0cf;
+    const lu = new THREE.Color(skyTint), lum = 0.2126 * lu.r + 0.7152 * lu.g + 0.0722 * lu.b;
+    skyOp += Math.min(0.9, THREE.MathUtils.lerp(0.85, 0.3, THREE.MathUtils.smoothstep(lum, 0.004, 0.2)) + 0.3 * (1 - (gs?.clarity ?? 0.9)));
+    skyN++;
     const tri = triangulate(sk.poly);
     const fl = sk.y0 - 0.5, top = sk.y1, skin = sk.y0 === 6.5 ? 0x3f5f60 : 0xc9c4b8; // the one over Cornell Road is dark teal steel
     struct.poly(tri.pts, tri.idx, fl, 0x8f8a82, 0.7);
@@ -214,7 +234,7 @@ export function createBridges(data: CampusData, extra: Pick<CampusExtra, "pathFl
       const band = (y0: number, y1: number, col: number) => struct.quad([a[0], y1, a[1]], [b[0], y1, b[1]], [b[0], y0, b[1]], [a[0], y0, a[1]], col);
       band(fl, sk.y0 + 0.9, skin);
       band(top - 0.35, top + 0.25, skin);
-      glass.quad([a[0], top - 0.35, a[1]], [b[0], top - 0.35, b[1]], [b[0], sk.y0 + 0.9, b[1]], [a[0], sk.y0 + 0.9, a[1]], 0x9fc0cf);
+      glass.quad([a[0], top - 0.35, a[1]], [b[0], top - 0.35, b[1]], [b[0], sk.y0 + 0.9, b[1]], [a[0], sk.y0 + 0.9, a[1]], skyTint);
       // mullions
       const m = Math.floor(L / 1.8);
       for (let k = 1; k <= m; k++) {
@@ -262,7 +282,7 @@ export function createBridges(data: CampusData, extra: Pick<CampusExtra, "pathFl
   group.userData.colliders = colliders.length;
   mesh(struct.build(), addSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), 0.8, "bridge"), "bridge-struct");
   mesh(metal.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.6, side: THREE.DoubleSide }), "bridge-metal");
-  mesh(glass.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }), "bridge-glass", false);
+  mesh(glass.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.3, transparent: true, opacity: skyN ? skyOp / skyN : 0.4, depthWrite: false, side: THREE.DoubleSide }), "bridge-glass", false);
   return {
     group,
     colliders,

@@ -10,12 +10,15 @@
 //   covered   a pane inside with a picture, board or another pane over it
 // Glass specs (data/glass-specs.ts; --specs lists the named buildings still on type defaults, --parts the parts placed nowhere):
 //   spec      an entry with a value out of range, or an id that is no building
+//   unspec    glass that does not read its building's spec: a built glass mesh without aRoom or the glass shader
+//             (buildings-glass.ts), or a see-through glass material in a file that takes no spec (cars and the RTA
+//             shelter's panels are no building's: NOT_BUILDING)
 //   match     a room's glass (curtain frames and mullions, the window uniforms interiors-view.ts sets) that differs
 //             from the outside's spec texture for that wall (tint, frame, mullion, pane grid)
 // Prints how many rooms stand on the facade, how many windows they share with the outside, and the FAILs.
 import { spawnSync } from "node:child_process";
 import { registerHooks } from "node:module";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 if (!process.execArgv.includes("--experimental-transform-types")) {
@@ -74,7 +77,8 @@ const solid = []; // geometry with no glass in it (the see-through entrance glas
 const build = Geo.prototype.build;
 Geo.prototype.build = function (rooms) { if (!rooms && !new Error().stack.includes("finishQuadGlass")) solid.push({ p: this.p, n: this.n, rm: this.rm }); return build.call(this, rooms); };
 console.warn = () => {};
-for (const s of createBuildings({ add() {}, remove() {} }, world, "high"));
+const added = [];
+for (const s of createBuildings({ add(o) { added.push(o); }, remove() {} }, world, "high"));
 
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7)?.toLowerCase();
 const pick = (b) => !only || (b.name ?? b.id).toLowerCase().includes(only);
@@ -126,6 +130,29 @@ for (const [id, sp] of Object.entries(GS.GLASS_SPECS))
   }
 console.log(`glass parts: ${placed.face} on a face, ${placed.ground} on the ground storey, ${placed.upper} over it, ${placed.none.length} drawn with the main spec (a named bay, stair, wing or street side)`);
 if (process.argv.includes("--parts")) for (const x of placed.none) console.log("  unplaced " + x);
+// ---- every glass takes its building's spec ----
+// (a printed facade, bld-glass among them, reads it in the kit's own shader through glassFacade: aRoom is enough)
+const { FACADES } = await import(G + "buildings-kit.ts");
+let glassMeshes = 0;
+for (const o of added)
+  o.traverse((m) => {
+    if (!m.isMesh || !(/glass/i.test(m.name) || /^bld-(near-)?(dark|window)$/.test(m.name))) return;
+    glassMeshes++;
+    const fac = FACADES.includes(m.name.replace(/^bld-(near-)?/, ""));
+    const progs = [m.material].flat().map((mt) => mt.customProgramCacheKey?.() ?? "");
+    if (!m.geometry.getAttribute("aRoom") || !(fac || progs.every((k) => k.startsWith("cwru-glass")))) fail({ name: m.name, id: "mesh" }, "unspec", "glass that does not read its building's spec (aRoom + buildings-glass.ts)");
+  });
+const NOT_BUILDING = { "life-cars-model.ts": "car windows", "world-rail.ts": "the RTA shelters' back panels" };
+const SRC = fileURLToPath(new URL(G, import.meta.url));
+let glassFiles = 0;
+for (const f of readdirSync(SRC)) {
+  if (!f.endsWith(".ts") || NOT_BUILDING[f]) continue;
+  const src = readFileSync(SRC + f, "utf8");
+  if (!src.split("\n").some((l) => /transparent:\s*true/.test(l) && /glass/i.test(l))) continue;
+  glassFiles++;
+  if (f !== "buildings-glass.ts" && !/from "\.\/(data\/glass-specs|glass-spec-pack|buildings-glass)"/.test(src)) fail({ name: f, id: "source" }, "unspec", "a see-through glass material in a file that reads no glass spec");
+}
+console.log(`glass meshes: ${glassMeshes} built glass meshes and ${glassFiles} files with see-through glass checked against the spec (not a building's: ${Object.values(NOT_BUILDING).join(", ")})`);
 let matched = 0;
 // the outside's numbers (spec texture rows 0-4) for a building's wall facing (nx, nz), ground storey (the rooms are)
 function outside(i, nx, nz) {

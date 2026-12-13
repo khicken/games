@@ -18,6 +18,7 @@ import { Frame, Geo, type V3 } from "./buildings-geo";
 import { band, cap, rev, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
 import { offset, polyColliders, positive } from "./buildings-shape";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
+import { lobbyGlass } from "./buildings-glass";
 import { specOf } from "./glass-spec-pack";
 import { colBox, signAt, windowQ } from "./landmarks-kit";
 
@@ -622,11 +623,11 @@ export function quadGlass(k: Kit): Geo {
   return g.setCol("#ffffff");
 }
 
-/** Call once every landmark is built: turns the collected glass into one mesh. */
-export function finishQuadGlass(k: Kit) {
+/** Call once every landmark is built: turns the collected glass into one mesh. rooms: RoomBook.at (the spec slots). */
+export function finishQuadGlass(k: Kit, rooms?: (id: number, x: number, z: number, nx: number, nz: number) => [number, number, number]) {
   const g = glassOf.get(k);
   if (!g?.count) return;
-  // each building's entrance glass in its own spec's tint (data/glass-specs.ts), brighter than it reads in a facade
+  // the spec's glass (lobbyGlass reads it per pixel, ground part and all); these colours are for quality low only
   const t = new THREE.Color();
   for (let v = 0; v < g.rm.length; v++) {
     if (!g.rm[v] || g.c[v * 3] + g.c[v * 3 + 1] + g.c[v * 3 + 2] < 2.999) continue; // a builder's own glass colour stays
@@ -636,8 +637,7 @@ export function finishQuadGlass(k: Kit) {
     g.c[v * 3 + 1] = t.g * k;
     g.c[v * 3 + 2] = t.b * k;
   }
-  const mat = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.35, depthWrite: false, side: THREE.DoubleSide });
-  const m = new THREE.Mesh(g.build(), mat);
+  const m = new THREE.Mesh(g.build(rooms), lobbyGlass());
   m.name = "bld-entrance-glass";
   m.matrixAutoUpdate = false;
   m.renderOrder = 2;
