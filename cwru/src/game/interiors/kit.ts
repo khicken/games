@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { Geo, type V3 } from "../buildings-geo";
 import { artUV, interiorMat, panelUV, signAtlas, type IMat, IMATS, type SignSpec } from "../interiors-tex";
 import type { Glaze } from "../glass-openings";
+import type { GlassSpec } from "../glass-spec";
 import * as P from "./props";
 
 export type Theme = "library" | "student" | "concert" | "gallery" | "lecture" | "chapel" | "dining" | "maker" | "gym" | "dorm" | "academic" | "office" | "clinic" | "music" | "shop" | "home" | "garage";
@@ -67,6 +68,10 @@ export interface Interior {
   /** For scripts/window-audit.mjs: the building's windows on each outer wall, which walls they rule, and every
    *  picture, board and pane hung on a wall. */
   glass?: Builder["glass"];
+  /** The building's glass as the room's windows show it (data/glass-specs.ts): interiors-view.ts sets it on entering. */
+  glassSpec?: GlassSpec;
+  /** Every glass wall drawn: its frame colour, mullion width and grid (window-audit compares them with the outside). */
+  glassLog?: Builder["glassLog"];
   rule?: Builder["rule"];
   bits?: Builder["bits"];
   dispose(): void;
@@ -468,6 +473,9 @@ export class Builder {
   glass: { dir: Dir; c: number; a0: number; a1: number; y0: number; y1: number; big?: boolean }[] = [];
   rule: [boolean, boolean, boolean, boolean] = [false, false, false, false];
   bits: { k: IMat; dir: Dir; c: number; a: number; y: number; w: number; h: number }[] = [];
+  /** The building's glass on each wall (glass-spec-pack roomGlass): curtains take its frame, mullions and grid. */
+  glassOf: ((dir: Dir) => GlassSpec) | null = null;
+  glassLog: { dir: Dir; frame: string; mullion: number; step: number; rowH: number }[] = [];
   private glazing = false;
   private wallC(dir: Dir) {
     return dir === 0 ? 0 : dir === 1 ? this.d : dir === 2 ? this.x0 : this.x1;
@@ -482,6 +490,7 @@ export class Builder {
   }
   /** Put the building's own windows on the outer walls, before the plan furnishes the room. Skips the doors. */
   glaze(fn: Glaze, out: OutDoor[]) {
+    if (fn.spec) this.glassOf = fn.spec;
     const walls: [Dir, number, number, number][] = [[0, 0, this.x0, this.x1], [1, this.d, this.x0, this.x1], [2, this.x0, 0, this.d], [3, this.x1, 0, this.d]];
     for (const [dir, c, lo, hi] of walls) {
       const got = fn(dir, c, lo, hi, this.H);
@@ -853,6 +862,17 @@ export class Builder {
   curtain(a0: number, a1: number, c: number, dir: Dir, y0: number, y1: number, step = 1.6, mull = "#e4e7e9", rowH = 2.6, eye = 0) {
     if (!this.glazing && this.ruled(c, dir)) return;
     const s = dir === 0 || dir === 2 ? 1 : -1;
+    // the building's own glass: its frame colour, mullions and pane grid
+    const gs = this.glassOf?.(dir);
+    let mw = 0.07;
+    if (gs) {
+      mull = "#" + gs.frame.toString(16).padStart(6, "0");
+      mw = gs.mullion;
+      // the same lights the outside draws in this opening (buildings-glass.ts: the spec's grid in every opening)
+      step = gs.pane.w;
+      rowH = gs.pane.h;
+      this.glassLog.push({ dir, frame: mull, mullion: mw, step, rowH });
+    }
     const n = Math.max(1, Math.round((a1 - a0) / step));
     const vv = (y: number) => Math.max(0.004, Math.min(0.996, ((y - eye) * 0.3) / 1.75));
     for (let i = 0; i < n; i++) {
@@ -860,15 +880,17 @@ export class Builder {
       for (const [p, q] of [[y0, Math.min(y1, eye + 5.8)], [Math.max(y0, eye + 5.8), y1]]) if (q - p > 0.05) this.rectV("view", "#ffffff", (a + b) / 2, p, c + s * 0.02, b - a, q - p, dir, [a / 22, vv(p), b / 22, vv(q)]);
     }
     const bar = (at: number, y: number, w: number, h: number) => (dir < 2 ? this.m("metal", mull).box(at, y, c + s * 0.06, w, h, 0.1) : this.m("metal", mull).box(c + s * 0.06, y, at, 0.1, h, w));
-    for (let i = 0; i <= n; i++) bar(a0 + ((a1 - a0) * i) / n, y0, 0.07, y1 - y0);
+    for (let i = 0; i <= n; i++) bar(a0 + ((a1 - a0) * i) / n, y0, mw, y1 - y0);
     const m = Math.max(1, Math.round((y1 - y0) / rowH));
-    for (let j = 0; j <= m; j++) bar((a0 + a1) / 2, Math.min(y1 - 0.06, y0 + ((y1 - y0) * j) / m), a1 - a0, 0.07);
+    for (let j = 0; j <= m; j++) bar((a0 + a1) / 2, Math.min(y1 - mw + 0.01, y0 + ((y1 - y0) * j) / m), a1 - a0, mw);
     // daylight on the floor beside it
     for (let a = a0 + 2; a < a1; a += 4) this.lights.push(dir < 2 ? { x: a, z: c + s * 2, y: eye + 4, r: 4.5, k: 0.22 } : { x: c + s * 2, z: a, y: eye + 4, r: 4.5, k: 0.22 });
   }
   /** Glass entrance doors with daylight behind, an EXIT sign above and a mat inside. */
   doors(a: number, c: number, dir: Dir, w = 2.6, h = 2.5, frame = "#3c4248", matCol = "#44484e") {
     const s = dir === 0 || dir === 2 ? 1 : -1;
+    const gs = this.glassOf?.(dir);
+    if (gs && frame === "#3c4248") frame = "#" + gs.frame.toString(16).padStart(6, "0"); // the building's own frames
     const put = (k: IMat, col: string, at: number, y: number, off: number, ww: number, hh: number, t: number) => (dir < 2 ? this.m(k, col).box(at, y, c + s * off, ww, hh, t) : this.m(k, col).box(c + s * off, y, at, t, hh, ww));
     const n = Math.max(2, Math.round(w / 1.2)), lw = w / n;
     this.mark("glass", a, c, dir, w);

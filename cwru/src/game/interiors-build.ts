@@ -13,6 +13,8 @@ import { monitor, vending } from "./interiors/props";
 import { osmUse } from "./interiors/uses";
 import { planFor } from "./interiors/plans";
 import type { Glaze } from "./glass-openings";
+import { glassSpecFor } from "./data/glass-specs";
+import { roomGlass } from "./glass-spec-pack";
 
 export const POCKET_Y = 420; // under the net wire's y cap (500) so remote players inside sync too
 
@@ -785,6 +787,7 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
   const plan = planFor(b);
   const H = plan?.H ?? SPEC[theme].H;
   const B = new Builder(rect.x0, rect.x1, rect.d, H, hashStr(b.id));
+  B.glassOf = glaze?.spec ?? roomGlass(glassSpecFor(b), 0); // its glass, as the outside shows it (data/glass-specs.ts)
   if (glaze) B.glaze(glaze, outDoors); // the building's own windows, where they are outside (glass-openings.ts)
   // lamp colour: warm where people live, eat and listen, cool tubes where they work and get treated
   B.tone = TONES[({ dorm: "warm", home: "warm", dining: "warm", shop: "warm", student: "warm", chapel: "warm", concert: "warm", library: "neutral", gallery: "neutral", lecture: "neutral", music: "neutral" } as Partial<Record<Theme, "warm" | "neutral">>)[theme] ?? "cool"];
@@ -843,6 +846,8 @@ export function buildInterior(b: Building, theme: Theme, rect: { x0: number; x1:
     title: plan?.title ?? name,
     sub: plan?.sub ?? SUB[theme],
     glass: B.glass,
+    glassSpec: B.glassOf(0),
+    glassLog: B.glassLog,
     rule: B.rule,
     bits: B.bits,
     dispose() {
