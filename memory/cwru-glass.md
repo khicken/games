@@ -62,7 +62,9 @@ Code: `cwru/src/game/buildings-glass.ts` (shader, room families, lit-by-hour tab
 - Day look per spec (Dec 13, 2nd pass): F0 = 0.04 + 0.9 reflect^1.3 (`gF0`, also three's specularColor), so low-e
   and mirror glass reads as glass by day; the reflection is the env map plus a fake surround (trees, brick, ground by
   azimuth noise) under a ragged skyline, tinted by the spec. The interior is dimmed by daylight x reflect and comes
-  back at night (`gClear`, uNight). Tink by day: pale aqua, faint interior near the glass (photo-tink1.png).
+  back at night (`gClear`, uNight). Low glass (under 6 m) mirrors at half strength (`gLow`: canopies, recesses, the
+  street across), so PBL's entry, CMNH's wave wall and Tink's ground floor read darker with the lobby showing, as
+  in their photos. Photo-vs-game pairs: shots/glass/twoup/ (not committed).
 - Window rhythm per spec: punched/arched/leaded specs from photos (not the type defaults) with window w, sill,
   head, spacing remap the painted tile per spec bay and storey (`REMAP`, needs the cell's first pane inside it);
   glass-openings.ts makes the same windows (`rhythmOf`), so rooms and audit agree.

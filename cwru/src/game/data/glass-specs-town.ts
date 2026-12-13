@@ -239,18 +239,18 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
   // University Circle United Methodist: grey stone Gothic; the great traceried window over the door reads dark blue
   // leaded glass from the street, lancets in the wings the same.
   w420179626: {
-    src: SV("E 107th St (the steps)") + "; great window about 6 x 9 m against the 2.4 m doors",
+    src: SV("E 107th St (the steps)") + "; great window about 4.6 x 6.7 m against the 2.4 m doors (the model's, fitted to the photo)",
     kind: "leaded", tint: 0x3c4f66, reflect: 0.45, clarity: 0.3, frame: 0x8e877a, mullion: 0.15, pane: { w: 0.45, h: 0.6 },
     window: { w: 1.4, sill: 1.8, head: 5.0, spacing: 4 }, pattern: "stained", behind: "dark",
-    parts: [{ where: "great west window (the front on E 107th)", spec: { window: { w: 6.0, sill: 6.0, head: 15.0, spacing: 20 } } }],
+    parts: [{ where: "great west window (the front on E 107th)", spec: { window: { w: 4.6, sill: 6.5, head: 13.2, spacing: 20 } } }],
   },
   // Pentecostal Church of Christ: buff brick Romanesque; a big pointed traceried window flanked by two round-arched
   // ones, all stained (blue, amber, red) in brown frames, plus a small rose up in the gable.
   w218396278: {
-    src: SV("Chester Ave") + "; centre window about 3.2 x 7 m against the 4 m side arches",
+    src: SV("Chester Ave") + "; centre window about 4.2 x 7.2 m against the 4 m side arches (the model's, fitted to the photo)",
     kind: "arched", tint: 0x4a5a78, reflect: 0.3, clarity: 0.3, frame: 0x6e5240, mullion: 0.1, pane: { w: 0.4, h: 0.6 },
     window: { w: 1.4, sill: 2.0, head: 5.8, spacing: 4.5 }, pattern: "stained", behind: "dark",
-    parts: [{ where: "centre traceried window of the front", spec: { kind: "leaded", window: { w: 3.2, sill: 1.6, head: 8.6, spacing: 10 } } }],
+    parts: [{ where: "south face (the front on Chester): centre traceried window", spec: { kind: "leaded", window: { w: 4.2, sill: 3.2, head: 10.4, spacing: 10 } } }],
   },
   // ================================================================ Stokes, Deering, E 105th and Carnegie
   // One University Circle (2019): above a red brick and striped silver metal garage base with narrow slot windows,
@@ -282,11 +282,12 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     kind: "punched", tint: 0x434e54, reflect: 0.3, clarity: 0.4, frame: 0x2e3133, mullion: 0.06, pane: { w: 0.8, h: 0.6 },
     window: { w: 1.6, sill: 2.4, head: 3.0, spacing: 6 }, behind: "dark",
   },
-  // Skyline on Stokes (2023): buff and grey panel bays with tall dark-framed windows 1.2 x 2.0 m; grey glass stair
-  // bays; black storefront on the ground floor.
+  // Skyline on Stokes (2023): grey corrugated metal bays, each with two dark-framed windows of three lights
+  // (2.1 x 1.5 m, the middle light dark) over grey spandrels; tan brick between with Juliet balconies; black
+  // storefront on the ground floor.
   w1359186935: {
-    ...NEWFLAT, src: SV("Stokes Blvd") + "; window 1.2 x 2.0 m against the 3 m storey",
-    pane: { w: 0.6, h: 2.0 }, window: { w: 1.2, sill: 0.4, head: 2.4, spacing: 2.6 },
+    ...NEWFLAT, src: SV("Stokes Blvd") + "; window 2.1 x 1.5 m against the 3 m storey",
+    pane: { w: 0.7, h: 1.5 }, window: { w: 2.1, sill: 0.9, head: 2.4, spacing: 2.6 },
     parts: [{ where: "ground floor", spec: { ...SHOP, pane: { w: 1.2, h: 2.8 } } }],
   },
   // Cedar Glen Parkway condominiums: 1920s red brick round a car court; white multi-pane windows in threes, a
@@ -318,11 +319,11 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     kind: "punched", tint: 0x434e54, reflect: 0.3, clarity: 0.3, frame: 0x8a8a80, mullion: 0.06, pane: { w: 1.0, h: 0.6 },
     window: { w: 2.0, sill: 4.0, head: 4.6, spacing: 20 }, behind: "dark",
   },
-  // Aura at Innovation Square (2024): red brick and white and grey panel blocks; black-framed windows of three
-  // lights (2.0 x 1.6 m); black storefront with orange fins on the ground floor.
+  // Aura at Innovation Square (2024): red brick and white and grey panel blocks; black-framed windows of two
+  // lights over two (1.6 x 1.5 m); black storefront with orange fins on the ground floor.
   w1240507982: {
-    ...NEWFLAT, src: SV("E 105th St (Oct 2026 pano)") + "; window 2.0 x 1.6 m against the 3 m storey",
-    pane: { w: 0.66, h: 1.6 }, window: { w: 2.0, sill: 0.7, head: 2.3, spacing: 3.6 },
+    ...NEWFLAT, src: SV("E 105th St (Oct 2026 pano)") + "; window 1.6 x 1.5 m against the 3 m storey",
+    pane: { w: 0.8, h: 0.75 }, window: { w: 1.6, sill: 0.8, head: 2.3, spacing: 3.4 },
     parts: [{ where: "ground floor (lobby, shops)", spec: { ...SHOP, pane: { w: 1.5, h: 2.8 } } }],
   },
   // Tudor Arms: brown brick Tudor-Gothic; white-framed casements in twos and threes with transoms; round-arched
@@ -444,7 +445,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     kind: "arched", tint: 0x56687a, reflect: 0.3, clarity: 0.3, frame: 0x3b332b, mullion: 0.03, pane: { w: 0.25, h: 0.3 },
     window: { w: 1.0, sill: 1.5, head: 4.9, spacing: 3.4 }, pattern: "stained", behind: "dark",
     parts: [
-      { where: "front (Mayfield) lower windows beside the doors", spec: { window: { w: 0.7, sill: 1.4, head: 2.9, spacing: 2.4 } } },
+      { where: "south face (the front on Mayfield): lower windows beside the doors", spec: { window: { w: 0.7, sill: 1.4, head: 2.9, spacing: 2.4 } } },
       { where: "front lunette over the centre bay", spec: { window: { w: 1.9, sill: 4.4, head: 5.4, spacing: 4 } } },
       { where: "doors (oak, small arched lights)", spec: { kind: "arched", clarity: 0.2, window: { w: 1.5, sill: 2.2, head: 3.2, spacing: 1.9 } } },
     ],
@@ -900,7 +901,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
   // narrow punched windows in the stone.
   w190818685: {
     src: SV("Circle Dr at Cornell Rd") + "; ribbon 2.4 m tall in the 4.2 m storey",
-    kind: "ribbon", tint: 0x6d8a8c, reflect: 0.4, clarity: 0.8, frame: 0xa9adb0, mullion: 0.07, pane: { w: 1.5, h: 1.2 },
+    kind: "ribbon", tint: 0x8fa7ad, reflect: 0.6, clarity: 0.8, frame: 0xc9ccce, mullion: 0.07, pane: { w: 1.5, h: 1.2 },
     window: { w: 1.5, sill: 0.8, head: 3.2, spacing: 1.5 }, spandrel: 0xe0ddd4, behind: "offices",
     parts: [{ where: "stone stair and core walls", spec: { kind: "punched", pane: { w: 1.4, h: 1.0 }, window: { w: 1.4, sill: 1.0, head: 2.0, spacing: 4.2 }, behind: "stair" } }],
   },

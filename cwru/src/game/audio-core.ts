@@ -103,7 +103,7 @@ export function createCore(): Core {
   };
   const sfx = bus(0.9);
   const amb = bus(0.55);
-  const ui = bus(0.5);
+  const ui = bus(0.85); // cues read over the recorded beds (audio-test "mix")
 
   const conv = ctx.createConvolver();
   conv.buffer = impulse(ctx, 3.2, 3);
