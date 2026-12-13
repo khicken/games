@@ -146,6 +146,153 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
       { where: "Juliet balcony doors in the grey panel bays", spec: { pane: { w: 0.8, h: 2.3 }, window: { w: 1.6, sill: 0, head: 2.4, spacing: 3.0 } } },
     ],
   },
+  // The Mayfield (flats over Corbo's): buff brick, white one-over-one sash upstairs; the ground floor is Corbo's
+  // green-painted wood shop front with small transom lights and an arched green door.
+  w531468189: {
+    ...VINYL, src: SV("Mayfield Rd, 12200 block") + "; window 0.9 x 1.6 m against the 3.2 m storey",
+    window: { w: 0.9, sill: 0.85, head: 2.45, spacing: 1.9 },
+    parts: [{ where: "ground floor (Corbo's and the shop beside)", spec: { ...SHOP, frame: 0x1f5a3a, pane: { w: 1.2, h: 2.0 }, window: { w: 1.2, sill: 0.5, head: 2.6, spacing: 1.3 } } }],
+  },
+  // Angelo's: one storey of brick with a flat parapet; its front was behind a bus in the pano.
+  w531468194: { ...SHOP, src: SV("Mayfield Rd near Random Rd") + "; front hidden by a bus: shop window is a guess" },
+  // Alta House (1900): round-arched windows in white wood, a fanlight over two-over-two sash, 1.2 x 2.7 m against
+  // the 4.2 m storey; low basement windows; glass door at grade.
+  w962742755: {
+    src: SV("East 125th St at Mayfield Rd") + "; muntins of the fanlight by eye",
+    kind: "arched", tint: 0x46525a, reflect: 0.25, clarity: 0.75, frame: 0xeeeeea, mullion: 0.06, pane: { w: 0.55, h: 0.8 },
+    window: { w: 1.2, sill: 0.9, head: 3.6, spacing: 3.2 }, behind: "classrooms",
+    parts: [{ where: "basement windows", spec: { kind: "punched", window: { w: 0.9, sill: 0.2, head: 1.0, spacing: 1.6 }, pane: { w: 0.45, h: 0.8 } } }],
+  },
+  // Speed Wash (12300 Murray Hill): brick two-storey with white box bays upstairs, white one-over-one; ground floor
+  // white-framed shop windows with a gridded transom, glass door between.
+  w531468193: {
+    ...SHOP, src: SV("Murray Hill Rd at Mayfield Rd") + "; shop window 2.0 x 1.6 m, transom 0.6 m",
+    frame: 0xeeeeea, pane: { w: 1.0, h: 1.6 }, window: { w: 2.0, sill: 0.8, head: 3.0, spacing: 3.2 },
+    parts: [{ where: "upper floor bays", spec: { ...VINYL, window: { w: 0.85, sill: 0.85, head: 2.3, spacing: 1.0 } } }],
+  },
+  // Murray Hill Galleries (the old Murray Hill School): red brick; ground floor of tall round-arched windows in
+  // dark frames, gallery shops behind; upper floor of wide white multi-pane windows in threes.
+  w984701488: {
+    src: SV("Murray Hill Rd, May 2026") + "; arch 1.6 x 3.0 m against the 4.5 m storey",
+    kind: "arched", tint: 0x4b575e, reflect: 0.3, clarity: 0.8, frame: 0x3b332b, mullion: 0.06, pane: { w: 0.8, h: 1.2 },
+    window: { w: 1.6, sill: 0.6, head: 3.6, spacing: 2.6 }, behind: "lobby",
+    parts: [{ where: "upper floor", spec: { kind: "punched", frame: 0xe8e4da, pane: { w: 0.45, h: 0.6 }, window: { w: 2.2, sill: 0.9, head: 3.0, spacing: 2.6 }, behind: "offices" } }],
+  },
+  // Murray Hill Condominiums (the 1910 Murray Hill School): tall school windows in groups of four, cream-white
+  // double-hung with a multi-pane upper sash, 1.2 x 2.6 m against the 4.2 m storey; arcaded brick cornice.
+  w984700816: {
+    src: SV("Paul Ave and Murray Hill Rd") + "; upper sash six lights, by eye",
+    kind: "punched", tint: 0x47535a, reflect: 0.25, clarity: 0.8, frame: 0xe8e4da, mullion: 0.06, pane: { w: 0.4, h: 0.55 },
+    window: { w: 1.2, sill: 0.9, head: 3.5, spacing: 1.6 }, behind: "dorm",
+    parts: [{ where: "lower sash", spec: { pane: { w: 1.1, h: 1.2 } } }],
+  },
+  // Urban Orchid (Paul Ave): one-storey brick hall with segmental-arched windows, dark two-over-two sash.
+  w984701487: {
+    src: SV("Paul Ave") + "; seen through trees, sash colour by eye",
+    kind: "arched", tint: 0x434e54, reflect: 0.25, clarity: 0.6, frame: 0x3b332b, mullion: 0.06, pane: { w: 0.45, h: 0.8 },
+    window: { w: 1.0, sill: 1.2, head: 3.2, spacing: 2.6 }, behind: "dark",
+  },
+  // Random Road Lofts: brick with a blue-green clapboard stair bay of narrow windows; glass entry with a dark frame.
+  w984702806: {
+    ...VINYL, src: SV("Random Rd") + "; mostly behind trees: the brick wings' windows are a guess",
+    window: { w: 1.1, sill: 0.8, head: 2.4, spacing: 3.0 },
+    parts: [
+      { where: "stair bay", spec: { pane: { w: 0.7, h: 1.4 }, window: { w: 0.7, sill: 0.9, head: 2.5, spacing: 1.0 }, behind: "stair" } },
+      { where: "entry", spec: { ...SHOP, frame: 0x3b332b, window: { w: 1.8, sill: 0, head: 2.6, spacing: 2 } } },
+    ],
+  },
+  // Fayne Building (1920s flats on East 115th): brown brick with stone trim; white double-hung in pairs and threes,
+  // the upper sash of six or nine lights; stone-mullioned groups under the gables; a red-painted wood oriel.
+  w981903520: {
+    src: SV("East 115th St at Euclid Ave") + "; window 0.9 x 1.6 m against the 3 m storey",
+    kind: "punched", tint: 0x46525a, reflect: 0.25, clarity: 0.75, frame: 0xeeeeea, mullion: 0.06, pane: { w: 0.3, h: 0.4 },
+    window: { w: 1.9, sill: 0.85, head: 2.45, spacing: 3.2 }, behind: "dorm",
+    parts: [
+      { where: "lower sash", spec: { pane: { w: 0.85, h: 0.8 } } },
+      { where: "oriel bay", spec: { frame: 0xb0262c, window: { w: 1.0, sill: 0.8, head: 2.4, spacing: 1.1 } } },
+    ],
+  },
+  // ================================================================ Uptown (Euclid Avenue, 2012-2014)
+  // The three Uptown blocks share one skin: white and silver aluminium panels with long horizontal strip windows
+  // (about 4 x 1.1 m) and tall vertical slots (0.9 x 2.6 m) scattered across it; light silver frames, blue-green
+  // reflective glass, blinds behind. Ground floor: shops in black-framed full-height glass.
+  w174828096: {
+    src: SV("Euclid Ave at the HealthLine Uptown stop") + "; strip 4 x 1.1 m and slot 0.9 x 2.6 m against the 3.1 m storey",
+    kind: "punched", tint: 0x5a7d8a, reflect: 0.5, clarity: 0.75, frame: 0xd8dadb, mullion: 0.06, pane: { w: 1.3, h: 1.1 },
+    window: { w: 4.0, sill: 1.0, head: 2.1, spacing: 5.5 }, behind: "blinds",
+    parts: [
+      { where: "vertical slot windows", spec: { pane: { w: 0.9, h: 2.6 }, window: { w: 0.9, sill: 0.2, head: 2.8, spacing: 3.0 } } },
+      { where: "ground floor (shops, leasing)", spec: { ...SHOP, pane: { w: 1.5, h: 3.4 }, window: { w: 1.5, sill: 0.2, head: 3.9, spacing: 1.55 } } },
+    ],
+  },
+  w174828095: {
+    src: SV("Euclid Ave, Panera and Chipotle fronts") + "; same skin as Uptown North",
+    kind: "punched", tint: 0x5a7d8a, reflect: 0.5, clarity: 0.75, frame: 0xd8dadb, mullion: 0.06, pane: { w: 1.3, h: 1.1 },
+    window: { w: 4.0, sill: 1.0, head: 2.1, spacing: 5.5 }, behind: "blinds",
+    parts: [
+      { where: "vertical slot windows", spec: { pane: { w: 0.9, h: 2.6 }, window: { w: 0.9, sill: 0.2, head: 2.8, spacing: 3.0 } } },
+      { where: "ground floor (Panera, Chipotle and the other shops)", spec: { ...SHOP, pane: { w: 1.5, h: 3.4 }, window: { w: 1.5, sill: 0.2, head: 3.9, spacing: 1.55 } } },
+      { where: "the glass corner box over the arcade to Triangle Place", spec: { kind: "curtain", frame: 0x1d1f21, pane: { w: 1.5, h: 3.1 }, tint: 0x3f4d55, behind: "offices" } },
+    ],
+  },
+  // Uptown South (the CWRU bookstore block): the same panels, plus a four-storey dark curtain wall at the corner
+  // by MOCA with the bookstore stairs behind.
+  w208907499: {
+    src: SV("Euclid Ave at Mayfield Rd, May 2026") + "; same skin as Uptown North",
+    kind: "punched", tint: 0x5a7d8a, reflect: 0.5, clarity: 0.75, frame: 0xd8dadb, mullion: 0.06, pane: { w: 1.3, h: 1.1 },
+    window: { w: 4.0, sill: 1.0, head: 2.1, spacing: 5.5 }, behind: "blinds",
+    parts: [
+      { where: "vertical slot windows", spec: { pane: { w: 0.9, h: 2.6 }, window: { w: 0.9, sill: 0.2, head: 2.8, spacing: 3.0 } } },
+      { where: "ground floor (bookstore, shops)", spec: { ...SHOP, pane: { w: 1.5, h: 3.4 }, window: { w: 1.5, sill: 0.2, head: 3.9, spacing: 1.55 } } },
+      { where: "corner curtain wall by MOCA", spec: { kind: "curtain", frame: 0x1d1f21, tint: 0x3a474f, reflect: 0.45, pane: { w: 1.6, h: 3.1 }, behind: "stair" } },
+    ],
+  },
+  // Centric (2018): orange brick and terracotta panel over a dark standing-seam second floor; white-framed
+  // windows 1.4 x 1.7 m with a low hopper, two lights across; the ground floor is white-framed storefront with a
+  // transom, film decals on the leasing office glass.
+  w452112876: {
+    src: SV("Circle Dr at Mayfield Rd") + "; window 1.4 x 1.7 m against the 3 m storey",
+    kind: "punched", tint: 0x4f6068, reflect: 0.35, clarity: 0.8, frame: 0xe8e8e4, mullion: 0.07, pane: { w: 0.7, h: 1.2 },
+    window: { w: 1.4, sill: 0.6, head: 2.3, spacing: 3.0 }, behind: "dorm",
+    parts: [{ where: "ground floor (leasing, amenity rooms)", spec: { ...SHOP, frame: 0xd8dadb, pane: { w: 1.3, h: 2.4 }, window: { w: 1.3, sill: 0.45, head: 3.3, spacing: 1.35 } } }],
+  },
+  // Abington Arms (1970s): orange-red brick slab, wide dark bronze sliders (1.8 x 1.2 m) with air conditioners,
+  // recessed balconies with sliding doors; glass entry under a green canopy.
+  w208907500: {
+    src: SV("Circle Dr") + "; window 1.8 x 1.2 m against the 2.7 m storey",
+    kind: "punched", tint: 0x434d52, reflect: 0.35, clarity: 0.7, frame: 0x3b332b, mullion: 0.06, pane: { w: 0.9, h: 1.2 },
+    window: { w: 1.8, sill: 0.8, head: 2.0, spacing: 3.4 }, behind: "blinds",
+    parts: [{ where: "balcony doors", spec: { pane: { w: 0.9, h: 2.0 }, window: { w: 1.8, sill: 0, head: 2.0, spacing: 3.4 } } }],
+  },
+  // MOCA (2012): no windows in the black mirror-steel walls; the only glass is the clear lobby wall at the foot of
+  // the Euclid/Mayfield face, thin dark mullions, the café and stair behind.
+  w190818686: {
+    src: SV("Euclid Ave at Mayfield Rd") + "; lobby glass height 4.5 m from 3D photos: guess",
+    kind: "storefront", tint: 0x3d474d, reflect: 0.3, clarity: 0.9, frame: 0x1d1f21, mullion: 0.05, pane: { w: 1.8, h: 4.5 },
+    window: { w: 1.8, sill: 0, head: 4.5, spacing: 1.85 }, behind: "lobby",
+  },
+  // Uptown West garage: Uptown's white panel skin over the deck, strip windows only in the panels, black shop
+  // fronts on Euclid (Potbelly, Verizon) and a dark glass stair corner.
+  w480777714: {
+    src: SV("Euclid Ave at East 115th St") + "; same skin as Uptown North",
+    kind: "punched", tint: 0x5a7d8a, reflect: 0.5, clarity: 0.6, frame: 0xd8dadb, mullion: 0.06, pane: { w: 1.3, h: 1.1 },
+    window: { w: 4.0, sill: 1.0, head: 2.1, spacing: 5.5 }, behind: "dark",
+    parts: [
+      { where: "ground floor on Euclid (shops)", spec: { ...SHOP, pane: { w: 1.5, h: 3.4 }, window: { w: 1.5, sill: 0.2, head: 3.9, spacing: 1.55 } } },
+      { where: "stair corner", spec: { kind: "curtain", frame: 0x1d1f21, tint: 0x3a474f, pane: { w: 1.5, h: 3.1 }, behind: "stair" } },
+    ],
+  },
+  // One Triangle Place: brown-red brick, white-framed horizontal sliders, stacks of glass balcony bays; the First
+  // National Bank branch in black storefront at the foot on Mayfield.
+  w294967476: {
+    src: SV("Mayfield Rd at Circle Dr") + "; window 1.8 x 1.35 m against the 2.8 m storey",
+    kind: "punched", tint: 0x4b5960, reflect: 0.35, clarity: 0.75, frame: 0xe0e0dc, mullion: 0.06, pane: { w: 0.9, h: 1.35 },
+    window: { w: 1.8, sill: 0.85, head: 2.2, spacing: 3.8 }, behind: "blinds",
+    parts: [
+      { where: "glass balcony bays", spec: { pane: { w: 1.0, h: 2.2 }, window: { w: 3.0, sill: 0, head: 2.3, spacing: 11 } } },
+      { where: "ground floor (bank)", spec: { ...SHOP } },
+    ],
+  },
   // ================================================================ Cedar Avenue and East 105th
   // Medley (2022): six storeys of tall narrow black-framed windows, mostly paired with a dark grey panel, over a
   // grey-brick ground floor of black storefront 4.5 m high with a transom at 3.5 m; Fairfax Market wraps the
