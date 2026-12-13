@@ -9,9 +9,12 @@
 import * as THREE from "three";
 import { ROOM_COLS, ROOM_ROWS, CELL_M, CELL_FURN_H, roomSheet } from "./buildings-glass-tex";
 import type { Geo } from "./buildings-geo";
+import type { Facade } from "./buildings-tex";
 import type { Building, World } from "./contracts";
 import { ENV } from "./render-env";
 import { noteBuilding } from "./glass-openings";
+import { glassSpecFor } from "./data/glass-specs";
+import { noteSpec, resetSpecs, slotFor, SPEC_UNIFORM } from "./glass-spec-pack";
 
 // ------------------------------------------------------------------------------------------------
 // Dials
@@ -34,6 +37,7 @@ const U = {
   uLit: { value: new Float32Array(8) }, // share of rooms with the lights on, by room row
   uLamp: { value: new THREE.Vector3() }, // night, day lamp levels; day sky share
   uNight: { value: 0 },
+  uSpec: SPEC_UNIFORM, // every building's glass (glass-spec-pack.ts)
 };
 
 // Share of lit rooms by hour for each row of the sheet: [hour, share] knots, straight lines between.
@@ -105,6 +109,7 @@ export class RoomBook {
   private ids = new Map<string, number>();
   constructor(private geo: typeof Geo) {
     geo.room = 0;
+    resetSpecs();
   }
   begin(b: Building, w: World) {
     const i = this.fam.length;
@@ -117,6 +122,7 @@ export class RoomBook {
     this.floor.push(isFinite(lo) ? lo + 0.15 : 0);
     this.ids.set(b.id, i);
     noteBuilding(i, b.id);
+    noteSpec(i, glassSpecFor(b));
     this.geo.room = i;
   }
   end() {
@@ -135,14 +141,14 @@ export class RoomBook {
       this.floor[i] = d.y;
     }
   }
-  /** [family + seed, ground floor y] for a vertex's room id. */
-  at = (id: number, x: number, z: number): [number, number] => {
+  /** [family + seed, ground floor y, glass spec slot] for a vertex's room id (the slot of a face part where it has one). */
+  at = (id: number, x: number, z: number, nx = 0, nz = 0): [number, number, number] => {
     let y = this.floor[id] ?? 0, best = 5;
     for (const d of this.sills[id] ?? []) {
       const q = (d.x - x) ** 2 + (d.z - z) ** 2;
       if (q < best) (best = q), (y = d.y);
     }
-    return [this.fam[id] ?? 0, y];
+    return [this.fam[id] ?? 0, y, id ? slotFor(id, nx, nz) : 0];
   };
 }
 
@@ -150,7 +156,7 @@ export class RoomBook {
 // Shader
 // ------------------------------------------------------------------------------------------------
 
-const VERT_HEAD = `attribute vec2 aRoom;\nvarying vec2 vRoom;`;
+const VERT_HEAD = `attribute vec3 aRoom;\nvarying vec3 vRoom;`;
 
 const PARS = /* glsl */ `
 uniform sampler2D uRooms;
@@ -158,8 +164,36 @@ uniform float uGlassK;
 uniform float uLit[8];
 uniform vec3 uLamp;
 uniform float uNight;
-varying vec2 vRoom;
+uniform sampler2D uSpec;
+varying vec3 vRoom;
 
+// The building's glass spec (glass-spec-pack.ts): tint + reflect, frame + mullion, pane w h + clarity + pattern,
+// spandrel + behind, kind + window. A part for the ground storey has its own slot (row 5).
+vec4 gS0 = vec4( 0.3, 0.36, 0.38, 0.25 ), gS1 = vec4( 0.4, 0.41, 0.42, 0.05 ), gS2 = vec4( 1.6, 3.0, 0.9, 0.0 ), gS3 = vec4( -1.0, -1.0, -1.0, 0.0 );
+vec3 gReflC = vec3( 1.0 );
+void gSpec( float slot, float y ) {
+  int i = int( slot + 0.5 );
+  ivec2 c = ivec2( i % 1024, ( i / 1024 ) * 6 );
+  vec4 g = texelFetch( uSpec, c + ivec2( 0, 5 ), 0 );
+  if ( g.x >= 0.0 && y < g.y ) { i = int( g.x + 0.5 ); c = ivec2( i % 1024, ( i / 1024 ) * 6 ); }
+  gS0 = texelFetch( uSpec, c, 0 );
+  gS1 = texelFetch( uSpec, c + ivec2( 0, 1 ), 0 );
+  gS2 = texelFetch( uSpec, c + ivec2( 0, 2 ), 0 );
+  gS3 = texelFetch( uSpec, c + ivec2( 0, 3 ), 0 );
+  gReflC = mix( vec3( 1.0 ), gS0.rgb / max( max( gS0.r, max( gS0.g, gS0.b ) ), 0.02 ), 0.3 ) * mix( 0.55, 1.45, gS0.w );
+  if ( gS2.w > 1.5 && gS2.w < 2.5 ) gReflC *= 0.55; // frosted: a soft sheen
+}
+// the same light-to-albedo squeeze as the walls (buildings-kit color_fragment), so a white frame is not a lamp
+vec3 gAlb( vec3 c ) {
+  float al = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+  return c * ( min( al, 0.28 ) + max( al - 0.28, 0.0 ) * 0.45 ) / max( al, 1e-3 );
+}
+// how the room behind comes through: the glass's own colour (less of it than it shows in the reflection), clarity
+vec3 gTrans() {
+  vec3 t = gS0.rgb / max( max( gS0.r, max( gS0.g, gS0.b ) ), 0.02 );
+  float k = mix( 0.3, 1.0, gS2.z ) * ( gS2.w > 1.5 && gS2.w < 2.5 ? 0.25 : gS2.w > 0.5 && gS2.w < 1.5 ? 0.7 : 1.0 );
+  return mix( vec3( 1.0 ), t, 0.55 ) * k;
+}
 float gHash( vec3 p ) {
   p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
   p += dot( p, p.yzx + 33.33 );
@@ -168,6 +202,15 @@ float gHash( vec3 p ) {
 float gNoise( float x ) {
   float i = floor( x ), f = fract( x );
   return mix( gHash( vec3( i, 1.0, 2.0 ) ), gHash( vec3( i + 1.0, 1.0, 2.0 ) ), f * f * ( 3.0 - 2.0 * f ) );
+}
+// stained glass: small leaded lights in deep colours. lead = 1 on the cames.
+vec3 gStain( vec2 p, float mpp, out float lead ) {
+  vec2 q = p / vec2( 0.26, 0.32 ), f = fract( q ), i = floor( q );
+  float h = gHash( vec3( i, 41.0 ) );
+  vec3 c = h < 0.3 ? vec3( 0.6, 0.07, 0.05 ) : h < 0.56 ? vec3( 0.07, 0.14, 0.55 ) : h < 0.72 ? vec3( 0.75, 0.52, 0.1 ) : h < 0.85 ? vec3( 0.1, 0.38, 0.14 ) : vec3( 0.55, 0.5, 0.4 );
+  vec2 e = min( f, 1.0 - f ) * vec2( 0.26, 0.32 );
+  lead = ( 1.0 - smoothstep( 0.008, 0.008 + mpp, min( e.x, e.y ) ) ) * ( 1.0 - smoothstep( 0.02, 0.06, mpp ) ) + 0.12 * smoothstep( 0.02, 0.06, mpp );
+  return mix( c, vec3( 0.32, 0.2, 0.22 ), smoothstep( 0.03, 0.12, mpp ) ); // far off the colours run together
 }
 vec3 gSkyLight() {
   #if NUM_HEMI_LIGHTS > 0
@@ -307,15 +350,64 @@ void gView() {
 // Every kind ends here: gMask glass seen at gRay, `inside` behind it.
 const REFLECT = /* glsl */ `
   // at night the sky map is lifted for the ground's sake; in glass it read as pale blue panes over dark rooms
-  if ( gMask > 0.0 ) radiance *= mix( 1.0, 2.2 * gSkyline( gRay, gN, vWp, GROUND ) * ( 1.0 - 0.6 * uNight ), gMask );
+  if ( gMask > 0.0 ) radiance *= mix( vec3( 1.0 ), 2.2 * gSkyline( gRay, gN, vWp, GROUND ) * ( 1.0 - 0.6 * uNight ) * gReflC, gMask );
 `;
 
 // ---- facades (the spec map has already been read: facGlass, facUv, facN, facT, facM from buildings-kit) ----
 const FACADE_ROUGH = /* glsl */ `
   gView();
   bool gOn = uGlassK > 0.5 && vRoom.x > 0.5 && abs( facN.y ) < 0.4;
+  // the building's own glass: its spec's tint, frame, muntin grid and spandrels over the printed facade
+  gSpec( vRoom.z, vWp.y - vRoom.y );
+  float gStainL = 0.0;
+  vec3 gStainC = vec3( 0.0 );
+  vec2 gLp = fract( facUv ) / vec2( uRepX, uRepY ), gLw = max( fwidth( gLp ), vec2( 1e-4 ) );
+  if ( vRoom.z > 0.5 && facMask < 0.5 && abs( facN.y ) < 0.4 ) {
+    // which of the facade's openings this is (the kind's pane table: up to 8 per bay and storey)
+    vec4 pr = vec4( 0.0 );
+    bool inP = false;
+    int cell = clamp( int( gLp.x / uPaneN.z ), 0, int( uPaneN.x ) - 1 ) + clamp( int( gLp.y / uPaneN.w ), 0, int( uPaneN.y ) - 1 ) * int( uPaneN.x );
+    for ( int s = 0; s < 8; s++ ) {
+      vec4 r = texelFetch( uPaneT, ivec2( cell, s ), 0 );
+      if ( r.y <= r.x ) break;
+      if ( gLp.x >= r.x && gLp.x <= r.y && gLp.y >= r.z && gLp.y <= r.w ) { pr = r; inP = true; break; }
+    }
+    float low = 1.0 - smoothstep( 0.15, 0.4, texelRoughness.r ), b = texelRoughness.b;
+    float frame = low * ( 1.0 - smoothstep( 0.03, 0.06, abs( b - 0.769 ) ) );
+    float spand = low * max( 1.0 - smoothstep( 0.03, 0.06, abs( b - 0.647 ) ), ( 1.0 - smoothstep( 0.03, 0.06, b ) ) * ( 1.0 - smoothstep( 0.04, 0.08, abs( texelRoughness.g - 0.353 ) ) ) );
+    if ( inP ) {
+      // inside an opening: the spec's lights, its muntins (mullion wide) on an even grid that fits the opening
+      vec2 wsz = pr.yw - pr.xz, wl = gLp - pr.xz;
+      vec2 cs = wsz / max( floor( wsz / max( gS2.xy, vec2( 0.12 ) ) + 0.5 ), 1.0 );
+      vec2 dd = abs( fract( wl / cs + 0.5 ) - 0.5 ) * cs;
+      float mw = gS1.w * 0.5;
+      float bar = max( 1.0 - smoothstep( mw - gLw.x, mw + gLw.x, dd.x ), 1.0 - smoothstep( mw - gLw.y, mw + gLw.y, dd.y ) );
+      float g = max( texelRoughness.r, frame ); // the printed muntins give way to the spec's
+      facGlass = g * ( 1.0 - bar );
+      frame = max( frame * ( 1.0 - g ), g * bar );
+      if ( gS2.w > 2.5 ) gStainC = gStain( wl, gMpp, gStainL );
+    }
+    diffuseColor.rgb = mix( diffuseColor.rgb, gAlb( gS1.rgb ), frame );
+    roughnessFactor = mix( roughnessFactor, 0.45, frame );
+    if ( gS3.x >= 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, gAlb( gS3.rgb ) * 0.8, spand * ( 1.0 - frame ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, gAlb( gS0.rgb ), facGlass );
+    roughnessFactor = mix( roughnessFactor, mix( 0.22, 0.04, gS0.w ), facGlass );
+  }
   gMask = facGlass;
   diffuseColor.rgb *= 1.0 - ( gOn ? mix( 0.8, 0.95, gNear ) : 0.55 ) * facGlass;
+  if ( vRoom.z > 0.5 && facGlass > 0.0 ) {
+    if ( gS2.w > 0.5 && gS2.w < 1.5 ) { // frit: white ceramic dots
+      float dt = 1.0 - smoothstep( 0.022, 0.022 + gMpp, length( fract( gLp / 0.08 ) - 0.5 ) * 0.08 );
+      dt = mix( dt, 0.3, smoothstep( 0.01, 0.04, gMpp ) );
+      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42 ), dt * facGlass );
+    } else if ( gS2.w > 1.5 && gS2.w < 2.5 ) { // frosted: milky and soft
+      diffuseColor.rgb = mix( diffuseColor.rgb, gAlb( mix( gS0.rgb, vec3( 0.8 ), 0.6 ) ) * 0.8, facGlass );
+      roughnessFactor = mix( roughnessFactor, 0.45, facGlass );
+    } else if ( gS2.w > 2.5 ) { // stained: coloured lights in lead
+      diffuseColor.rgb = mix( diffuseColor.rgb, mix( gStainC * 0.18, vec3( 0.05 ), gStainL ), facGlass );
+      roughnessFactor = mix( roughnessFactor, 0.3, facGlass );
+    }
+  }
 `;
 const FACADE_EMIT = /* glsl */ `
   {
@@ -328,14 +420,16 @@ const FACADE_EMIT = /* glsl */ `
       float fl = floor( rp.y / uFloorH );
       float cw = uPane.x * uPane.y * ( uPane.z < 0.5 && gHash( vec3( seed, fl, 5.0 ) ) > 0.6 ? 2.0 : 1.0 );
       float ci = floor( rp.x / cw );
-      bool open = uPane.z > 0.5 && ( fl < 0.5 || ( fam > 5.5 && fam < 6.5 ) ); // glass-walled ground floors and lobbies: one hall
+      float beh = floor( gS3.w + 0.5 ); // what the spec says is behind: 1 lobby, 2 blinds, 3 offices, 4 classrooms, 5 dorm, 6 dark, 7 stair
+      bool open = ( uPane.z > 0.5 && ( fl < 0.5 || ( fam > 5.5 && fam < 6.5 ) ) ) || beh == 1.0 || beh == 7.0; // glass-walled ground floors and lobbies: one hall
       vec3 id = vec3( open ? 0.0 : ci, fl, seed );
-      float row = open && fam > 5.5 && fam < 6.5 ? 5.0 : gRow( fam, fl, gHash( id + vec3( 3.0, 1.0, 2.0 ) ) );
+      float row = open && ( ( fam > 5.5 && fam < 6.5 ) || beh == 1.0 || beh == 7.0 ) ? 5.0 : gRow( fam, fl, gHash( id + vec3( 3.0, 1.0, 2.0 ) ) );
       // halls of residence, offices and class buildings put their lobbies and lounges behind the glass walls
-      if ( uPane.z > 0.5 && fam < 3.5 && ( open || ( fam > 2.5 && gHash( id + vec3( 8.0, 2.0, 6.0 ) ) < 0.5 ) ) ) row = 5.0;
+      if ( beh < 0.5 && uPane.z > 0.5 && fam < 3.5 && ( open || ( fam > 2.5 && gHash( id + vec3( 8.0, 2.0, 6.0 ) ) < 0.5 ) ) ) row = 5.0;
+      if ( beh > 2.5 && beh < 5.5 ) row = beh == 3.0 ? 0.0 : beh == 4.0 ? 1.0 : 2.0;
       bool hall = open || row > 3.5;
       if ( hall ) id.x = 0.0;
-      vec3 lamp = gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
+      vec3 lamp = beh == 6.0 ? vec3( 0.0 ) : gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
       vec3 sky = gSkyLight() * uLamp.z;
       vec3 c = gFlat( sky, lamp );
       if ( gNear > 0.0 ) {
@@ -346,8 +440,9 @@ const FACADE_EMIT = /* glsl */ `
         vec2 p = vec2( hall ? rp.x : rp.x - ci * cw, rp.y - fl * uFloorH );
         vec3 rc = gRoom( p, d, vec3( hall ? -1.0 : cw, uFloorH - 0.15, gDepth( row ) ), row, id, gMpp, sky, lamp, smoothstep( 0.35, 0.6, gNear ) );
         // blinds and shades, one per bay, drawn to different heights
-        if ( row < 3.5 && uPane.z < 0.5 ) {
+        if ( ( row < 3.5 && uPane.z < 0.5 ) || beh == 2.0 ) {
           float hb = gHash( vec3( floor( rp.x / uPane.x ), fl + 40.0, seed ) );
+          if ( beh == 2.0 ) hb = 0.5 + hb * 0.45; // the spec says blinds: every bay has them partway down
           float dropTo = hb < 0.5 ? 0.0 : hb < 0.93 ? ( hb - 0.5 ) * 1.5 : 1.0;
           float by = mix( uFloorH * 0.88, uFloorH * 0.2, dropTo ) - p.y;
           if ( dropTo > 0.0 && by < 0.0 ) {
@@ -358,7 +453,11 @@ const FACADE_EMIT = /* glsl */ `
         c = mix( c, rc, gNear );
       }
       vec3 glow = vec3( 0.7, 0.85, 1.0 ) * gSkyLight() * 0.02 * lampU.r * smoothstep( -0.05, 0.35, gRay.y ); // night sky in the panes (more read as pale blue glass)
-      totalEmissiveRadiance = mix( totalEmissiveRadiance, c * uPaneTint * gClear( gRay, facN ) + glow, facGlass );
+      if ( beh == 6.0 ) c *= 0.45;
+      vec3 tr = gTrans();
+      // stained glass: the room's light comes through coloured, the cames dark
+      if ( gS2.w > 2.5 ) c = gStainC * ( sky * 0.5 + lamp * 1.6 + 0.04 ) * ( 1.0 - gStainL ) / max( tr, vec3( 0.05 ) );
+      totalEmissiveRadiance = mix( totalEmissiveRadiance, c * tr * gClear( gRay, facN ) + glow, facGlass );
     }
   }
 `;
@@ -368,9 +467,10 @@ const DARK_ROUGH = /* glsl */ `
   float roughnessFactor = roughness;
   gView();
   if ( uGlassK > 0.5 && vRoom.x > 0.5 && vColor.b > vColor.r * 1.04 && abs( gN.y ) < 0.4 ) {
+    gSpec( vRoom.z, vWp.y - vRoom.y );
     gMask = 1.0;
-    roughnessFactor = 0.09;
-    diffuseColor.rgb *= 0.12;
+    roughnessFactor = mix( 0.2, 0.04, gS0.w );
+    diffuseColor.rgb = gAlb( gS0.rgb ) * 0.12;
   }
 `;
 const DARK_EMIT = /* glsl */ `
@@ -389,7 +489,8 @@ const DARK_EMIT = /* glsl */ `
       vec2 p = vec2( dot( vWp, T ) + seed, y - fl * 4.2 );
       c = mix( c, gRoom( p, d, vec3( -1.0, 4.2, max( gDepth( row ), 7.0 ) ), row, id, gMpp, sky * 1.6, lamp, smoothstep( 0.35, 0.6, gNear ) ), gNear );
     }
-    totalEmissiveRadiance = c * gClear( gRay, gN ) * vec3( 0.9, 0.95, 0.94 );
+    if ( floor( gS3.w + 0.5 ) == 6.0 ) c *= 0.45;
+    totalEmissiveRadiance = c * gClear( gRay, gN ) * gTrans();
   }
 `;
 
@@ -398,13 +499,23 @@ const WIN_ROUGH = /* glsl */ `
   float roughnessFactor = roughness;
   gView();
   vec2 gq = vMapUv * 4.0, gf = fract( gq );
+  // the window's size in metres, from how its uv runs over the world
+  vec2 gux = dFdx( gq ), guy = dFdy( gq );
+  float gud = gux.x * guy.y - gux.y * guy.x;
+  vec3 gPu = ( dFdx( vWp ) * guy.y - dFdy( vWp ) * gux.y ) / gud;
+  float gmu = length( gPu ), gmv = length( dFdy( vWp ) * gux.x - dFdx( vWp ) * guy.x ) / abs( gud );
+  vec2 gw = max( fwidth( gq ), vec2( 0.004 ) );
   if ( uGlassK > 0.5 && vRoom.x > 0.5 && abs( gN.y ) < 0.4 ) {
-    vec2 w = max( fwidth( gq ), vec2( 0.004 ) );
-    vec2 e = min( gf, 1.0 - gf ); // frame 6/128, middle bar 4/128, cross bar at 0.55 up
-    gMask = smoothstep( 0.047 - w.x, 0.047 + w.x, e.x ) * smoothstep( 0.047 - w.y, 0.047 + w.y, e.y );
-    gMask *= smoothstep( 0.016 - w.x, 0.016 + w.x, abs( gf.x - 0.5 ) ) * smoothstep( 0.016 - w.y, 0.016 + w.y, abs( gf.y - 0.534 ) );
-    roughnessFactor = mix( 0.6, 0.1, gMask );
-    diffuseColor.rgb *= 1.0 - mix( 0.8, 0.95, gNear ) * gMask;
+    gSpec( vRoom.z, vWp.y - vRoom.y );
+    vec2 e = min( gf, 1.0 - gf ); // the outer frame, 6/128 of the cell
+    gMask = smoothstep( 0.047 - gw.x, 0.047 + gw.x, e.x ) * smoothstep( 0.047 - gw.y, 0.047 + gw.y, e.y );
+    // the spec's muntins on an even grid that fits the window
+    vec2 sz = vec2( gmu, gmv ) * 0.906, wl = ( gf - 0.047 ) * vec2( gmu, gmv ), lw = gw * vec2( gmu, gmv );
+    vec2 cs = sz / max( floor( sz / max( gS2.xy, vec2( 0.12 ) ) + 0.5 ), 1.0 ), dd = abs( fract( wl / cs + 0.5 ) - 0.5 ) * cs;
+    float mw = gS1.w * 0.5;
+    gMask *= smoothstep( mw - lw.x, mw + lw.x, dd.x ) * smoothstep( mw - lw.y, mw + lw.y, dd.y );
+    roughnessFactor = mix( 0.45, mix( 0.22, 0.04, gS0.w ), gMask );
+    diffuseColor.rgb = mix( gAlb( gS1.rgb ), gAlb( gS0.rgb ) * ( 1.0 - mix( 0.8, 0.95, gNear ) ), gMask );
   }
 `;
 const WIN_EMIT = /* glsl */ `
@@ -413,16 +524,15 @@ const WIN_EMIT = /* glsl */ `
     totalEmissiveRadiance *= texture2D( emissiveMap, vMapUv ).rgb;
     if ( gMask > 0.004 ) {
       float fam = floor( vRoom.x ), seed = gSeed( vRoom.x );
-      vec2 ux = dFdx( gq ), uy = dFdy( gq );
-      float ud = ux.x * uy.y - ux.y * uy.x;
-      vec3 a = dFdx( vWp ), b = dFdy( vWp );
-      vec3 Pu = ( a * uy.y - b * ux.y ) / ud;
-      float mu = length( Pu ), mv = length( b * ux.x - a * uy.x ) / abs( ud );
-      vec3 T = Pu / mu;
+      float mu = gmu, mv = gmv;
+      vec3 T = gPu / mu;
       vec2 win = gf * vec2( mu, mv ); // metres from the window's lower corner
       vec3 id = vec3( floor( gq ), seed );
       float row = gRow( fam, mv > 3.0 ? 0.0 : 1.0, gHash( id + vec3( 3.0, 1.0, 2.0 ) ) );
-      vec3 lamp = gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
+      float beh = floor( gS3.w + 0.5 );
+      if ( beh > 2.5 && beh < 5.5 ) row = beh == 3.0 ? 0.0 : beh == 4.0 ? 1.0 : 2.0;
+      else if ( beh == 1.0 || beh == 7.0 ) row = 5.0;
+      vec3 lamp = beh == 6.0 ? vec3( 0.0 ) : gLamp( row, id, lampU.r * uLamp.x + uLamp.y );
       vec3 sky = gSkyLight() * uLamp.z;
       vec3 c = gFlat( sky, lamp );
       if ( gNear > 0.0 ) {
@@ -431,7 +541,13 @@ const WIN_EMIT = /* glsl */ `
         float sill = mv > 2.6 ? 0.15 : 0.9;
         c = mix( c, gRoom( win + vec2( 1.1, sill ), d, vec3( mu + 2.2, max( mv + sill + 0.5, 3.0 ), gDepth( row ) ), row, id, gMpp, sky, lamp, smoothstep( 0.35, 0.6, gNear ) ), gNear );
       }
-      totalEmissiveRadiance = mix( totalEmissiveRadiance, c * gClear( gRay, gN ) * vec3( 0.88, 0.92, 0.9 ), gMask );
+      if ( beh == 6.0 ) c *= 0.45;
+      if ( gS2.w > 2.5 ) { // stained: coloured light through lead
+        float ld;
+        vec3 st = gStain( gf * vec2( mu, mv ), gMpp, ld );
+        c = st * ( sky * 0.5 + lamp * 1.6 + 0.04 ) * ( 1.0 - ld ) / max( gTrans(), vec3( 0.05 ) );
+      }
+      totalEmissiveRadiance = mix( totalEmissiveRadiance, c * gClear( gRay, gN ) * gTrans(), gMask );
     }
   }
 `;
@@ -443,9 +559,9 @@ function head(sh: Shader, door: boolean) {
   Object.assign(sh.uniforms, U);
   U.uRooms.value ??= roomSheet();
   sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\n" + (door ? "varying vec2 vRoom;" : VERT_HEAD))
+    .replace("#include <common>", "#include <common>\n" + (door ? "varying vec3 vRoom;" : VERT_HEAD))
     // a door leaf carries no room id: it opens onto a lobby whose floor is where the leaf's own origin stands
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRoom = " + (door ? "vec2( 6.5, modelMatrix[ 3 ].y );" : "aRoom;"));
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRoom = " + (door ? "vec3( 6.5, modelMatrix[ 3 ].y, 0.0 );" : "aRoom;"));
   sh.fragmentShader = sh.fragmentShader.replace("#include <clipping_planes_pars_fragment>", "#include <clipping_planes_pars_fragment>\n" + PARS);
 }
 const swap = (sh: Shader, at: string, code: string, keep = false) => {
@@ -453,15 +569,41 @@ const swap = (sh: Shader, at: string, code: string, keep = false) => {
   sh.fragmentShader = sh.fragmentShader.replace(at, (keep ? at + "\n" : "") + code);
 };
 
+/** Where a facade kind's openings are: for each bay and storey of its tile, up to 8 glass rects [u0, u1, v0, v1] (m). */
+const paneTables = new Map<string, THREE.DataTexture>();
+export function paneTable(fac: Facade): THREE.DataTexture {
+  let t = paneTables.get(fac.kind);
+  if (t) return t;
+  const n = fac.bays * fac.floors, S = 8, data = new Float32Array(n * S * 4), used = new Uint8Array(n);
+  for (const [u0, u1, v0, v1] of fac.panes) {
+    // every cell the rect covers lists it (a ribbon runs across several bays)
+    const b0 = Math.max(0, Math.floor(u0 / fac.bayW + 1e-3)), b1 = Math.min(fac.bays - 1, Math.floor(u1 / fac.bayW - 1e-3));
+    const f0 = Math.max(0, Math.floor(v0 / fac.floorH + 1e-3)), f1 = Math.min(fac.floors - 1, Math.floor(v1 / fac.floorH - 1e-3));
+    for (let f = f0; f <= f1; f++)
+      for (let b = b0; b <= b1; b++) {
+        const c = f * fac.bays + b;
+        if (used[c] >= S) continue;
+        data.set([u0, u1, v0, v1], (used[c]++ * n + c) * 4);
+      }
+  }
+  t = new THREE.DataTexture(data, n, S, THREE.RGBAFormat, THREE.FloatType);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  paneTables.set(fac.kind, t);
+  return t;
+}
+
 /** Facade materials: call at the end of the kit's own onBeforeCompile. */
-export function glassFacade(sh: Shader, kind: string, bayW: number) {
+export function glassFacade(sh: Shader, fac: Facade) {
+  const { kind, bayW } = fac;
   head(sh, false);
   const curtain = kind === "glass";
   const ribbon = kind === "buff" || kind === "modern" || kind === "precast" || kind === "ribbed";
   sh.uniforms.uPane = { value: new THREE.Vector3(bayW, curtain ? 3 : ribbon ? 2 : 1, curtain ? 1 : 0) };
-  const tint: Record<string, number> = { gothic: 0x6f726a, glass: 0xc4d4d4, modern: 0xbfd0d0, precast: 0xb0bcbc, punched: 0xb0bcbc };
-  sh.uniforms.uPaneTint = { value: new THREE.Color(tint[kind] ?? 0xdfe6e2) };
-  swap(sh, "#include <clipping_planes_pars_fragment>", "uniform vec3 uPane;\nuniform vec3 uPaneTint;", true);
+  // the tint, frame and grid are the building's own (uSpec); the kind only says where its openings are
+  sh.uniforms.uPaneT = { value: paneTable(fac) };
+  sh.uniforms.uPaneN = { value: new THREE.Vector4(fac.bays, fac.floors, fac.bayW, fac.floorH) };
+  swap(sh, "#include <clipping_planes_pars_fragment>", "uniform vec3 uPane;\nuniform sampler2D uPaneT;\nuniform vec4 uPaneN;", true);
   swap(sh, "/*glass-rough*/", FACADE_ROUGH);
   swap(sh, "/*glass-emit*/", FACADE_EMIT);
   swap(sh, "#include <lights_fragment_maps>", REFLECT.replace("GROUND", "( vGround > -1e4 && vGround < 9e3 ? vGround : vWp.y - vRawV )"), true);

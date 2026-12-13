@@ -31,7 +31,7 @@ export const GLASS_QUAD: Record<string, GlassSpec> = {
   },
   // Susi building (opened October 2026): bronze-framed blue-grey glass boxes with tapering fins
   w1563671790: {
-    src: "news5cleveland.com opening photo; case.edu/susi-building photo and architect's elevations; SV MLK May 2026. Bays 1.6 m from the fin rhythm against the 4 m storeys",
+    src: "news5cleveland.com opening photo; case.edu/susi-building photo and architect's elevations and rendering (fins champagne bronze, frames dark bronze); SV MLK May 2026. Bays 1.6 m from the fin rhythm against the 4 m storeys",
     kind: "curtain", tint: 0x5a6e78, reflect: 0.4, clarity: 0.85, frame: 0x3b332b, mullion: 0.1,
     pane: { w: 1.6, h: 4 }, spandrel: 0x3b332b, behind: "offices",
     parts: [
@@ -201,12 +201,15 @@ export const GLASS_QUAD: Record<string, GlassSpec> = {
     pane: { w: 0.75, h: 1 }, window: { w: 3, sill: 0.3, head: 6.3, spacing: 4.4 }, spandrel: 0x3d4650, behind: "classrooms",
     parts: [{ where: "top floor over the cornice: punched windows", spec: { kind: "punched", pane: { w: 0.8, h: 1.6 }, window: { w: 2.4, sill: 0.9, head: 2.5, spacing: 4.4 } } }],
   },
-  // Sears think[box] (Richey Mixon building): converted warehouse
+  // Sears think[box] (Richey Mixon building): converted warehouse, tall dark glass strips between pale piers
   r13212834: {
-    src: "guess: no outside photo found (SV is all indoors: big steel-framed lights, one frosted panel); the glass stair tower is glass's thinkbox-stair.ts",
-    kind: "punched", tint: 0x4b5658, reflect: 0.25, clarity: 0.8, frame: 0x3b3d3e, mullion: 0.05,
-    pane: { w: 0.9, h: 1.2 }, window: { w: 2.7, sill: 0.9, head: 3.6, spacing: 3.6 }, behind: "classrooms",
-    parts: [{ where: "glass stair tower", spec: { kind: "curtain", tint: 0x5d7f8f, reflect: 0.4, frame: 0x8f9599, pane: { w: 1.5, h: 2 }, behind: "stair" } }],
+    src: "north, from the outside photo at case.edu/thinkbox/about (BOARD 2026-12-13): strips about 1.1 m wide, sill 0.3, head 4.2 on a 4.5 m storey, 4.6 m bays, dark blue-grey glass; pane height and frame colour guess",
+    kind: "punched", tint: 0x3a4650, reflect: 0.35, clarity: 0.7, frame: 0x3b3d3e, mullion: 0.06,
+    pane: { w: 1.1, h: 1.3 }, window: { w: 1.1, sill: 0.3, head: 4.2, spacing: 4.6 }, behind: "classrooms",
+    parts: [
+      { where: "ground floor: small square windows (case.edu/thinkbox/about via north; size guess)", spec: { pane: { w: 0.9, h: 0.9 }, window: { w: 0.9, sill: 1.2, head: 2.1, spacing: 4.6 } } },
+      { where: "stair addition: deep blue reflective glass on diagonal silver mullions (case.edu/thinkbox/about via north; the diagonals are not in GlassSpec)", spec: { kind: "curtain", tint: 0x2f5a86, reflect: 0.6, clarity: 0.6, frame: 0xa9adb0, mullion: 0.08, pane: { w: 1.5, h: 1.5 }, behind: "stair" } },
+    ],
   },
   // Severance Music Center (place owns the building; glass is ours): tall many-paned windows in limestone
   w108400841: {
