@@ -457,6 +457,105 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
       { where: "ground floor (lobby)", spec: { reflect: 0.3, clarity: 0.9, tint: 0x56707e, pane: { w: 1.5, h: 4.5 }, behind: "lobby" } },
     ],
   },
+  // Tomsich Pathology Laboratory (2018): long ribbons of blue reflective glass with a white sunshade blade at each
+  // floor; clear storefront at the foot between steel columns, white canopy.
+  w217377312: {
+    src: SV("Wilbur Ave car park, May 2026") + "; ribbon 2.6 m tall in the 4.6 m storey",
+    kind: "ribbon", tint: 0x4f7bb0, reflect: 0.65, clarity: 0.65, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 2.6 },
+    window: { w: 1.5, sill: 0.6, head: 3.2, spacing: 1.5 }, spandrel: 0x8fa6bc, behind: "offices",
+    parts: [{ where: "ground floor", spec: { kind: "storefront", tint: 0x56707e, reflect: 0.35, clarity: 0.9, pane: { w: 1.8, h: 3.6 }, window: { w: 1.8, sill: 0, head: 3.8, spacing: 1.85 }, behind: "lobby" } }],
+  },
+  // Skywalk over East 105th: clear bridge glass in silver frames; its glass stair tower by the garage is pale green
+  // glass with white fritted vertical stripes, lights 1.2 x 1.5 m.
+  w996101531: {
+    src: SV("East 105th St under the bridge, May 2026") + "; lights by eye",
+    kind: "curtain", tint: 0x9cbcb4, reflect: 0.4, clarity: 0.75, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.2, h: 1.5 }, pattern: "frit", behind: "stair",
+    parts: [{ where: "bridge span", spec: { pattern: undefined, clarity: 0.9, tint: 0x8fb0aa, pane: { w: 1.5, h: 2.4 }, behind: "lobby" } }],
+  },
+  // Construction offices (East 105th): one storey of tan block with a few small windows.
+  w1257562391: { ...VINYL, src: SV("East 105th St") + "; windows few and small, size by eye", window: { w: 0.9, sill: 1.1, head: 2.1, spacing: 6 }, behind: "blinds" },
+  // Cleveland Clinic DD office building (Carnegie): grey concrete grid with continuous strip windows, light blue
+  // glass in silver frames, blinds; dark ground floor.
+  w521792238: {
+    ...HOSP, src: SV("Carnegie Ave, May 2026") + "; strip 1.7 m tall in the 3.6 m storey",
+    kind: "ribbon", tint: 0x6f8ea6, pane: { w: 1.2, h: 1.7 }, window: { w: 1.2, sill: 0.8, head: 2.5, spacing: 1.2 }, spandrel: 0xb8b4aa,
+  },
+  // University Circle Research Center: a long box of dark blue glass and panel raised over the car park on columns.
+  w521792240: {
+    src: SV("Carnegie Ave, May 2026") + "; far; grid by eye",
+    kind: "curtain", tint: 0x223a63, reflect: 0.6, clarity: 0.5, frame: 0x2e3133, mullion: 0.07, pane: { w: 1.5, h: 1.8 }, spandrel: 0x223a63, behind: "offices",
+  },
+  // Center for Dialysis Care (Stokes Blvd): a dark blue glass band over tan brick, seen through trees.
+  w981092612: {
+    src: SV("Stokes Blvd") + "; through trees: a guess beyond the colours",
+    kind: "ribbon", tint: 0x2f4466, reflect: 0.55, clarity: 0.6, frame: 0x2e3133, mullion: 0.07, pane: { w: 1.5, h: 1.6 },
+    window: { w: 1.5, sill: 0.8, head: 2.4, spacing: 1.5 }, spandrel: 0x2f4466, behind: "blinds",
+  },
+  // ================================================================ Wade Park VA Medical Center
+  // Cares Tower (2017): dark brown brick upper floors with white-framed windows of three lights (1.8 x 1.4 m) in
+  // pairs; a continuous glass band at the third floor; white panel lower wings with wide strip windows.
+  w426378870: {
+    src: SV("East 105th St, May 2026") + "; window 1.8 x 1.4 m against the 4 m storey",
+    kind: "punched", tint: 0x4e6670, reflect: 0.4, clarity: 0.75, frame: 0xe8e8e4, mullion: 0.07, pane: { w: 0.6, h: 1.4 },
+    window: { w: 1.8, sill: 0.9, head: 2.3, spacing: 2.2 }, behind: "blinds",
+    parts: [
+      { where: "third-floor band", spec: { kind: "ribbon", pane: { w: 1.5, h: 2.4 }, window: { w: 1.5, sill: 0.5, head: 2.9, spacing: 1.5 } } },
+      { where: "white lower wings", spec: { kind: "ribbon", pane: { w: 1.2, h: 1.8 }, window: { w: 4.8, sill: 0.8, head: 2.6, spacing: 6 } } },
+    ],
+  },
+  // VA administration building: buff precast with silver-framed punched windows in pairs and a blue-green glass
+  // curtain wall at the corner and the entrance link.
+  w426378869: {
+    ...HOSP, src: SV("Magnolia Dr at East 105th St") + "; window 1.4 x 1.6 m against the 3.8 m storey",
+    pane: { w: 0.7, h: 1.6 }, window: { w: 1.4, sill: 0.8, head: 2.4, spacing: 2.4 },
+    parts: [{ where: "corner and entrance curtain wall", spec: { kind: "curtain", tint: 0x5a8a93, reflect: 0.45, pane: { w: 1.5, h: 1.9 }, behind: "lobby" } }],
+  },
+  // VA main building: only the dark brick entrance pavilion on Magnolia was seen (a glass slot and a glass door in
+  // a dark frame); the ward blocks behind are the hospital default, a guess.
+  w242837834: {
+    ...HOSP, src: SV("Magnolia Dr at the VA entrance") + "; ward blocks not seen: hospital ribbons are a guess",
+    kind: "ribbon", frame: 0x9da2a5, spandrel: 0xa8988a,
+    parts: [{ where: "entrance pavilion", spec: { kind: "storefront", frame: 0x2e3133, pane: { w: 1.2, h: 2.6 }, window: { w: 1.2, sill: 0, head: 5.5, spacing: 4 }, behind: "lobby" } }],
+  },
+  // Mt. Sinai Skills and Simulation Center: red brick with white-framed windows of four lights (1.2 x 2.2 m), a
+  // narrow dark glass stair slot, and a white wing with a teal glass band.
+  w945317944: {
+    src: SV("East 105th St") + "; window 1.2 x 2.2 m against the 4 m storey",
+    kind: "punched", tint: 0x4b5a62, reflect: 0.35, clarity: 0.75, frame: 0xe8e8e4, mullion: 0.07, pane: { w: 0.6, h: 1.1 },
+    window: { w: 1.2, sill: 0.8, head: 3.0, spacing: 2.4 }, behind: "classrooms",
+    parts: [
+      { where: "stair slot", spec: { kind: "curtain", frame: 0x2e3133, tint: 0x3f4d55, pane: { w: 0.8, h: 1.4 }, behind: "stair" } },
+      { where: "white wing band", spec: { kind: "ribbon", tint: 0x2f7a7a, reflect: 0.45, pane: { w: 1.4, h: 0.9 }, window: { w: 1.4, sill: 0.6, head: 2.6, spacing: 1.4 } } },
+    ],
+  },
+  // Mt. Sinai Foundation (Reserve Court): low red brick with dark-framed window groups and a flat entrance canopy.
+  w979365281: {
+    ...HOSP, src: SV("Reserve Ct car park") + "; window 1.5 x 1.6 m against the door",
+    frame: 0x2e3133, pane: { w: 0.75, h: 1.6 }, window: { w: 1.5, sill: 0.8, head: 2.4, spacing: 2.2 },
+  },
+  // Ronald McDonald House: red brick Tudor-style house, white multi-pane casements; seen through trees.
+  w218396280: {
+    ...HOUSE_STYLES.woodSash, src: SV("Euclid Ave") + "; behind trees and a fence: muntins by eye",
+    frame: 0xeeeeea, window: { w: 1.4, sill: 0.8, head: 2.3, spacing: 3.0 },
+  },
+  // Fenway Manor (1920s hotel): red brick over a limestone base; white one-over-one sash in pairs, 0.9 x 1.5 m;
+  // round-arched ground-floor windows with white fanlights.
+  w500465277: {
+    ...VINYL, src: SV("Stokes Blvd at Euclid Ave") + "; window 0.9 x 1.5 m against the 2.9 m storey",
+    window: { w: 0.9, sill: 0.8, head: 2.3, spacing: 1.3 }, behind: "blinds",
+    parts: [{ where: "ground floor (arched)", spec: { kind: "arched", pane: { w: 0.4, h: 0.55 }, window: { w: 1.5, sill: 0.9, head: 3.6, spacing: 3.2 }, behind: "lobby" } }],
+  },
+  // Library Lofts (2021, over the Martin Luther King Jr. library): white panel with white-framed flat windows; a
+  // continuous blue glass band over the library; the library's ground floor is tall folded clear glass between
+  // white fins.
+  w1345173966: {
+    ...NEWFLAT, src: SV("Euclid Ave at Stokes Blvd") + "; window 1.6 x 1.6 m against the 3 m storey",
+    frame: 0xeeeeea, pane: { w: 0.8, h: 1.6 }, window: { w: 1.6, sill: 0.7, head: 2.3, spacing: 3.2 },
+    parts: [
+      { where: "blue band over the library", spec: { kind: "ribbon", tint: 0x2f5f9a, reflect: 0.55, frame: 0xa9adb0, pane: { w: 1.5, h: 1.4 }, window: { w: 1.5, sill: 0.4, head: 1.8, spacing: 1.5 } } },
+      { where: "library ground floor (folded glass)", spec: { kind: "storefront", frame: 0xe8e8e4, tint: 0x55666c, pane: { w: 1.3, h: 5.0 }, window: { w: 1.3, sill: 0, head: 5.0, spacing: 1.35 }, behind: "lobby" } },
+    ],
+  },
   // ================================================================ Cedar Avenue and East 105th
   // Medley (2022): six storeys of tall narrow black-framed windows, mostly paired with a dark grey panel, over a
   // grey-brick ground floor of black storefront 4.5 m high with a transom at 3.5 m; Fairfax Market wraps the
