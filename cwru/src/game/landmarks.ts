@@ -400,7 +400,7 @@ function iseb(k: Kit, b: Building) {
   const lo = f.lo, hi = f.hi, FL = 4.4;
   const top = hi + FL * 5;
   buildGeneric(k, { ...b, kind: "glass", roof: "flat", height: top - lo }, "glass", { noRoofDetail: true });
-  const metal = "#d9dde0", fin = "#c3c8cc";
+  const metal = "#d9dde0", fin = "#c2ab88"; // fins champagne bronze (rendering); Susi itself is built in landmarks-quad-susi.ts
   const pg = k.g.plain;
   // floor bands (metal spandrels) wrapping the footprint, down the hill too
   const o = offset(f.outer, 0.25);

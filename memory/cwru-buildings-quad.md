@@ -125,3 +125,5 @@ Code: landmarks-quad-list.ts (one entry per building), landmarks-quad-halls.ts (
 - Guesses (said so in src): Glennan and Olin (seen only through trees), think[box] outside (Street View is all indoors), DeGrace
   outside windows, Adelbert Gym gable window size, Natatorium high windows, Veale arena side windows, Morley hidden sides.
 - Compare sheets (photo next to game) wait for glass's renderer to read glassSpecFor(); not done yet.
+- Susi fins: champagne bronze #c2ab88 on the satin steel material (the architect's rendering in the case.edu news gallery, Oct 2026; the night opening photo shows warm glints), frames and cornices stay dark bronze. iseb() in landmarks.ts is never reached for Susi (buildQuadLandmark returns first); its fin colour was changed too.
+- think[box] glass now uses north's numbers from the case.edu/thinkbox/about photo.
