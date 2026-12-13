@@ -434,7 +434,7 @@ export function* createBuildings(scene: THREE.Scene, world: World, quality: Qual
     console.warn("street details failed", e);
   }
   scanGlass(quadGlass(kit), Src.Lobby);
-  finishQuadGlass(kit);
+  finishQuadGlass(kit, rooms.at);
 
   settleDoors(kit);
   if (process.env.NODE_ENV !== "production") (world as unknown as { drawnDoors?: unknown }).drawnDoors = drawnDoors(kit);

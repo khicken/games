@@ -254,7 +254,7 @@ export function tubbsJones(k: Kit, b: Building) {
   }
   // the low wing beside E 115th with a planted roof
   const lg = groundRange(k.world, low), lt = Math.max(lg.lo + 4.4, lg.hi + 3.6);
-  mass(k, low, lg.lo - 1.5, lt, "brick", "#8d8078");
+  mass(k, low, lg.lo - 1.5, lt, "buff", "#9a8b80");
   massCol(k, low, lg.lo - 1.5, lt);
   flat(k, low, lt, 0.3, "#5a524c", "#7b7a52", "plain");
   for (const w of sides(low)) {
@@ -263,7 +263,9 @@ export function tubbsJones(k: Kit, b: Building) {
     for (let i = 0; i < c; i++) {
       const x = (w.L * (i + 0.5)) / c, q = w.F.p(x, 0, -0.5);
       if ([[276.4, -1179.6], [266.2, -1178], [266, -1187.1], [276.2, -1188.9], [276.2, -1192.1]].some((d) => Math.hypot(d[0] - q[0], d[1] - q[2]) < 1.5)) continue;
-      lights(k, w.F, x, k.world.heightAt(q[0], q[2]) + 0.9, 1, 1.3, 1.8, { frame: "#e9e5da", trim: "#5a524c" });
+      // compare sheet (E 115th, Jul 2022): tall green-glass bays in white frames, nearly wall height
+      const gq = k.world.heightAt(q[0], q[2]);
+      lights(k, w.F, x, gq + 0.45, 1, 1.8, Math.max(1.8, lt - gq - 1.2), { frame: "#eeeeea", trim: "#5a524c" });
     }
   }
 }

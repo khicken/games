@@ -11,7 +11,7 @@ import { along, glass, sideAt, sides } from "./north2-nrv";
 /** One facet of the glasshouse: pale glass in a white grid. A-B is the foot, C over B, D over A. */
 function facet(k: Kit, A: V3, B: V3, C: V3, D: V3, nu: number, nv: number, out: V3, shade: number) {
   const at = (u: number, v: number): V3 => [0, 1, 2].map((i) => (A[i] + (B[i] - A[i]) * u) * (1 - v) + (D[i] + (C[i] - D[i]) * u) * v) as V3;
-  k.g.dark.setCol("#8a9782", shade);
+  k.g.dark.setCol("#9a9d98", shade); // compare sheet 02: clear glass showing sky, not green (keep blue <= red: bluer reads as a glass pane to the shader and the audit)
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) k.g.dark.quadOut(at(i / nu, j / nv), at((i + 1) / nu, j / nv), at((i + 1) / nu, (j + 1) / nv), at(i / nu, (j + 1) / nv), ...out);
   const l = Math.hypot(...out), o = out.map((c) => (c / l) * 0.07) as V3, up = (p: V3): V3 => [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
   const wu = 0.07 / Math.max(1, Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2])), wv = 0.07 / Math.max(1, Math.hypot(D[0] - A[0], D[1] - A[1], D[2] - A[2])), g = k.g.plain.setCol("#f4f6f4");

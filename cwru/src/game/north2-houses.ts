@@ -203,7 +203,7 @@ export function linsalata(k: Kit, b: Building) {
 /** Wolstein Hall: dark brick house under a steep grey roof with sharp dormers and a white flat well on top. */
 export function wolstein(k: Kit, b: Building) {
   const O = positive(b.poly), ds = doorsOf(k.world, b), { lo, hi } = groundRange(k.world, O), yE = Math.max(lo + 6.2, hi + 5.4), T = "#ded8cb";
-  mass(k, O, lo - 1.5, yE, "brick", "#b58a7f");
+  mass(k, O, lo - 1.5, yE, "buff", "#c9ab80");
   massCol(k, O, lo - 1.5, yE);
   course(k, O, lo - 1.5, hi + 0.5, 0.08, "#a59d90");
   course(k, O, yE - 0.35, yE, 0.2, T, "plain");
@@ -215,7 +215,7 @@ export function wolstein(k: Kit, b: Building) {
   const spike = (x: number, z: number, yaw: number) => {
     const D = new Frame(...F.p(x, 0, z), F.yaw + yaw), g = k.g.slate, y0 = yE + 1.9, w = 1.5, h = 2.4, zf = 1.2;
     k.g.plain.setCol("#d9d3c6").triOut(D.p(-w, y0, zf), D.p(w, y0, zf), D.p(0, y0 + h, zf), -D.s, 0, -D.c);
-    win(k, D, 0, y0 + 0.25, 0.9, 0.9, { z: zf - 0.02, frame: "#efece4" });
+    win(k, D, 0, y0 + 0.25, 0.9, 0.9, { z: zf - 0.02, frame: "#4a3a2e" });
     for (const s of [-1, 1]) g.setCol("#aaa399").triOut(D.p(s * (w + 0.1), y0 - 0.05, zf - 0.15), D.p(0, y0 + h + 0.05, zf - 0.15), D.p(0, y0 + h + 0.05, 4.4), D.c * s, 0.7, -D.s * s, [0, 0, 2.6, 2, 3, 4]);
   };
   for (const s of [-1, 1]) {
@@ -224,7 +224,7 @@ export function wolstein(k: Kit, b: Building) {
   }
   for (const [x, z] of [[-6, 4.6], [7, -4.2], [6.5, 4.6]]) {
     const q = F.p(x, 0, z);
-    chimney(k, q[0], q[2], yE, yE + 8.4, 1.5, 1, F.yaw, "brick", "#b58a7f");
+    chimney(k, q[0], q[2], yE, yE + 8.4, 1.5, 1, F.yaw, "buff", "#c9ab80");
   }
   const st = 2, fh = (yE - hi) / st;
   for (const w of sides(O)) {
@@ -233,7 +233,7 @@ export function wolstein(k: Kit, b: Building) {
     for (let i = 0; i < n; i++) for (let s = 0; s < st; s++) {
       const x = (w.L * (i + 0.5)) / n, q = w.F.p(x, 0, 0);
       if (s === 0 && nearDoor(ds, q[0], q[2], 2)) continue;
-      lights(k, w.F, x, hi + s * fh + 0.8, 2, 0.72, 1.6, { trim: T, frame: "#efece4" });
+      lights(k, w.F, x, hi + s * fh + 0.8, 2, 0.72, 1.6, { trim: "#9a8466", frame: "#4a3a2e" });
     }
   }
   const d = ds.find((q) => q.main);
@@ -248,7 +248,7 @@ export function wolstein(k: Kit, b: Building) {
 /** Undergraduate Admission Welcome Center (the Mandel Community Studies Center): brick, a wide white flat eave all round, blue-grey sloped penthouse. */
 export function mandelCenter(k: Kit, b: Building) {
   const O = positive(b.poly), ds = doorsOf(k.world, b), { lo, hi } = groundRange(k.world, O), top = Math.max(lo + 8.6, hi + 7.4), fh = (top - 0.6 - hi) / 2;
-  mass(k, O, lo - 1.5, top, "brick", "#c4a296");
+  mass(k, O, lo - 1.5, top, "buff", "#d6bb92");
   massCol(k, O, lo - 1.5, top);
   course(k, O, lo - 1.5, hi + 0.4, 0.07, "#c9c0ae");
   course(k, O, hi + fh - 0.2, hi + fh + 0.15, 0.07, "#e6e0d2");
@@ -261,7 +261,9 @@ export function mandelCenter(k: Kit, b: Building) {
     for (let i = 0; i < n; i++) for (let s = 0; s < 2; s++) {
       const x = (w.L * (i + 0.5)) / n, q = w.F.p(x, 0, 0);
       if (s === 0 && nearDoor(ds, q[0], q[2], 2.2)) continue;
-      win(k, w.F, x, hi + s * fh + 0.9, 1.25, 1.95, { frame: "#efece4", trim: "#e6e0d2", tw: 0.18, jambs: true });
+      // Street View (Hessler Ct, Nov 2020): big dark-framed windows below, a near-continuous band of tall glass under the eave
+      if (s === 0) win(k, w.F, x, hi + 0.6, 2.4, 2.4, { frame: "#4a4f54", cols: 2, trim: "#d8cdb6", tw: 0.12 });
+      else win(k, w.F, x, hi + fh + 0.3, 3.3, fh - 0.9, { frame: "#4a4f54", cols: 3, trim: "#d8cdb6", tw: 0.08 });
     }
   }
   const F = new Frame(211.5, 0, -776, -Math.PI / 4);
