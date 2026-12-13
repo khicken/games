@@ -9,10 +9,9 @@ live in `data/doors.ts`. Newest buildings: `cwru-newest.md`.
 `https://earth.google.com/web/@LAT,LON,...` with LAT = 41.50402 - z/111063.63, LON = -81.60813 + x/83490.97.
 
 ## What works
-- Google Earth 3D from four sides at the building's own spot, then one street photo of the front. Roof shape and wall colour
-  carry the likeness.
-- Comparing at eye height (2 m) by day and at night: `scripts/building-shots.mjs` with a SPOTS_FILE.
-- doors-test after any lobby glass; trees-built, build-trees and tree-audit after a model grows past its outline.
+- Google Earth 3D from four sides, then one street photo of the front. Roof shape and wall colour carry the likeness.
+- Compare at eye height by day and night: `scripts/building-shots.mjs` with a SPOTS_FILE. doors-test after any lobby
+  glass; trees-built, build-trees and tree-audit after a model grows past its outline.
 
 ## What failed
 - Map outlines that bulge round porticos put a wall in front of the real doors (Art Museum). Leave the bulge out.
@@ -65,8 +64,7 @@ All from 3D; photo unless said. Order: what it is made of, then what stands out.
 - Shops: signs come from OpenStreetMap (`data/campus-street.ts`). Added by hand: Barnes & Noble / CWRU Bookstore in the
   North building (wall position a guess); Falafel Cafe, 11454 Uptown Ave, reopened August 2026
   (clevelandmagazine.com/articles/falafel-cafe-has-reopened-at-uptown-in-university-circle; wall position a guess).
-- Chick-fil-A was announced for 11435 Euclid in April 2025 (clevelandmagazine.com); not confirmed open, so not shown.
-- Planet Fitness and Spartie Mart are in the buildings (uptowncleveland.com); Planet Fitness has no sign yet.
+- Not shown: Chick-fil-A (11435 Euclid, announced April 2025, not confirmed open); Planet Fitness has no sign yet.
 
 ### MOCA Cleveland (w190818686)
 - Black mirror steel: six-sided at the ground, four-sided at the roof, flat slanted faces, strips of window up one side.
@@ -92,7 +90,6 @@ All from 3D; photo unless said. Order: what it is made of, then what stands out.
 - Rebuilt, finished December 2024, DLR Group: white concrete ripple over tall glass on the Wade Oval side. Sources:
   architecturalrecord.com/articles/17343; dlrgroup.com news; 3D (still under construction there). Leaning plum-brown
   planetarium drum kept. Photo for the shape, written for the finish. Guess: height of the wave, where the doors are.
-- Still simple: the older blocks behind (tan, flat).
 
 ### Allen Memorial Medical Library (w108445641)
 - Walker & Weeks, 1926 (en.wikipedia.org/wiki/Allen_Memorial_Medical_Library). Pale limestone block, 5 by 7 bays: small
@@ -135,14 +132,18 @@ OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level f
   The exact panel pattern is made up.
 
 ## What is still wrong
-- Village, Greek houses, Uptown, Magnolia and East 115th-117th are rows now (cwru-buildings-system.md); most of the
-  Heights and Little Italy are still the general model.
+- Village, Greek, Uptown, Magnolia, E 115th-117th are rows (cwru-buildings-system.md); Heights, Little Italy generic.
 - Still open in December 2026 as far as found: Music Settlement (Mandel Music House building from May 2026, opens fall
   2027), 1609 Hazel (CIM, facade repair May 2026). Wolf Pack Chorus closed February 2025; its space is drawn plain.
-- Maltz Performing Arts Center (about -980,-856) is outside the map.
 - East wings of the Historical Society and the CIM north wing have guessed windows.
 
+## Glass (`data/glass-specs-north.ts`, one GlassSpec per building id, read by the glass renderer)
+- Sources that worked: Commons by API (`/w/api.php?generator=search&gsrnamespace=6&prop=imageinfo&iiurlwidth=`) laid
+  out as a contact sheet in one page; Street View by URL `google.com/maps/@LAT,LON,3a,75y,<heading>h,92t/data=!3m1!1e1`
+  (Juniper Rd May 2026, E 115th Sep 2022); case.edu for think[box] (entry is quad's file, which wins the merge).
+- Failed: Maps place photos load too slowly to batch; Street View on Bellflower is all trees. Tink: aqua upper curtain wall, dark set-back ground floor, west wall a double skin with shades. MOCA walls are steel.
+- Compare sheets (photo beside game) wait for the renderer to read glassSpecFor().
+
 ## Speed
-All north-side buildings share the campus's merged meshes, so they add no draw calls. The one expensive thing near
-Severance was the lagoon's mirror redrawing the whole campus from up to 150 m away: now 90 m, and it leaves out small
-detail (430 to about 290 draw calls at Severance; 389 at the lagoon's own edge).
+North buildings share the merged meshes (no extra draw calls). The lagoon mirror redraws from 90 m, not 150 m, and
+leaves out small detail (430 to about 290 draw calls at Severance).
