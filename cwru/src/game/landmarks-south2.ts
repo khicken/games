@@ -11,7 +11,7 @@ import { pavementOf } from "./pavement";
 import { textSign } from "./landmarks-quad-kit";
 import { colBox, colStrip, signAt, steps, windowQ } from "./landmarks-kit";
 import { face, letters as kletters, railing, win as kwin } from "./building-kit";
-import type { DoorLook } from "./doors";
+import { doorsOf as doorSpecs, type DoorLook } from "./doors";
 import { garage, homes, littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 
@@ -633,65 +633,121 @@ const reskin = (fk: FacadeKind, tint: string, trim = HOSP_TRIM, more: Partial<Bu
 // Robbins (Street View May 2026, from Cornell Rd): buff concrete in bays between deep piers. A dark glass ground floor
 // under a concrete beam; over it the lower storeys have one tall navy strip of two lights per bay (two in the wide
 // bays), about six metres high in pale frames; the top storeys have close-set pairs of small windows.
+// On Circle Drive the building stands on a terrace behind a retaining wall, and its storeys count from the terrace:
+// the glass ground floor starts at the top of the wall. Elsewhere the ground is lower and a concrete plinth carries the
+// building down to it.
 function robbins(k: Kit, b: Building) {
-  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, top = lo + b.height;
-  robbinsWall(k);
-  plainBody(k, { ...b, style: undefined, tint: "#dcc6a6", trim: "#d2bf9f" }, "concrete", false);
-  const PIER = "#cdb694", FR = "#d6d1c4", y0 = lo + 5.3, y1 = lo + 11.3;
+  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo;
+  // the terrace level: the floor of its glass door (data/doors.ts gives it 3.5 m over the ground in front)
+  let base = lo + 4.3;
+  const td = doorSpecs(k.world, b).find((d) => (d.rise ?? 0) > 1);
+  if (td) {
+    let g = -Infinity;
+    for (const s of [-td.w / 2, 0, td.w / 2]) for (const t of [0.25, 1.0]) g = Math.max(g, k.world.heightAt(td.x - td.nz * s + td.nx * t, td.z + td.nx * s + td.nz * t));
+    base = g + (td.rise ?? 0) - 0.05; // the door's threshold slab stands 5 cm proud of the paving
+  }
+  const top = base + b.height, deck = robbinsTerrace(k, base);
+  plainBody(k, { ...b, height: top - lo, style: undefined, tint: "#dcc6a6", trim: "#d2bf9f" }, "concrete", false);
+  const PIER = "#cdb694", FR = "#d6d1c4", y0 = base + 5.3, y1 = base + 11.3;
   for (const e of edgesOf(ring)) {
     if (e.L < 6) continue;
     const n = Math.max(1, Math.round(e.L / 4.3)), s = e.L / n;
     for (let i = 0; i <= n; i++) e.F.box(k.g.plain.setCol(PIER), Math.min(e.L - 0.3, Math.max(0.3, i * s)), lo, -0.07, 0.6, top - lo, 0.14);
-    e.F.box(k.g.plain.setCol(PIER), e.L / 2, lo + 3.9, -0.07, e.L, 0.6, 0.14); // the beam over the ground floor
+    e.F.box(k.g.plain.setCol(PIER), e.L / 2, base + 3.9, -0.07, e.L, 0.6, 0.14); // the beam over the ground floor
     for (let j = 0; j < n; j++) {
-      const c = s * (j + 0.5), P = along(e, c, 0.8), gy = k.world.heightAt(P[0], P[1]), doorHere = !clearOfDoor(k, b, P, lo + 1, s / 2 + 1);
-      // ground floor: dark glass in thin black mullions between the piers
-      if (gy < lo + 3 && !doorHere) {
-        const a = c - s / 2 + 0.35, q = c + s / 2 - 0.35, g0 = gy + 0.25;
-        panel(k, e, a, q, g0, lo + 3.9, "#30373c", 0.05, "glass");
-        const mu = k.g.plain.setCol("#1f2326");
-        for (let m = 1; m < 3; m++) face(mu, e.F, a + ((q - a) * m) / 3 - 0.035, a + ((q - a) * m) / 3 + 0.035, g0, lo + 3.9, -0.07);
-        face(mu, e.F, a, q, g0 + 2.37, g0 + 2.44, -0.07);
-      }
+      const c = s * (j + 0.5), P = along(e, c, 0.8), onDeck = pointIn(deck, undefined, P[0], P[1]), gy = onDeck ? base : k.world.heightAt(P[0], P[1]);
+      const a = c - s / 2 + 0.35, q = c + s / 2 - 0.35, g0 = onDeck ? base + 0.02 : base + 0.25;
+      const door = doorsOf(k, b).find((d) => d.y > base - 1 && Math.hypot(d.x - P[0], d.z - P[1]) < s / 2 + 1);
+      const atStreet = doorsOf(k, b).some((d) => d.y < base - 1 && Math.hypot(d.x - P[0], d.z - P[1]) < s / 2 + 1);
+      // the plinth: board-marked concrete like the terrace wall, down to the ground (not over a street-level door)
+      if (!onDeck && gy < base - 0.1 && !atStreet) face(k.g.plain.setCol("#cfc9bb"), e.F, c - s / 2, c + s / 2, gy - 0.3, base, -0.04);
+      // ground floor: dark glass in thin black mullions between the piers (round a terrace door: glass beside and over it)
+      const mu = k.g.plain.setCol("#1f2326");
+      const glass = (x0: number, x1: number, y: number, rows: boolean) => {
+        if (x1 - x0 < 0.3) return;
+        panel(k, e, x0, x1, y, base + 3.9, "#30373c", 0.05, "glass");
+        const m = Math.max(1, Math.round((x1 - x0) / 1.2));
+        for (let i = 1; i < m; i++) face(mu, e.F, x0 + ((x1 - x0) * i) / m - 0.035, x0 + ((x1 - x0) * i) / m + 0.035, y, base + 3.9, -0.07);
+        if (rows) face(mu, e.F, x0, x1, y + 2.37, y + 2.44, -0.07);
+      };
+      if (door) {
+        const t = (door.x - e.a[0]) * (e.q[0] - e.a[0]) / e.L + (door.z - e.a[1]) * (e.q[1] - e.a[1]) / e.L, hw = (door.w ?? 2.2) / 2 + 0.2;
+        glass(a, t - hw, g0, true);
+        glass(t + hw, q, g0, true);
+        glass(t - hw, t + hw, door.y + 2.75, false);
+      } else glass(a, q, g0, true);
       // lower storeys: tall navy strips, two lights wide
-      if (gy + 0.5 < y0)
-        for (const x of s > 5.2 ? [c - s * 0.2, c + s * 0.2] : [c]) {
-          const w = 1.05;
-          panel(k, e, x - w / 2, x + w / 2, y0, y1, "#2b3a5c", 0.04, "glass");
-          const f = k.g.plain.setCol(FR);
-          for (const fx of [x - w / 2, x, x + w / 2]) { const hw = fx === x ? 0.03 : 0.05; face(f, e.F, fx - hw, fx + hw, y0 - 0.06, y1 + 0.06, -0.07); }
-          for (let r = 0; r <= 5; r++) { const y = y0 + ((y1 - y0) * r) / 5, hh = r % 5 ? 0.03 : 0.05; face(f, e.F, x - w / 2, x + w / 2, y - hh, y + hh, -0.07); }
-        }
+      for (const x of s > 5.2 ? [c - s * 0.2, c + s * 0.2] : [c]) {
+        const w = 1.05;
+        panel(k, e, x - w / 2, x + w / 2, y0, y1, "#2b3a5c", 0.04, "glass");
+        const f = k.g.plain.setCol(FR);
+        for (const fx of [x - w / 2, x, x + w / 2]) { const hw = fx === x ? 0.03 : 0.05; face(f, e.F, fx - hw, fx + hw, y0 - 0.06, y1 + 0.06, -0.07); }
+        for (let r = 0; r <= 5; r++) { const y = y0 + ((y1 - y0) * r) / 5, hh = r % 5 ? 0.03 : 0.05; face(f, e.F, x - w / 2, x + w / 2, y - hh, y + hh, -0.07); }
+      }
       // top storeys: pairs of small windows, two pairs to a bay
-      for (const y of [lo + 12.6, lo + 15.4]) {
-        if (y + 1.5 > top - 0.6 || gy + 0.5 > y) continue;
+      for (const y of [base + 12.6, base + 15.4]) {
+        if (y + 1.5 > top - 0.6) continue;
         for (const x of [c - s * 0.22, c + s * 0.22]) for (const d of [-0.32, 0.32]) win(k, e, x + d, y, 0.5, 1.5, "#6f675a", 0.06, 0.05);
       }
     }
   }
 }
 
-// Robbins' retaining wall (Street View May 2026 from Cornell Rd at 429,-46): pale board-marked concrete panels about
-// 3.4 m high standing at the back of the Circle Drive footway from south of the building to the steps at its north end,
-// with a cap course and three dark lamps. The real wall holds up the plaza the building stands on; the game ground there
-// is a flat lawn, so here it is a free-standing wall 1.5 m off the footway's centre (clear of the lawn path behind it).
-function robbinsWall(k: Kit) {
-  const line: XZ[] = [[438.9, -95.3], [435.2, -85.2], [423.7, -59.7], [417.4, -45.3]];
-  const CON = "#cfc9bb", T = 0.45, H = 3.4;
-  let lamp = 0;
-  for (let i = 0; i + 1 < line.length; i++) {
-    // run each stretch so that its local -z (the side faces show) is the street, to the east
-    const [a, q] = line[i][1] < line[i + 1][1] ? [line[i], line[i + 1]] : [line[i + 1], line[i]];
-    const L = Math.hypot(q[0] - a[0], q[1] - a[1]), ux = (q[0] - a[0]) / L, uz = (q[1] - a[1]) / L, F = new Frame(a[0], 0, a[1], Math.atan2(-uz, ux)), out = -1;
-    const ga = k.world.heightAt(a[0], a[1]), gq = k.world.heightAt(q[0], q[1]), y0 = Math.min(ga, gq) - 0.4, yT = Math.max(ga, gq) + H;
-    F.box(k.g.plain.setCol(CON), L / 2, y0, 0, L + T, yT - y0, T);
-    F.box(k.g.plain.setCol("#dcd7cb"), L / 2, yT, 0, L + T + 0.1, 0.22, T + 0.14);
-    const seam = k.g.plain.setCol("#b8b2a4");
-    for (let x = 1.4; x < L - 0.3; x += 1.4) face(seam, F, x - 0.025, x + 0.025, Math.max(ga, gq) - 0.1, yT - 0.5, out * (T / 2 + 0.01));
-    face(seam, F, 0, L, yT - 0.55, yT - 0.5, out * (T / 2 + 0.01));
-    for (let x = 6; x < L - 3; x += 14, lamp++) if (lamp < 3) F.box(k.g.plain.setCol("#3a3d40"), x, yT - 1.05, out * (T / 2 + 0.08), 0.42, 0.22, 0.16);
-    colStrip(k, F, L / 2, 0, L + T, T, y0, yT + 0.22);
-  }
+// Robbins' terrace (Street View May 2026 from Cornell Rd at 429,-46): pale board-marked concrete panels about 3.4 m
+// high at the back of the Circle Drive footway, a ledge, then a parapet set back a little, with dark lamps every 12 m on the
+// wall. It holds up a paved terrace from the wall back to the building, with a lawn under the trees at its north end
+// (the trees there stand on it). The mapped steps at its south end (OSM, 414.7,-42.3 down to 409.4,-31.6) climb the
+// whole height here; the game ground under the terrace is flat, so the steps and the deck are built solid with
+// colliders, over the flat flight the stairs layer lays there. Returns the terrace outline.
+function robbinsTerrace(k: Kit, D: number): XZ[] {
+  // the flight: bottom, top, half width (OSM: 2.6 m) and the cheeks beside it
+  const B: XZ = [409.4, -31.6], T: XZ = [414.7, -42.3], HW = 1.3, CH = 0.3;
+  const L = Math.hypot(T[0] - B[0], T[1] - B[1]), ux = (T[0] - B[0]) / L, uz = (T[1] - B[1]) / L, ex = -uz, ez = ux; // e: to the east
+  const C1: XZ = [T[0] + ex * (HW + CH / 2), T[1] + ez * (HW + CH / 2)], C2: XZ = [T[0] - ex * (HW + CH / 2), T[1] - ez * (HW + CH / 2)];
+  // the terrace: the wall along Circle Drive, its north end, the building's walls, and its south edge west of the flight
+  const FACE: XZ = [393.3, -43.05]; // on the building's long Circle Drive front
+  const ring = positive([C1, [423.7, -59.7], [435.2, -85.2], [438.9, -95.3], [403, -94.9], [407.1, -91.6], [416.8, -81.3], [414.6, -78.6], [420.8, -72.4], FACE, C2]);
+  const runs: XZ[][] = [[[403, -94.9], [438.9, -95.3], [435.2, -85.2], [423.7, -59.7], C1], [C2, FACE]];
+  const CON = "#cfc9bb", LEDGE = "#dcd7cb", T0 = 0.45;
+  // the deck: paving, then the lawn under the trees
+  cap(k.g.plain.setCol("#c4bfb3"), ring, undefined, D);
+  const lawn: XZ[] = [[423.5, -68.5], [433, -84.8], [436.4, -93.6], [406.6, -93.5], [409.2, -91.3], [418.9, -81], [416.8, -78.5], [421.8, -73.5]];
+  cap(k.g.plain.setCol("#6c8048"), positive(lawn), undefined, D + 0.03);
+  const kerb = k.g.plain.setCol("#b3ad9f");
+  for (let i = 0; i < lawn.length; i++) { const e = edge(lawn[i], lawn[(i + 1) % lawn.length]); e.F.box(kerb, e.L / 2, D, 0, e.L + 0.15, 0.08, 0.15); }
+  let gmin = Infinity;
+  for (let x = 392; x < 440; x += 2) for (let z = -96; z < -41; z += 2) if (pointIn(ring, undefined, x, z)) gmin = Math.min(gmin, k.world.heightAt(x, z));
+  for (const c of polyColliders(ring, undefined, gmin - 0.5, D, 0.9)) k.colliders.push(c);
+  // the walls: lower wall to the deck, a ledge, the parapet set back above it
+  let run0 = 0; // lamps every 12 m along the Circle Drive wall
+  for (const run of runs)
+    for (let i = 0; i + 1 < run.length; i++) {
+      let e = edge(run[i], run[i + 1]);
+      const m = along(e, e.L / 2, 0.6);
+      if (pointIn(ring, undefined, m[0], m[1])) e = edge(run[i + 1], run[i]); // local -z: away from the deck
+      const F = e.F, Lw = e.L, ga = k.world.heightAt(e.a[0], e.a[1]), gq = k.world.heightAt(e.q[0], e.q[1]), y0 = Math.min(ga, gq) - 0.4, gt = Math.max(ga, gq);
+      F.box(k.g.plain.setCol(CON), Lw / 2, y0, 0, Lw + T0, D - 0.12 - y0, T0);
+      F.box(k.g.plain.setCol(LEDGE), Lw / 2, D - 0.12, -0.03, Lw + T0 + 0.06, 0.12, T0 + 0.1);
+      F.box(k.g.plain.setCol(CON), Lw / 2, D, 0.075, Lw + 0.3, 0.95, 0.3);
+      F.box(k.g.plain.setCol(LEDGE), Lw / 2, D + 0.95, 0.075, Lw + 0.36, 0.1, 0.38);
+      const seam = k.g.plain.setCol("#b8b2a4");
+      for (let x = 1.4; x < Lw - 0.3; x += 1.4) face(seam, F, x - 0.025, x + 0.025, gt - 0.1, D - 0.14, -(T0 / 2 + 0.01));
+      face(seam, F, 0, Lw, D - 0.6, D - 0.55, -(T0 / 2 + 0.01));
+      if (run === runs[0] && i > 0) for (let x = 6 - (run0 % 12); x < Lw - 1; x += 12) if (x > 1) F.box(k.g.plain.setCol("#3a3d40"), x, D - 1.05, -(T0 / 2 + 0.08), 0.42, 0.22, 0.16);
+      colStrip(k, F, Lw / 2, 0, Lw + T0, T0, y0, D + 1.05);
+      if (run === runs[0] && i > 0) run0 += Lw;
+    }
+  // the steps, over the mapped flight, with concrete cheeks stepping up beside them
+  const yb = k.world.heightAt(B[0], B[1]) + 0.02, F = new Frame(B[0], 0, B[1], Math.atan2(ux, uz)); // local +z: up the flight, +x: west
+  steps(k, F, 0, HW * 2, 0, L, yb, D, "#c9c3b6");
+  const n = Math.max(1, Math.round((D - yb) / 0.17)), dz = L / n, dy = (D - yb) / n;
+  for (const side of [-1, 1])
+    for (let i = 0; i < n; i++) {
+      const x = side * (HW + CH / 2), yt = yb + dy * (i + 1) + 0.6;
+      F.box(k.g.plain.setCol(CON), x, yb - 0.3, dz * (i + 0.5), CH, yt - yb + 0.3, dz + 0.01);
+      colBox(k, F, x, dz * (i + 0.5), CH, dz, yb - 0.3, yt);
+    }
+  return ring;
 }
 
 // UH Service Building (Street View from the court at 324,16, May 2025): buff brick, five and six storeys over the low

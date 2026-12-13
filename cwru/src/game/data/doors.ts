@@ -153,7 +153,7 @@ export const DOORS: Record<string, readonly DoorRow[]> = {
   "w108756518": [[275.2,67.5,45,1.1,1,1]], // Public Safety (osm+map+path)
   "w108334919": [[232.6,-958.5,310,2.2,0,1],[227.4,-952.3,310,1.1,1,0]], // Raymond House (map, osm+path)
   "w108821912": [[299.6,-90.2,224,2.2,0,1],[292.5,-131.8,314,2.2,0,4],[346.5,-81.1,107,1.1,1,0]], // Richard F. Celeste Biomedical Research Building (hand+osm+map+path, hand+path, osm+path)
-  "w108756516": [[350.9,-49.2,223,2.2,0,1]], // Robbins Building (map)
+  "w108756516": [[407.5,-58.2,133,2.2,0,0,3.5],[350.9,-49.2,223,2.2,0,1]], // Robbins Building (hand, map)
   "w108526425": [[13.9,49.7,223,2,2,0],[33.7,35.3,46,2,2,1]], // Rockefeller Building (hand)
   "w1563671790": [[-60.6,39.2,51,3.8,7,4],[-96.4,80.3,229,2.2,0,0]], // Roger E. Susi Interdisciplinary Research Building (hand)
   "w218396280": [[-651.1,-11.5,138,2.2,0,0]], // Ronald McDonald House of Cleveland (osm+path)

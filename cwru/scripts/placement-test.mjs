@@ -202,7 +202,8 @@ if (URL_) {
   const meshes = (g) => { const n = {}; for (const c of g.cells) { const k = c[4].split("/").filter(Boolean).at(-1); n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0].replace("bld-", "")).join("+"); };
   // Really on the pavement in life: [x, z, radius, why]
   const ALLOW = [[-104, -178, 24, "HealthLine station"], [357, -671, 24, "HealthLine station"], [-67, -433, 4, "Tinkham Veale arcade posts"], [-83, -489, 4, "Tinkham Veale arcade posts"], [150, 435, 30, "Cedar-University bus shelter roof"],
-    [-493, -135, 2.5, "The Artisan: the drive runs right up to this door's frame"], [1005, 258, 2.5, "The Ascent: the drive runs right up to this door's frame"]];
+    [-493, -135, 2.5, "The Artisan: the drive runs right up to this door's frame"], [1005, 258, 2.5, "The Ascent: the drive runs right up to this door's frame"],
+    [414.7, -42.3, 3, "Robbins' terrace: the walk mapped on it lies under the deck at the old ground and meets the top of the steps"], [409.4, -31.6, 2.5, "Robbins' terrace steps: their foot and cheeks at the start of the walk to Circle Drive"]];
   // a parking gate's arm is meant to lie across its drive: the surveyed gates in details-mapped.ts
   const gates = [...readFileSync(new URL("../src/game/details-mapped.ts", import.meta.url), "utf8").match(/const GATES[^=]*= (\[.*\]);/)[1].matchAll(/\[(-?[\d.]+), (-?[\d.]+)\]/g)].map((m) => [+m[1], +m[2], 5, "parking gate"]);
   const gateArm = (r) => /^service/.test(r.on) && r.mesh.includes("details") && gates.some(([x, z, q]) => Math.hypot(r.x - x, r.z - z) < q);
