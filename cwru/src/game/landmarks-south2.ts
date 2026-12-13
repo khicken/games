@@ -10,7 +10,7 @@ import { buildGeneric } from "./buildings";
 import { pavementOf } from "./pavement";
 import { textSign } from "./landmarks-quad-kit";
 import { colBox, colStrip, signAt, steps, windowQ } from "./landmarks-kit";
-import { face, railing, win as kwin } from "./building-kit";
+import { face, letters as kletters, railing, win as kwin } from "./building-kit";
 import type { DoorLook } from "./doors";
 import { garage, homes, littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
@@ -583,6 +583,49 @@ function artisan(k: Kit, b: Building) {
         x += w;
       }
   }
+  // street level of the podium's north face (Street View May 2026): a black and white photo mural across its east
+  // half ending in a dark leasing banner with the name, then a dark service bay before the shop glass
+  let m = 91;
+  for (const e of edgesOf(ring)) {
+    if (e.nz > -0.9 || Math.min(e.a[0], e.q[0]) < X) continue;
+    const xAt = (t: number) => e.a[0] + ((e.q[0] - e.a[0]) * t) / e.L, east = xAt(0) > xAt(e.L);
+    const P = along(e, e.L / 2, 0.5), gy = k.world.heightAt(P[0], P[1]), y0m = gy + 0.5, y1m = lo + 4.3;
+    const tOf = (x: number) => ((x - e.a[0]) / (e.q[0] - e.a[0])) * e.L;
+    if (Math.min(e.a[0], e.q[0]) > -460) {
+      // the mural edge: from 0.6 m inside its east end to the banner, the banner 7 m wide at the west end
+      const tE = tOf(Math.max(e.a[0], e.q[0]) - 0.6), tW = tOf(Math.min(e.a[0], e.q[0]) + 0.3), dir = tW > tE ? 1 : -1, tB = tW - dir * 7;
+      const ok = (t: number) => clearOfDoor(k, b, along(e, t, 0.3), gy + 1, 1.6);
+      for (let t = tE; (tB - t) * dir > 0.3; ) {
+        m = (Math.imul(m, 1103515245) + 12345) >>> 0;
+        const w = Math.min(0.8 + (m % 6) * 0.25, Math.abs(tB - t)), t2 = t + dir * w, a = Math.min(t, t2), q = Math.max(t, t2);
+        if (ok((a + q) / 2)) {
+          const tone = 70 + ((m >>> 4) % 8) * 18;
+          face(k.g.plain.setCol(new THREE.Color(`rgb(${tone},${tone},${tone})`)), e.F, a, q, y0m, y1m, -0.16);
+          // a figure or two in a lighter or darker grey
+          for (let j = 0, nf = 2 + ((m >>> 9) % 3); j < nf; j++) {
+            m = (Math.imul(m, 1103515245) + 12345) >>> 0;
+            const fw = w * (0.3 + (m % 5) * 0.1), fx = a + (w - fw) * (((m >>> 5) % 10) / 10), fh = (y1m - y0m) * (0.3 + ((m >>> 11) % 6) * 0.1), fy = y0m + (y1m - y0m - fh) * (((m >>> 17) % 4) / 6), ft = Math.max(25, Math.min(235, tone + (((m >>> 14) % 2) ? 1 : -1) * (40 + ((m >>> 20) % 4) * 15)));
+            const fg = k.g.plain.setCol(new THREE.Color(`rgb(${ft},${ft},${ft})`)), hw = Math.min(fw * 0.6, 0.5);
+            face(fg, e.F, fx, fx + fw, fy, fy + fh, -0.17 - j * 0.004);
+            if (fy + fh + hw < y1m) face(fg, e.F, fx + (fw - hw) / 2, fx + (fw + hw) / 2, fy + fh + 0.04, fy + fh + 0.04 + hw, -0.17 - j * 0.004); // a head
+          }
+        }
+        t = t2;
+      }
+      const a = Math.min(tB, tW), q = Math.max(tB, tW);
+      face(k.g.plain.setCol("#262628"), e.F, a, q, y0m, y1m, -0.16);
+      kletters(k, e.F, "ARTISAN", (a + q) / 2, y0m + 0.9, -0.17, 0.42, "#e8e6e0", "plain", 0.12, 0.02);
+      face(k.g.plain.setCol("#e8e6e0"), e.F, a + 0.6, q - 0.6, y0m + 1.6, y0m + 1.64, -0.17);
+      void east;
+    } else {
+      // the dark service bay west of the mural
+      const t0 = tOf(-456), t1 = tOf(-461.5), a = Math.min(t0, t1), q = Math.max(t0, t1);
+      if (q > a + 1 && clearOfDoor(k, b, along(e, (a + q) / 2, 0.3), gy + 1, 2)) {
+        face(k.g.plain.setCol("#2a2b2d"), e.F, a, q, gy, y1m + 0.3, -0.16);
+        face(k.g.plain.setCol("#3a3c3f"), e.F, (a + q) / 2 - 0.5, (a + q) / 2 + 0.5, gy, gy + 2.2, -0.17); // its door
+      }
+    }
+  }
 }
 
 const reskin = (fk: FacadeKind, tint: string, trim = HOSP_TRIM, more: Partial<Building> = {}) => (k: Kit, b: Building) => buildGeneric(k, { ...b, style: undefined, tint, trim, ...more }, fk);
@@ -592,6 +635,7 @@ const reskin = (fk: FacadeKind, tint: string, trim = HOSP_TRIM, more: Partial<Bu
 // bays), about six metres high in pale frames; the top storeys have close-set pairs of small windows.
 function robbins(k: Kit, b: Building) {
   const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, top = lo + b.height;
+  robbinsWall(k);
   plainBody(k, { ...b, style: undefined, tint: "#dcc6a6", trim: "#d2bf9f" }, "concrete", false);
   const PIER = "#cdb694", FR = "#d6d1c4", y0 = lo + 5.3, y1 = lo + 11.3;
   for (const e of edgesOf(ring)) {
@@ -624,6 +668,29 @@ function robbins(k: Kit, b: Building) {
         for (const x of [c - s * 0.22, c + s * 0.22]) for (const d of [-0.32, 0.32]) win(k, e, x + d, y, 0.5, 1.5, "#6f675a", 0.06, 0.05);
       }
     }
+  }
+}
+
+// Robbins' retaining wall (Street View May 2026 from Cornell Rd at 429,-46): pale board-marked concrete panels about
+// 3.4 m high standing at the back of the Circle Drive footway from south of the building to the steps at its north end,
+// with a cap course and three dark lamps. The real wall holds up the plaza the building stands on; the game ground there
+// is a flat lawn, so here it is a free-standing wall 1.5 m off the footway's centre (clear of the lawn path behind it).
+function robbinsWall(k: Kit) {
+  const line: XZ[] = [[438.9, -95.3], [435.2, -85.2], [423.7, -59.7], [417.4, -45.3]];
+  const CON = "#cfc9bb", T = 0.45, H = 3.4;
+  let lamp = 0;
+  for (let i = 0; i + 1 < line.length; i++) {
+    // run each stretch so that its local -z (the side faces show) is the street, to the east
+    const [a, q] = line[i][1] < line[i + 1][1] ? [line[i], line[i + 1]] : [line[i + 1], line[i]];
+    const L = Math.hypot(q[0] - a[0], q[1] - a[1]), ux = (q[0] - a[0]) / L, uz = (q[1] - a[1]) / L, F = new Frame(a[0], 0, a[1], Math.atan2(-uz, ux)), out = -1;
+    const ga = k.world.heightAt(a[0], a[1]), gq = k.world.heightAt(q[0], q[1]), y0 = Math.min(ga, gq) - 0.4, yT = Math.max(ga, gq) + H;
+    F.box(k.g.plain.setCol(CON), L / 2, y0, 0, L + T, yT - y0, T);
+    F.box(k.g.plain.setCol("#dcd7cb"), L / 2, yT, 0, L + T + 0.1, 0.22, T + 0.14);
+    const seam = k.g.plain.setCol("#b8b2a4");
+    for (let x = 1.4; x < L - 0.3; x += 1.4) face(seam, F, x - 0.025, x + 0.025, Math.max(ga, gq) - 0.1, yT - 0.5, out * (T / 2 + 0.01));
+    face(seam, F, 0, L, yT - 0.55, yT - 0.5, out * (T / 2 + 0.01));
+    for (let x = 6; x < L - 3; x += 14, lamp++) if (lamp < 3) F.box(k.g.plain.setCol("#3a3d40"), x, yT - 1.05, out * (T / 2 + 0.08), 0.42, 0.22, 0.16);
+    colStrip(k, F, L / 2, 0, L + T, T, y0, yT + 0.22);
   }
 }
 
