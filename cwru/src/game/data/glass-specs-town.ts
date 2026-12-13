@@ -60,6 +60,80 @@ export const HOUSE_STYLES: Record<"vinyl" | "woodSash" | "storm" | "casement", G
 };
 
 export const GLASS_TOWN: Record<string, GlassSpec> = {
+  // ================================================================ South Residential Village
+  // Noyes and Fayette (2024): tan-red brick with black-framed windows in deep reveals, a tall fixed light beside a
+  // narrow vent sash (1.0 x 1.8 m); the plaza bays and stair slots are blue-tinted curtain wall in black frames;
+  // the ground floor is dark stone with black storefront at the lounges.
+  w1287485113: {
+    ...NEWFLAT, src: SV("Murray Hill Rd and the village plaza, 2024-2026") + "; window 1.0 x 1.8 m against the 3 m storey",
+    pane: { w: 0.5, h: 1.8 }, window: { w: 1.0, sill: 0.6, head: 2.4, spacing: 2.6 },
+    parts: [
+      { where: "plaza glass box and the glass slots", spec: { kind: "curtain", tint: 0x4f6f94, reflect: 0.5, pane: { w: 1.2, h: 1.5 }, behind: "lobby" } },
+      { where: "ground floor (lounges)", spec: { ...SHOP, pane: { w: 1.5, h: 2.8 }, window: { w: 1.5, sill: 0.3, head: 3.2, spacing: 1.55 } } },
+    ],
+  },
+  w1287485114: {
+    ...NEWFLAT, src: SV("the village plaza from Murray Hill Rd, 2024-2026") + "; same windows as Noyes",
+    pane: { w: 0.5, h: 1.8 }, window: { w: 1.0, sill: 0.6, head: 2.4, spacing: 2.6 },
+    parts: [
+      { where: "four-storey blue glass bay on the plaza", spec: { kind: "curtain", tint: 0x4f6f94, reflect: 0.5, pane: { w: 1.2, h: 1.5 }, behind: "lobby" } },
+      { where: "ground floor", spec: { ...SHOP, pane: { w: 1.5, h: 2.8 }, window: { w: 1.5, sill: 0.3, head: 3.2, spacing: 1.55 } } },
+    ],
+  },
+  // Fribley Commons (2024): the dining hall's north and west walls are full-height glass between deep dark bronze
+  // fins 1.5 m apart, a transom at 3 m, timber soffit over; red-brown brick elsewhere with few windows.
+  w979435563: {
+    src: SV("Murray Hill Rd at the plaza steps, 2024-2026") + "; fin spacing against the 2.1 m doors",
+    kind: "curtain", tint: 0x3f4d55, reflect: 0.4, clarity: 0.9, frame: 0x2e2a26, mullion: 0.1, pane: { w: 1.5, h: 3.0 }, behind: "lobby",
+    parts: [{ where: "brick back and service walls", spec: { kind: "punched", pane: { w: 1.0, h: 1.4 }, window: { w: 1.0, sill: 1.0, head: 2.4, spacing: 6 }, behind: "dark" } }],
+  },
+  // The 1960s towers and blocks (Tippit, Alumni, Howe, Staley, Kusch, Glaser, Michelson): red brick ends and
+  // faces of continuous windows, six white-framed lights across a bay (sliders, 1.0 x 1.1 m each), between bands of
+  // pebbled buff precast; curtains and blinds behind.
+  w108626615: {
+    src: SV("Murray Hill Rd") + "; light 1.0 x 1.1 m against the 2.8 m storey",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xdcdcd6, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 6.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xc9bc9e, behind: "dorm",
+    parts: [{ where: "ground floor of buff panels", spec: { pane: { w: 1.0, h: 1.3 } } }],
+  },
+  w108626619: {
+    src: SV("Murray Hill Rd") + "; same as Tippit",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xdcdcd6, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 6.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xc9bc9e, behind: "dorm",
+    parts: [{ where: "ground floor of buff panels", spec: { pane: { w: 1.0, h: 1.3 } } }],
+  },
+  w108626616: {
+    src: SV("the Fribley drive off Murray Hill Rd") + "; light 1.0 x 1.1 m against the 2.8 m storey",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xdcdcd6, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 6.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xc9bc9e, behind: "dorm",
+    parts: [{ where: "brick wings (single windows)", spec: { kind: "punched", window: { w: 1.0, sill: 0.9, head: 2.1, spacing: 3.0 } } }],
+  },
+  w108626617: {
+    src: SV("Murray Hill Rd, looking up the cross") + "; same as Howe",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xdcdcd6, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 6.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xc9bc9e, behind: "dorm",
+  },
+  w108629799: {
+    src: SV("Carlton Rd at the Kusch entrance") + "; silver frames, stacked strips",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 5.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xb8ab90, behind: "dorm",
+  },
+  r13185170: {
+    src: SV("Carlton Rd (a retaining wall hides it)") + "; assumed the same as Kusch: guess",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 5.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xb8ab90, behind: "dorm",
+  },
+  w108629794: {
+    src: SV("Murray Hill Rd (trees hide it)") + "; assumed the same as Kusch: guess",
+    kind: "ribbon", tint: 0x4f5f68, reflect: 0.35, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.0, h: 1.1 },
+    window: { w: 5.0, sill: 0.9, head: 2.0, spacing: 7.2 }, spandrel: 0xb8ab90, behind: "dorm",
+  },
+  // Carlton Commons: cream concrete under a white overhanging roof with a clerestory of dark fins (Google Earth 3D);
+  // Street View sees only its retaining wall.
+  w108629787: {
+    src: "Google Earth 3D (2023); Street View on Carlton Rd sees only the retaining wall: glass is a guess",
+    kind: "curtain", tint: 0x3f4d55, reflect: 0.4, clarity: 0.85, frame: 0x2e3133, mullion: 0.09, pane: { w: 1.5, h: 2.6 }, behind: "lobby",
+  },
   // ================================================================ Little Italy and Mayfield Road
   // Holy Rosary (1909): round-arched windows in stone surrounds; the stained glass sits behind clear protective
   // glazing, so in daylight it reads blue-grey and reflective with the figures faint behind it. Nave windows about
@@ -362,6 +436,216 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
   },
   // 1716 Apartments: 1920s brown brick walk-up with stone trim; white one-over-one sash, an arched stone entry.
   w981052860: { ...VINYL, src: SV("East 115th St at Ford Dr") + "; half behind trees, window size by eye", window: { w: 0.9, sill: 0.85, head: 2.4, spacing: 2.6 } },
+  // ================================================================ University Hospitals and the medical school
+  // University Hospitals main campus (one outline for all the wings). The body is the old hospital round the
+  // Abington lawn and on Adelbert: tan brick with white- or dark-framed sash 1.0 x 1.5 m in rows, some boarded.
+  // Parts for the wings that differ.
+  r1544595: {
+    ...HOSP, src: SV("Abington Rd lawn, Adelbert Rd, Euclid Ave at the Seidman end, the Horvitz service court, Rainbow drop-off") + "; window 1.0 x 1.5 m against the 3.6 m storey; Lerner's bays from Google Earth 3D (2023), their tint a guess",
+    frame: 0xe8e8e4, pane: { w: 0.5, h: 0.75 }, window: { w: 1.0, sill: 0.9, head: 2.4, spacing: 2.2 },
+    parts: [
+      { where: "Seidman Cancer Center (Euclid end)", spec: { kind: "ribbon", tint: 0x4f7bb0, reflect: 0.65, clarity: 0.65, frame: 0xa9adb0, pane: { w: 1.5, h: 1.8 }, window: { w: 1.5, sill: 0.9, head: 2.7, spacing: 1.5 }, spandrel: 0xc9ccd0, pattern: "frit", behind: "offices" } },
+      { where: "Horvitz Tower and its east wing", spec: { frame: 0x2e3f52, tint: 0x4b6470, pane: { w: 0.6, h: 1.0 }, window: { w: 1.2, sill: 0.9, head: 2.5, spacing: 2.4 } } },
+      { where: "Horvitz ground floor and glass stair stack", spec: { kind: "curtain", tint: 0x3f6f6c, reflect: 0.45, frame: 0x2f4a45, pane: { w: 1.2, h: 1.6 }, behind: "lobby" } },
+      { where: "Rainbow Babies round glass bays", spec: { kind: "curtain", tint: 0x8fb5b8, reflect: 0.4, clarity: 0.8, frame: 0xe8e8e4, pane: { w: 1.2, h: 1.2 }, spandrel: 0xe8e8e4, behind: "dorm" } },
+      { where: "MacDonald women's hospital", spec: { pane: { w: 0.55, h: 0.9 }, window: { w: 1.2, sill: 0.8, head: 2.6, spacing: 2.6 }, spandrel: 0x3d64b0 } },
+      { where: "Adelbert Rd wing south of Lerner", spec: { pane: { w: 0.8, h: 0.8 }, window: { w: 2.4, sill: 0.8, head: 3.2, spacing: 3.0 }, frame: 0xeeeeea, behind: "offices" } },
+      { where: "Lerner Tower round bays on Adelbert", spec: { kind: "curtain", tint: 0x8fb5b8, reflect: 0.4, frame: 0xdfe3e0, pane: { w: 1.2, h: 3.0 }, behind: "dorm" } },
+    ],
+  },
+  // Emergency Medicine (2007): white metal panel, hardly a window; under the ambulance canopy clear sliding doors in
+  // silver storefront and a band of white translucent glass up the wall.
+  w945069965: {
+    ...SHOP, src: SV("ambulance bay off Adelbert Rd") + "; translucent band from the bay only",
+    frame: 0xa9adb0, pane: { w: 1.5, h: 2.6 }, window: { w: 3.0, sill: 0, head: 2.6, spacing: 8 },
+    parts: [{ where: "translucent band beside the bay", spec: { pattern: "frosted", clarity: 0.3, tint: 0xd8dde0, reflect: 0.2, pane: { w: 1.2, h: 0.9 } } }],
+  },
+  // CWRU Nursing Research: buff precast over a concrete podium; grey glass in pale frames, three lights a bay.
+  w108821913: {
+    ...HOSP, src: SV("Abington Rd") + "; behind trees, size by eye against the 3.8 m storey",
+    kind: "ribbon", frame: 0xcfd0cc, pane: { w: 0.9, h: 1.5 }, window: { w: 2.8, sill: 0.9, head: 2.4, spacing: 3.2 }, spandrel: 0xd8cfbd,
+  },
+  // Celeste Biomedical Research Building: red brick on a stone base; white-framed windows of six lights (two by
+  // three), 1.2 x 1.8 m, in rows; a round teal glass stair shaft near its north corner.
+  w108821912: {
+    src: SV("Abington Rd, the tall red brick block beyond Nursing Research") + "; which block it is: by height (guess); the glass shaft from 3D photos",
+    kind: "punched", tint: 0x4b5a62, reflect: 0.35, clarity: 0.7, frame: 0xe8e8e4, mullion: 0.07, pane: { w: 0.6, h: 0.6 },
+    window: { w: 1.2, sill: 0.9, head: 2.7, spacing: 2.4 }, behind: "offices",
+    parts: [{ where: "round stair shaft", spec: { kind: "curtain", tint: 0x3f7a78, reflect: 0.45, frame: 0x9da2a5, pane: { w: 1.2, h: 3.6 }, behind: "stair" } }],
+  },
+  // Atrium Café block: tan brick hospital wing, dark bronze one-light windows 1.0 x 1.4 m, a row of smaller ones
+  // over the ground floor; the café's glass roof between the wings was not seen.
+  w985631886: {
+    ...HOSP, src: SV("Abington Rd service drive") + "; window 1.0 x 1.4 m against the 3.6 m storey",
+    frame: 0x3b332b, pane: { w: 1.0, h: 1.4 }, window: { w: 1.0, sill: 0.9, head: 2.3, spacing: 2.2 },
+  },
+  // Robbins Building (1971): pink-tan precast with deep fins; tall continuous strips of navy glass between them,
+  // four lights wide in pale frames, and a top band of small square windows; recessed glass at the foot.
+  w108756516: {
+    src: SV("Circle Dr") + "; strip 1.2 m wide, lights 0.9 m tall, by eye",
+    kind: "ribbon", tint: 0x2f3e5c, reflect: 0.45, clarity: 0.6, frame: 0xcfd0cc, mullion: 0.05, pane: { w: 0.3, h: 0.9 },
+    window: { w: 1.2, sill: 0, head: 3.8, spacing: 3.6 }, spandrel: 0x2f3e5c, behind: "offices",
+    parts: [{ where: "top band", spec: { kind: "punched", tint: 0x4a565c, pane: { w: 0.5, h: 0.9 }, window: { w: 0.5, sill: 1.0, head: 1.9, spacing: 1.1 } } }],
+  },
+  // Institute of Pathology (1929): buff brick and stone, tall dark steel windows of many small lights in groups,
+  // red tile panels under the ground-floor windows.
+  w979435085: {
+    src: SV("Adelbert Rd") + "; through trees; steel sash and size by eye",
+    kind: "punched", tint: 0x434e54, reflect: 0.25, clarity: 0.65, frame: 0x2b2d2e, mullion: 0.04, pane: { w: 0.4, h: 0.5 },
+    window: { w: 1.4, sill: 0.9, head: 3.2, spacing: 2.2 }, behind: "offices",
+  },
+  // Medical Center Company power plant: tan brick, blank above a row of white steel industrial windows (two rows
+  // of six lights) along the ground floor on the car park.
+  w108756514: {
+    src: SV("Circle Dr car park") + "; window 3.4 x 1.6 m against the 2.1 m door",
+    kind: "punched", tint: 0x3f494e, reflect: 0.3, clarity: 0.55, frame: 0xe0e0dc, mullion: 0.05, pane: { w: 0.55, h: 0.75 },
+    window: { w: 3.4, sill: 1.5, head: 3.1, spacing: 3.6 }, behind: "dark",
+  },
+  // UH visitor garage: white precast deck; a tan brick block with white two-light windows 1.0 x 1.3 m and a blue
+  // band under each; a curved stair tower of clear blue-green glass, silver frames, a light per 1.2 m and per floor.
+  w108756519: {
+    src: SV("Adelbert Rd") + "; tower glass 1.2 m by the 3 m deck",
+    kind: "punched", tint: 0x4b5a62, reflect: 0.35, clarity: 0.7, frame: 0xe8e8e4, mullion: 0.06, pane: { w: 0.5, h: 1.3 },
+    window: { w: 1.0, sill: 0.9, head: 2.2, spacing: 1.8 }, behind: "stair",
+    parts: [{ where: "curved stair tower", spec: { kind: "curtain", tint: 0x8fb5b0, reflect: 0.4, clarity: 0.9, frame: 0xa9adb0, pane: { w: 1.2, h: 3.0 }, behind: "stair" } }],
+  },
+  // UH employee garage on Cornell: tan brick spandrels round an open deck; a corner tower of dark blue-grey glass in
+  // a dark curtain-wall grid.
+  w95234103: {
+    src: SV("Cornell Rd at the garage entrance") + "; tower lights 1.5 x 1.5 m, by eye",
+    kind: "curtain", tint: 0x3d4f5c, reflect: 0.55, clarity: 0.75, frame: 0x2e3133, mullion: 0.08, pane: { w: 1.5, h: 1.5 }, behind: "stair",
+  },
+  // Cornell Medical Building: red brick; its front was behind a shuttle bus. Default hospital glass, white frames.
+  w349306192: { ...HOSP, src: SV("Cornell Rd") + "; front hidden by a bus: frame colour and sizes are a guess", frame: 0xe8e8e4, window: { w: 1.2, sill: 0.9, head: 2.4, spacing: 3.0 } },
+  // UH Building 2: one storey of cream stucco, small white-framed windows 0.9 x 1.1 m.
+  w985637879: {
+    ...VINYL, src: SV("Cornell Rd") + "; window 0.9 x 1.1 m against the door",
+    pane: { w: 0.85, h: 1.1 }, window: { w: 0.9, sill: 1.1, head: 2.2, spacing: 3.6 }, behind: "blinds",
+  },
+  // Foley Medical Building: 1920s brown brick over a limestone ground floor, dark one-over-one sash; ivy.
+  w986832173: {
+    ...VINYL, src: SV("Cornell Rd at Euclid Ave") + "; mostly behind trees and ivy, window size by eye",
+    frame: 0x2a2f2c, window: { w: 1.0, sill: 0.85, head: 2.5, spacing: 2.6 }, behind: "blinds",
+  },
+  // Wolstein Research Building (2005): white stone and metal; long ribbons of light green-grey glass in silver
+  // frames, 1.5 m lights split by a transom, with a sunshade blade across each; angled bays; the stair slots are
+  // narrow punched windows in the stone.
+  w190818685: {
+    src: SV("Circle Dr at Cornell Rd") + "; ribbon 2.4 m tall in the 4.2 m storey",
+    kind: "ribbon", tint: 0x6d8a8c, reflect: 0.4, clarity: 0.8, frame: 0xa9adb0, mullion: 0.07, pane: { w: 1.5, h: 1.2 },
+    window: { w: 1.5, sill: 0.8, head: 3.2, spacing: 1.5 }, spandrel: 0xe0ddd4, behind: "offices",
+    parts: [{ where: "stone stair and core walls", spec: { kind: "punched", pane: { w: 1.4, h: 1.0 }, window: { w: 1.4, sill: 1.0, head: 2.0, spacing: 4.2 }, behind: "stair" } }],
+  },
+  // ================================================================ Cleveland Clinic (Carnegie, East 105th, Cedar)
+  // Taussig Cancer Center (2011): a box of uniform blue reflective curtain wall, thin silver mullions every 1.5 m
+  // and joints every 1.4 m; a grey fritted band near the top hides the plant floor; clear lobby glass at the foot.
+  r13238583: {
+    src: SV("Carnegie Ave at East 102nd St") + "; grid against the 4.5 m storey",
+    kind: "curtain", tint: 0x5f86ad, reflect: 0.7, clarity: 0.6, frame: 0xa9adb0, mullion: 0.05, pane: { w: 1.5, h: 1.4 }, behind: "offices",
+    parts: [
+      { where: "plant band near the top", spec: { pattern: "frit", clarity: 0.1, tint: 0x8a9196, reflect: 0.4, spandrel: 0x8a9196 } },
+      { where: "ground floor (lobby)", spec: { reflect: 0.3, clarity: 0.9, tint: 0x56707e, pane: { w: 1.5, h: 4.5 }, behind: "lobby" } },
+    ],
+  },
+  // Tomsich Pathology Laboratory (2018): long ribbons of blue reflective glass with a white sunshade blade at each
+  // floor; clear storefront at the foot between steel columns, white canopy.
+  w217377312: {
+    src: SV("Wilbur Ave car park, May 2026") + "; ribbon 2.6 m tall in the 4.6 m storey",
+    kind: "ribbon", tint: 0x4f7bb0, reflect: 0.65, clarity: 0.65, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 2.6 },
+    window: { w: 1.5, sill: 0.6, head: 3.2, spacing: 1.5 }, spandrel: 0x8fa6bc, behind: "offices",
+    parts: [{ where: "ground floor", spec: { kind: "storefront", tint: 0x56707e, reflect: 0.35, clarity: 0.9, pane: { w: 1.8, h: 3.6 }, window: { w: 1.8, sill: 0, head: 3.8, spacing: 1.85 }, behind: "lobby" } }],
+  },
+  // Skywalk over East 105th: clear bridge glass in silver frames; its glass stair tower by the garage is pale green
+  // glass with white fritted vertical stripes, lights 1.2 x 1.5 m.
+  w996101531: {
+    src: SV("East 105th St under the bridge, May 2026") + "; lights by eye",
+    kind: "curtain", tint: 0x9cbcb4, reflect: 0.4, clarity: 0.75, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.2, h: 1.5 }, pattern: "frit", behind: "stair",
+    parts: [{ where: "bridge span", spec: { pattern: undefined, clarity: 0.9, tint: 0x8fb0aa, pane: { w: 1.5, h: 2.4 }, behind: "lobby" } }],
+  },
+  // Construction offices (East 105th): one storey of tan block with a few small windows.
+  w1257562391: { ...VINYL, src: SV("East 105th St") + "; windows few and small, size by eye", window: { w: 0.9, sill: 1.1, head: 2.1, spacing: 6 }, behind: "blinds" },
+  // Cleveland Clinic DD office building (Carnegie): grey concrete grid with continuous strip windows, light blue
+  // glass in silver frames, blinds; dark ground floor.
+  w521792238: {
+    ...HOSP, src: SV("Carnegie Ave, May 2026") + "; strip 1.7 m tall in the 3.6 m storey",
+    kind: "ribbon", tint: 0x6f8ea6, pane: { w: 1.2, h: 1.7 }, window: { w: 1.2, sill: 0.8, head: 2.5, spacing: 1.2 }, spandrel: 0xb8b4aa,
+  },
+  // University Circle Research Center: a long box of dark blue glass and panel raised over the car park on columns.
+  w521792240: {
+    src: SV("Carnegie Ave, May 2026") + "; far; grid by eye",
+    kind: "curtain", tint: 0x223a63, reflect: 0.6, clarity: 0.5, frame: 0x2e3133, mullion: 0.07, pane: { w: 1.5, h: 1.8 }, spandrel: 0x223a63, behind: "offices",
+  },
+  // Center for Dialysis Care (Stokes Blvd): a dark blue glass band over tan brick, seen through trees.
+  w981092612: {
+    src: SV("Stokes Blvd") + "; through trees: a guess beyond the colours",
+    kind: "ribbon", tint: 0x2f4466, reflect: 0.55, clarity: 0.6, frame: 0x2e3133, mullion: 0.07, pane: { w: 1.5, h: 1.6 },
+    window: { w: 1.5, sill: 0.8, head: 2.4, spacing: 1.5 }, spandrel: 0x2f4466, behind: "blinds",
+  },
+  // ================================================================ Wade Park VA Medical Center
+  // Cares Tower (2017): dark brown brick upper floors with white-framed windows of three lights (1.8 x 1.4 m) in
+  // pairs; a continuous glass band at the third floor; white panel lower wings with wide strip windows.
+  w426378870: {
+    src: SV("East 105th St, May 2026") + "; window 1.8 x 1.4 m against the 4 m storey",
+    kind: "punched", tint: 0x4e6670, reflect: 0.4, clarity: 0.75, frame: 0xe8e8e4, mullion: 0.07, pane: { w: 0.6, h: 1.4 },
+    window: { w: 1.8, sill: 0.9, head: 2.3, spacing: 2.2 }, behind: "blinds",
+    parts: [
+      { where: "third-floor band", spec: { kind: "ribbon", pane: { w: 1.5, h: 2.4 }, window: { w: 1.5, sill: 0.5, head: 2.9, spacing: 1.5 } } },
+      { where: "white lower wings", spec: { kind: "ribbon", pane: { w: 1.2, h: 1.8 }, window: { w: 4.8, sill: 0.8, head: 2.6, spacing: 6 } } },
+    ],
+  },
+  // VA administration building: buff precast with silver-framed punched windows in pairs and a blue-green glass
+  // curtain wall at the corner and the entrance link.
+  w426378869: {
+    ...HOSP, src: SV("Magnolia Dr at East 105th St") + "; window 1.4 x 1.6 m against the 3.8 m storey",
+    pane: { w: 0.7, h: 1.6 }, window: { w: 1.4, sill: 0.8, head: 2.4, spacing: 2.4 },
+    parts: [{ where: "corner and entrance curtain wall", spec: { kind: "curtain", tint: 0x5a8a93, reflect: 0.45, pane: { w: 1.5, h: 1.9 }, behind: "lobby" } }],
+  },
+  // VA main building: only the dark brick entrance pavilion on Magnolia was seen (a glass slot and a glass door in
+  // a dark frame); the ward blocks behind are the hospital default, a guess.
+  w242837834: {
+    ...HOSP, src: SV("Magnolia Dr at the VA entrance") + "; ward blocks not seen: hospital ribbons are a guess",
+    kind: "ribbon", frame: 0x9da2a5, spandrel: 0xa8988a,
+    parts: [{ where: "entrance pavilion", spec: { kind: "storefront", frame: 0x2e3133, pane: { w: 1.2, h: 2.6 }, window: { w: 1.2, sill: 0, head: 5.5, spacing: 4 }, behind: "lobby" } }],
+  },
+  // Mt. Sinai Skills and Simulation Center: red brick with white-framed windows of four lights (1.2 x 2.2 m), a
+  // narrow dark glass stair slot, and a white wing with a teal glass band.
+  w945317944: {
+    src: SV("East 105th St") + "; window 1.2 x 2.2 m against the 4 m storey",
+    kind: "punched", tint: 0x4b5a62, reflect: 0.35, clarity: 0.75, frame: 0xe8e8e4, mullion: 0.07, pane: { w: 0.6, h: 1.1 },
+    window: { w: 1.2, sill: 0.8, head: 3.0, spacing: 2.4 }, behind: "classrooms",
+    parts: [
+      { where: "stair slot", spec: { kind: "curtain", frame: 0x2e3133, tint: 0x3f4d55, pane: { w: 0.8, h: 1.4 }, behind: "stair" } },
+      { where: "white wing band", spec: { kind: "ribbon", tint: 0x2f7a7a, reflect: 0.45, pane: { w: 1.4, h: 0.9 }, window: { w: 1.4, sill: 0.6, head: 2.6, spacing: 1.4 } } },
+    ],
+  },
+  // Mt. Sinai Foundation (Reserve Court): low red brick with dark-framed window groups and a flat entrance canopy.
+  w979365281: {
+    ...HOSP, src: SV("Reserve Ct car park") + "; window 1.5 x 1.6 m against the door",
+    frame: 0x2e3133, pane: { w: 0.75, h: 1.6 }, window: { w: 1.5, sill: 0.8, head: 2.4, spacing: 2.2 },
+  },
+  // Ronald McDonald House: red brick Tudor-style house, white multi-pane casements; seen through trees.
+  w218396280: {
+    ...HOUSE_STYLES.woodSash, src: SV("Euclid Ave") + "; behind trees and a fence: muntins by eye",
+    frame: 0xeeeeea, window: { w: 1.4, sill: 0.8, head: 2.3, spacing: 3.0 },
+  },
+  // Fenway Manor (1920s hotel): red brick over a limestone base; white one-over-one sash in pairs, 0.9 x 1.5 m;
+  // round-arched ground-floor windows with white fanlights.
+  w500465277: {
+    ...VINYL, src: SV("Stokes Blvd at Euclid Ave") + "; window 0.9 x 1.5 m against the 2.9 m storey",
+    window: { w: 0.9, sill: 0.8, head: 2.3, spacing: 1.3 }, behind: "blinds",
+    parts: [{ where: "ground floor (arched)", spec: { kind: "arched", pane: { w: 0.4, h: 0.55 }, window: { w: 1.5, sill: 0.9, head: 3.6, spacing: 3.2 }, behind: "lobby" } }],
+  },
+  // Library Lofts (2021, over the Martin Luther King Jr. library): white panel with white-framed flat windows; a
+  // continuous blue glass band over the library; the library's ground floor is tall folded clear glass between
+  // white fins.
+  w1345173966: {
+    ...NEWFLAT, src: SV("Euclid Ave at Stokes Blvd") + "; window 1.6 x 1.6 m against the 3 m storey",
+    frame: 0xeeeeea, pane: { w: 0.8, h: 1.6 }, window: { w: 1.6, sill: 0.7, head: 2.3, spacing: 3.2 },
+    parts: [
+      { where: "blue band over the library", spec: { kind: "ribbon", tint: 0x2f5f9a, reflect: 0.55, frame: 0xa9adb0, pane: { w: 1.5, h: 1.4 }, window: { w: 1.5, sill: 0.4, head: 1.8, spacing: 1.5 } } },
+      { where: "library ground floor (folded glass)", spec: { kind: "storefront", frame: 0xe8e8e4, tint: 0x55666c, pane: { w: 1.3, h: 5.0 }, window: { w: 1.3, sill: 0, head: 5.0, spacing: 1.35 }, behind: "lobby" } },
+    ],
+  },
   // ================================================================ Cedar Avenue and East 105th
   // Medley (2022): six storeys of tall narrow black-framed windows, mostly paired with a dark grey panel, over a
   // grey-brick ground floor of black storefront 4.5 m high with a transom at 3.5 m; Fairfax Market wraps the

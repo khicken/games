@@ -12,7 +12,7 @@ import { michelsonMorley } from "./landmarks-quad-more";
 import { susiRamp } from "./landmarks-quad-ramp";
 import { doorLight, flatTop, glassFront, letters, pane, paneSide, panel, railing, textSign, wallAt, type Wall } from "./landmarks-quad-kit";
 
-const STONE = "#fbf4f6", BRONZE = "#4d4440", BRONZE2 = "#3b3430", ROOF = "#eceae4";
+const STONE = "#fbf4f6", BRONZE = "#4d4440", BRONZE2 = "#3b3430", FIN = "#c2ab88", ROOF = "#eceae4";
 
 // Building axes: U metres along the quad front toward Wickenden, V metres out toward the quad, from the notch in the front.
 const O: XZ = [-61.1, 37.8], UX = 0.628, UZ = 0.778;
@@ -45,8 +45,9 @@ export function susi(k: Kit, b: Building) {
     const c = Math.max(1, Math.round((L - end * 2) / gap));
     for (let i = 1; i < c; i++) {
       const x = x0 + end + ((L - end * 2) * i) / c;
-      F.box(m, x, y0, -0.2, 0.16, y1 - y0 - 0.15, 0.5);
-      F.box(m, x, y0 + (y1 - y0) * 0.45, -0.32, 0.16, (y1 - y0) * 0.5, 0.5); // the fins deepen toward the top
+      // champagne-bronze satin fins (architect's rendering, case.edu news Oct 2026), the frame round them stays dark bronze
+      F.box(k.g.steel.setCol(FIN), x, y0, -0.2, 0.16, y1 - y0 - 0.15, 0.5);
+      F.box(k.g.steel.setCol(FIN), x, y0 + (y1 - y0) * 0.45, -0.32, 0.16, (y1 - y0) * 0.5, 0.5); // the fins deepen toward the top
     }
   };
   const blind = (w: Wall, y0: number, y1: number, lz = 0) => panel(stone.setCol(STONE), w.F, 0, w.L, y0, y1, lz, [], 0);

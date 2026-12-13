@@ -7,8 +7,20 @@ import { GLASS_NORTH } from "./glass-specs-north";
 import { GLASS_QUAD } from "./glass-specs-quad";
 import { GLASS_TOWN } from "./glass-specs-town";
 
-/** The listed buildings, by id. An id in two area files keeps the quad's, then north's entry. */
-export const GLASS_SPECS: Record<string, GlassSpec> = { ...GLASS_TOWN, ...GLASS_NORTH, ...GLASS_QUAD };
+/** The renderer's reference entries (glass agent), used until an area file lists the building. */
+export const GLASS_REF: Record<string, GlassSpec> = {
+  // Tinkham Veale University Center (2014): floor-to-roof clear low-e glass on slim silver-grey aluminium mullions,
+  // one transom, the open hall behind; the west wall is a ventilated double skin with roller shades.
+  r13244243: {
+    src: "perkinswill.com/project/tinkham-veale-university-center; architectmagazine.com/project-gallery/tinkham-veale-university-center; archpaper.com/2014/04/tinkham-veale-university-center",
+    kind: "curtain", tint: 0x6f8a8c, reflect: 0.35, clarity: 0.92, frame: 0xb4b9bb, mullion: 0.08,
+    pane: { w: 1.52, h: 2.9 }, behind: "lobby",
+    parts: [{ where: "west face: double skin, roller shades", spec: { tint: 0x66868a, reflect: 0.5, clarity: 0.8, behind: "blinds" } }],
+  },
+};
+
+/** The listed buildings, by id. An id in two area files keeps the quad's, then north's entry; any of them beats GLASS_REF. */
+export const GLASS_SPECS: Record<string, GlassSpec> = { ...GLASS_REF, ...GLASS_TOWN, ...GLASS_NORTH, ...GLASS_QUAD };
 
 export type GlassDefault =
   | "house" | "brick" | "gothic" | "georgian" | "midcentury" | "modern" | "curtain" | "concrete" | "hospital"
