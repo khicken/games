@@ -163,7 +163,7 @@ export function createAudio(): Audio {
         amb.set(ambState);
       }
       if (typeof window !== "undefined" && process.env.NODE_ENV !== "production")
-        (window as unknown as { __cwruAudio?: unknown }).__cwruAudio = { samples: () => samples?.loaded() ?? [], beds: () => rec?.levels() ?? null, mode: () => (rec ? "recorded" : "synth"), fake: () => !!manifest?.fake, oscUi: () => OSC.ui, oscWorld: () => OSC.world, places: () => places, events: () => evLog };
+        (window as unknown as { __cwruAudio?: unknown }).__cwruAudio = { samples: () => samples?.loaded() ?? [], beds: () => rec?.levels() ?? null, mode: () => (rec ? "recorded" : "synth"), fake: () => !!manifest?.fake, oscUi: () => OSC.ui, oscWorld: () => OSC.world, places: () => places, events: () => evLog, core: () => c, ui: (k: Parameters<typeof uiSound>[1]) => uiSound(c, k) };
     }
     return c;
   };

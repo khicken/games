@@ -5,10 +5,16 @@
 //   node scripts/sfx-build.mjs --raw        re-cut from the last download (paths kept in <tmp>/cwru-sfx-raw.json)
 //   node scripts/sfx-build.mjs --fake       noise stand-ins with the same names, for testing the game code only.
 //                                           Never commit these: the manifest says fake:true and CREDITS.md is not written.
+//   node scripts/sfx-build.mjs --reloop [name ...]
+//                                           re-cut loops from the shipped files themselves (no download): a new section
+//                                           (RECUT below) and / or the padded seam. Costs one more Opus generation.
 //
 // Writes public/sfx/<name>.ogg (Opus), public/sfx/manifest.json (what the game loads: files, loop / sprite offsets,
 // CC BY lines) and public/sfx/CREDITS.md. Beds are cut to one length, the seam crossfaded offline (equal power) so they
-// loop without a click, and brought to one loudness, so the mixer in audio-amb.ts only rides gains. One-shot sets
+// loop without a click, and brought to one loudness, so the mixer in audio-amb.ts only rides gains. Opus garbles the
+// first and last few ms of a file, which clicks at the seam (a 3 s idle loop clicked every pass), so every loop is
+// stored with PAD s of itself on each side ([tail | loop | head]) and the game loops between loopStart = pad and
+// loopEnd = pad + dur. One-shot sets
 // (steps, strokes) are cut at their onsets into a sprite: one file, offsets in the manifest.
 // Every pick and why: memory/cwru-sound.md. Change a pick here, rerun, and the credits follow.
 
@@ -59,16 +65,17 @@ const SRC = {
 // clip: one piece (start, len; omit for all). loudest / steadiest: the window of len s with the most / steadiest level.
 // ch: 1 or 2. kbps: Opus bitrate. lazy: fetched only when the player gets near it (the rest load on Play).
 const OUTS = [
-  { name: "campus-day", id: 391480, as: "bed", start: 40, len: 80, ch: 2, kbps: 64 },
+  // campus-day, crowd, birds-winter: sections chosen 2026-12-13 by the offline speech scan (memory/cwru-sound.md)
+  { name: "campus-day", id: 391480, as: "bed", start: 43, len: 45.5, ch: 2, kbps: 64 },
   { name: "campus-night", id: 723696, as: "bed", start: 20, len: 80, ch: 2, kbps: 56 },
   { name: "birds-spring", id: 267715, as: "bed", start: 10, len: 70, ch: 2, kbps: 64, lazy: true },
-  { name: "birds-winter", id: 454024, as: "bed", start: 30, len: 70, ch: 2, kbps: 56 },
+  { name: "birds-winter", id: 454024, as: "bed", start: 31, len: 52.5, ch: 2, kbps: 56 },
   { name: "wind", id: 405561, as: "bed", start: 2, len: 40, ch: 2, kbps: 56 },
   { name: "traffic", id: 454072, as: "bed", start: 10, len: 70, ch: 2, kbps: 48 },
   { name: "bus", id: 217611, as: "clip", ch: 2, kbps: 64, lazy: true },
   { name: "rain", id: 189171, as: "bed", start: 30, len: 50, ch: 2, kbps: 64, lazy: true },
   { name: "snow", id: 452441, as: "bed", start: 5, len: 60, ch: 2, kbps: 48 },
-  { name: "crowd", id: 769034, as: "bed", start: 60, len: 90, ch: 2, kbps: 64 },
+  { name: "crowd", id: 769034, as: "bed", start: 108, len: 29.14, ch: 2, kbps: 64 },
   { name: "lagoon", id: 326097, as: "bed", start: 10, len: 50, ch: 2, kbps: 56, lazy: true },
   { name: "brook", id: 138573, as: "bed", start: 20, len: 50, ch: 2, kbps: 56, lazy: true },
   { name: "room", id: 474458, as: "bed", start: 10, len: 40, ch: 2, kbps: 40, lazy: true },
@@ -82,10 +89,14 @@ const OUTS = [
   { name: "step-hard", id: 558472, as: "shots", n: 8, pre: 0.03, post: 0.3, gap: 0.3, ch: 1, kbps: 40 },
   { name: "step-floor", id: 555868, as: "shots", n: 8, pre: 0.03, post: 0.3, gap: 0.3, ch: 1, kbps: 40, lazy: true },
 ];
+// --reloop: the clean section [from, to] in seconds of the shipped loop (2026-12-13 files). Close talk in campus-day
+// (62-80 s) and crowd (0-45 s, 80-90 s), a voice-like call in birds-winter (58-66 s). The OUTS starts above match these.
+const RECUT = { "campus-day": [3, 51], crowd: [48, 79], "birds-winter": [1, 56] };
+const PAD = 0.1; // s of the loop stored on each side of it (see the header)
 
-const mode = process.argv.includes("--fake") ? "fake" : process.argv.includes("--raw") ? "raw" : process.argv.includes("--fetch") ? "fetch" : "";
+const mode = process.argv.includes("--fake") ? "fake" : process.argv.includes("--raw") ? "raw" : process.argv.includes("--fetch") ? "fetch" : process.argv.includes("--reloop") ? "reloop" : "";
 if (!mode) {
-  console.log("usage: node scripts/sfx-build.mjs --fetch | --raw | --fake");
+  console.log("usage: node scripts/sfx-build.mjs --fetch | --raw | --fake | --reloop [name ...]");
   process.exit(1);
 }
 
@@ -153,6 +164,17 @@ function loop(chs, len, xf) {
     return o;
   });
 }
+/** [last PAD s | loop | first PAD s]: the codec's garbled edges land outside loopStart..loopEnd. */
+function padLoop(chs) {
+  const P = Math.round(PAD * SR);
+  return chs.map((x) => {
+    const n = x.length, o = new Float32Array(n + 2 * P);
+    o.set(x.subarray(n - P), 0);
+    o.set(x, P);
+    o.set(x.subarray(0, P), P + n);
+    return o;
+  });
+}
 /** Level envelope, 10 ms hops. */
 function env(chs) {
   const hop = SR / 100, n = Math.floor(chs[0].length / hop), e = new Float32Array(n);
@@ -215,8 +237,13 @@ function build(o, file) {
     parts.forEach((p, i) => p.forEach((x, c) => out[c].set(x, Math.round(at[i][0] * SR))));
     extra = { takes: at };
   }
+  return finish(o, out, extra);
+}
+function finish(o, out, extra) {
+  const d = dur(out);
+  if (extra.loop) (out = padLoop(out)), (extra.pad = PAD);
   encode(out, join(OUT, `${o.name}.ogg`), o.kbps);
-  return { dur: +dur(out).toFixed(2), ...extra };
+  return { dur: +d.toFixed(4), ...extra };
 }
 
 function fakeBuild(o) {
@@ -241,6 +268,24 @@ async function fetchRaw(id) {
   writeFileSync(file, buf);
   console.log(`fetched ${id} ${(buf.length / 1048576).toFixed(2)} MB -> ${dir}`);
   return file;
+}
+
+if (mode === "reloop") {
+  const man = JSON.parse(readFileSync(join(OUT, "manifest.json"), "utf8"));
+  const want = process.argv.slice(process.argv.indexOf("--reloop") + 1).filter((a) => !a.startsWith("-"));
+  for (const o of OUTS) {
+    const f = man.files[o.name];
+    if (!f?.loop || (want.length && !want.includes(o.name))) continue;
+    let chs = decode(join(OUT, `${o.name}.ogg`), o.ch);
+    chs = slice(chs, f.pad ?? 0, (f.pad ?? 0) + f.dur); // the loop itself
+    const [a, b] = RECUT[o.name] ?? [0.05, f.dur - 0.05]; // keep clear of the old garbled edges
+    const xf = o.as === "bed" ? Math.min(2.5, (b - a) * 0.06) : 0.4, len = b - a - xf;
+    const cut = loop(slice(chs, a, b), len, xf);
+    man.files[o.name] = { ...f, ...finish(o, o.as === "bed" ? levelBed(cut) : levelShot(cut), { loop: true }) };
+    console.log(`reloop ${o.name}: ${a}-${b} s of the old loop, now ${len.toFixed(2)} s + pad`);
+  }
+  writeFileSync(join(OUT, "manifest.json"), JSON.stringify(man, null, 1) + "\n");
+  process.exit(0);
 }
 
 mkdirSync(OUT, { recursive: true });
