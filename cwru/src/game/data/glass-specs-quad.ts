@@ -7,13 +7,14 @@
 import type { GlassSpec } from "../glass-spec";
 
 export const GLASS_QUAD: Record<string, GlassSpec> = {
-  // Strosacker Auditorium: a nearly windowless brick box; the glass is the stainless vestibule on the quad
+  // Strosacker Auditorium: a nearly windowless brick box, strip windows in its wing, a stainless vestibule on the quad
   w108526427: {
     src: "clerestoration.com project photos; Commons 28593864547 (2016); SV 41.50317,-81.60767 (2017). Vestibule 6.2 x 2.5 m against its doors",
-    kind: "storefront", tint: 0x4c5c62, reflect: 0.25, clarity: 0.9, frame: 0xb9bdbf, mullion: 0.05,
-    pane: { w: 0.9, h: 2.5 }, window: { w: 6.2, sill: 0, head: 2.5, spacing: 6.2 }, behind: "lobby",
+    kind: "ribbon", tint: 0x4c5c62, reflect: 0.3, clarity: 0.85, frame: 0xc8cdc9, mullion: 0.06,
+    pane: { w: 1.25, h: 1.6 }, behind: "classrooms",
     parts: [
-      { where: "three-storey wing toward Rockefeller: long strip windows", spec: { kind: "ribbon", frame: 0xc8cdc9, mullion: 0.06, pane: { w: 1.25, h: 1.6 }, reflect: 0.3, behind: "classrooms" } },
+      // the main block is blank brick; its strip windows are in the three-storey wing toward Rockefeller
+      { where: "ground floor: glass and stainless vestibule on the quad", spec: { kind: "storefront", reflect: 0.25, clarity: 0.9, frame: 0xb9bdbf, mullion: 0.05, pane: { w: 0.9, h: 2.5 }, behind: "lobby" } },
     ],
   },
   // Nord Hall: square dark windows in red brick, maroon frames in the buff ground storey
@@ -71,7 +72,7 @@ export const GLASS_QUAD: Record<string, GlassSpec> = {
   // Sears Library Building: narrow bays between pale piers, glass lobby in a square stone portal
   w108445966: {
     src: "SV quad 2017 (sea); pairs 2.6 x 1.75 m every 4.2 m against the 4.15 m storey",
-    kind: "punched", tint: 0x4a575e, reflect: 0.3, clarity: 0.75, frame: 0xe6e4de, mullion: 0.06,
+    kind: "punched", tint: 0x3a4348, reflect: 0.2, clarity: 0.75, frame: 0xe6e4de, mullion: 0.06,
     pane: { w: 1.3, h: 1.75 }, window: { w: 2.6, sill: 1.7, head: 3.45, spacing: 4.2 }, spandrel: 0xcdc5b4, behind: "offices",
     parts: [{ where: "glass lobby in the stone portal, up five steps", spec: { kind: "storefront", tint: 0x4c5c62, reflect: 0.25, clarity: 0.9, frame: 0xb9b5aa, mullion: 0.05, pane: { w: 1.7, h: 3.5 }, behind: "lobby" } }],
   },
@@ -118,12 +119,12 @@ export const GLASS_QUAD: Record<string, GlassSpec> = {
     src: "SV quad 2017 (eld, g4/el): lobby glass against its doors; the sandstone block's windows: casements, frame colour guess",
     kind: "punched", tint: 0x45525a, reflect: 0.2, clarity: 0.65, frame: 0xe6e2d8, mullion: 0.06,
     pane: { w: 0.5, h: 0.7 }, window: { w: 1.2, sill: 0.9, head: 2.9, spacing: 2.8 }, behind: "classrooms",
-    parts: [{ where: "theatre lobby along the quad walk, and the gable triangles", spec: { kind: "storefront", tint: 0x2f3336, reflect: 0.45, clarity: 0.75, frame: 0x2f2b2c, mullion: 0.08, pane: { w: 1.2, h: 2.3 }, behind: "lobby" } }],
+    parts: [{ where: "theatre lobby along the quad walk, and the gable triangles", spec: { kind: "storefront", tint: 0x2a2d30, reflect: 0.5, clarity: 0.45, frame: 0x2f2b2c, mullion: 0.08, pane: { w: 1.2, h: 2.3 }, behind: "lobby" } }],
   },
   // Kent Hale Smith: blue-green glass corners in dark banded granite
   r20976252: {
     src: "SV lane 2017 (khs); pairs 3 x 1.9 m every 4.4 m against the 4.1 m storey; layout on the far sides guess",
-    kind: "punched", tint: 0x5d8f8a, reflect: 0.45, clarity: 0.6, frame: 0x4f8f88, mullion: 0.07,
+    kind: "punched", tint: 0x3f6f6c, reflect: 0.45, clarity: 0.6, frame: 0x3f7d78, mullion: 0.07,
     pane: { w: 1.5, h: 1.9 }, window: { w: 3, sill: 1.5, head: 3.4, spacing: 4.4 }, behind: "blinds",
     parts: [{ where: "glass corners, full height", spec: { kind: "curtain", pane: { w: 1.2, h: 4.1 }, spandrel: 0x4f6f6c } }],
   },
@@ -183,7 +184,7 @@ export const GLASS_QUAD: Record<string, GlassSpec> = {
     kind: "punched", tint: 0x4c5c62, reflect: 0.25, clarity: 0.85, frame: 0xf2f2ee, mullion: 0.07,
     pane: { w: 1.13, h: 0.93 }, window: { w: 3.4, sill: 1.2, head: 4, spacing: 4.4 }, behind: "lobby",
     parts: [
-      { where: "MLK concrete wall: high blue-green clerestory and ribbon windows", spec: { kind: "ribbon", tint: 0x5d8f8a, reflect: 0.4, clarity: 0.6, frame: 0x8fb7b4, pane: { w: 1.3, h: 1.05 }, behind: "dark" } },
+      { where: "west face (MLK): concrete wall, high blue-green clerestory and ribbon windows", spec: { kind: "ribbon", tint: 0x5d8f8a, reflect: 0.4, clarity: 0.6, frame: 0x8fb7b4, pane: { w: 1.3, h: 1.05 }, behind: "dark" } },
       { where: "white glass corner box on MLK", spec: { kind: "curtain", frame: 0xf2f2ee, pane: { w: 1.5, h: 2 } } },
       { where: "arena high windows (guess)", spec: { kind: "ribbon", pane: { w: 1, h: 1.2 }, behind: "dark" } },
     ],
@@ -216,7 +217,7 @@ export const GLASS_QUAD: Record<string, GlassSpec> = {
     src: "SV Euclid May 2026 and East Blvd Nov 2017 (gs/sev, g4/sv2): tall dark-framed small-pane windows, multi-pane doors on the terrace; sizes against the doors, rotunda and back guess",
     kind: "punched", tint: 0x3f494e, reflect: 0.25, clarity: 0.6, frame: 0x3a3d38, mullion: 0.05,
     pane: { w: 0.45, h: 0.6 }, window: { w: 1.8, sill: 1, head: 5.5, spacing: 4.5 }, behind: "lobby",
-    parts: [{ where: "multi-pane doors and windows at terrace level", spec: { pane: { w: 0.4, h: 0.5 }, window: { w: 1.6, sill: 0, head: 2.8, spacing: 2.4 } } }],
+    parts: [{ where: "ground floor (terrace level): multi-pane doors and windows", spec: { pane: { w: 0.4, h: 0.5 }, window: { w: 1.6, sill: 0, head: 2.8, spacing: 2.4 } } }],
   },
   // Veale Center Parking Garage: brick walls to Adelbert Road, open decks; glass only at the stairs
   w108481333: {
