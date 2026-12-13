@@ -248,7 +248,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
   // ones, all stained (blue, amber, red) in brown frames, plus a small rose up in the gable.
   w218396278: {
     src: SV("Chester Ave") + "; centre window about 3.2 x 7 m against the 4 m side arches",
-    kind: "arched", tint: 0x4a5a78, reflect: 0.4, clarity: 0.3, frame: 0x6e5240, mullion: 0.1, pane: { w: 0.4, h: 0.6 },
+    kind: "arched", tint: 0x4a5a78, reflect: 0.3, clarity: 0.3, frame: 0x6e5240, mullion: 0.1, pane: { w: 0.4, h: 0.6 },
     window: { w: 1.4, sill: 2.0, head: 5.8, spacing: 4.5 }, pattern: "stained", behind: "dark",
     parts: [{ where: "centre traceried window of the front", spec: { kind: "leaded", window: { w: 3.2, sill: 1.6, head: 8.6, spacing: 10 } } }],
   },
@@ -349,7 +349,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
   // over a garage podium of grey and white perforated metal panels; glass lobby at the foot.
   r18786186: {
     src: SV("Chester Ave (May and Oct 2026 panos)") + "; panes 1.5 x 3.0 m against the 3.2 m storey",
-    kind: "curtain", tint: 0x4f7bb0, reflect: 0.7, clarity: 0.7, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 3.0 },
+    kind: "curtain", tint: 0x6a93c4, reflect: 0.8, clarity: 0.6, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 3.0 },
     spandrel: 0xe8e8e4, behind: "dorm",
     parts: [
       { where: "garage podium (perforated panels, no glass)", spec: { kind: "punched", tint: 0x3f4a50, clarity: 0.2, window: { w: 1.0, sill: 1.0, head: 2.0, spacing: 30 }, behind: "dark" } },
@@ -441,7 +441,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
   // 1.0 x 3.4 m, the small ones in the front 0.7 x 1.5 m, measured against the 3.2 m door arches.
   w531468207: {
     src: SV("Mayfield Rd at Coltman Rd and Coltman Rd side") + "; colours of the glass inside: guess",
-    kind: "arched", tint: 0x6f7f8c, reflect: 0.45, clarity: 0.3, frame: 0x3b332b, mullion: 0.03, pane: { w: 0.25, h: 0.3 },
+    kind: "arched", tint: 0x56687a, reflect: 0.3, clarity: 0.3, frame: 0x3b332b, mullion: 0.03, pane: { w: 0.25, h: 0.3 },
     window: { w: 1.0, sill: 1.5, head: 4.9, spacing: 3.4 }, pattern: "stained", behind: "dark",
     parts: [
       { where: "front (Mayfield) lower windows beside the doors", spec: { window: { w: 0.7, sill: 1.4, head: 2.9, spacing: 2.4 } } },
