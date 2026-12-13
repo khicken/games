@@ -38,8 +38,8 @@ export const UPTOWN_SPECS: Record<string, Spec> = {
     cope: "#8e9296", roof: { as: "flat", col: "#f3f2ee" }, units: 14, sign: { text: "Centric", as: "letters", y: 4.6, h: 0.6, col: "#f3f2ee" },
   },
   w349306191: {
-    is: "Courtyard by Marriott: eight storeys of orange-red brick over a dark brick and glass ground floor", kind: "hotel", year: 2013, src: `${SV}; ${E3}`, sure: "photo",
-    wall: "modbrick", col: "#f0aa88", floors: 8, gh: 4.4, win: { as: "hotel", every: 4.2, w: 2, o: { frame: "#e2e2de", cols: 2, sill: "#9a5f48" } }, strips: [{ every: 4.2, w: 2.2, col: "#8b5a49", chance: 0.18, from: 2 }],
+    is: "Courtyard by Marriott: eight storeys of orange-red brick over two storeys of dark grey brick and glass (Street View May 2026, Cornell Rd and Euclid)", kind: "hotel", year: 2013, src: `${SV}; ${E3}`, sure: "photo",
+    wall: "modbrick", col: "#56585b", upper: { from: 2, wall: "modbrick", col: "#bf6649" }, trueCol: true, floors: 8, gh: 4.4, win: { as: "hotel", every: 4.2, w: 2, o: { frame: "#e2e2de", cols: 2, sill: "#9a5f48" } }, strips: [{ every: 4.2, w: 2.2, col: "#8b5a49", chance: 0.18, from: 2 }],
     belts: { at: [2], col: "#8d8378", h: 0.3 }, ground: null, shop: { on: "all", frame: "#4a4d50", kick: "#57504c", h: 3.4 }, base: { h: 0.6, col: "#5b5552" }, cope: "#efeeea", roof: { as: "flat", col: "#f3f2ee" }, units: 5,
     porch: { as: "canopy", w: 9, d: 3, h: 3.2, col: "#5d6165" }, sign: [{ text: "Courtyard", as: "letters", y: 23.4, h: 1.1, col: "#3f7f4f", on: "door" }, { text: "Courtyard", as: "letters", y: 4.4, h: 0.5, col: "#f1efe9" }],
   },

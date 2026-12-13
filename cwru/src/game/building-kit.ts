@@ -15,9 +15,10 @@
 import * as THREE from "three";
 import type { Building, XZ } from "./contracts";
 import { Frame, Geo, type V3 } from "./buildings-geo";
-import { band, cap, rev, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
+import { band, cap, nearKit, rev, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
 import { offset, polyColliders, positive } from "./buildings-shape";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
+import { lobbyGlass } from "./buildings-glass";
 import { specOf } from "./glass-spec-pack";
 import { colBox, signAt, windowQ } from "./landmarks-kit";
 
@@ -204,9 +205,9 @@ export function win(k: Kit, F: Frame, x: number, y: number, w: number, h: number
       g.triOut(P(a), P(b), F.p(cx, cy, z - 0.025), out[0], 0, out[2], [U(a[0]), V(a[1]), U(b[0]), V(b[1]), U(cx), V(cy)]);
     }
   }
-  // sash frame and glazing bars
+  // sash frame and glazing bars: a few cm wide, under a pixel past LOD_NEAR, so drawn close up only (nearKit)
   if (o.frame) {
-    const g = k.g.plain.setCol(o.frame), zf = z - 0.05, f = Math.min(0.09, w * 0.08);
+    const wp = F.p(x, y, z), g = nearKit(k, wp[0], wp[2]).g.plain.setCol(o.frame), zf = z - 0.05, f = Math.min(0.09, w * 0.08);
     face(g, F, x0, x0 + f, y, top, zf);
     face(g, F, x1 - f, x1, y, top, zf);
     face(g, F, x0, x1, y, y + f, zf);
@@ -581,14 +582,25 @@ export function wallRing(g: Geo, ring: XZ[], y0: number, y1: number) {
   }
 }
 
+/** Frame.box (centre x, z, bottom y) with only its front (-z), and the top and ends the caller asks for. */
+function boxIn(g: Geo, F: Frame, x: number, y: number, z: number, w: number, h: number, d: number, top: boolean, nx: boolean, px: boolean) {
+  const W = w / 2, D = d / 2, P = (a: number, b: number, c: number) => F.p(x + a, y + b, z + c);
+  const v = [P(-W, 0, D), P(W, 0, D), P(W, h, D), P(-W, h, D), P(-W, 0, -D), P(W, 0, -D), P(W, h, -D), P(-W, h, -D)];
+  g.quad(v[5], v[4], v[7], v[6], [0, 0, w, 0, w, h, 0, h]);
+  if (px) g.quad(v[1], v[5], v[6], v[2], [0, 0, d, 0, d, h, 0, h]);
+  if (nx) g.quad(v[4], v[0], v[3], v[7], [0, 0, d, 0, d, h, 0, h]);
+  if (top) g.quad(v[3], v[2], v[6], v[7], [0, 0, w, 0, w, d, 0, d]);
+}
+
 /** (landmarks-quad-kit's `win`.) A framed window set back in an opening: cols x rows lights, each column on the lit-window atlas. */
 export function recessedWin(k: Kit, F: Frame, h: Hole, lz: number, opt: { cols?: number; rows?: number; frame?: string; depth?: number; t?: number; sill?: string } = {}) {
   const { cols = 1, rows = 1, frame = "#3b4046", depth = 0.2, t = 0.07 } = opt;
   const z = lz + depth, w = (h.x1 - h.x0) / cols, hh = (h.y1 - h.y0) / rows;
   for (let c = 0; c < cols; c++) windowQ(k, F, h.x0 + w * c, h.x0 + w * (c + 1), h.y0, h.y1, z - 0.02);
+  // mullions and rails as Frame.box would draw them, less the faces buried in the glass, the jambs and the head
   const g = k.g.plain.setCol(frame);
-  for (let c = 0; c <= cols; c++) F.box(g, h.x0 + w * c, h.y0, z - 0.05, t, h.y1 - h.y0, 0.1);
-  for (let r = 0; r <= rows; r++) F.box(g, (h.x0 + h.x1) / 2, h.y0 + hh * r - t / 2, z - 0.055, h.x1 - h.x0, t, 0.1);
+  for (let c = 0; c <= cols; c++) boxIn(g, F, h.x0 + w * c, h.y0, z - 0.05, t, h.y1 - h.y0, 0.1, false, c > 0, c < cols);
+  for (let r = 0; r <= rows; r++) boxIn(g, F, (h.x0 + h.x1) / 2, h.y0 + hh * r - t / 2, z - 0.055, h.x1 - h.x0, t, 0.1, r < rows, false, false);
   if (opt.sill) F.box(k.g.ashlar.setCol(opt.sill), (h.x0 + h.x1) / 2, h.y0 - 0.14, lz - 0.02, h.x1 - h.x0 + 0.24, 0.14, 0.22);
 }
 
@@ -622,11 +634,11 @@ export function quadGlass(k: Kit): Geo {
   return g.setCol("#ffffff");
 }
 
-/** Call once every landmark is built: turns the collected glass into one mesh. */
-export function finishQuadGlass(k: Kit) {
+/** Call once every landmark is built: turns the collected glass into one mesh. rooms: RoomBook.at (the spec slots). */
+export function finishQuadGlass(k: Kit, rooms?: (id: number, x: number, z: number, nx: number, nz: number) => [number, number, number]) {
   const g = glassOf.get(k);
   if (!g?.count) return;
-  // each building's entrance glass in its own spec's tint (data/glass-specs.ts), brighter than it reads in a facade
+  // the spec's glass (lobbyGlass reads it per pixel, ground part and all); these colours are for quality low only
   const t = new THREE.Color();
   for (let v = 0; v < g.rm.length; v++) {
     if (!g.rm[v] || g.c[v * 3] + g.c[v * 3 + 1] + g.c[v * 3 + 2] < 2.999) continue; // a builder's own glass colour stays
@@ -636,8 +648,7 @@ export function finishQuadGlass(k: Kit) {
     g.c[v * 3 + 1] = t.g * k;
     g.c[v * 3 + 2] = t.b * k;
   }
-  const mat = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.35, depthWrite: false, side: THREE.DoubleSide });
-  const m = new THREE.Mesh(g.build(), mat);
+  const m = new THREE.Mesh(g.build(rooms), lobbyGlass());
   m.name = "bld-entrance-glass";
   m.matrixAutoUpdate = false;
   m.renderOrder = 2;

@@ -43,12 +43,21 @@ const ss = (a: number, b: number, v: number) => {
 
 export function createRecordedAmbience(c: Core, s: Samples) {
   const ctx = c.ctx;
+  // the recordings sit lower than the old synth beds: measured in audio-test, a UI click must stand 9 dB+ over them
+  const trim = ctx.createGain();
+  trim.gain.value = 0.5;
+  trim.connect(c.amb);
   // outdoor bus: muffled and quieter behind walls
   const outLp = ctx.createBiquadFilter();
   outLp.type = "lowpass";
   outLp.frequency.value = 20000;
   const out = ctx.createGain();
-  outLp.connect(out).connect(c.amb);
+  outLp.connect(out).connect(trim);
+  // the fair's murmur loses its top with distance, so no one's words carry across the quad
+  const crowdLp = ctx.createBiquadFilter();
+  crowdLp.type = "lowpass";
+  crowdLp.frequency.value = 1200;
+  crowdLp.connect(outLp);
   const bed = (n: string, dest: AudioNode = outLp, panned = false) => new SampleBed(ctx, s, n, dest, panned);
   const B = {
     day: bed("campus-day"),
@@ -59,11 +68,11 @@ export function createRecordedAmbience(c: Core, s: Samples) {
     traffic: bed("traffic", outLp, true),
     rain: bed("rain"),
     snow: bed("snow"),
-    crowd: bed("crowd", outLp, true),
+    crowd: bed("crowd", crowdLp, true),
     lagoon: bed("lagoon", outLp, true),
     brook: bed("brook", outLp, true),
-    room: bed("room", c.amb),
-    pool: bed("pool", c.amb),
+    room: bed("room", trim),
+    pool: bed("pool", trim),
   };
   let st: AmbState = { hours: 15, weather: "clear", zone: null, crowd: 0 };
   let places: AmbPlaces | null = null;
@@ -114,6 +123,7 @@ export function createRecordedAmbience(c: Core, s: Samples) {
       const fd = Math.hypot(places.fair[0] - x, places.fair[1] - z);
       const fair = (1 - ss(15, 75, fd)) * (0.3 + 0.7 * day);
       B.crowd.set(Math.min(0.9, fair * 0.8 + st.crowd * 0.25), 1, fd > 20 ? Math.sign(places.fair[0] - x) * 0.3 : 0);
+      crowdLp.frequency.setTargetAtTime(1200 + 4800 * (1 - ss(15, 75, fd)), ctx.currentTime, 0.5);
 
       // water: lapping at the lagoon edge (none when it is iced over), the brook within ~35 m
       const wa = near(places.water, x, z), ice = ss(0.45, 0.8, ENV.snow.value);

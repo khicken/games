@@ -109,7 +109,7 @@ function kentHaleSmith(k: Kit, b: Building) {
   const f = fit(k, b), q = k.world.heightAt(...s.at), base = f.lo - 0.5, top = f.lo + b.height, doors = DOORS[b.id] ?? [];
   const glass = (w: Wall, y0: number, y1: number) => {
     const n = Math.max(1, Math.round((y1 - y0) / 4)), nb = Math.max(1, Math.round(w.L / 1.6)), F = w.F, u = nb * 1.6;
-    k.g.glass.setCol("#7fc4bd").quadOut(F.p(0, y0, 0), F.p(w.L, y0, 0), F.p(w.L, y1, 0), F.p(0, y1, 0), -F.s, 0, -F.c, [0, 0, u, 0, u, 4 * n, 0, 4 * n]);
+    k.g.glass.setCol("#5f9e98").quadOut(F.p(0, y0, 0), F.p(w.L, y0, 0), F.p(w.L, y1, 0), F.p(0, y1, 0), -F.s, 0, -F.c, [0, 0, u, 0, u, 4 * n, 0, 4 * n]);
     const m = k.g.plain.setCol("#3f857c");
     for (let i = 0; i <= n; i++) F.box(m, w.L / 2, Math.min(y0 + ((y1 - y0) * i) / n, y1 - 0.3), -0.02, w.L, 0.3, 0.1);
     for (let i = 0; i <= nb; i++) F.box(m, (w.L * i) / nb, y0, -0.02, 0.08, y1 - y0, 0.1);

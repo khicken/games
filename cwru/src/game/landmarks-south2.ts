@@ -5,12 +5,12 @@ import * as THREE from "three";
 import type { Building, XZ } from "./contracts";
 import { Frame, type V3 } from "./buildings-geo";
 import { band, cap, groundRange, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
-import { clean, offset, polyColliders, positive } from "./buildings-shape";
+import { clean, offset, pointIn, polyColliders, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
 import { pavementOf } from "./pavement";
 import { textSign } from "./landmarks-quad-kit";
 import { colBox, colStrip, signAt, steps, windowQ } from "./landmarks-kit";
-import { railing } from "./building-kit";
+import { face, railing, win as kwin } from "./building-kit";
 import type { DoorLook } from "./doors";
 import { garage, homes, littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
@@ -496,6 +496,22 @@ function hospital(k: Kit, full: Building) {
     const E = block(k, b, "h", horv.poly, horv.height, HOSP, "punched");
     for (const e of E) if (e.L > 30 && e.nx < 0) curtain(k, e, 3, e.L * 0.62, lo + 4.4, lo + horv.height + 0.6, { o: 0.4, vx: 1.8, floors: [9, 13.2, 17.4, 21.6, 25.8, 30, 34.2, 38.4].map((y) => lo + y), tint: "#4f8d8f", frame: TEAL });
   }
+  // the long low block on the service drive south of the sign tower (Street View from 317,-284): its whole ground
+  // storey is green-tinted glass in dark green frames, in bays between stone piers, under the stone belt
+  for (const e of edgesOf(ring)) {
+    const m = along(e, e.L / 2);
+    if (e.L < 40 || Math.hypot(m[0] - 285.5, m[1] + 284.5) > 6) continue;
+    const n = Math.round(e.L / 5.6), s = e.L / n, hs = [0, 0.5, 1].map((t) => { const p = along(e, e.L * t, 0.8); return k.world.heightAt(p[0], p[1]); });
+    const yT = Math.max(...hs) + 3.3; // the drive falls about 2 m along the block; the glass storey keeps one top line
+    e.F.box(k.g.ashlar.setCol("#cfc6b4"), e.L / 2, yT, -0.07, e.L, 0.55, 0.14);
+    for (let j = 0; j < n; j++) {
+      const a = s * j + 0.6, q = s * (j + 1) - 0.6, P = along(e, (a + q) / 2, 0.8), gy = k.world.heightAt(P[0], P[1]);
+      const onWalk = [0, 0.25, 0.5, 0.75, 1].some((t) => { const p = along(e, a + (q - a) * t, 0.25); return !pavementOf(k.world.data).clear(p[0], p[1], 0.05); });
+      if (yT - gy < 2.6 || onWalk || !clearOfDoor(k, b, P, gy + 1, s / 2 + 1)) continue; // where a footway runs against the wall the painted wall stays
+      curtain(k, e, a, q, gy + 0.45, yT, { o: 0.1, vx: 1.2, floors: [yT - 1.1], tint: "#5d8f8c", frame: "#2a4a40" });
+      panel(k, e, a, q, gy - 0.3, gy + 0.45, "#b9b2a2", 0.1, "ashlar");
+    }
+  }
   if (sign) {
     const H = 51, E = block(k, b, "t", sign.poly, H, "#dccdb0", "concrete", true);
     const y0 = groundRange(k.world, sign.poly).lo;
@@ -535,24 +551,106 @@ function brb(k: Kit, b: Building) {
 }
 
 // Wolstein Research: cream stone and white ribbons, rounded stone wall with the name on Cornell Road.
+// Wolstein (Street View May 2026, Circle Dr): bright white stone and metal round the green-grey ribbons.
 function wolstein(k: Kit, b: Building) {
-  buildGeneric(k, { ...b, style: undefined, tint: "#f4efe2", trim: "#ece7da" }, "modern");
+  buildGeneric(k, { ...b, style: undefined, tint: "#f4efe2", trim: "#f1efe9" }, "modern", { wall: "#fbfaf6" });
+}
+
+// The Artisan (Street View May and Oct 2026, Chester Ave): the blue glass tower comes down to the street at the west
+// end (x < -481); east of it four garage decks behind screens of perforated grey metal, with paler panels in loose groups, over
+// the black and glass ground floor. The screens stand 0.1 m off the glass the generic model draws (none on the wall
+// it shares with the garage to the south).
+function artisan(k: Kit, b: Building) {
+  buildGeneric(k, b);
+  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, X = -481, y0 = lo + 4.7, lev = 3.1;
+  let h = 17;
+  for (const e of edgesOf(ring)) {
+    if (e.L < 1 || (e.nz > 0.9 && e.a[1] > -105)) continue;
+    // the stretch of the edge east of X
+    const ta = e.a[0] > X ? 0 : null, tq = e.q[0] > X ? e.L : null;
+    if (ta === null && tq === null) continue;
+    const tx = e.q[0] === e.a[0] ? 0 : ((X - e.a[0]) / (e.q[0] - e.a[0])) * e.L;
+    const t0 = ta ?? tx, t1 = tq ?? tx;
+    if (t1 - t0 < 0.5) continue;
+    face(k.g.plain.setCol("#8d9193"), e.F, t0, t1, y0, y0 + 4 * lev, -0.1);
+    for (let f = 0; f <= 4; f++) face(k.g.plain.setCol("#d6d7d6"), e.F, t0, t1, y0 + f * lev - 0.2, y0 + f * lev + 0.15, -0.12);
+    for (let f = 0; f < 4; f++)
+      for (let x = t0 + 0.4; x + 0.6 < t1; x += 0.9) {
+        h = (h * 1103515245 + 12345) >>> 0;
+        if (h % 5 > 1) continue;
+        const n = 1 + (h >> 8) % 5, w = Math.min(t1 - 0.3, x + n * 0.32) - x;
+        face(k.g.plain.setCol(h % 3 ? "#eeefed" : "#6c7073"), e.F, x, x + w, y0 + f * lev + 0.15, y0 + (f + 1) * lev - 0.2, -0.11);
+        x += w;
+      }
+  }
 }
 
 const reskin = (fk: FacadeKind, tint: string, trim = HOSP_TRIM, more: Partial<Building> = {}) => (k: Kit, b: Building) => buildGeneric(k, { ...b, style: undefined, tint, trim, ...more }, fk);
 
-// Robbins: pink-tan concrete, thin fins the full height, hardly any windows.
+// Robbins (Street View May 2026, from Cornell Rd): buff concrete in bays between deep piers. A dark glass ground floor
+// under a concrete beam; over it the lower storeys have one tall navy strip of two lights per bay (two in the wide
+// bays), about six metres high in pale frames; the top storeys have close-set pairs of small windows.
 function robbins(k: Kit, b: Building) {
   const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, top = lo + b.height;
   plainBody(k, { ...b, style: undefined, tint: "#dcc6a6", trim: "#d2bf9f" }, "concrete", false);
+  const PIER = "#cdb694", FR = "#d6d1c4", y0 = lo + 5.3, y1 = lo + 11.3;
   for (const e of edgesOf(ring)) {
-    if (e.L < 8) continue;
-    const n = Math.round(e.L / 3.2), s = e.L / n;
-    for (let i = 0; i <= n; i++) e.F.box(k.g.plain.setCol("#cdb694"), i * s, lo + 4.4, -0.13, 0.35, top - lo - 4.4, 0.3);
-    grid(k, b, e, { w: 1.5, h: 2.2, gap: s, rows: [lo + 9.4], frame: "#6f675a", margin: 0.1 });
-    grid(k, b, e, { w: 0.8, h: 1.6, gap: s, rows: [top - 3], frame: "#6f675a", margin: 0.1 });
-    panel(k, e, 0.2, e.L - 0.2, lo + 0.9, lo + 4.2, "#3b4348", 0.06, "glass");
+    if (e.L < 6) continue;
+    const n = Math.max(1, Math.round(e.L / 4.3)), s = e.L / n;
+    for (let i = 0; i <= n; i++) e.F.box(k.g.plain.setCol(PIER), Math.min(e.L - 0.3, Math.max(0.3, i * s)), lo, -0.07, 0.6, top - lo, 0.14);
+    e.F.box(k.g.plain.setCol(PIER), e.L / 2, lo + 3.9, -0.07, e.L, 0.6, 0.14); // the beam over the ground floor
+    for (let j = 0; j < n; j++) {
+      const c = s * (j + 0.5), P = along(e, c, 0.8), gy = k.world.heightAt(P[0], P[1]), doorHere = !clearOfDoor(k, b, P, lo + 1, s / 2 + 1);
+      // ground floor: dark glass in thin black mullions between the piers
+      if (gy < lo + 3 && !doorHere) {
+        const a = c - s / 2 + 0.35, q = c + s / 2 - 0.35, g0 = gy + 0.25;
+        panel(k, e, a, q, g0, lo + 3.9, "#30373c", 0.05, "glass");
+        const mu = k.g.plain.setCol("#1f2326");
+        for (let m = 1; m < 3; m++) face(mu, e.F, a + ((q - a) * m) / 3 - 0.035, a + ((q - a) * m) / 3 + 0.035, g0, lo + 3.9, -0.07);
+        face(mu, e.F, a, q, g0 + 2.37, g0 + 2.44, -0.07);
+      }
+      // lower storeys: tall navy strips, two lights wide
+      if (gy + 0.5 < y0)
+        for (const x of s > 5.2 ? [c - s * 0.2, c + s * 0.2] : [c]) {
+          const w = 1.05;
+          panel(k, e, x - w / 2, x + w / 2, y0, y1, "#2b3a5c", 0.04, "glass");
+          const f = k.g.plain.setCol(FR);
+          for (const fx of [x - w / 2, x, x + w / 2]) { const hw = fx === x ? 0.03 : 0.05; face(f, e.F, fx - hw, fx + hw, y0 - 0.06, y1 + 0.06, -0.07); }
+          for (let r = 0; r <= 5; r++) { const y = y0 + ((y1 - y0) * r) / 5, hh = r % 5 ? 0.03 : 0.05; face(f, e.F, x - w / 2, x + w / 2, y - hh, y + hh, -0.07); }
+        }
+      // top storeys: pairs of small windows, two pairs to a bay
+      for (const y of [lo + 12.6, lo + 15.4]) {
+        if (y + 1.5 > top - 0.6 || gy + 0.5 > y) continue;
+        for (const x of [c - s * 0.22, c + s * 0.22]) for (const d of [-0.32, 0.32]) win(k, e, x + d, y, 0.5, 1.5, "#6f675a", 0.06, 0.05);
+      }
+    }
   }
+}
+
+// UH Service Building (Street View from the court at 324,16, May 2025): buff brick, five and six storeys over the low
+// dock wing, with big dark steel windows of three by three panes and single sash windows between them.
+function serviceBuilding(k: Kit, b: Building) {
+  plainBody(k, { ...b, style: undefined, tint: "#dccb9f", trim: "#cdb68c" }, "buff", false);
+  const main = positive(clean(b.poly)), lo = groundRange(k.world, main).lo, mainTop = lo + b.height;
+  const rings = [{ r: main, top: mainTop }, ...(b.parts ?? []).map((p) => ({ r: positive(clean(p.poly)), top: lo + p.height }))];
+  const solid = (p: XZ, y: number) => rings.some((q) => q.top > y && pointIn(q.r, undefined, p[0], p[1]));
+  const done: [number, number, number][] = [], FH = 3.6, STEEL = "#3d4144", SILL = "#cdb68c";
+  for (const { r, top } of rings)
+    for (const e of edgesOf(r)) {
+      if (e.L < 3) continue;
+      const n = Math.max(1, Math.round(e.L / 4.4)), s = e.L / n;
+      for (let j = 0; j < n; j++) {
+        const x = s * (j + 0.5), P = along(e, x, 0.6), W = along(e, x), gy = k.world.heightAt(P[0], P[1]), big = (j + e.i) % 2 === 0 && s > 3.6;
+        const w = big ? Math.min(2.6, s - 1.2) : 1, h = big ? 2.4 : 1.8;
+        for (let y = lo + 1; y + 1.4 < top - 0.5; y += FH) {
+          const hh = Math.min(h, top - 0.5 - y); // the low wing's top storey is a little shorter
+          if (y < gy + 0.6 || solid(P, y - 0.3) || solid(P, y + hh) || !clearOfDoor(k, b, P, y)) continue;
+          if (done.some((d) => Math.abs(d[2] - y) < 1 && Math.hypot(d[0] - W[0], d[1] - W[1]) < 1.6)) continue;
+          done.push([W[0], W[1], y]);
+          kwin(k, e.F, x, y, w, hh, big ? { frame: STEEL, cols: 3, rows: 3, sill: SILL, z: -0.03 } : { frame: STEEL, rows: 2, sill: SILL, z: -0.03 });
+        }
+      }
+    }
 }
 
 // Power plant: two tall brick stacks over the roof.
@@ -697,11 +795,11 @@ function prestis(k: Kit, b: Building) {
 // Mayfield Road shops: a glass shopfront, name board and awning along the street wall, brick shades that differ from
 // house to house, a bracketed cornice on the flat-roofed ones.
 const SHOP_TINTS = ["#ffffff", "#e6d2bd", "#d9b79f", "#f0e6d2", "#cdb6a6"], AWNINGS = ["#1f5a3a", "#7a1f2b", "#2b3a55", "#8a2f22"];
-function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean; name?: string; bays?: boolean } = {}) {
+function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean; name?: string; bays?: boolean; frame?: string; wall?: string } = {}) {
   return (k: Kit, b: Building) => {
     const ring = positive(clean(b.poly)), h = [...b.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
     const tint = opt.tint ?? SHOP_TINTS[h % SHOP_TINTS.length], name = opt.name ?? b.name;
-    buildGeneric(k, { ...b, style: undefined, tint, trim: "#d6ccb8" }, opt.fk ?? "brick");
+    buildGeneric(k, { ...b, style: undefined, tint, trim: "#d6ccb8" }, opt.fk ?? "brick", { wall: opt.wall });
     const col = opt.awning ?? AWNINGS[(h >> 3) % AWNINGS.length], gr = groundRange(k.world, ring).lo;
     const E = edgesOf(ring).filter((e) => e.L > 4.5 && Math.abs(e.nz) > 0.85 && (e.nz > 0 ? e.a[1] > -530 && e.a[1] < -518 : e.a[1] < -500 && e.a[1] > -512));
     for (const e of E) {
@@ -710,11 +808,11 @@ function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: bo
       for (let i = 0; i < n; i++) {
         const x0 = 0.3 + w * i + 0.12, x1 = 0.3 + w * (i + 1) - 0.12;
         if (doors.some((d) => d > x0 - 1.1 && d < x1 + 1.1)) continue;
-        curtain(k, e, x0, x1, lo + 0.65, lo + 2.75, { o: 0.07, vx: 2.6, frame: "#2d2a28" });
-        panel(k, e, x0, x1, lo - 0.3, lo + 0.65, "#4a3d34", 0.07);
+        curtain(k, e, x0, x1, lo + 0.65, lo + 2.75, { o: 0.07, vx: 2.6, frame: opt.frame ?? "#2d2a28" });
+        panel(k, e, x0, x1, lo - 0.3, lo + 0.65, opt.frame ?? "#4a3d34", 0.07);
       }
-      e.F.box(k.g.plain.setCol("#2f2b28"), e.L / 2, lo + 2.95, -0.1, e.L - 0.4, 0.75, 0.2);
-      if (name) letters(k, e, e.L / 2, lo + 3.32, Math.min(e.L - 1, 0.42 * name.length + 0.6), 0.6, name.toUpperCase(), "#f3e6c0", "#2f2b28", 0.22);
+      e.F.box(k.g.plain.setCol(opt.frame ?? "#2f2b28"), e.L / 2, lo + 2.95, -0.1, e.L - 0.4, 0.75, 0.2);
+      if (name) letters(k, e, e.L / 2, lo + 3.32, Math.min(e.L - 1, 0.42 * name.length + 0.6), 0.6, name.toUpperCase(), "#f3e6c0", opt.frame ?? "#2f2b28", 0.22);
       // wooden houses over the shops: a box bay window or two upstairs (Street View, Maxi's and its neighbours)
       if (opt.bays && e.L > 4.5) {
         const xs = e.L > 7.5 ? [e.L * 0.27, e.L * 0.73] : [e.L / 2], bw = Math.min(2.3, e.L / xs.length - 0.9), y0 = lo + 4.1, y1 = lo + 6.1;
@@ -818,7 +916,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w531468181: shop(),
   w531468185: shop(),
   w531468187: shop(),
-  w531468189: shop({ name: "" }), // The Mayfield (flats): Corbo's Bakery below, its sign from details
+  w531468189: shop({ name: "", frame: "#24553a", awning: "#24553a", wall: "#c2a77a" }), // The Mayfield (flats): Corbo's Bakery below in green shopfronts (Street View May 2026); its sign from details
   w531468191: shop(),
   w531468194: shop(),
   w531468195: shop(),
@@ -834,10 +932,11 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w993785564: reskin("punched", HOSP),
   w108821912: brb,
   w190818685: wolstein,
+  r18786186: artisan,
   w108756516: robbins,
   w108756521: reskin("warehouse", "#e3d2b0"), // Wood: tall windows between pilasters
   w108756515: reskin("concrete", "#dcc6a6"), // Sears Tower
-  w108756517: reskin("warehouse", "#dcc8a4"), // Service Building
+  w108756517: serviceBuilding,
   w108756514: powerPlant,
   w108821913: reskin("concrete", "#e0dccf"), // Nursing
 };
