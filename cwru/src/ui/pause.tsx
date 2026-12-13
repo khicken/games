@@ -12,12 +12,35 @@ import type { CampusData, Game, HudState, Quality } from "@/game/contracts";
 import { ICheck, ICopy, IDoor, IGear, IPin, IPlay, IShirt, IUsers } from "./icons";
 import { Btn, Key, Lbl, Segmented, Slider, Toggle, click, cx, type Device } from "./kit";
 import { playUi } from "@/game/audio";
+import { sfxAttribution } from "@/game/audio-samples";
 import { ControlsList, ShowTipsAgain } from "./hints";
 import { useMenuNav } from "./menu-nav";
 import { CampusPage, SMALL, TAP, fmtDist } from "./pause-campus";
 import { copyText, type Prefs } from "./prefs";
 
 export type SettingsPatch = Partial<Pick<Prefs, "quality" | "volume" | "sens" | "invertY">>;
+
+/** The CC BY lines the recordings' licences require (public/sfx/CREDITS.md has every clip). */
+function SoundCredits() {
+  const [lines, setLines] = useState<string[]>([]);
+  useEffect(() => {
+    let on = true;
+    void sfxAttribution().then((l) => on && setLines(l));
+    return () => void (on = false);
+  }, []);
+  if (!lines.length) return null;
+  return (
+    <details className={cx("shrink-0 text-white/60", SMALL)} data-testid="sound-credits">
+      <summary className="cursor-pointer select-none hover:text-white">Sound credits</summary>
+      <p className="mt-[.4rem]">Ambience and world sounds are field recordings from freesound.org. CC0 recordings need no credit; these are CC BY:</p>
+      <ul className="mt-[.3rem] flex list-disc flex-col gap-[.25rem] pl-[1.1rem] break-words">
+        {lines.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 export function SettingsBody({ prefs, auto, onChange, device, keys }: { prefs: Prefs; auto: Quality; onChange: (p: SettingsPatch) => void; device?: Device; keys?: boolean }) {
   const q = prefs.quality ?? auto;
@@ -53,6 +76,7 @@ export function SettingsBody({ prefs, auto, onChange, device, keys }: { prefs: P
           </div>
         )}
       </div>
+      <SoundCredits />
       <p className={cx("shrink-0 text-[max(.82rem,11px)] leading-relaxed text-white/60", keys && "mt-auto")}>
         Not affiliated with Case Western Reserve University
         <br />© OpenStreetMap contributors

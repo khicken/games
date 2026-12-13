@@ -159,6 +159,9 @@ export function noiseShot(
   src.stop(t + o.attack + o.decay + 0.05);
 }
 
+/** Oscillator starts on the UI bus (cues). Tests compare it with every OscillatorNode.start: the rest must be 0 in play. */
+export const OSC = { ui: 0, world: [] as number[], cue: false }; // cue: inside a UI jingle (its reverb send counts as UI)
+
 export function tone(
   c: Core,
   dest: AudioNode,
@@ -172,6 +175,8 @@ export function tone(
   if (o.detune) osc.detune.value = o.detune;
   const g = envGain(c, dest, t, o.peak, o.attack, o.decay);
   osc.connect(g);
+  if (dest === c.ui || OSC.cue) OSC.ui++;
+  else if (OSC.world.length < 50) OSC.world.push(Math.round(o.freq));
   osc.start(t);
   osc.stop(t + o.attack + o.decay + 0.05);
 }
