@@ -1,7 +1,7 @@
 // Synthesized one-shot sounds: footsteps per surface, jumps, throws, snowballs, squirrels, coffee, bells, jingles, UI.
 
 import type { GameEvent, Surface, Vehicle } from "./contracts";
-import { type Core, noiseShot, panner, rand, tone } from "./audio-core";
+import { type Core, noiseShot, OSC, panner, rand, tone } from "./audio-core";
 
 let stepSide = 1;
 let lastStep = 0;
@@ -132,6 +132,7 @@ function chapelBell(c: Core, t: number) {
 }
 
 function jingle(c: Core, t: number, notes: number[], step: number, v: number, sparkle = false) {
+  OSC.cue = true;
   notes.forEach((f, i) => {
     const tt = t + i * step;
     tone(c, c.ui, tt, { type: "triangle", freq: f, peak: 0.12 * v, attack: 0.008, decay: 0.45 });
@@ -139,6 +140,7 @@ function jingle(c: Core, t: number, notes: number[], step: number, v: number, sp
     tone(c, c.verb, tt, { type: "sine", freq: f, peak: 0.05 * v, attack: 0.01, decay: 0.6 });
   });
   if (sparkle) for (let i = 0; i < 10; i++) tone(c, c.ui, t + notes.length * step + i * 0.04, { freq: rand(2500, 5200), peak: 0.025, attack: 0.002, decay: 0.12 });
+  OSC.cue = false;
 }
 
 const N = (semi: number) => 523.25 * Math.pow(2, semi / 12); // C5 based
@@ -328,7 +330,7 @@ export function playEvent(c: Core, ev: GameEvent) {
     case "land": {
       const v = Math.min(1.6, 0.5 + ev.speed / 8);
       noiseShot(c, c.sfx, t, { type: "lowpass", freq: 420, peak: 0.28 * v, attack: 0.002, decay: 0.12, buf: c.brown });
-      tone(c, c.sfx, t, { freq: 90, freqTo: 45, peak: 0.18 * v, attack: 0.002, decay: 0.12 });
+      noiseShot(c, c.sfx, t, { type: "lowpass", freq: 140, peak: 0.3 * v, attack: 0.002, decay: 0.14, buf: c.brown }); // body thud (noise: no oscillator in play)
       noiseShot(c, c.sfx, t, { type: "bandpass", freq: 2500, q: 1, peak: 0.05 * v, attack: 0.002, decay: 0.08 });
       break;
     }
