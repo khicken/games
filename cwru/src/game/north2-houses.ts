@@ -178,7 +178,7 @@ export function linsalata(k: Kit, b: Building) {
   manor(k, H, ds, { eave: 6.4, rise: 1.05, mat: "brick", col: "#c79a8e", roof: "#a9b0b8", trim: "#eeeae0", dormers: 4.2, chimneys: 3, porch: true });
   // the Linsalata hall: long brick wall and flat white roof on the parking side, big slate hips behind
   const O = positive([p[34], p[35], p[36], ...p.slice(0, 17)]), { lo, hi } = groundRange(k.world, O), top = Math.max(lo + 5.4, hi + 4.4);
-  mass(k, O, lo - 1.5, top, "brick", "#dba899");
+  mass(k, O, lo - 1.5, top, "limestone", "#d8cab0"); // compare sheet 09 (Bellflower, May 2026): the hall is cream stone, not brick
   massCol(k, O, lo - 1.5, top);
   course(k, O, lo - 1.5, hi + 0.35, 0.07, "#b7ae9f");
   course(k, O, top - 0.6, top + 0.35, 0.18, "#efece4", "plain");
@@ -278,7 +278,8 @@ export const HOUSES: Record<string, (k: Kit, b: Building) => void> = {
   w109394543: house({ eave: 7.2, rise: 0.95, mat: "brick", col: "#c79a8e", roof: "#948d84", trim: "#ddd6c8", dormers: 4.6, chimneys: 2, gables: [[246.5, -879, 5, 0.4]] }),
   // Alpha Chi Omega: pale stucco and dark timber, steep slates
   w109394547: house({ eave: 6.6, rise: 1.05, mat: "brick", col: "#c79a8e", upper: ["plain", "#ddd4c0"], roof: "#8c857c", trim: "#d8d0be", timber: true, dormers: 6, chimneys: 2, porch: true, gables: [[231, -858.5, 4.6, 0.4]] }),
-  w109394545: house({ eave: 6, rise: 0.9, mat: "brick", col: "#b98e83", upper: ["shingle", "#a7a59f"], roof: "#a39c92", trim: "#e3ded2", dormers: 5, chimneys: 2, porch: true, gables: [[234, -807, 4.6, 0.4]] }),
+  // Steiner House (compare sheet 10, May 2026): cream stucco Craftsman, wide bracketed eaves, broad front gable, stone base
+  w109394545: house({ eave: 6, rise: 0.75, mat: "plain", col: "#d6cab2", roof: "#8e8d87", trim: "#ece6d8", chimneys: 2, porch: true, gables: [[234, -807, 4.6, 0.4]] }),
   w109394546: house({ eave: 6.2, rise: 0.9, mat: "shingle", col: "#c9c4b8", roof: "#a09a90", trim: "#e9e6de", dormers: 5, chimneys: 1, porch: true, gables: [[249.5, -823.8, 4.6, 0.4]] }),
   w109394544: house({ eave: 7.4, rise: 0.6, mat: "brick", col: "#d8a698", roof: "#b0a9a0", trim: "#e6e0d2", chimneys: 2, porch: true }),
   w152411126: house({ eave: 6, rise: 0.85, mat: "brick", col: "#c79a8e", upper: ["shingle", "#9d958a"], roof: "#85706c", trim: "#ddd6c8", dormers: 5, chimneys: 2, porch: true }),

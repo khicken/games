@@ -51,7 +51,7 @@ live in `data/doors.ts`. Newest buildings: `cwru-newest.md`.
 ### Mather Quad
 All from 3D; photo unless said. Order: what it is made of, then what stands out.
 - Clark Hall (w108357457): red brick and pale stone, big slate gables, one huge arched window.
-- Harkness Chapel (r18151387): golden sandstone, steep dark roof, copper-capped towers, low flat porch.
+- Harkness Chapel (r18151387): brown-grey rock-faced sandstone, dark slate roof, copper-capped towers, flat porch.
 - Guilford House (r18151390): cream brick, four storeys, grey roof, cross gable with a round window, porch.
 - Haydn Hall (w108357458): red brick with battlements, round-cornered turreted bay in the middle.
 - Mather House (w108358034): red brick Tudor, tiled roof on the south-east half, flat on the north-west half.
@@ -111,9 +111,10 @@ OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level f
 - **Mandel School** (w108349153): red brick, white frame, angled glass corner over the plaza, white stone wall with the
   school's name, solar panels on the roof. Photo; storefront layout guess.
 - **Cleveland Institute of Art**: old Ford factory (w408883602) with red brick, white-tile arches and gable on Euclid;
-  2015 Gund building (w408883603) with white panels, black slots, the big screen, solar roof; theatre (w408883604). Photo.
-- **Botanical Garden** (r14277162): faceted crystal glasshouse, black-roofed hall, white-roofed hall. Photo.
-- **Glidden House** (w109733156): French-style house with a steep tan-slate roof plus the flat brick hotel wing. Photo.
+  2015 Gund building (w408883603): white panels, strip slots, screen, solar roof; on the E 117th wall at the theatre end a
+  dark glass box over an orange entry and deep blue glazed tile; beige theatre (w408883604) with a tall glass corner.
+- **Botanical Garden** (r14277162): crystal glasshouse, black- and white-roofed halls. **Glidden House** (w109733156):
+  French-style house, steep tan-slate roof, flat brick hotel wing. Photo.
 - **Alumni House / Linsalata** (w109733154), **Wolstein** (w108358036), **Mandel Center** (w108349158), the **Bellflower
   houses** (w109394543-47), [U]Tech (w152411126), Coffee House (w109733147), L'Albatros (w109766612): real roof shapes,
   brick or stucco colours and dormers from above (photo); porches, window counts and timbering are guesses.
@@ -140,10 +141,9 @@ OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level f
   (Juniper Rd May 2026, E 115th Sep 2022); case.edu for think[box] (entry is quad's file, which wins the merge).
 - Failed: Maps place photos load too slowly to batch; summer Street View on Bellflower/Juniper is mostly trees, so aim from service roads and the far side (compute LAT/LON from world x,z); some panos open indoors (Coffee House, Clarke, Leutner). Commons has nothing for Mather Quad. case.edu student-center pages carry exterior photos (Thwing). Tink: aqua upper curtain wall, dark set-back ground floor, west wall a double skin with shades. MOCA walls are steel.
 - Parts attach only by a compass word (a whole face), "upper floors" or a ground word ("basement" hits "base").
-- Sheets (Dec 2026): .cwru-agents/sheets-north-glass (sheet-day-NN, sheet-day-fixed-NN). Street View 90y is wider than
-  the game's 60 deg; basePath is /cwru (localhost:4004/cwru); a k.g.dark colour with blue > red counts as a glass pane.
-- Fixed from sheets: Wolstein and the Admission center are buff brick with dark frames (not red, not Tudor); Mather
-  Dance dark casements; Tubbs Jones low wing tall glass; tan houses cream. Open: Dively hand windows show brick by day.
+- Sheets: .cwru-agents/sheets-north-glass. Game at localhost:4004/cwru. k.g.dark with blue > red is a glass pane.
+- Fixed from sheets: Wolstein, Admission buff brick, dark frames; Mather Dance casements; Tubbs Jones low wing glass;
+  tan houses cream; Linsalata hall cream stone; Steiner cream stucco. Glass owns Dively and the glasshouse.
 
 ## Speed
 North buildings share the merged meshes (no extra draw calls). The lagoon mirror redraws from 90 m, not 150 m, and
