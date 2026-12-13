@@ -4,11 +4,12 @@
 // What it promises whatever the footprint: windows only where they fit (never off the wall, on top of each other, over a
 // door, under the ground, or facing a neighbour's wall), floors follow the main door's sill, and everything goes into
 // the shared per-material meshes (no draw calls).
+import type * as THREE from "three";
 import type { Building, XZ } from "./contracts";
 import { Frame, type V3 } from "./buildings-geo";
 import { cap, groundRange, walls, type Kit, type KitDoor, type MatKey } from "./buildings-kit";
 import { clean, negative, obb, offset, pointIn, polyColliders, positive, signedArea, wings } from "./buildings-shape";
-import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
+import { facadeTex, rng, wallTrue, type FacadeKind } from "./buildings-tex";
 import { buildingAt, buildingDoors, doorsOf, drawDoor, mainDoor } from "./doors";
 import { pavementOf } from "./pavement";
 import { along, chimney, course, dormer, face, groundAt, isFac, letters, nameAt, parapetRoof, post, roofAB, sides, slab, solid, win, type Wall, type WinOpt } from "./building-kit";
@@ -51,12 +52,13 @@ export interface Side { on: On; win?: WinSay; ground?: WinSay; top?: WinSay; sho
 export interface Look {
   wall?: MatKey; col?: string; // a facade material here draws as plain masonry of that kind; col tints it
   print?: FacadeKind; // big or far buildings: windows printed on the wall instead of drawn one by one
+  trueCol?: boolean; // col and upper.col are the wall's own colour: a brick facade takes it at the source (buff or grey, not tinted red)
   base?: { h?: number; col: string; mat?: MatKey; out?: number }; // plinth or rusticated ground floor (h: metres above the floor)
   upper?: { from: number; wall: MatKey; col?: string }; // another wall from this storey up (1 = the first floor above ground)
   belts?: { at: number[]; col: string; h?: number; out?: number }; // string courses at these storeys' floor lines
   quoin?: string; // corner stones
   /** Upright coloured panels, spaced like windows of the same `every`. from/to: storeys. chance: one storey tall, scattered. */
-  strips?: { on?: On; every: number; w: number; col: string; mat?: MatKey; shift?: number; from?: number; to?: number; chance?: number }[];
+  strips?: { on?: On; every: number; w: number; col: string; mat?: MatKey; shift?: number; from?: number; to?: number; chance?: number; balc?: string }[]; // balc: no windows on it, a French door and a shallow balcony (this rail colour) each storey
   floors?: number; fh?: number; gh?: number; h?: number; // storeys, storey height, ground storey height, wall height
   win?: WinSay; ground?: WinSay; top?: WinSay; // every storey; the ground storey; the top one
   cornice?: { col: string; h?: number; out?: number };
@@ -276,7 +278,7 @@ function windowRow(c: Ctx, w: SWall, say: WinSay | undefined, floorY: number, st
 }
 
 /** Walls of a body between two heights, in one material, without printed windows. */
-function wallBand(k: Kit, ring: XZ[], holes: XZ[][], y0: number, y1: number, mat: MatKey, col: string) {
+function wallBand(k: Kit, ring: XZ[], holes: XZ[][], y0: number, y1: number, mat: MatKey, col: string | THREE.Color) {
   if (y1 - y0 < 0.02) return;
   solid(k, () => {
     const g = k.g[mat].setCol(col), f = isFac(mat) ? facadeTex(mat) : null;
@@ -301,9 +303,10 @@ function body(c: Ctx, l: Look, ring: XZ[], holes: XZ[][], ws: SWall[], top: numb
   const fl = storeys(l, b, g0, top), at = (n: number) => fl[Math.min(n, fl.length - 1)].y;
   const here = { walls: ws, doorWall: c.doorWall };
   const yu = l.upper ? Math.min(top, Math.max(y0, at(l.upper.from))) : top;
-  wallBand(k, ring, holes, y0, yu, mat, col);
+  const own = (m: MatKey, c: string) => (l.trueCol && isFac(m) ? wallTrue(m, c) : c);
+  wallBand(k, ring, holes, y0, yu, mat, own(mat, col));
   if (l.upper) {
-    wallBand(k, ring, holes, yu, top, l.upper.wall, l.upper.col ?? "#ffffff");
+    wallBand(k, ring, holes, yu, top, l.upper.wall, own(l.upper.wall, l.upper.col ?? "#ffffff"));
     if (from === undefined) course(k, ring, yu - 0.1, yu + 0.08, 0.07, l.cope ?? "#cfc8ba", "plain");
   }
   if (l.base && from === undefined) course(k, ring, y0, Math.min(top - 0.5, Math.max(g0 + (l.base.h ?? 0.4), c.hi + 0.2)), l.base.out ?? 0.06, l.base.col, l.base.mat ?? "ashlar");
@@ -318,17 +321,28 @@ function body(c: Ctx, l: Look, ring: XZ[], holes: XZ[][], ws: SWall[], top: numb
         g.groundFn = null;
       }
   l.strips?.forEach((t, ti) => {
-    const g = k.g[t.mat ?? "plain"].setCol(t.col);
+    const g = k.g[t.mat ?? "plain"];
     for (const w of pickWalls(here, t.on)) {
       const n = Math.max(1, Math.round(w.L / t.every)), gap = w.L / n;
       for (let i = 0; i < n; i++) {
         const x = gap * (i + 0.5) + (t.shift ?? 0), x0 = Math.max(0.05, x - t.w / 2), x1 = Math.min(w.L - 0.05, x + t.w / 2), z = -0.012 - 0.004 * ti;
         if (x1 - x0 < 0.15) continue;
         const a = t.from ? at(t.from) : y0, e = t.to !== undefined && t.to < fl.length ? at(t.to) : top;
-        g.groundFn = t.mat && isFac(t.mat) ? SOLID : null;
+        g.setCol(t.col).groundFn = t.mat && isFac(t.mat) ? SOLID : null;
         if (t.chance === undefined) face(g, w.F, x0, x1, Math.max(a, y0), e, z);
         else for (const v of fl) if (v.y >= a - 0.1 && v.y < e - 1 && c.r() < t.chance) face(g, w.F, x0, x1, v.y, Math.min(e, v.y + v.h), z);
         g.groundFn = null;
+        // a band of balconies: claimed, so the windows keep off it
+        if (t.balc)
+          for (const v of fl) {
+            if (v.y < a - 0.1 || v.y > e - 1.5) continue;
+            const W = Math.min(1.6, x1 - x0 - 0.4), h = Math.min(2.3, v.h - 0.45);
+            if (W < 0.8 || !open(c, w, x, v.y) || !claim(w, { x0, x1, y0: v.y, y1: Math.min(e, v.y + v.h) - 0.06 }, top, 0)) continue;
+            windowQ(k, w.F, x - W / 2 + 0.25, x + W / 2 - 0.25, v.y + 0.05, v.y + h - 0.1, -0.03);
+            const rl = k.g.plain.setCol(t.balc);
+            w.F.box(rl, x, v.y - 0.1, -0.3, W, 0.12, 0.6);
+            w.F.box(rl, x, v.y + 0.02, -0.58, W, 1.0, 0.03);
+          }
       }
     }
   });

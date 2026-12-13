@@ -353,7 +353,7 @@ export const GLASS_TOWN: Record<string, GlassSpec> = {
     kind: "curtain", tint: 0x6a93c4, reflect: 0.8, clarity: 0.6, frame: 0xa9adb0, mullion: 0.06, pane: { w: 1.5, h: 3.0 },
     spandrel: 0xe8e8e4, behind: "dorm",
     parts: [
-      { where: "garage podium (perforated panels, no glass)", spec: { kind: "punched", tint: 0x3f4a50, clarity: 0.2, window: { w: 1.0, sill: 1.0, head: 2.0, spacing: 30 }, behind: "dark" } },
+      { where: "garage decks over the shops (perforated metal screens, no glass)", spec: { kind: "punched", tint: 0x3f4a50, clarity: 0.2, window: { w: 1.0, sill: 1.0, head: 2.0, spacing: 30 }, behind: "dark" } },
       { where: "lobby", spec: { ...SHOP, pane: { w: 1.5, h: 3.6 }, window: { w: 1.5, sill: 0.1, head: 4.0, spacing: 1.55 } } },
     ],
   },

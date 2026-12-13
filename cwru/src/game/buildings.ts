@@ -10,7 +10,7 @@ import { glassTick, RoomBook } from "./buildings-glass";
 import { clearOpenings, scanFacade, scanGlass, Src } from "./glass-openings";
 import { band, cap, FACADES, groundRange, LOD_CELL, LOD_NEAR, makeMats, MAT_KEYS, newKit, patchSnow, rev, setWallGround, snowUniform, walls, type Kit } from "./buildings-kit";
 import { centroid, clean, negative, obb, offset, polyColliders, positive, signedArea, wings, type OBB, type Wing } from "./buildings-shape";
-import { facadeTex, rng, type FacadeKind } from "./buildings-tex";
+import { facadeTex, rng, wallTrue, type FacadeKind } from "./buildings-tex";
 import { NORTH_FACADES, NORTH_TINTS, NORTH_TRIM } from "./buildings-tex-north";
 import { buildLandmark, HERO } from "./landmarks";
 import { buildMassingLandmark, MASSING_LANDMARKS } from "./landmarks-massing";
@@ -114,7 +114,7 @@ function hash(s: string) {
 interface PartRef { lo: number; top: number; vBase: number; uOff: number; wallCol: string; vs: number }
 
 // Generic OSM building.
-export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean; landing?: { w: number; d: number }; near?: Kit; door?: DoorLook }) {
+export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts?: { noRoofDetail?: boolean | "bare"; part?: PartRef; exactTop?: boolean; landing?: { w: number; d: number }; near?: Kit; door?: DoorLook; wall?: string }) {
   let outer = clean(b.poly);
   if (outer.length < 3) return;
   outer = positive(outer);
@@ -138,7 +138,7 @@ export function buildGeneric(k: Kit, b: Building, facOverride?: FacadeKind, opts
   const g = k.g[fk];
   const tints = TINTS[fk];
   const wallCol = part?.wallCol ?? b.tint ?? (b.color && fk !== "glass" ? mixHex(b.color, tints[0], 0.35) : tints[(r() * tints.length) | 0]);
-  g.setCol(wallCol);
+  g.setCol(opts?.wall ? wallTrue(fk, opts.wall) : wallCol); // wall: the masonry's own colour (a buff building on the red brick facade)
   const uOff = part?.uOff ?? Math.floor(r() * fac.bays) * fac.bayW;
   // One window row per real storey: when the building knows its storey count, stretch the facade so its floorH
   // matches the storey height (walls minus the parapet), within reason.

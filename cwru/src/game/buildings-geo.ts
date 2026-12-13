@@ -25,7 +25,7 @@ export class Geo {
   static room = 0;
   rm: number[] = [];
 
-  setCol(hex: string | number, k = 1) {
+  setCol(hex: string | number | THREE.Color, k = 1) {
     this.col.set(hex);
     if (k !== 1) this.col.multiplyScalar(k);
     return this;

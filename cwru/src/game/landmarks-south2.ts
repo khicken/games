@@ -551,8 +551,38 @@ function brb(k: Kit, b: Building) {
 }
 
 // Wolstein Research: cream stone and white ribbons, rounded stone wall with the name on Cornell Road.
+// Wolstein (Street View May 2026, Circle Dr): bright white stone and metal round the green-grey ribbons.
 function wolstein(k: Kit, b: Building) {
-  buildGeneric(k, { ...b, style: undefined, tint: "#f4efe2", trim: "#ece7da" }, "modern");
+  buildGeneric(k, { ...b, style: undefined, tint: "#f4efe2", trim: "#f1efe9" }, "modern", { wall: "#fbfaf6" });
+}
+
+// The Artisan (Street View May and Oct 2026, Chester Ave): the blue glass tower comes down to the street at the west
+// end (x < -481); east of it four garage decks behind screens of perforated grey metal, with paler panels in loose groups, over
+// the black and glass ground floor. The screens stand 0.1 m off the glass the generic model draws (none on the wall
+// it shares with the garage to the south).
+function artisan(k: Kit, b: Building) {
+  buildGeneric(k, b);
+  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, X = -481, y0 = lo + 4.7, lev = 3.1;
+  let h = 17;
+  for (const e of edgesOf(ring)) {
+    if (e.L < 1 || (e.nz > 0.9 && e.a[1] > -105)) continue;
+    // the stretch of the edge east of X
+    const ta = e.a[0] > X ? 0 : null, tq = e.q[0] > X ? e.L : null;
+    if (ta === null && tq === null) continue;
+    const tx = e.q[0] === e.a[0] ? 0 : ((X - e.a[0]) / (e.q[0] - e.a[0])) * e.L;
+    const t0 = ta ?? tx, t1 = tq ?? tx;
+    if (t1 - t0 < 0.5) continue;
+    face(k.g.plain.setCol("#8d9193"), e.F, t0, t1, y0, y0 + 4 * lev, -0.1);
+    for (let f = 0; f <= 4; f++) face(k.g.plain.setCol("#d6d7d6"), e.F, t0, t1, y0 + f * lev - 0.2, y0 + f * lev + 0.15, -0.12);
+    for (let f = 0; f < 4; f++)
+      for (let x = t0 + 0.4; x + 0.6 < t1; x += 0.9) {
+        h = (h * 1103515245 + 12345) >>> 0;
+        if (h % 5 > 1) continue;
+        const n = 1 + (h >> 8) % 5, w = Math.min(t1 - 0.3, x + n * 0.32) - x;
+        face(k.g.plain.setCol(h % 3 ? "#eeefed" : "#6c7073"), e.F, x, x + w, y0 + f * lev + 0.15, y0 + (f + 1) * lev - 0.2, -0.11);
+        x += w;
+      }
+  }
 }
 
 const reskin = (fk: FacadeKind, tint: string, trim = HOSP_TRIM, more: Partial<Building> = {}) => (k: Kit, b: Building) => buildGeneric(k, { ...b, style: undefined, tint, trim, ...more }, fk);
@@ -765,11 +795,11 @@ function prestis(k: Kit, b: Building) {
 // Mayfield Road shops: a glass shopfront, name board and awning along the street wall, brick shades that differ from
 // house to house, a bracketed cornice on the flat-roofed ones.
 const SHOP_TINTS = ["#ffffff", "#e6d2bd", "#d9b79f", "#f0e6d2", "#cdb6a6"], AWNINGS = ["#1f5a3a", "#7a1f2b", "#2b3a55", "#8a2f22"];
-function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean; name?: string; bays?: boolean; frame?: string } = {}) {
+function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean; name?: string; bays?: boolean; frame?: string; wall?: string } = {}) {
   return (k: Kit, b: Building) => {
     const ring = positive(clean(b.poly)), h = [...b.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
     const tint = opt.tint ?? SHOP_TINTS[h % SHOP_TINTS.length], name = opt.name ?? b.name;
-    buildGeneric(k, { ...b, style: undefined, tint, trim: "#d6ccb8" }, opt.fk ?? "brick");
+    buildGeneric(k, { ...b, style: undefined, tint, trim: "#d6ccb8" }, opt.fk ?? "brick", { wall: opt.wall });
     const col = opt.awning ?? AWNINGS[(h >> 3) % AWNINGS.length], gr = groundRange(k.world, ring).lo;
     const E = edgesOf(ring).filter((e) => e.L > 4.5 && Math.abs(e.nz) > 0.85 && (e.nz > 0 ? e.a[1] > -530 && e.a[1] < -518 : e.a[1] < -500 && e.a[1] > -512));
     for (const e of E) {
@@ -886,7 +916,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w531468181: shop(),
   w531468185: shop(),
   w531468187: shop(),
-  w531468189: shop({ name: "", frame: "#24553a", awning: "#24553a" }), // The Mayfield (flats): Corbo's Bakery below in green shopfronts (Street View May 2026); its sign from details
+  w531468189: shop({ name: "", frame: "#24553a", awning: "#24553a", wall: "#c2a77a" }), // The Mayfield (flats): Corbo's Bakery below in green shopfronts (Street View May 2026); its sign from details
   w531468191: shop(),
   w531468194: shop(),
   w531468195: shop(),
@@ -902,6 +932,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w993785564: reskin("punched", HOSP),
   w108821912: brb,
   w190818685: wolstein,
+  r18786186: artisan,
   w108756516: robbins,
   w108756521: reskin("warehouse", "#e3d2b0"), // Wood: tall windows between pilasters
   w108756515: reskin("concrete", "#dcc6a6"), // Sears Tower
