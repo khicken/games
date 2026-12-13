@@ -26,7 +26,7 @@ const VILLAGE: GlassSpec = {
   spandrel: 0xb39773,
   behind: "dorm",
   parts: [
-    { where: "ground-floor lobby", spec: { kind: "storefront", tint: 0x3a474d, clarity: 0.9, frame: 0x2e3133, mullion: 0.06, pane: { w: 1.5, h: 2.6 }, behind: "lobby" } },
+    { where: "entry hall glass by the front door", spec: { kind: "storefront", tint: 0x3a474d, clarity: 0.9, frame: 0x2e3133, mullion: 0.06, pane: { w: 1.5, h: 2.6 }, behind: "lobby" } },
     { where: "sliding doors onto the stacked white balconies", spec: { kind: "storefront", pane: { w: 0.9, h: 2.1 }, frame: 0xd8dad8 } },
   ],
 };
@@ -62,7 +62,7 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     behind: "lobby",
     parts: [
       { where: "ground floor (under the white band, set back behind white columns)", spec: { kind: "storefront", tint: 0x2f3b41, reflect: 0.3, clarity: 0.9, frame: 0x26292b, mullion: 0.06, pane: { w: 1.6, h: 3.2 }, behind: "lobby" } },
-      { where: "west Commons wall, upper storey (double skin, roller shades in the cavity)", spec: { tint: 0xa9bfbf, reflect: 0.45, clarity: 0.55, frame: 0xc3c8c9, pane: { w: 1.6, h: 4.2 }, behind: "blinds" } },
+      { where: "west face: the Commons wall (double skin, roller shades in the cavity)", spec: { tint: 0xa9bfbf, reflect: 0.45, clarity: 0.55, frame: 0xc3c8c9, pane: { w: 1.6, h: 4.2 }, behind: "blinds" } },
       { where: "curved and folded corners at the ends of the glass walls (the white fascia wraps them)", spec: { pane: { w: 0.8, h: 2.1 } } },
     ],
   },
@@ -113,7 +113,7 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     window: { w: 1.4, sill: 1.0, head: 3.2, spacing: 5.0 },
     behind: "dark",
     parts: [
-      { where: "atrium glass vault and the glass ends of the east and west wings", spec: { kind: "curtain", tint: 0x6d8a96, reflect: 0.4, clarity: 0.85, frame: 0x8f9599, mullion: 0.08, pane: { w: 1.5, h: 3.0 }, behind: "lobby" } },
+      { where: "atrium glass vault and the glass ends of the two side wings", spec: { kind: "curtain", tint: 0x6d8a96, reflect: 0.4, clarity: 0.85, frame: 0x8f9599, mullion: 0.08, pane: { w: 1.5, h: 3.0 }, behind: "lobby" } },
       { where: "Breuer wing entrance (dark glass under the concrete canopy)", spec: { kind: "storefront", tint: 0x262b2e, reflect: 0.45, clarity: 0.85, frame: 0x2a2c2e, pane: { w: 1.8, h: 3.0 }, behind: "lobby" } },
     ],
   },
@@ -183,8 +183,8 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
   w408883602: {
     src: `${C}Cleveland_Institute_of_Art_Euclid_Ave.jpg. The old Ford assembly plant: big steel factory windows of many small panes between red-painted piers, faintly blue glass. Pane size against the 4.5 m storey; guess: the back walls`,
     kind: "punched",
-    tint: 0x4d6c80,
-    reflect: 0.35,
+    tint: 0x3a464e,
+    reflect: 0.25,
     clarity: 0.75,
     frame: 0x3b3d3e,
     mullion: 0.04,
@@ -241,7 +241,7 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     behind: "offices",
     parts: [
       { where: "angled glass corner and stair tower over the plaza", spec: { kind: "curtain", tint: 0x6c949a, reflect: 0.4, clarity: 0.85, frame: 0xa9adb0, pane: { w: 1.5, h: 1.2 }, behind: "stair" } },
-      { where: "ground-floor entry", spec: { kind: "storefront", tint: 0x3a474d, clarity: 0.9, frame: 0xa9adb0, pane: { w: 1.5, h: 2.6 }, behind: "lobby" } },
+      { where: "entry under the flat canopy", spec: { kind: "storefront", tint: 0x3a474d, clarity: 0.9, frame: 0xa9adb0, pane: { w: 1.5, h: 2.6 }, behind: "lobby" } },
     ],
   },
   w108358035: {
@@ -281,8 +281,8 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     window: { w: 1.0, sill: 0.85, head: 2.7, spacing: 2.6 },
     behind: "offices",
     parts: [
-      { where: "glass atrium front between the two old halls (south, on Euclid) and its skylight roof", spec: { kind: "curtain", tint: 0x8fb0bd, reflect: 0.45, clarity: 0.85, frame: 0xf0f0ec, mullion: 0.08, pane: { w: 1.4, h: 1.4 }, behind: "lobby" } },
-      { where: "east hall: tall round-arched windows (ballroom and Room 101)", spec: { kind: "arched", frame: 0xeeece4, pane: { w: 0.6, h: 0.9 }, window: { w: 1.4, sill: 0.9, head: 4.0, spacing: 3.2 } } },
+      { where: "glass atrium front between the two old halls (on Euclid) and its skylight roof", spec: { kind: "curtain", tint: 0x8fb0bd, reflect: 0.45, clarity: 0.85, frame: 0xf0f0ec, mullion: 0.08, pane: { w: 1.4, h: 1.4 }, behind: "lobby" } },
+      { where: "the ballroom hall's tall round-arched windows (ballroom and Room 101)", spec: { kind: "arched", frame: 0xeeece4, pane: { w: 0.6, h: 0.9 }, window: { w: 1.4, sill: 0.9, head: 4.0, spacing: 3.2 } } },
     ],
   },
 
@@ -328,9 +328,9 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
   },
   r18151393: {
     src: `${SV("1961 Ford Dr, looking south-west", "summer")}. Red brick with pale stone surrounds: paired lights split by a stone mullion, each with a transom, cream frames, dark glass; small basement windows. Sizes against the 4 m storey. Guess: the tower's glass`,
-    kind: "punched", tint: 0x3f4a50, reflect: 0.25, clarity: 0.7, frame: 0xe2ddd0, mullion: 0.08, pane: { w: 0.5, h: 0.65 },
+    kind: "punched", tint: 0x2f383d, reflect: 0.12, clarity: 0.55, frame: 0xe2ddd0, mullion: 0.08, pane: { w: 0.5, h: 0.65 },
     window: { w: 2.2, sill: 1.0, head: 3.2, spacing: 3.4 }, behind: "classrooms",
-    parts: [{ where: "basement windows at the foot of the wall", spec: { window: { w: 1.0, sill: 0.1, head: 0.6, spacing: 3.4 }, behind: "dark" } }],
+    parts: [{ where: "small windows low in the wall, under the main ones", spec: { window: { w: 1.0, sill: 0.1, head: 0.6, spacing: 3.4 }, behind: "dark" } }],
   },
 
   w108358037: {
@@ -365,12 +365,18 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
   w109394545: HOUSE(`${SV("11416 Bellflower Rd", "summer")}: the row is red brick foursquares and clapboard houses with white sash. Guess: which house is which, pane sizes`),
   w109394546: HOUSE(`${SV("11416 Bellflower Rd", "summer")}: as Steiner. Guess`),
   w109394547: HOUSE("Street View on Juniper and Bellflower is all trees. Guess: white sash"),
-  w108349158: { ...HOUSE("3D (brick house, now the admission welcome center). Guess: white small-pane sash, offices behind", 0xeeeeea, { w: 0.4, h: 0.5 }), behind: "offices" },
+  w108349158: {
+    src: `${SV("Hessler Ct at Bellflower, looking east", "Nov 2020")} (compare sheet 11): buff brick under a wide flat eave; a near-continuous band of tall glass in dark grey frames on the upper storey, big two-light windows below. Sizes against the 2.4 m storey band. Guess: tint`,
+    kind: "ribbon", tint: 0x5a737a, reflect: 0.35, clarity: 0.8, frame: 0x4a4f54, mullion: 0.06, pane: { w: 1.1, h: 2.2 },
+    window: { w: 3.3, sill: 0.3, head: 2.9, spacing: 3.6 }, behind: "offices",
+    parts: [{ where: "ground floor: big two-light windows", spec: { kind: "punched", pane: { w: 1.2, h: 2.4 }, window: { w: 2.4, sill: 0.6, head: 3.0, spacing: 3.6 }, behind: "lobby" } }],
+  },
   w108358036: {
-    src: `${SV("1901 Hessler Ct, looking south", "winter")}, through bare trees: stone and stucco Tudor house, steep gables, tall chimney, small-pane casements in dark frames. The 3D read it as modern brick, so check this in the compare sheet`,
-    kind: "punched", tint: 0x3f4a50, reflect: 0.2, clarity: 0.7, frame: 0x3a3530, mullion: 0.05, pane: { w: 0.35, h: 0.45 },
+    src: `${SV("Hessler Ct, looking south", "Nov 2020")} (compare sheet 12): buff brick Arts and Crafts house, hipped slate roofs, a tall chimney, bay windows; dark brown multi-light casements, dark glass. Not modern brick and not Tudor stucco. Guess: pane count`,
+    kind: "punched", tint: 0x3f4a50, reflect: 0.2, clarity: 0.7, frame: 0x4a3a2e, mullion: 0.05, pane: { w: 0.35, h: 0.45 },
     window: { w: 1.2, sill: 0.9, head: 2.6, spacing: 3.0 }, behind: "offices",
   },
+
 
   w152411126: {
     src: `${SV("1712 E 115th St")} is all trees; from Bellflower the row is brick and clapboard houses. Guess: white sash`,
@@ -458,7 +464,7 @@ export const GLASS_NORTH: Record<string, GlassSpec> = {
     window: { w: 3.6, sill: 1.0, head: 3.6, spacing: 6.0 }, behind: "lobby",
     parts: [
       { where: "corner curtain-wall block and the entry", spec: { kind: "curtain", tint: 0x4c5c62, clarity: 0.85, pane: { w: 1.5, h: 2.0 } } },
-      { where: "east end (3D)", spec: { kind: "glassblock", tint: 0xc2cdcf, reflect: 0.2, clarity: 0.35, frame: 0xd6dadb, mullion: 0.02, pane: { w: 0.2, h: 0.2 }, pattern: "frosted", behind: "dark" } },
+      { where: "east face (3D): glass block", spec: { kind: "glassblock", tint: 0xc2cdcf, reflect: 0.2, clarity: 0.35, frame: 0xd6dadb, mullion: 0.02, pane: { w: 0.2, h: 0.2 }, pattern: "frosted", behind: "dark" } },
     ],
   },
 

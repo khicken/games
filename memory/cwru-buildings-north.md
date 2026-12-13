@@ -97,8 +97,7 @@ All from 3D; photo unless said. Order: what it is made of, then what stands out.
   The game had grey modern strips before. Guess: door surround.
 
 ### First-year houses (Cutler, Storrs, Hitchcock, Pierce; Cutter, Smith, Taft, Taplin, Tyler, Norton, Sherman, Raymond)
-- Four storeys, tan brick, ribbon windows, white roof edge, flat roofs. Source: 3D. Photo. The game had dark red brick.
-  Still missing: the little stacked balconies, blank end walls.
+- Four storeys, cream-tan brick, ribbon windows, white roof edge, flat roofs. Photo. Missing: stacked balconies.
 
 ## Built by hand in the last round (Google Earth 3D, 2023 imagery; window counts are guesses unless noted)
 Source for all: Google Earth's 3D view (earth.google.com) looked at from several sides, plus the 2019 LiDAR heights and
@@ -107,10 +106,8 @@ OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level f
 - **Leutner Commons** (w108335021): pale gravel roof with a deep cream overhang, white wall with ribs, tall corner
   glass, tan brick behind. Photo. Window spacing: guess.
 - **Wade Commons** (w108334914) and Denison (w108334918): low tan brick, dark brown roofs stepping up. Photo.
-- **Wyant Field House** (w463523483): long hall with a pale curved roof, brick and glass block at the east end. Photo.
-  The east block's roof should be a little whiter.
-- **Stephanie Tubbs Jones Hall** (w463523417): orange-buff brick, strip windows, upper floors on columns over a glass
-  ground floor. Photo.
+- **Wyant Field House** (w463523483): long hall, pale curved roof, brick and glass block at the east end. Photo.
+- **Stephanie Tubbs Jones Hall** (w463523417): orange-buff brick, strip windows, glass ground floor under columns. Photo.
 - **Mandel School** (w108349153): red brick, white frame, angled glass corner over the plaza, white stone wall with the
   school's name, solar panels on the roof. Photo; storefront layout guess.
 - **Cleveland Institute of Art**: old Ford factory (w408883602) with red brick, white-tile arches and gable on Euclid;
@@ -142,7 +139,11 @@ OpenStreetMap outlines. "Photo" below means seen in that 3D view. Street-level f
   out as a contact sheet in one page; Street View by URL `google.com/maps/@LAT,LON,3a,75y,<heading>h,92t/data=!3m1!1e1`
   (Juniper Rd May 2026, E 115th Sep 2022); case.edu for think[box] (entry is quad's file, which wins the merge).
 - Failed: Maps place photos load too slowly to batch; summer Street View on Bellflower/Juniper is mostly trees, so aim from service roads and the far side (compute LAT/LON from world x,z); some panos open indoors (Coffee House, Clarke, Leutner). Commons has nothing for Mather Quad. case.edu student-center pages carry exterior photos (Thwing). Tink: aqua upper curtain wall, dark set-back ground floor, west wall a double skin with shades. MOCA walls are steel.
-- Compare sheets (photo beside game) wait for the renderer to read glassSpecFor().
+- Parts attach only by a compass word (a whole face), "upper floors" or a ground word ("basement" hits "base").
+- Sheets (Dec 2026): .cwru-agents/sheets-north-glass (sheet-day-NN, sheet-day-fixed-NN). Street View 90y is wider than
+  the game's 60 deg; basePath is /cwru (localhost:4004/cwru); a k.g.dark colour with blue > red counts as a glass pane.
+- Fixed from sheets: Wolstein and the Admission center are buff brick with dark frames (not red, not Tudor); Mather
+  Dance dark casements; Tubbs Jones low wing tall glass; tan houses cream. Open: Dively hand windows show brick by day.
 
 ## Speed
 North buildings share the merged meshes (no extra draw calls). The lagoon mirror redraws from 90 m, not 150 m, and

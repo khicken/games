@@ -187,7 +187,7 @@ export const CAMPUS_SPECS: Record<string, Spec> = {
   },
   w108358037: {
     is: "Mather Dance Center: brick hall with a long slate roof, hipped end and two chimneys", kind: "brickhouse", src: E3, sure: "photo",
-    wall: "brick", col: "#d9a48c", floors: 2, win: { as: "sash6", every: 3.6, w: 1.4, h: 2.1 }, roof: { as: "hip", col: "#9a9a9e", ov: 0.4, rise: 3.2 }, chimneys: 2,
+    wall: "brick", col: "#d9a48c", floors: 2, win: { as: "sash", every: 3.4, w: 1.3, h: 2.0, sill: 1.0, o: { frame: "#3a302a", cols: 2, rows: 2 } }, roof: { as: "hip", col: "#9a9a9e", ov: 0.4, rise: 3.2 }, chimneys: 2,
     belts: { at: [1], col: "#d8cfbd" }, base: { h: 0.4, col: "#b5a995" }, sign: { text: "Mather Dance Center", as: "board", y: 3.2, w: 2.6, h: 0.4, bg: "#2c2a28", col: "#efe9dc", serif: true },
   },
 
