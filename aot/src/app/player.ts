@@ -22,7 +22,9 @@ const TAP = 0.25;
 const PARTS: TitanPart[] = ["nape", "eyes", "armL", "armR", "legL", "legR"];
 const UP = new THREE.Vector3(0, 1, 0);
 const CHAIN_T = 3.5;
-const SPEARS = 4;
+const SPEARS = 2;
+const SPEAR_T = 0.9; // seconds to arm a spear
+const SPEAR_REFILL = 4;
 const AIM = 0.55;
 const HINT_KEY = "aot-hints";
 const HOOK_BTNS: Action[] = ["anchorL", "anchorR"];
@@ -69,6 +71,8 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
   let comboT = 0;
   const chain = new Set<string>();
   let spearAmmo = SPEARS;
+  let spearT = -1; // hold time, -1 when no spear is armed
+  let spearRefill = 0;
   let time = 0;
   let dashAt = -9;
   let reelT = 0;
@@ -101,6 +105,7 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
   const tip = (acts: Action[], key: string, text: string, touch: string, rel = false) => ((used.get(text) ?? 0) >= 3 ? null : { acts, key, text, touch, rel });
   const hint = () => {
     if (mode === "dead" || mode === "held") return null;
+    if (spearT >= 0) return tip(["spear"], "T", "Release when the ring glows", "Release Spear when the ring glows", true);
     if (charging) return tip(["attack"], "E", "Release when the blades glow", "Release Slash when the blades glow", true);
     const near = (lock && titans.partPos(lock.titan, lock.part, hv) && hv.distanceTo(pos) < 32) || ((ti) => ti && titans.partPos(ti, "nape", hv))(titans.nearest(pos, lastLook, 22));
     if (near) {
@@ -121,7 +126,7 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
       localStorage.setItem(HINT_KEY, JSON.stringify(Object.fromEntries(used)));
     } catch {}
   };
-  const hud: PlayerHud = { health: 1, gas: 1, blades: SPARE, sharp: 1, hooks: [false, false], charge: null, chargeWin: 1, aim: "none", aimDist: 0, supply: false, dead: false, combo: 0, comboT: 0, comboBonus: 1, ammo: SPEARS, hint: null };
+  const hud: PlayerHud = { health: 1, gas: 1, blades: SPARE, sharp: 1, hooks: [false, false], charge: null, chargeWin: 1, aim: "none", aimDist: 0, supply: false, dead: false, combo: 0, comboT: 0, comboBonus: 1, ammo: SPEARS, spear: null, hint: null };
   const lockPoint = new THREE.Vector3();
   const view: CameraView = { pos, vel, mode, lockPoint: null, charge: 0 };
 
@@ -160,17 +165,36 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
   const spears = createSpears(scene, world, titans, fx, onHit);
 
   const fireSpear = (input: Input) => {
-    if (spearAmmo <= 0) return sfx("ui", 0.6);
     spearAmmo--;
     const d = aim.kind === "none" ? t1.copy(input.look) : t1.copy(aim.point).sub(input.camPos).normalize();
     const muzzle = t2.copy(pos).addScaledVector(d, 0.7).addScaledVector(UP, 0.3);
-    let goal: Parameters<typeof spears.fire>[2] = null;
     if (aim.kind !== "none") d.copy(aim.point).sub(muzzle).normalize();
-    if (aim.titan && aim.obj) goal = { point: aim.point, obj: aim.obj, titan: aim.titan, zone: titans.raycast(muzzle, d, aim.point.distanceTo(muzzle) + 2)?.zone ?? "body" };
-    spears.fire(muzzle, d, goal);
+    spears.fire(muzzle, d);
     vel.addScaledVector(d, -5);
     sfx("gasDash");
     out.push({ type: "shake", strength: 0.2 });
+  };
+
+  const holdSpear = (input: Input) => {
+    if (input.pressed.has("spear")) {
+      if (spearAmmo <= 0) sfx("ui", 0.6);
+      else {
+        spearT = 0;
+        sfx("bladeDraw", 0.6);
+      }
+    }
+    if (spearT < 0) return;
+    if (input.pressed.has("attack")) {
+      spearT = -1;
+      return;
+    }
+    const was = spearT;
+    if (input.held.has("spear")) spearT = input.holdTime("spear");
+    if (was < SPEAR_T && spearT >= SPEAR_T) sfx("charge");
+    if (input.held.has("spear")) return;
+    if (spearT >= SPEAR_T) fireSpear(input);
+    else sfx("ui", 0.6);
+    spearT = -1;
   };
 
   const hip = (i: number, o: THREE.Vector3) => o.set(i ? -0.22 : 0.22, -0.1, -0.12).applyQuaternion(orient).add(pos);
@@ -487,6 +511,7 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
     health = 0;
     slash.on = false;
     charging = false;
+    spearT = -1;
     for (let i = 0; i < 2; i++) release(i, true);
     out.push({ type: "sfx", name: "death" }, { type: "stinger", name: "death" });
   };
@@ -518,6 +543,7 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
     combo = 0;
     chain.clear();
     spearAmmo = spearMax;
+    spearT = -1;
     spears.reset();
     for (const h of hooks) {
       h.state = "idle";
@@ -556,7 +582,11 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
       supplyT = 0;
       if (sharp < 1) sharp = 1;
       else if (blades < spare) blades++;
-      spearAmmo = Math.min(spearMax, spearAmmo + 1);
+    }
+    spearRefill = spearAmmo < spearMax ? spearRefill + st.refill * dt : 0;
+    if (spearRefill >= SPEAR_REFILL) {
+      spearRefill = 0;
+      spearAmmo++;
     }
     if (!chimed && gas >= 0.99 && blades >= spare && sharp >= 1 && health >= 1 && spearAmmo >= spearMax) {
       chimed = true;
@@ -929,6 +959,7 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
           for (let i = 0; i < 2; i++) release(i, true);
           slash.on = false;
           charging = false;
+          spearT = -1;
           act.name = null;
         }
         wasHeld = true;
@@ -1038,7 +1069,7 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
         startAct("swap", 0.45);
       }
 
-      if (input.pressed.has("spear")) fireSpear(input);
+      holdSpear(input);
       if (input.pressed.has("attack") && !slash.on) {
         charging = true;
         chargeT = 0;
@@ -1100,6 +1131,7 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
       hud.comboT = combo ? Math.min(1, comboT / CHAIN_T) : 0;
       hud.comboBonus = bonus();
       hud.ammo = spearAmmo;
+      hud.spear = spearT < 0 ? null : Math.min(1, spearT / SPEAR_T);
       shown = hint();
       hud.hint = shown;
       return hud;

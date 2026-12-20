@@ -5,7 +5,7 @@ import { BN, crystal, type Rig, type Variant } from "./titan-model";
 type JawT = {
   pos: THREE.Vector3; yaw: number; height: number; at: number; hit: boolean; cool: number; special: number; speed: number;
   aim: THREE.Vector3; aim2: THREE.Vector3; mark: number; hardened: boolean; hard: number; sev: number[]; nape: THREE.Vector3;
-  act: string; v: Variant; rig: Rig; crystalScale: THREE.Vector3[];
+  act: string; crack: number; v: Variant; rig: Rig; crystalScale: THREE.Vector3[];
 };
 type Tg = { move: number; jaw: number; crouch: number; lean: number; roar: number; flail: number; lookPitchAdd: number };
 
@@ -143,7 +143,7 @@ export function createJaw<T extends JawT>(c: {
     },
 
     tick(ti: T, dt: number) {
-      const open = (ti.act === "bite" && ti.mark === 3) || kneeling(ti);
+      const open = (ti.act === "bite" && ti.mark === 3) || ti.crack > 0 || kneeling(ti);
       if (!open && !ti.hardened) sfx("harden", ti.nape);
       ti.hardened = !open;
       ti.hard += ((open ? 0 : 1) - ti.hard) * (1 - Math.exp(-6 * dt));

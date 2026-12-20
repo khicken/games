@@ -52,7 +52,7 @@ const GROUPS: Group[] = [
       { a: "lock", pc: "Lock on, tap for next part, hold to clear", btn: "Lock", tap: "Lock on, tap for next part, hold to clear" },
       { a: "cycle", pc: "Next part" },
       { a: "attack", pc: "Hold, release to strike", btn: "Slash", tap: "Hold, release to strike" },
-      { a: "spear", pc: "Fire a thunder spear", btn: "Spear", tap: "Fire a thunder spear" },
+      { a: "spear", pc: "Hold to arm a thunder spear, release to fire", btn: "Spear", tap: "Hold to arm a thunder spear, release to fire" },
       { keys: ["E"], pc: "In a grab: release when the blades glow", btn: "Slash", tap: "In a grab: release when the blades glow" },
     ],
   },

@@ -144,7 +144,7 @@ export function TouchControls({ pad, h, onPause }: { pad: VirtualPad; h: HudStat
       </HoldButton>
 
       <LockButton pad={pad} locked={!!h.lock} label={lockLabel} style={at(34, 248, 54)} />
-      <HoldButton pad={pad} kind="spear" style={at(102, 252, 46)} small>
+      <HoldButton pad={pad} kind="spear" style={at(102, 252, 46)} small lit={h.spear === 1}>
         <Face jp="雷槍" en={`Spear ${h.ammo}`} small />
       </HoldButton>
       {h.squad.max > 0 && (

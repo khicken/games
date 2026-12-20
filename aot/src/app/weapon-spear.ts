@@ -6,6 +6,7 @@ const SPEED = 130;
 const FUSE = 1.4;
 const FLY_T = 1;
 const BLAST_R = 4.5;
+const HIT_R = 2;
 const MAX = 3;
 
 type Spear = { on: boolean; stuck: boolean; t: number; pos: THREE.Vector3; dir: THREE.Vector3; obj: THREE.Object3D | null; local: THREE.Vector3; titan: TitanView | null; zone: HitZone; mesh: THREE.Group };
@@ -30,7 +31,7 @@ export function createSpears(scene: THREE.Scene, world: World, titans: Titans, f
     scene.add(mesh);
     spears.push({ on: false, stuck: false, t: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3(), obj: null, local: new THREE.Vector3(), titan: null, zone: "body", mesh });
   }
-  const blade: Blade = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, charge: 1, radius: BLAST_R, weapon: "spears" };
+  const blade: Blade = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, charge: 1, radius: HIT_R, weapon: "spears" };
   const n = new THREE.Vector3();
   const look = new THREE.Vector3();
 
@@ -55,21 +56,17 @@ export function createSpears(scene: THREE.Scene, world: World, titans: Titans, f
   };
 
   return {
-    // Homes on the aimed titan point, so a moving titan does not dodge a clean aim.
-    fire(from: THREE.Vector3, dir: THREE.Vector3, target: { point: THREE.Vector3; obj: THREE.Object3D; titan: TitanView; zone: HitZone } | null) {
+    // Flies straight, so the player leads a moving titan.
+    fire(from: THREE.Vector3, dir: THREE.Vector3) {
       const s = spears.find((x) => !x.on) ?? spears[0];
       s.on = true;
       s.stuck = false;
       s.t = 0;
       s.pos.copy(from);
       s.dir.copy(dir);
-      s.obj = target?.obj ?? null;
-      s.titan = target?.titan ?? null;
-      s.zone = target?.zone ?? "body";
-      if (target) {
-        target.obj.updateWorldMatrix(true, false);
-        target.obj.worldToLocal(s.local.copy(target.point));
-      }
+      s.obj = null;
+      s.titan = null;
+      s.zone = "body";
       s.mesh.visible = true;
       fx.gas(from, n.copy(dir).negate(), 1.4);
     },
@@ -82,27 +79,17 @@ export function createSpears(scene: THREE.Scene, world: World, titans: Titans, f
           if (s.t >= FUSE) blow(s, out, speed, damage);
         } else {
           const step = SPEED * dt;
-          let hit = false;
-          if (s.obj) {
-            s.obj.localToWorld(look.copy(s.local));
-            const d = look.distanceTo(s.pos);
-            s.dir.copy(look).sub(s.pos).divideScalar(Math.max(d, 1e-3));
-            hit = d <= step;
-            if (hit) s.pos.copy(look);
-            else s.pos.addScaledVector(s.dir, step);
-          } else {
-            const tw = world.raycast(s.pos, s.dir, step, n);
-            const h = titans.raycast(s.pos, s.dir, step);
-            hit = !!h || tw >= 0;
-            if (h && (tw < 0 || h.t < tw)) {
-              s.pos.copy(h.point);
-              s.titan = h.titan;
-              s.zone = h.zone;
-              s.obj = h.obj;
-              h.obj.updateWorldMatrix(true, false);
-              h.obj.worldToLocal(s.local.copy(s.pos));
-            } else s.pos.addScaledVector(s.dir, tw >= 0 ? tw : step);
-          }
+          const tw = world.raycast(s.pos, s.dir, step, n);
+          const h = titans.raycast(s.pos, s.dir, step);
+          const hit = !!h || tw >= 0;
+          if (h && (tw < 0 || h.t < tw)) {
+            s.pos.copy(h.point);
+            s.titan = h.titan;
+            s.zone = h.zone;
+            s.obj = h.obj;
+            h.obj.updateWorldMatrix(true, false);
+            h.obj.worldToLocal(s.local.copy(s.pos));
+          } else s.pos.addScaledVector(s.dir, tw >= 0 ? tw : step);
           if (hit) {
             s.stuck = true;
             s.t = 0;
