@@ -16,7 +16,7 @@ const hash = (x: number, z: number) => {
 const BARE = /Severance|Allen Memorial|Museum|Church|Chapel|Covenant|Epworth|Lewis|Tinkham|Kelvin|Maltz|Botanical|Hospital|Garage|Cleveland Clinic|Station|Pavilion|Institute|MOCA|Wolstein|Hotel|Apartment/i;
 
 /** A leafy lump: a jittered ball, darker underneath, with round normals so it shades soft. */
-function ball(rx: number, ry: number, col: THREE.Color, seed: number) {
+export function ball(rx: number, ry: number, col: THREE.Color, seed: number) {
   const g = new THREE.IcosahedronGeometry(1, 1), P = g.attributes.position as THREE.BufferAttribute, N = g.attributes.normal as THREE.BufferAttribute, C = new Float32Array(P.count * 3);
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 0.86 + 0.26 * hash(Math.round(x * 50) + seed, Math.round(y * 50) + Math.round(z * 50) * 1.7), f = 0.5 + 0.5 * (y * 0.5 + 0.5) + (k - 1) * 0.6;
@@ -28,7 +28,7 @@ function ball(rx: number, ry: number, col: THREE.Color, seed: number) {
   return g;
 }
 /** One metre of clipped hedge: a soft-edged block. */
-function hedgeBlock(h: number, d: number, col: THREE.Color) {
+export function hedgeBlock(h: number, d: number, col: THREE.Color) {
   const g = new THREE.BoxGeometry(1.04, h, d, 2, 2, 1).toNonIndexed(), P = g.attributes.position as THREE.BufferAttribute, C = new Float32Array(P.count * 3);
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i), j = (hash(Math.round(x * 9) + 3, Math.round(y * 9) + Math.round(z * 9) * 5) - 0.5) * 0.07, top = y > h / 2 - 0.01;

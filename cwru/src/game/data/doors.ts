@@ -9,7 +9,6 @@ export type DoorKind = (typeof DOOR_KINDS)[number];
 export type DoorRow = readonly number[];
 
 export const DOORS: Record<string, readonly DoorRow[]> = {
-  "w1389656150": [], // Veale Natatorium (nothing to walk into)
   "w546926990": [], //  (nothing to walk into)
   "w546926991": [], //  (nothing to walk into)
   "w546926996": [], //  (nothing to walk into)
@@ -25,8 +24,12 @@ export const DOORS: Record<string, readonly DoorRow[]> = {
   "w409566391": [], // Mary Chisholm Painter Memorial Gateway (nothing to walk into)
   "w1415891991": [], // Gardening Shed (nothing to walk into)
   "w1364855444": [], // The Artisan Garage (nothing to walk into)
+  "w1045544470": [], //  (nothing to walk into)
   "w152411126": [[262.1,-836.4,313,1.1,1,0]], // [U]Tech (osm)
   "w999727072": [[781.3,-288,33,1.1,3,0]],
+  "w984702801": [[783.7,-330.3,31,1,3,0]],
+  "w984702798": [[749.7,-352.2,35,1.8,2,0]],
+  "w981460175": [[220.6,-700.6,136,1,3,0]],
   "w451958529": [[757.2,-1124,173,2.2,0,0]],
   "r6346803": [[-211.2,-1084.9,83,2.2,0,0],[-225.6,-1029,195,1.1,1,0]],
   "w408883603": [[433.4,-698.1,224,2.2,0,0],[479.2,-654.4,224,1.1,1,0]],
@@ -129,6 +132,7 @@ export const DOORS: Record<string, readonly DoorRow[]> = {
   "w108358037": [[-7.4,-478.9,315,2,2,1],[6.6,-477.8,45,1.1,3,0],[-14.3,-450.4,136,1.1,3,0],[-8.8,-451.3,221,1,4,2]], // Mather Dance Center (osm+map+path, osm, osm+path)
   "w108358034": [[23.1,-438.5,45,2,2,0],[10.5,-434.9,224,1.1,3,0],[19.3,-426.3,224,1.1,3,0],[35.7,-417.9,133,1.1,3,0]], // Mather House (osm)
   "r18151393": [[64.3,-614.2,223,2,2,0],[123.5,-613.1,43,2,2,1],[84.4,-638.8,358,1.1,3,0],[88.2,-576.1,222,1.1,3,0]], // Mather Memorial Building (hand+osm+path, hand+map, osm)
+  "w737611228": [[692.4,-522.1,179,1.2,1,1]], // Mayfield Station Apartments (hand)
   "w108629794": [[580.5,408.3,250,2.2,0,0],[587.9,405.8,69,1.1,1,0],[583.7,418.5,251,1.1,1,0]], // Michelson House (osm+path, osm)
   "r13260119": [[76.9,27.8,223,2.2,0,0],[41,-6,223,1.1,1,0],[27.9,-52.7,43,1.1,1,0]], // Millis Science Center (osm)
   "w108526424": [[69.9,27.9,43,2,2,0]], // Morley Chemical Laboratory (osm)
@@ -149,7 +153,7 @@ export const DOORS: Record<string, readonly DoorRow[]> = {
   "w108756518": [[275.2,67.5,45,1.1,1,1]], // Public Safety (osm+map+path)
   "w108334919": [[232.6,-958.5,310,2.2,0,1],[227.4,-952.3,310,1.1,1,0]], // Raymond House (map, osm+path)
   "w108821912": [[299.6,-90.2,224,2.2,0,1],[292.5,-131.8,314,2.2,0,4],[346.5,-81.1,107,1.1,1,0]], // Richard F. Celeste Biomedical Research Building (hand+osm+map+path, hand+path, osm+path)
-  "w108756516": [[350.9,-49.2,223,2.2,0,1]], // Robbins Building (map)
+  "w108756516": [[407.5,-58.2,133,2.2,0,0,3.5],[350.9,-49.2,223,2.2,0,1]], // Robbins Building (hand, map)
   "w108526425": [[13.9,49.7,223,2,2,0],[33.7,35.3,46,2,2,1]], // Rockefeller Building (hand)
   "w1563671790": [[-60.6,39.2,51,3.8,7,4],[-96.4,80.3,229,2.2,0,0]], // Roger E. Susi Interdisciplinary Research Building (hand)
   "w218396280": [[-651.1,-11.5,138,2.2,0,0]], // Ronald McDonald House of Cleveland (osm+path)
@@ -195,6 +199,7 @@ export const DOORS: Record<string, readonly DoorRow[]> = {
   "w174828095": [[408.6,-667.3,196,2.2,0,0],[420.5,-680.6,22,1.1,1,0],[353.6,-647.9,314,1.1,1,0]], // Uptown Apartments - East Building (path)
   "w208907499": [[289.3,-625,133,2.2,0,0],[282.3,-617.5,133,2.2,0,0],[236.2,-574.5,156,1.1,1,0],[238.6,-575.6,156,1.1,1,0],[255.7,-589.1,133,1.1,1,0],[250.1,-583.4,142,1.1,1,0]], // Uptown Apartments - South Building (osm)
   "w108481330": [[146.6,327.2,317,2.2,0,1],[114.6,370.7,228,1.1,1,0],[115.9,312,141,1.1,1,0],[173.4,304.8,302,1.1,1,0],[204.1,255,302,1.1,1,0],[248.8,260.5,31,1.1,1,0],[223.9,245.3,31,1.1,1,0]], // Veale Convocation, Athletic and Recreation Center (osm+map, osm)
+  "w1389656150": [[78.3,294.6,319,2.4,0,1]], // Veale Natatorium (hand)
   "w108283677": [[404,-961.9,270,2,2,1]], // Village House 1 (map)
   "w108283676": [[419.1,-915.5,339,2,2,0],[400,-897.7,333,1.1,3,0]], // Village House 2 (osm+path)
   "w108283702": [[379.7,-897.1,241,2,2,0],[378.1,-900.1,241,1.1,3,0]], // Village House 3 (osm+path, osm)

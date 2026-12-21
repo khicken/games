@@ -28,6 +28,14 @@ const WELL: XZ[] = [[73.2, 332.7], [70.2, 329.5], [74.3, 326]]; // white screen 
 
 const mid = (w: Wall): XZ => [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
 
+/** The pool wing is its own building (Veale Natatorium, w1389656150): the same brick box, drawn under its own id. */
+export function vealePool(k: Kit, b: Building) {
+  const f = fit(k, b), q = k.world.heightAt(146, 322), top = q + 5.5, r = positive(clean(POOL)), doors = DOORS[b.id] ?? [];
+  for (let i = 0; i < r.length; i++) windowWall(k, plain, wallAt(r[i], r[(i + 1) % r.length]), f.lo - 0.5, top, q, [], doors);
+  flatTop(k, r, top, 0.6, STONE, { g: k.g.buff, col: BRICK });
+  for (const c of polyColliders(r, undefined, f.lo - 1, top + 0.3, 0.8)) k.colliders.push(c);
+}
+
 export function veale(k: Kit, b: Building) {
   const f = fit(k, b), q = k.world.heightAt(146, 322), base = f.lo - 0.5, doors = DOORS[b.id] ?? [];
   const g = k.g.buff, brick = { g, col: BRICK }, S = k.g.ashlar, P = k.g.plain;
@@ -45,7 +53,6 @@ export function veale(k: Kit, b: Building) {
 
   const inCourt = (w: Wall) => { const [x, z] = mid(w); return x > 120 && x < 168 && z < 331 && z > 314; };
   block(GYM, q + 8.9, (w) => (isMlk(w) || isTower(w) ? null : inCourt(w) ? court : mid(w)[0] > 170 && mid(w)[1] > 336 ? back : plain));
-  block(POOL, q + 5.5, () => plain);
   block(EAST, q + 7.4, (w) => (mid(w)[0] > 158 ? back : plain));
   block(LOW, q + 1.7, () => plain);
   block(ARENA, q + 7.7, (w) => (w.L > 40 || mid(w)[1] < 260 ? arenaSkin : plain), 0);

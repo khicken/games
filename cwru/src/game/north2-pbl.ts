@@ -8,6 +8,8 @@ import { offset, pointInRing, polyColliders, positive } from "./buildings-shape"
 import { facadeTex } from "./buildings-tex";
 import { buildingDoors } from "./doors";
 import { PBL_ROOF } from "./data/pbl-roof";
+import { glassSpecFor } from "./data/glass-specs";
+import { mullOf } from "./glass-spec-pack";
 import { clipRect } from "./landmarks-kit";
 import { nameAt, wallAt } from "./north2-kit";
 
@@ -122,7 +124,7 @@ export function lewis(k: Kit, b: Building) {
 
   // --- brick ----------------------------------------------------------------------------------
   const fac = facadeTex("brick"), br = k.g.brick;
-  const LOW = 8.6;
+  const LOW = 8.6, gm = mullOf(glassSpecFor(b), true); // the glass under the hem: its spec's mullions
   walls(br.setCol(BRICK), poly, g0 - 0.8, g0 + LOW, g0, fac);
   for (const c of rings) {
     walls(br.setCol(BRICK), c.ring, g0 + LOW, g0 + c.h, g0, fac);
@@ -188,7 +190,7 @@ export function lewis(k: Kit, b: Building) {
       if (Math.max(foot(i / (N - 1)), foot((i + 1) / (N - 1))) > 6) continue;
       const a = pts[i], c = pts[i + 1], o = 0.06;
       k.g.dark.setCol("#2c3a44").quadOut([a[0] + dirs[i][0] * o, g0 - 0.8, a[1] + dirs[i][1] * o], [c[0] + dirs[i + 1][0] * o, g0 - 0.8, c[1] + dirs[i + 1][1] * o], [c[0] + dirs[i + 1][0] * o, g0 + LOW, c[1] + dirs[i + 1][1] * o], [a[0] + dirs[i][0] * o, g0 + LOW, a[1] + dirs[i][1] * o], dirs[i][0], 0, dirs[i][1]);
-      if (i % 2 === 0) k.g.plain.setCol("#9aa0a4").box(a[0] + dirs[i][0] * 0.1, g0 - 0.8, a[1] + dirs[i][1] * 0.1, 0.1, LOW + 0.8, 0.16, Math.atan2(-dirs[i][0], -dirs[i][1]));
+      if (i % 2 === 0) k.g.plain.setCol(gm.col).box(a[0] + dirs[i][0] * 0.1, g0 - 0.8, a[1] + dirs[i][1] * 0.1, Math.max(0.05, gm.w), LOW + 0.8, 0.16, Math.atan2(-dirs[i][0], -dirs[i][1]));
     }
   };
   // the long pour down to Bellflower: hem lifts over the side door (near (12.7,-618)) and at the main door end

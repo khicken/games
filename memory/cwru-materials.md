@@ -8,11 +8,14 @@
 - A 45% grey veil in the sky's reflection map, because the bare dome has no trees, walls or ground. Shaded asphalt went from red/blue 0.70 to 0.92.
 - Block-to-block shade in `ashlarTex` (0.84 to 1.04) with darker joints. It did more than extra resolution.
 - Grass blades keep the lawn's normal on both sides. Flipped back faces were half the dark "weeds".
+- Wet paving in one shared snippet (`WET_ROUGH` / `WET_EMIT`, render-env.ts) inside `wetPatch`: x0.7 darker, roughness
+  0.22, noise puddles at 0.03 that mirror the sky, lamp glints at night. Rain and the hour after it (live data) use it.
 
 ## What failed
 
 - Judging colour in sun only: the navy roads and blue roofs showed only in shade. Shoot sun, shade, overcast and night.
 - First dormant lawn (red x1.4): still spring green under cloud and in shade. It took x1.7 with more blue (less saturation).
+- Darkening rain only (x0.7, roughness 0.25, no puddles or lamp glints): rain shots looked dry. Puddles did more.
 - Capping walls but not signs: carved names became bright boxes. `bld-signs` now takes the same treatment by day.
 
 ## Sources (seen December 2026)
@@ -26,7 +29,7 @@
 | Surface | Place |
 |---|---|
 | Lawn and grass by date | `season.ts` `seasonAt()` (`lawn`, `blade`); worn patches in `world-ground.ts` |
-| Roads, sidewalks, brick streets | `textures.ts`; stains in `wetPatch` (`world-paths.ts`) |
+| Roads, sidewalks, brick streets | `textures.ts`; stains in `wetPatch` (`world-paths.ts`); wet look in `render-env.ts` |
 | Brick and stone courses, mortar | `MASONRY` in `buildings-kit.ts`, `wallDetail` in `buildings-tex.ts` |
 | Wall, roof and ledge dirt | `FACADE_MAP` (window walls), `BARE_WEATHER` (everything else) |
 | House siding and roofs | `TINTS.house`, `HOUSE_ROOFS` in `buildings.ts` |

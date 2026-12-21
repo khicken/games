@@ -100,6 +100,21 @@ export async function buildStreet(ctx) {
     const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
     return t >= -0.02 && t <= 1.02 && u >= -0.02 && u <= 1.02 ? [[a[0] + r[0] * t, a[1] + r[1] * t], 0] : null;
   }
+  // how far (x, z) lies inside a carriageway (> 0 inside), on the fitted kerb widths (p.w: left, right per point)
+  const carriage = paths.filter((p) => (isRoad(p) || p.kind === "service") && !(p._f & 4));
+  const inRoad = (x, z) => {
+    let m = -Infinity;
+    for (const p of carriage)
+      for (let k = 1; k < p.pts.length; k++) {
+        const [ax, az] = p.pts[k - 1], ex = p.pts[k][0] - ax, ez = p.pts[k][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), d = Math.hypot(ax + ex * t - x, az + ez * t - z);
+        if (d > 30) continue;
+        const hw = p.w ? Math.max(p.w[k * 2 - 2], p.w[k * 2 - 1]) * (1 - t) + Math.max(p.w[k * 2], p.w[k * 2 + 1]) * t : p.width / 2;
+        m = Math.max(m, hw - d);
+      }
+    return m;
+  };
+  const onWalk = (x, z) => { const w = nearestPath(x, z, 8, (p) => p.kind !== "rail" && !isRoad(p) && p.kind !== "service"); return !!w && w.d < w.p.width / 2 + 0.3; };
+  let pushed = 0, dropped = 0;
   const sig = [];
   for (const n of nodes.values()) if (n.tags?.highway === "traffic_signals") { const p = xz(n.lat, n.lon); if (inB(p[0], p[1], -5)) sig.push(p); }
   const clusters = [];
@@ -158,15 +173,29 @@ export async function buildStreet(ctx) {
       const hc = cross ? cross.w / 2 : 5;
       // traffic arrives along -u; its right is (uz, -ux); the far-side pole sits across the intersection on that right
       const rx = l.u[1], rz = -l.u[0];
-      const x = c[0] - l.u[0] * (hc + 2.2) + rx * (l.w / 2 + 1.3), z = c[1] - l.u[1] * (hc + 2.2) + rz * (l.w / 2 + 1.3);
+      let x = c[0] - l.u[0] * (hc + 2.2) + rx * (l.w / 2 + 1.3), z = c[1] - l.u[1] * (hc + 2.2) + rz * (l.w / 2 + 1.3);
+      // a split or flared junction is wider than the two legs: step out to the right, back off the carriageway (a
+      // metre past the kerb) and off the walks, and lengthen the arm to match; dropped if 8 m does not do it
+      let best = null;
+      for (let back = 0; back <= 10; back += 0.5)
+        for (let side = 0; side <= 8; side += 0.5) {
+          if (best && back + side >= best[0] + best[1]) break;
+          const px = x - l.u[0] * back + rx * side, pz = z - l.u[1] * back + rz * side;
+          if (inRoad(px, pz) <= -1 && !onWalk(px, pz) && !inBuilding(px, pz, 0.6)) best = [back, side];
+        }
+      if (!best) { dropped++; continue; }
+      const push = best[1];
+      if (best[0] || push) pushed++;
+      x += -l.u[0] * best[0] + rx * push;
+      z += -l.u[1] * best[0] + rz * push;
       if (inBuilding(x, z, 0.6)) continue;
-      const arm = Math.max(3.5, Math.min(11, l.w * 0.62));
+      const arm = Math.max(3.5, Math.min(13, l.w * 0.62 + push));
       poles.push({ x: r1(x), z: r1(z), y: r2(faceYaw(l.u[0], l.u[1])), a: r1(arm), h: Math.max(1, Math.min(3, Math.round(l.w / 4.5))), n: cross?.name });
     }
   }
   // poles sharing a corner: keep one
   for (let i = poles.length - 1; i >= 0; i--) if (poles.some((p, j) => j < i && Math.hypot(p.x - poles[i].x, p.z - poles[i].z) < 2.5)) poles.splice(i, 1);
-  console.log(`  signals: ${sig.length} OSM nodes -> ${clusters.length} intersections, ${poles.length} mast-arm poles`);
+  console.log(`  signals: ${sig.length} OSM nodes -> ${clusters.length} intersections, ${poles.length} mast-arm poles (${pushed} stepped off the carriageway or a walk, ${dropped} with no room)`);
 
   // ---------------------------------------------------------------------------------------------
   // Point furniture

@@ -268,8 +268,9 @@ for (const [key] of own) {
   const out = await info(A);
   check(`${t.title ?? key}: in and out`, t.inside && inRect(t) && f.lo > -0.05 && f.hi < 0.6 && /exit/i.test(t.prompt ?? "") && !out.inside && out.y < 300, `${ms} ms, ${t.prompt}`);
 }
-// stairs: walk into the room from the bottom step and end up upstairs
-for (const [lm, name, lx, lz, secs, top] of [["adelbert", "", 0, 5.5, 5, 3.8], ["tink", "", -18.3, 8.4, 8, 4], ["pbl", "", -8.8, 24.8, 5, 4.2], ["", "hovorka", 7.6, 4, 5, 4], ["", "allen memorial", 0, 4.6, 5, 4.2]]) {
+// stairs: walk into the room from the bottom step and end up upstairs (secs: long enough to walk the whole flight at 1.8 m/s;
+// PBL's is 1.2 m to the first step and a 9 m run, 5.7 s, so 5 s only passed when sampling was slow)
+for (const [lm, name, lx, lz, secs, top] of [["adelbert", "", 0, 5.5, 5, 3.8], ["tink", "", -18.3, 8.4, 8, 4], ["pbl", "", -8.8, 24.8, 7, 4.2], ["", "hovorka", 7.6, 4, 5, 4], ["", "allen memorial", 0, 4.6, 5, 4.2]]) {
   const d = doors.find((q) => (lm ? q.landmark === lm : new RegExp(name, "i").test(q.name ?? "")));
   await W(A, (bid) => window.__cwru.interiors.enter(bid), d.bid);
   await sleep(500);

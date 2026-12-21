@@ -6,7 +6,7 @@ import { Geo, type V3 } from "./buildings-geo";
 import { NORTH_FACADES, NORTH_SOLID } from "./buildings-tex-north";
 import { glassFacade, glassPanel } from "./buildings-glass";
 import { ENV, NOISE_GLSL } from "./render-env";
-import { ashlarTex, FACADE_DEPTH, facadeTex, wallDetail, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
+import { ashlarTex, FACADE_DEPTH, facadeTex, wallDetail, wallLum, roofFlatTex, seamTex, slateTex, windowAtlas, type Facade, type FacadeKind } from "./buildings-tex";
 import { shingleTex } from "./north2-tex";
 
 export type MatKey = FacadeKind | "ashlar" | "plain" | "roofFlat" | "slate" | "seam" | "steel" | "window" | "dark" | "shingle";
@@ -22,6 +22,8 @@ export interface Kit {
   lights: { x: number; y: number; z: number; r: number; color: string }[]; // fake glow sprites at night
   signs: Sign[]; // text panels, packed into one atlas texture + one mesh
   doors: KitDoor[]; // door sills (tests / audits) and building entrances (interiors.ts)
+  /** Detail drawn only near the camera, by LOD_CELL square (nearKit). */
+  cells: Map<string, { x0: number; z0: number; g: Record<MatKey, Geo> }>;
 }
 
 /** A door: (x, z) 0.5 m out from the facade, sill y, outward normal, building id (interiors.ts walks you in). */
@@ -39,7 +41,25 @@ export interface Sign {
 export function newKit(world: World, quality: Quality): Kit {
   const g = {} as Record<MatKey, Geo>;
   for (const k of MAT_KEYS) g[k] = new Geo();
-  return { g, world, quality, colliders: [], extra: [], lights: [], signs: [], doors: [] };
+  return { g, world, quality, colliders: [], extra: [], lights: [], signs: [], doors: [], cells: new Map() };
+}
+
+/** Side of the squares that near detail is drawn by, and how close (to the square) the camera must be to see it. */
+export const LOD_CELL = 200, LOD_NEAR = 170;
+/**
+ * The same kit, drawing into the geometry of the square round (x, z): shown only within LOD_NEAR m of the camera
+ * (buildings.ts). Doors, colliders, lights and signs still go to the kit. Pair it with a cheap shell in the kit itself.
+ */
+export function nearKit(k: Kit, x: number, z: number): Kit {
+  const i = Math.floor(x / LOD_CELL), j = Math.floor(z / LOD_CELL), id = i + "," + j;
+  let c = k.cells.get(id);
+  if (!c) {
+    const g = {} as Record<MatKey, Geo>;
+    for (const m of MAT_KEYS) g[m] = new Geo();
+    g.steel = g.slate = g.plain; // a few draw calls a square: small parts in plain colours
+    k.cells.set(id, (c = { x0: i * LOD_CELL, z0: j * LOD_CELL, g }));
+  }
+  return { ...k, g: c.g };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -81,6 +101,7 @@ uniform vec2 uDetM;
 uniform vec3 uMortar;
 uniform vec3 uDetK; // on/off, tone, bump
 uniform vec3 uSunDir;
+uniform float uWallLum;
 varying float vGround;
 varying float vRawV;
 varying float vRawU;
@@ -221,7 +242,7 @@ export function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
     ? {
         uFloorH: { value: fac.floorH }, uRepY: { value: 1 / (fac.floorH * fac.floors) }, uRepX: { value: 1 / (fac.bayW * fac.bays) }, uSolid: { value: new THREE.Vector2(...SOLID[fac.kind]) },
         uDet: { value: det.tex }, uDetM: { value: new THREE.Vector2(...det.meters) }, uMortar: { value: new THREE.Color(ms?.mortar ?? "#888888") },
-        uDetK: { value: new THREE.Vector3(ms ? 1 : 0, ms?.tone ?? 0, ms?.bump ?? 0) }, uSunDir: ENV.sunDir,
+        uDetK: { value: new THREE.Vector3(ms ? 1 : 0, ms?.tone ?? 0, ms?.bump ?? 0) }, uSunDir: ENV.sunDir, uWallLum: { value: wallLum(fac.kind) },
       }
     : null;
   m.onBeforeCompile = (sh) => {
@@ -253,7 +274,19 @@ export function patchSnow(m: THREE.MeshStandardMaterial, fac?: Facade) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), s);
         }`,
       );
-    if (fac) glassFacade(sh, fac.kind, fac.bayW);
+    // a wall in its own colour (wallTrue, buildings-tex.ts: vertex colour + 2): the bare wall recoloured with the
+    // painted masonry's light and dark kept; frames, trim and glass as painted
+    if (fu)
+      sh.fragmentShader = sh.fragmentShader.replace(
+        "#include <color_fragment>",
+        `vec3 facPre = diffuseColor.rgb;
+        #include <color_fragment>
+        #ifdef USE_COLOR
+        if ( vColor.r > 1.5 && uWallLum > 0.0 )
+          diffuseColor.rgb = mix( facPre, ( vColor.rgb - 2.0 ) * dot( facPre, vec3( 0.2126, 0.7152, 0.0722 ) ) / uWallLum, facWall );
+        #endif`,
+      );
+    if (fac) glassFacade(sh, fac);
   };
   m.customProgramCacheKey = () => (fu ? "cwru-bld-facade" : "cwru-bld-snow");
 }
@@ -296,6 +329,9 @@ export function makeMats(): Mats {
   m.shingle = new THREE.MeshStandardMaterial({ map: shingleTex(), vertexColors: true, roughness: 0.34, metalness: 0.82, side: THREE.DoubleSide });
   // Night-lit dark panels (lobby glass, lit signage backs).
   m.dark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1, emissive: 0xffd9a0, emissiveIntensity: 0 });
+  // Glass and printed walls give way to a trim, band or door frame drawn in their plane, instead of flickering
+  // with it (scripts/window-audit.mjs lists those): their depth goes back one step.
+  for (const k of [...FACADES, "window", "dark"] as MatKey[]) Object.assign(m[k], { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   for (const k of MAT_KEYS) patchSnow(m[k], (FACADES as string[]).includes(k) ? facadeTex(k as FacadeKind) : undefined);
   glassPanel(m.dark, "dark");
   glassPanel(m.window, "window");
@@ -334,6 +370,7 @@ export function walls(
   uOff = 0,
   step = 3,
   vs = 1,
+  skip?: (a: XZ, b: XZ) => boolean, // edges left open (a glass tower drawn by its feature)
 ) {
   const n = ring.length;
   let u = uOff;
@@ -344,7 +381,7 @@ export function walls(
   for (let i = 0; i < n; i++) {
     const a = ring[i], b = ring[(i + 1) % n];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len < 0.05) continue;
+    if (len < 0.05 || skip?.(a, b)) continue;
     let uLen = len;
     if (fac) {
       const bays = Math.max(1, Math.round(len / fac.bayW));

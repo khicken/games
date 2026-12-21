@@ -2,7 +2,7 @@
 // From HGA's renderings on case.edu/facilities/projects/roger-e-susi-interdisciplinary-research-building and the
 // floor guide on case.edu/news/built-impact: the Forum behind the quad glass, then a white atrium with walkways and
 // glass-fronted labs on both sides of every floor, a blond-wood art wall at its end, and glass to MLK behind that.
-// Three of the five floors are here. The café is really a level down, on the MLK side.
+// All five floors are here, and the café a level down on the MLK side, lit by the glass above it.
 import type { Builder, Dir } from "./kit";
 import { student } from "./kit";
 import type { Plan } from "./plans";
@@ -10,6 +10,8 @@ import type { Plan } from "./plans";
 const W = "#f6f6f4", WOOD = "#e0bd8a", DARK = "#2c3034";
 const FH = 4.4, TH = 0.45; // floor to floor, slab
 const VX = 6, WX = 9, Z0 = 9, Z1 = 27; // the atrium, the labs' glass, and where both start and end
+const LV = [0, FH, FH * 2, FH * 3, FH * 4], TOP = FH * 4; // the five floors
+const PX = 2, LY = -FH; // the café pit: x from PX to the left wall, z from Z1 to the back glass, floor at LY
 
 /** Upholstered bench with a back, on any floor. */
 function couch(b: Builder, x: number, z: number, len: number, face: Dir, y: number, col: string) {
@@ -40,7 +42,7 @@ function across(b: Builder, z: number, xa: number, xb: number, y: number, h: num
 
 /** One floor of labs on one side (s = 1 left, -1 right): glass to the walkway, doorways, two rooms. */
 function labs(b: Builder, s: 1 | -1, y: number, rooms: [string, "bench" | "fab" | "clinic" | "robot" | "books" | "meet"][]) {
-  const h = y > 8 ? FH : FH - TH, x = s * WX, dir: Dir = s > 0 ? 3 : 2; // dir: facing the walkway
+  const h = y > TOP - 1 ? FH : FH - TH, x = s * WX, dir: Dir = s > 0 ? 3 : 2; // dir: facing the walkway
   const doors = [Z0 + 1.6, Z1 - 1.6];
   // glass: white knee wall, dark mullions, a white band over the doors
   let a = Z0;
@@ -111,14 +113,39 @@ function labs(b: Builder, s: 1 | -1, y: number, rooms: [string, "bench" | "fab" 
 
 function susi(b: Builder, name: string) {
   const { x0, x1, d, H } = b;
-  const levels = [0, FH, FH * 2];
+  const levels = LV;
   b.base = 0.6;
-  b.shell("terrazzo", "#efefec", "plaster", W, "plaster", "#fbfbfa");
+  b.below = FH;
+  b.holes.push({ x0: PX, x1, z0: Z1, z1: d });
+  // the shell by hand: the entrance floor stops at the café pit, whose walls go a storey further down
+  b.rectH("terrazzo", "#efefec", x0, 0, x1, Z1, 0);
+  b.rectH("terrazzo", "#efefec", x0, Z1, PX, d, 0);
+  b.rectH("terrazzo", "#e6e1d8", PX, Z1, x1, d, LY);
+  b.rectH("plaster", "#fbfbfa", x0, 0, x1, d, H, false);
+  b.wallV("plaster", W, x0, x1, 0, H, 0, 0);
+  b.wallV("plaster", W, x0, x1, 0, H, d, 1);
+  b.wallV("slat", WOOD, PX, x1, LY, 0, d, 1); // below the street: blond slats under the MLK glass
+  b.wallV("plaster", W, 0, d, 0, H, x0, 2);
+  b.wallV("plaster", W, 0, d, 0, H, x1, 3);
+  b.wallV("plaster", W, Z1, d, LY, 0, x1, 3);
+  b.wallV("plaster", W, PX, x1, LY, 0, Z1, 0);
+  b.wallV("plaster", W, Z1, d, LY, 0, PX, 2);
+  const T = 1.5;
+  b.collide(x0 - T, x1 + T, -T, 0, -T, Z1);
+  b.collide(x0 - T, PX, -T, 0, Z1, d + T);
+  b.collide(PX, x1 + T, LY - T, LY, Z1, d + T);
+  b.collide(PX, x1, LY - T, 0, Z1 - T, Z1);
+  b.collide(PX - T, PX, LY - T, 0, Z1, d);
+  b.collide(x0 - T, x1 + T, H, H + T, -T, d + T);
+  b.collide(x0 - T, x0, -T, H + T, -T, d + T);
+  b.collide(x1, x1 + T, LY - T, H + T, -T, d + T);
+  b.collide(x0 - T, x1 + T, -T, H + T, -T, 0);
+  b.collide(x0 - T, x1 + T, LY - T, H + T, d, d + T);
   // ---- glass, floor by floor: bronze to the quad, white to MLK
   b.late.push(() => {
     const back = b.exits.find((e) => Math.abs(e.z - d) < 0.5);
     for (const y of levels) {
-      const top = y > 8 ? H - 0.15 : y + FH - TH;
+      const top = y > TOP - 1 ? H - 0.15 : y + FH - TH;
       if (y) b.curtain(x0 + 0.4, x1 - 0.4, 0, 0, y + 0.1, top, 1.6, "#6b5540", 3.9, y);
       else for (const [a, c] of [[x0 + 0.4, -2], [2, x1 - 0.4]]) b.curtain(a, c, 0, 0, 0.1, top, 1.6, "#6b5540", 3.9);
       if (y || !back) b.curtain(x0 + 0.4, x1 - 0.4, d, 1, y + 0.1, top, 1.6, "#f2f4f5", 3.9, y);
@@ -134,45 +161,49 @@ function susi(b: Builder, name: string) {
   for (let z = Z0 + 2; z < Z1; z += 4) for (const x of [-3, 3]) b.light(x, z, 8, 0.3, false, H);
 
   // ---- floors, columns, rails
-  for (const y of [FH, FH * 2]) {
+  // the stair from level L to L + 1 runs up one side of the atrium, the next one up the other
+  const side = (L: number): 1 | -1 => (L % 2 === 0 ? -1 : 1);
+  for (let L = 1; L < LV.length; L++) {
+    const y = LV[L], arr = side(L - 1), dep = L < LV.length - 1 ? side(L) : 0;
     for (const [xa, za, xb, zb] of [[x0, 0, x1, Z0], [x0, Z1, x1, d], [x0, Z0, -VX, Z1], [VX, Z0, x1, Z1]]) b.slab("terrazzo", "#efefec", xa, za, xb, zb, y, TH, W);
     // blond slats under the Forum's and the lounge's ceilings
     b.rectH("slat", WOOD, x0, 0.12, x1, Z0 - 0.1, y - TH - 0.01, false);
     b.rectH("slat", WOOD, x0, Z1 + 0.1, x1, d - 0.12, y - TH - 0.01, false);
-    b.rail(-VX, Z0, y > FH ? VX : 3.5, Z0, y, "bars", DARK);
+    b.rail(dep < 0 ? -3.5 : -VX, Z0, dep > 0 ? 3.5 : VX, Z0, y, "bars", DARK);
     b.rail(-VX, Z1, -2.2, Z1, y, "bars", DARK);
     b.rail(2.2, Z1, VX, Z1, y, "bars", DARK);
+    for (const s of [-1, 1]) {
+      const x = s * VX, a = dep === s ? 11 : Z0;
+      if (arr === s) b.rail(x, a, x, 19.5, y, "bars", DARK), b.rail(x, 22, x, Z1, y, "bars", DARK);
+      else b.rail(x, a, x, Z1, y, "bars", DARK);
+    }
+    // the landing where the stair from below arrives
+    b.slab("wood", WOOD, Math.min(arr * 3.5, arr * VX), 19.5, Math.max(arr * 3.5, arr * VX), 22, y, TH, W);
+    b.rail(arr * 3.5, 19.5, arr * 3.5, 22, y, "bars", DARK);
+    b.rail(Math.min(arr * 3.5, arr * VX), 22, Math.max(arr * 3.5, arr * VX), 22, y, "bars", DARK);
+    // and the floor the next one starts from
+    if (dep) {
+      b.slab("wood", WOOD, Math.min(dep * 3.5, dep * VX), Z0, Math.max(dep * 3.5, dep * VX), 11, y, TH, W);
+      b.rail(dep * 3.5, Z0, dep * 3.5, 11, y, "bars", DARK);
+    }
   }
-  b.rail(-VX, Z0, -VX, 19.5, FH, "bars", DARK);
-  b.rail(-VX, 22, -VX, Z1, FH, "bars", DARK);
-  b.rail(VX, 11, VX, Z1, FH, "bars", DARK);
-  b.rail(-VX, Z0, -VX, Z1, FH * 2, "bars", DARK);
-  b.rail(VX, Z0, VX, 19.5, FH * 2, "bars", DARK);
-  b.rail(VX, 22, VX, Z1, FH * 2, "bars", DARK);
   for (const x of [-VX, VX]) for (const z of [Z0, 18, Z1]) b.cyl("plaster", W, x + Math.sign(x) * 0.3, 0, z, 0.26, H, 0.26, 14);
-
-  // ---- the stairs: blond wood, black bars. First to second on the right, second to third on the left
-  b.stairs(-5.9, -3.5, 11, 19.5, 0, FH, 0, "wood", WOOD, "bars", DARK);
-  b.slab("wood", WOOD, -VX, 19.5, -3.5, 22, FH, TH, W);
-  b.rail(-3.5, 19.5, -3.5, 22, FH, "bars", DARK);
-  b.rail(-VX, 22, -3.5, 22, FH, "bars", DARK);
-  b.slab("wood", WOOD, 3.5, Z0, VX, 11, FH, TH, W);
-  b.rail(3.5, Z0, 3.5, 11, FH, "bars", DARK);
-  b.stairs(3.5, 5.9, 11, 19.5, FH, FH * 2, 0, "wood", WOOD, "bars", DARK, true);
-  b.slab("wood", WOOD, 3.5, 19.5, VX, 22, FH * 2, TH, W);
-  b.rail(3.5, 19.5, 3.5, 22, FH * 2, "bars", DARK);
-  b.rail(3.5, 22, VX, 22, FH * 2, "bars", DARK);
+  // ---- the stairs: blond wood, black bars, open underneath above the first
+  for (let L = 0; L < LV.length - 1; L++) {
+    const s = side(L);
+    b.stairs(Math.min(s * 5.9, s * 3.5), Math.max(s * 5.9, s * 3.5), 11, 19.5, LV[L], LV[L + 1], 0, "wood", WOOD, "bars", DARK, L > 0);
+  }
   b.hang("Stairs up", "Labs on both sides", -4.7, 2.9, 10.6, 1.8, "x", "#ffffff", "#0a304e", 4.2);
 
   // ---- the art wall, floor to skylight, with the elevators behind it
   b.box("slat", WOOD, 0, 0, 26.2, 4.4, H - 0.4, 1.5);
   const tint = ["#c98f4e", "#f0dcb8", "#0a304e", "#9c6a34", "#4a7fb0", "#e9c992", "#b5472c"];
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 80; i++) {
     const w = 0.3 + b.r() * 0.55, hh = 0.3 + b.r() * 1.1;
     b.m("wood", tint[Math.floor(b.r() * tint.length)]).box((b.r() - 0.5) * 3.5, 2.6 + b.r() * (H - 5.2), 25.42, w, hh, 0.06 + b.r() * 0.1);
   }
   levels.forEach((y, i) => {
-    for (const x of [-0.95, 0.95]) b.lift(x, 26.96, 0, y, "Floors four and five are labs. You need a key card up there.");
+    for (const x of [-0.95, 0.95]) b.lift(x, 26.96, 0, y, "The lifts are for lab carts and key cards. Take the wood stairs.");
     b.sign(`Floor ${i + 1}`, "", "#ffffff", "#0a304e", 0, y + 2.65, 26.96, 1.6, 0);
   });
 
@@ -197,7 +228,7 @@ function susi(b: Builder, name: string) {
   }
   for (const x of [-9, 0, 9]) for (const z of [2.4, 6.6]) b.light(x, z, 5, 0.3, false, FH - TH);
   b.npc(-9, 2.35, 0, student(b), true, 0, ["It opened in October. Still smells new.", "This is the Forum. Nobody has class in here, so it's always free."]);
-  b.npc(3.2, 6.8, 1, "Greeter", false, 0, ["Coffee's straight through, by the MLK windows.", "Walk up the wood stairs and look down. That's the view.", "Five floors, and half of them won't let me in."]);
+  b.npc(3.2, 6.8, 1, "Greeter", false, 0, ["Coffee's a floor down, by the MLK windows.", "Walk up the wood stairs and look down. That's the view.", "Five floors, and half of them won't let me in."]);
   greenery(b, 4.2, 1.2, 0);
   greenery(b, -4, 1.2, 0);
 
@@ -207,27 +238,47 @@ function susi(b: Builder, name: string) {
   b.npc(-0.85, 13, 2, student(b), true, 0, ["Look up. It goes all the way to the sky.", "I'm waiting for a centrifuge. Forty minutes."]);
   for (const [x, z] of [[4.4, 12.5], [4.4, 21.5]]) greenery(b, x, z, 0);
   for (const x of [-7.5, 7.5]) for (const y of levels) for (let z = 11; z < Z1; z += 5) {
-    const h = y > 8 ? H : y + FH - TH;
+    const h = y > TOP - 1 ? H : y + FH - TH;
     b.light(x, z, 4, 0.26, false, h);
     b.m("light", "#fffaf0").box(x, h - 0.03, z, 0.16, 0.02, 3.4);
   }
 
-  // ---- coffee by the MLK glass
-  b.box("slat", WOOD, 12.4, 0, 30, 4.6, 1.05, 0.8);
-  b.m("marble", "#f7f7f5").box(12.4, 1.05, 30, 4.8, 0.06, 0.95);
-  b.box("plaster", "#1f3a4a", 12.4, 2.5, 28, 6.4, 1.1, 0.3, false);
-  b.sign("Caribou Coffee", "", "#ffffff", "#1f3a4a", 12.4, 2.7, 28.18, 4, 0);
-  b.box("metal", "#c9ced2", 11.2, 1.11, 29.9, 0.9, 0.5, 0.5, false);
-  b.box("wood", "#a5713f", 12.4, 0, 27.5, 5, 0.95, 0.6);
-  b.npc(12.8, 29.1, 0, "Barista");
-  b.stations.push({ kind: "coffee", x: 12, z: 31, y: 0, r: 1.8, label: "Get a coffee" });
-  for (const [x, z] of [[-13, 30.5], [-10, 31.6], [-7.2, 29.6], [7, 32]]) tables(b, x, z, 0, "#3d5a80");
+  // ---- the café, a floor down on the MLK side: a wood stair along the pit's front wall, a counter on the
+  // left wall, tables under two storeys of glass. Up top, a rail round the pit and a lounge on the other side.
+  b.stairs(PX, 10.7, Z1 + 0.1, Z1 + 1.7, LY, 0, 3, "wood", WOOD, "bars", DARK, true);
+  b.rail(PX, Z1, 9, Z1, 0, "bars", DARK);
+  b.rail(PX, Z1 + 1.75, PX, d - 0.2, 0, "bars", DARK);
+  b.hang("Café", "Lower level · MLK Drive", 0.2, 2.4, Z1 + 0.9, 2.6, "z", "#ffffff", "#1f3a4a", FH - TH);
+  const cx = 14.2;
+  b.box("slat", WOOD, cx, LY, 31, 0.8, 1.05, 4.6);
+  b.m("marble", "#f7f7f5").box(cx - 0.05, LY + 1.05, 31, 0.95, 0.06, 4.8);
+  b.box("wood", "#a5713f", x1 - 0.32, LY, 31, 0.6, 0.95, 5);
+  b.m("wood", "#a5713f").box(x1 - 0.2, LY + 1.6, 31, 0.36, 0.04, 5);
+  for (let i = 0; i < 9; i++) b.cyl("plaster", ["#f4f2ec", "#1f3a4a", "#c98f4e"][i % 3], x1 - 0.2, LY + 1.64, 28.9 + i * 0.5, 0.05, 0.14, 0.05, 8, false);
+  b.box("plaster", "#1f3a4a", x1 - 0.15, LY + 2.5, 31, 0.3, 1.1, 6.4, false);
+  b.sign("Caribou Coffee", "", "#ffffff", "#1f3a4a", 31, LY + 2.7, x1 - 0.32, 4, 3);
+  b.box("metal", "#c9ced2", cx, LY + 1.11, 29.6, 0.5, 0.5, 0.9, false);
+  b.m("light", "#fff3dc").box(cx - 0.3, LY + 1.11, 32.4, 0.4, 0.42, 1.2);
+  b.npc(15, 30.6, 3, "Barista", false, LY, ["Medium roast? It's the only roast before ten.", "The street's right there, through the doors upstairs."]);
+  b.stations.push({ kind: "coffee", x: 12.9, z: 31, y: LY, r: 1.8, label: "Get a coffee" });
+  for (const [x, z] of [[4.4, 31.6], [7.4, 32.7], [7.6, 30.2], [10.6, 31.6]]) tables(b, x, z, LY, "#3d5a80");
+  couch(b, PX + 0.65, 31.5, 3, 2, LY, "#d8893f");
+  b.plant(12.4, 33.3, 1.2, LY);
+  b.plant(PX + 0.6, 29.2, 1, LY);
+  b.npc(7.6 - 0.85, 30.2, 2, student(b), true, LY, ["The café is down here because the street is.", "Best light in the building, this time of day."]);
+  for (const [x, z] of [[5, 30.8], [9, 30.8], [13, 30.8], [5, 33], [9, 33], [13, 33]]) {
+    b.cyl("metal", "#2a2d31", x, 0.6, z, 0.008, FH - TH - 0.6, 0.008, 4, false);
+    b.cyl("light", "#ffe2b0", x, 0.35, z, 0.16, 0.25, 0.05, 12, false);
+    b.light(x, z, 4.2, 0.26, false, 0.4);
+  }
+  // the lounge on the right of the pit, at the entrance level
+  for (const [x, z] of [[-13, 30.5], [-10, 31.6], [-7.2, 29.6], [-3.4, 32]]) tables(b, x, z, 0, "#3d5a80");
   couch(b, -14.6, 28, 2, 2, 0, "#d8893f");
-  for (const y of levels) for (const x of [-11, 0, 11]) b.light(x, 30.5, 5, 0.3, false, y > 8 ? H : y + FH - TH);
+  for (const y of levels) for (const x of [-11, 0, 11]) if (y || x < 0) b.light(x, 30.5, 5, 0.3, false, y > TOP - 1 ? H : y + FH - TH);
 
   // ---- floors 2 and 3: lounges at both ends, so each one is a loop
-  for (const y of [FH, FH * 2]) {
-    const c = y > FH ? ["#8a3b52", "#d8b04a"] : ["#3d5a80", "#d8893f"];
+  for (const y of LV.slice(1)) {
+    const c = [["#3d5a80", "#d8893f"], ["#8a3b52", "#d8b04a"], ["#2f6b5a", "#d8893f"], ["#5a4a8a", "#e0b04a"]][LV.indexOf(y) - 1];
     couch(b, -11, 2.2, 3.4, 0, y, c[0]);
     couch(b, -13.6, 5, 2, 2, y, c[1]);
     couch(b, 11, 2.2, 3.4, 0, y, c[1]);
@@ -239,12 +290,14 @@ function susi(b: Builder, name: string) {
     couch(b, 14, 28.4, 2.2, 3, y, c[1]);
     greenery(b, -15, 1, y);
     greenery(b, 15, 33, y);
-    for (const x of [-9, 0, 9]) b.light(x, 4.5, 5, 0.3, false, y > 8 ? H : y + FH - TH);
+    for (const x of [-9, 0, 9]) b.light(x, 4.5, 5, 0.3, false, y > TOP - 1 ? H : y + FH - TH);
     b.npc(5.85 - 1.7, 2.4, 2, student(b), true, y, ["You can see the whole engineering quad from here.", "Best seat in the building. Don't tell anyone."]);
     for (const x of [x0, x1]) b.windows(0.6, Z0 - 0.4, x, x < 0 ? 2 : 3, y + 0.9, 2, 1.8, 2.8);
   }
   b.hang("Labs", "Precision Diagnostics · Molecular Therapeutics", -7.5, FH + 2.6, 22.6, 2.6, "x", "#ffffff", "#0a304e", FH * 2 - TH);
-  b.hang("Nord Family Floor", "NeuroTechnology · Humanities", 7.5, FH * 2 + 2.7, 22.6, 2.6, "x", "#ffffff", "#0a304e", H);
+  b.hang("Nord Family Floor", "NeuroTechnology · Humanities", 7.5, FH * 2 + 2.7, 22.6, 2.6, "x", "#ffffff", "#0a304e", FH * 3 - TH);
+  b.hang("Labs", "Biomanufacturing · Energy Materials", -7.5, FH * 3 + 2.6, 22.6, 2.6, "x", "#ffffff", "#0a304e", FH * 4 - TH);
+  b.hang("Labs and offices", "Prosthetics · Computation", 7.5, FH * 4 + 2.7, 22.6, 2.6, "x", "#ffffff", "#0a304e", H);
 
   labs(b, -1, 0, [["Advanced Materials", "fab"], ["Manufacturing", "fab"]]);
   labs(b, 1, 0, [["Galm Electrochemical", "bench"], ["Shared Instruments", "clinic"]]);
@@ -252,7 +305,12 @@ function susi(b: Builder, name: string) {
   labs(b, 1, FH, [["Molecular Therapeutics", "bench"], ["Meeting Rooms", "meet"]]);
   labs(b, -1, FH * 2, [["Humanities Hub", "books"], ["Baker-Nord Center", "books"]]);
   labs(b, 1, FH * 2, [["NeuroTechnology", "clinic"], ["NeuroRobotics", "robot"]]);
+  // floors four and five: which lab is where is a guess (no public floor guide for them)
+  labs(b, -1, FH * 3, [["Biomanufacturing", "fab"], ["Cell Culture", "bench"]]);
+  labs(b, 1, FH * 3, [["Energy Materials", "bench"], ["Imaging Core", "clinic"]]);
+  labs(b, -1, FH * 4, [["Computation Lab", "meet"], ["Faculty Offices", "books"]]);
+  labs(b, 1, FH * 4, [["Prosthetics Lab", "robot"], ["Seminar Room", "meet"]]);
   b.about("The Roger E. Susi Interdisciplinary Research Building opened on October 22, 2026: five floors of shared labs, where engineers, doctors and humanists work side by side.", 3);
 }
 
-export const ISEB: Plan = { rect: { x0: -16, x1: 16, d: 34 }, H: 13.2, sub: "Interdisciplinary research", build: susi };
+export const ISEB: Plan = { rect: { x0: -16, x1: 16, d: 34 }, H: FH * 5, sub: "Interdisciplinary research", build: susi };

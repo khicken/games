@@ -112,6 +112,11 @@ export function entrance(k: Kit, b: Building, w: Wall, x: number, y: number, e: 
   face("#6c5e4a", [[x0, y, 0], [x0, y, d], [x0, H, d], [x0, H, 0]], [F.c, 0, -F.s]);
   face("#6c5e4a", [[x1, y, 0], [x1, y, d], [x1, H, d], [x1, H, 0]], [-F.c, 0, F.s]);
   for (let i = 0; i < Math.max(1, Math.round(e.w / 3)); i++) F.box(k.g.dark.setCol("#fff4dc"), x0 + 1 + i * 3, H - 0.06, 1.4, 1.2, 0.05, 0.2);
+  // inner doors and a notice board on the back wall, so the vestibule reads as the way into a hall, not a box
+  const iw = Math.min(1.9, e.w - 0.8), ih = Math.min(2.3, e.h - 0.3);
+  F.box(p.setCol("#3b3027"), x, y, d - 0.05, iw + 0.16, ih + 0.08, 0.06);
+  for (const s of [-1, 1]) F.box(p.setCol("#6b5440"), x + (s * iw) / 4, y, d - 0.08, iw / 2 - 0.05, ih, 0.04);
+  if (e.w > 3.4) F.box(p.setCol("#d6c9a8"), x0 + 0.75, y + 1.15, d - 0.06, 0.8, 0.6, 0.03);
   const dw = 0.95, leaves = e.doors * dw, rest = (e.w - leaves) / 2, side = Math.max(1, Math.round(rest / 1.3)), dh = Math.min(2.4, e.h - 0.1);
   const g = rest > 0.2 ? Array.from({ length: side }, () => ({ kind: "g" as const, w: rest / side })) : [];
   const bays = [...g, ...Array.from({ length: e.doors }, () => ({ kind: "d" as const, w: dw })), ...g];

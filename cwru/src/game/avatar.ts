@@ -9,6 +9,15 @@ import type { PoseCtx } from "./avatar-anim";
 import { ENV } from "./render-env";
 
 export { disposeAvatarCache } from "./avatar-geo";
+
+/** Seconds an avatar stays wet after leaving deep water (the last third only damp). */
+export const WET_T = 30;
+const wetMats: THREE.MeshStandardMaterial[] = [];
+/** Shared wet (0) and damp (1) versions of the avatar material: vertex colors darkened, a sheen. */
+function wetMaterial(i: 0 | 1): THREE.MeshStandardMaterial {
+  if (!wetMats[i]) wetMats[i] = new THREE.MeshStandardMaterial({ vertexColors: true, color: i ? 0xbdbdbd : 0x8c8c8c, roughness: i ? 0.6 : 0.32, metalness: 0 });
+  return wetMats[i];
+}
 export { stepLength, RIDE } from "./avatar-anim";
 
 // Stylized adult student (~7 heads tall, low-poly, flat-shaded clothes): one smooth-skinned vertex-colored mesh
@@ -181,6 +190,7 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
   const inv = restMatrices().map((m) => m.clone().invert());
   const skeleton = new THREE.Skeleton(bones, inv);
 
+  let wetT = 0, wetLevel = 0;
   let geo = acquireLookGeo(look);
   const mesh = new THREE.SkinnedMesh(geo.g, avatarMaterial());
   mesh.add(bones[0]);
@@ -383,7 +393,17 @@ export function createAvatar(lookIn: AvatarLook): AvatarX {
       const spd = Math.max(0, speed);
       // locomotion phase: half a cycle per footstep
       if (anim === "crawl") phase += dt * spd * 11;
+      else if (anim === "swim") phase += dt * Math.PI * 2 * (0.42 + 0.22 * spd); // strokes a second
+      else if (anim === "tread") phase += dt * Math.PI * 2 * 0.75;
       else phase += (dt * spd * Math.PI) / stepLength(spd);
+      // wet for a while after swimming: darker, glossier clothes
+      if (anim === "swim" || anim === "tread") wetT = WET_T;
+      else if (wetT > 0) wetT -= dt;
+      const wl = wetT <= 0 ? 0 : wetT > WET_T * 0.35 ? 2 : 1;
+      if (wl !== wetLevel) {
+        wetLevel = wl;
+        mesh.material = wl === 2 ? wetMaterial(0) : wl === 1 ? wetMaterial(1) : avatarMaterial();
+      }
       if (phase > 1e4) phase -= Math.PI * 2 * 1000;
       if (anim === "ride" && !crankExt) {
         crank -= dt * spd * RIDE.crankPerM;

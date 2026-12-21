@@ -222,6 +222,18 @@ function thwing(b: Builder) {
     b.rtable(x, z, 0.85, 0.75, "#ffffff");
     for (const [ox, oz, f] of [[-1.2, 0, 2], [1.2, 0, 3], [0, -1.2, 0], [0, 1.2, 1]] as [number, number, 0 | 1 | 2 | 3][]) b.chair(x + ox, z + oz, f, "#24335c");
   }
+  // brass sconces on the pilasters, portraits of the old club on the atrium wall, a lectern, a buffet line by the door
+  for (const x of [x0 + 12, x0 + 16, x0 + 20]) for (const [c, dir] of [[d - 0.2, 1], [0.2, 0]] as [number, 0 | 1][]) b.sconce(x, 3.3, c, dir);
+  b.panel(4 + Math.floor(b.rc() * 8), 15.8, 2.2, R - 0.12, 1.6, 2.0, 3, "#8a6a2a");
+  b.panel(4 + Math.floor(b.rc() * 8), 19.8, 2.2, R - 0.12, 1.6, 2.0, 3, "#8a6a2a");
+  for (const z of [15.8, 19.8]) b.sconce(z, 4.6, R - 0.12, 3);
+  b.box("wood", "#5a3a24", x0 + 3.2, 1.0, d / 2 + 2.8, 0.5, 1.15, 0.6);
+  b.m("wood", "#6b4a2e").box(x0 + 3.1, 2.15, d / 2 + 2.8, 0.6, 0.05, 0.7);
+  b.box("fabric", "#f4f1ea", R - 1.0, 0, 3.6, 0.9, 0.76, 4.2);
+  for (const [z, col] of [[2.2, "#b8bcc0"], [3.2, "#c9a654"], [4.1, "#b8bcc0"], [5.0, "#b8bcc0"]] as [number, string][]) b.m("metal", col).box(R - 1.0, 0.76, z, 0.5, 0.12, 0.6);
+  b.plant(R - 0.7, 0.8);
+  b.plant(x0 + 0.8, 1.0);
+  b.plant(x0 + 0.8, d - 1.0);
   b.stations.push({ kind: "toast", x: x0 + 2.2, z: d / 2, y: 1, r: 2, label: "Take a bow", text: "The ballroom applauds. All four tables of it.", icon: "🎭" });
   // ---- left: Spartan Room, then the Hart Crane Reading Room
   b.partX(11.5, L, x1, [], "#f2efe6", "plaster", H);
@@ -241,6 +253,14 @@ function thwing(b: Builder) {
   b.sofa(12, 1.8, 2.6, 0, "#26355f");
   b.light(13, 4, 7, 0.3, true, 3.8);
   b.light(13, 8.5, 7, 0.3, true, 3.8);
+  // a rug, lamps and the club's pictures, so it reads as a lounge and not an empty office
+  b.rectH("carpet", "#7a2f2f", 10.6, 2.6, 16.2, 9.0, 0.012);
+  b.floorLamp(11.0, 8.6);
+  b.floorLamp(16.4, 1.0);
+  b.panel(4 + Math.floor(b.rc() * 8), 1.7, 1.5, x1 - 0.02, 1.2, 0.9, 3, "#8a6a2a");
+  b.panel(4 + Math.floor(b.rc() * 8), 8.5, 1.5, x1 - 0.02, 1.2, 0.9, 3, "#8a6a2a");
+  b.panel(4 + Math.floor(b.rc() * 8), 13.6, 1.4, 11.4, 1.6, 1.1, 1, "#8a6a2a");
+  b.plant(9.0, 10.6);
   b.sign("Hart Crane Reading Room", "", "#ffffff", "#24335c", 17, 2.6, L - 0.1, 2.2, 3);
   b.wallV("plaster", "#ecd792", 11.6, d, 0, 3.8, x1 - 0.02, 3);
   b.wallV("plaster", "#ecd792", L + 0.1, x1, 0, 3.8, d - 0.02, 1);
@@ -253,6 +273,12 @@ function thwing(b: Builder) {
   b.windows(12, 15.6, x1, 3, 0.9, 2.2, 1.5, 3.6);
   b.light(13, 14.4, 7, 0.3, true, 3.8);
   b.light(13, 19, 7, 0.3, true, 3.8);
+  // it is a reading room: books along the end wall, a rug under the chairs, reading lamps
+  b.shelfX(12.5, d - 0.5, 4.3, 2.2);
+  b.rectH("carpet", "#4a5a3a", 9.4, 12.6, 16.6, 21.4, 0.012);
+  b.floorLamp(9.4, 12.4);
+  b.floorLamp(16.5, 21.6);
+  b.plant(16.4, 12.3);
   b.about("Thwing Center joins two old clubhouses with a glass atrium. The ballroom is in the Excelsior Club, and the building is named for Charles Franklin Thwing.", 2.9);
 }
 
@@ -345,6 +371,16 @@ function pbl(b: Builder) {
   for (const [x, z] of [[-13.5, 4], [-10, 3.4], [-6.4, 4.6]]) b.cafe(x, z, "#c0392b", "#f0c23c", 4);
   b.box("fabric", "#b58a5a", x0 + 1, 0, 8, 0.9, 0.45, 5);
   b.npc(-13.5 - 0.6, 4, 2, student(b), true, 0, ["I have three case studies due.", "The building leaks? That's a rumor. Mostly.", "Marketing group project. Send snacks."]);
+  // the open floor right of the doors is where MBA groups camp: square study tables with laptops and papers,
+  // a long bench under the glass, plants, bins and the screens that list the day's events
+  for (const [x, z] of [[12.4, 4.4], [16.6, 4.4], [14.5, 8.0], [18.2, 8.6]]) b.cafe(x, z, "#2b3036", "#f4f2ee", 2 + Math.floor(b.rc() * 3), true);
+  b.box("wood", "#c98a52", x1 - 0.6, 0, 18, 0.7, 0.45, 6);
+  for (const z of [15.8, 18, 20.2]) b.stations.push({ kind: "sit", x: x1 - 1.1, z, y: 0, r: 0.8, label: "Sit", yaw: -Math.PI / 2 });
+  b.panel(3, 18, 1.5, x1 - 0.02, 1.6, 0.95, 3, "#1b1d20");
+  for (const [x, z] of [[-2.6, 1.2], [2.6, 1.2], [x1 - 0.7, 13.4], [x1 - 0.7, 22.6], [x0 + 0.8, 12.2]]) b.plant(x, z, 1.25);
+  b.bins(-3.6, 0.45, 0, 0);
+  b.bins(x1 - 0.7, 11.4, 0, 0);
+  b.wearPath(-1.6, 4.5, 1.6, 26);
   b.m("fabric", "#111316").box(14, 3.4, 26, 5, 0.35, 0.2);
   b.sign("DJIA  ·  S&P 500  ·  NASDAQ", "", "#ffb13b", "#111316", 14, 3.38, 25.88, 2.9, 1);
   b.about("The Peter B. Lewis Building, home of the Weatherhead School of Management, was designed by Frank Gehry and opened in 2002.", 3.1);

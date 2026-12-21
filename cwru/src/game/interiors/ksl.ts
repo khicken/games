@@ -3,6 +3,7 @@
 // curved white balconies straight ahead, the stair beyond it, Freedman Center and the commons at the far left.
 import type { Builder } from "./kit";
 import { student } from "./kit";
+import { monitor } from "./props";
 import type { V3 } from "../buildings-geo";
 import type { Plan } from "./plans";
 
@@ -28,11 +29,7 @@ function fillet(b: Builder, cx: number, cz: number, sx: number, sz: number) {
 }
 
 function pc(b: Builder, x: number, z: number, face: 0 | 1) {
-  const s = face === 0 ? 1 : -1; // screen faces the sitter at z + s
-  b.m("metal", "#22262a").box(x, 0.78, z, 0.2, 0.12, 0.14);
-  b.m("metal", "#22262a").box(x, 0.9, z, 0.56, 0.36, 0.04);
-  b.rectV("art", "#ffffff", x, 0.92, z + s * 0.025, 0.52, 0.32, face, [0.754, 0.504, 0.996, 0.746]);
-  b.m("metal", "#2a2e33").box(x, 0.76, z + s * 0.28, 0.42, 0.02, 0.14);
+  monitor(b, x, 0.76, z, face, 0.56, 7); // screen faces the sitter
 }
 
 function build(b: Builder) {

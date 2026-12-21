@@ -16,15 +16,16 @@ import { createSkyDome, skyPalette, sunDirection, type SkyPalette } from "./rend
 
 // One table for every heavy setting. post = HDR target + grade pass, msaa = samples on that target,
 // bloom = soft glow on lamps/windows/sun, ao = SSAO taps (0 = off), reflect = planar lagoon mirror, grass = instanced tuft grid side (0 = none), grassSpacing in m.
-// shadowEvery = redraw the shadow map every n-th frame, lean = cheaper post (packed HDR target, bloom from a smaller copy).
+// shadowEvery = redraw the shadow map every n-th frame, lean = cheaper post (packed HDR target, bloom from a smaller copy),
+// steam = roof vents with winter plumes (0 = none; world-steam.ts, one draw call of soft transparent puffs).
 export const QUALITY: Record<
   Quality,
-  { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean; post: boolean; msaa: number; bloom: boolean; ao: number; reflect: boolean; grass: number; grassSpacing: number; shadowEvery: number; lean: boolean }
+  { pixelRatio: number; shadow: number; shadowRange: number; fogNear: number; fogFar: number; particles: number; shadows: boolean; post: boolean; msaa: number; bloom: boolean; ao: number; reflect: boolean; grass: number; grassSpacing: number; shadowEvery: number; lean: boolean; steam: number }
 > = {
-  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 70, fogFar: 420, particles: 1500, shadows: true, post: false, msaa: 0, bloom: false, ao: 0, reflect: false, grass: 0, grassSpacing: 0.6, shadowEvery: 2, lean: true },
-  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 110, fogFar: 700, particles: 4000, shadows: true, post: true, msaa: 2, bloom: true, ao: 8, reflect: false, grass: 150, grassSpacing: 0.4, shadowEvery: 2, lean: true },
-  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 140, fogFar: 950, particles: 8000, shadows: true, post: true, msaa: 4, bloom: true, ao: 12, reflect: true, grass: 200, grassSpacing: 0.34, shadowEvery: 1, lean: false },
-  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 180, fogFar: 1250, particles: 14000, shadows: true, post: true, msaa: 4, bloom: true, ao: 16, reflect: true, grass: 260, grassSpacing: 0.3, shadowEvery: 1, lean: false },
+  low: { pixelRatio: 1, shadow: 1024, shadowRange: 45, fogNear: 70, fogFar: 420, particles: 1500, shadows: true, post: false, msaa: 0, bloom: false, ao: 0, reflect: false, grass: 0, grassSpacing: 0.6, shadowEvery: 2, lean: true, steam: 0 },
+  medium: { pixelRatio: 1.25, shadow: 2048, shadowRange: 65, fogNear: 110, fogFar: 700, particles: 4000, shadows: true, post: true, msaa: 2, bloom: true, ao: 8, reflect: false, grass: 150, grassSpacing: 0.4, shadowEvery: 2, lean: true, steam: 12 },
+  high: { pixelRatio: 1.5, shadow: 2048, shadowRange: 85, fogNear: 140, fogFar: 950, particles: 8000, shadows: true, post: true, msaa: 4, bloom: true, ao: 12, reflect: true, grass: 200, grassSpacing: 0.34, shadowEvery: 1, lean: false, steam: 26 },
+  ultra: { pixelRatio: 2, shadow: 4096, shadowRange: 110, fogNear: 180, fogFar: 1250, particles: 14000, shadows: true, post: true, msaa: 4, bloom: true, ao: 16, reflect: true, grass: 260, grassSpacing: 0.3, shadowEvery: 1, lean: false, steam: 26 },
 };
 
 const MAX_PARTICLES = 14000;
@@ -99,7 +100,7 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
   let hours = 15.5;
   let weather: Weather = "clear";
   let date = new Date();
-  let snowOverride: number | null = null;
+  let snowOverride: number | null = null, snowFloor = 0, wetFloor = 0;
   const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), lightDir = new THREE.Vector3();
   let pal: SkyPalette = skyPalette(new THREE.Vector3(0, 1, 0), "clear");
   let elapsed = 0;
@@ -255,15 +256,19 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     setSnowCover(v) {
       snowOverride = v;
     },
+    setGroundCover(s, w) {
+      snowFloor = THREE.MathUtils.clamp(s, 0, 1);
+      wetFloor = THREE.MathUtils.clamp(w, 0, 1);
+    },
     update(dt, focus) {
       dt = Math.min(dt, 1 / 30);
       elapsed += dt;
       ENV.time.value = elapsed;
       // snow cover and wetness ease in/out
-      const snowT = snowOverride ?? (weather === "snow" ? 1 : 0);
+      const snowT = snowOverride ?? Math.max(snowFloor, weather === "snow" ? 1 : 0);
       const sv = ENV.snow.value;
       ENV.snow.value = sv + Math.sign(snowT - sv) * Math.min(Math.abs(snowT - sv), dt * (snowT > sv ? 0.35 : 0.25));
-      const wetT = weather === "rain" ? 1 : 0;
+      const wetT = Math.max(wetFloor * (1 - ENV.snow.value), weather === "rain" ? 1 : 0);
       ENV.wet.value += (wetT - ENV.wet.value) * Math.min(1, dt * 0.4);
       ENV.night.value = pal.night;
       ENV.hours = hours;
@@ -317,12 +322,12 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
         // in snow/overcast. Night values are unchanged from the lighting pass (e81ac67).
         const n = inside ? 0 : pal.night, grey = inside || weather === "clear" ? 0 : weather === "snow" ? 0.5 : 0.7;
         const gold = inside ? 0 : pal.gold;
-        u.uSat.value = THREE.MathUtils.lerp(1.03 - grey * 0.14, 0.74, n);
+        u.uSat.value = THREE.MathUtils.lerp(1.03 - grey * 0.14, 0.86, n);
         u.uWarm.value.setRGB(1.03 + gold * 0.05, 1.0, 0.95 - gold * 0.05).lerp(_rainCol.setRGB(1.04, 0.98, 0.9), n);
         u.uCool.value.setRGB(0.97 - n * 0.04, 0.985 - n * 0.005, 1.02 + n * 0.06);
-        u.uContrast.value = 1.1 - grey * 0.04 - n * 0.06;
+        u.uContrast.value = 1.1 - grey * 0.04 + n * 0.03;
         u.uVignette.value = 0.14 + n * 0.04;
-        u.uLift.value = 0.01 + n * 0.012;
+        u.uLift.value = 0.01 - n * 0.005;
         // contact shadows: full by day and under overcast (where they are most of the shading), softer at night
         post.setAO(level === SCALES.length - 1 ? 0 : 1 - n * 0.35);
         if (post.bloom) {
@@ -360,6 +365,8 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
       u.uSunCol.value.copy(pal.sun);
       u.uMoonDir.value.copy(moonDir);
       u.uStars.value = pal.stars;
+      u.uGlow.value.copy(pal.glow);
+      u.uGlowK.value = pal.glowK;
       u.uNight.value = pal.night;
       u.uTime.value = elapsed;
       u.uCloud.value = weather === "clear" ? 0.42 : weather === "cloudy" ? 0.9 : 1.0;

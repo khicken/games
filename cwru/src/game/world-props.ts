@@ -190,6 +190,15 @@ export function* createProps(props: Prop[], terrain: Terrain, quality: string, p
     const yaw = p.yaw ?? 0;
     (lists.get(p.kind) || lists.set(p.kind, []).get(p.kind)!).push({ x: p.x, y, z: p.z, yaw });
     const [hx, hz, h] = FOOT[p.kind];
+    if (p.kind === "fountain") {
+      // a basin you can wade in (world.ts swimAt): rim walls, a floor at 0.12, the pillar in the middle
+      const r = 2.95, t = 0.32;
+      for (const [x0, x1, z0, z1] of [[-r, r, -r, -r + t], [-r, r, r - t, r], [-r, -r + t, -r, r], [r - t, r, -r, r]])
+        colliders.push({ minX: p.x + x0, minY: y - 0.2, minZ: p.z + z0, maxX: p.x + x1, maxY: y + h, maxZ: p.z + z1 });
+      colliders.push({ minX: p.x - r, minY: y - 0.2, minZ: p.z - r, maxX: p.x + r, maxY: y + 0.12, maxZ: p.z + r });
+      colliders.push({ minX: p.x - 0.5, minY: y, minZ: p.z - 0.5, maxX: p.x + 0.5, maxY: y + 1.9, maxZ: p.z + 0.5 });
+      continue;
+    }
     const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
     const ex = hx * c + hz * s, ez = hx * s + hz * c;
     colliders.push({ minX: p.x - ex, minY: y - 0.2, minZ: p.z - ez, maxX: p.x + ex, maxY: y + h, maxZ: p.z + ez });

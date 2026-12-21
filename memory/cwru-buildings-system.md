@@ -19,6 +19,19 @@
   blue slate texture. Wall `col` tints the brick texture, so pick it a bit lighter and less red than the photo.
 - High-up windows draw the frame only over 13 m and only the glass over 24 m, and balcony rails above 10 m have fewer bars: nobody sees the
   difference and a tower costs half the triangles.
+- **Where the triangles go (December 2026, 1,234k of the 1.5M cap; was 1,490k).** Count them by call site with a
+  profiler around `Geo`'s methods (first stack frame outside buildings-geo.ts, split into always-drawn and near-only
+  meshes by build order). Always drawn, of 1,407k before the cut: window frames and glazing bars in `win()` 205k,
+  window sills 103k, quad-hall `recessedWin` mullion boxes 100k, doors 90k, glass 70k, generic walls and parapets
+  about 120k, lintels, jambs and stone mullions about 100k. `--heavy` lists it by building (Bingham 28k, Tubbs Jones
+  25k, Park Lane Villa 21k; 148k belongs to no building).
+- **Small detail goes in the near kit** (`nearKit(k, x, z)`): drawn only within LOD_NEAR (170 m) of its 200 m square,
+  and the audit counts only the worst view. `win()` frames and glazing bars live there now: 206k out of the
+  always-drawn meshes for +24k at the worst spot (650,-500), net -182k. A 9 cm frame is half a pixel at 170 m (60
+  degree view, 1080p). Only a 4x zoom of a 250 m view shows the change (a faint lattice on windows goes); the 6
+  before/after spots (quad, Tink, Uptown, UH, Little Italy, KSL) differ only in swaying trees and people.
+- **Don't draw buried faces.** `recessedWin` mullions and rails used `Frame.box` (10 triangles); `boxIn` draws the
+  front, plus a side or top only where it is not in the glass, a jamb or the head: -74k, nothing visible changes.
 - **Merged meshes.** Push into `k.g.<material>` and a building costs no draw call. `k.extra` costs one each: avoid it.
 - **Nothing at head height over a walk** (placement-test section 4). `room()` in `building-from-spec.ts` measures how far
   the ground in front of a wall stays off streets and walks (pavement.ts). Porches, porticos, canopies and porch floors stop
@@ -76,3 +89,6 @@ Only three.js is used. Roofs and caps already go through earcut, which is inside
 - Rows marked `sure: "guess"` were never seen: the VA buildings, Library Lofts' wall colours, Pentecostal and Mount
   Zion churches, Michaelangelo's, Cornell Medical. Look at them first next time.
 - Red brick rows still read darker and redder than the photos at noon; tints near #d49c88 would be closer.
+- Next triangle headroom, not taken: sills, lintels and stone surrounds (about 230k) could go to the near kit, but at
+  15 to 30 cm they are 1 to 2 pixels at 170 m and make the light pattern of a facade from afar. Doors (90k) could too.
+  Trimming slab ends instead leaves open ends you see up close.

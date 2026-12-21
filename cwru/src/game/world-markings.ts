@@ -45,12 +45,17 @@ class Line {
 function offsetLine(pts: XZ[], off: number): XZ[] {
   const out: XZ[] = [];
   for (let i = 0; i < pts.length; i++) {
-    const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)];
-    let tx = c[0] - a[0], tz = c[1] - a[1];
-    const l = Math.hypot(tx, tz) || 1;
-    tx /= l;
-    tz /= l;
-    out.push([pts[i][0] - tz * off, pts[i][1] + tx * off]);
+    // mitred as the ribbons are (lay): the bisector of the two pieces, pushed out 1/cos of the half angle (at most 2x);
+    // a chord normal alone pulls the line in along both pieces at a bend (Wade Park's kerb 0.5 m into the lane)
+    const p = pts[i], a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)];
+    const l1 = Math.hypot(p[0] - a[0], p[1] - a[1]), l2 = Math.hypot(c[0] - p[0], c[1] - p[1]);
+    const d1x = l1 > 1e-4 ? (p[0] - a[0]) / l1 : 0, d1z = l1 > 1e-4 ? (p[1] - a[1]) / l1 : 0, d2x = l2 > 1e-4 ? (c[0] - p[0]) / l2 : 0, d2z = l2 > 1e-4 ? (c[1] - p[1]) / l2 : 0;
+    let tx = d1x + d2x, tz = d1z + d2z;
+    const l = Math.hypot(tx, tz);
+    if (l < 1e-3) (tx = d1x || d2x), (tz = d1z || d2z);
+    else (tx /= l), (tz /= l);
+    const sc = l1 > 1e-4 && l2 > 1e-4 ? 1 / Math.max(0.5, tx * d1x + tz * d1z) : 1;
+    out.push([p[0] - tz * off * sc, p[1] + tx * off * sc]);
   }
   return out;
 }
@@ -212,9 +217,12 @@ export class DecalBuilder {
   pos: number[] = [];
   uv: number[] = [];
   idx: number[] = [];
+  /** Where symbols may go (paintClip), or null for anywhere. */
+  clip: ((x: number, z: number) => boolean) | null = null;
   constructor(public ground: Ground) {}
   /** glyph centred at (x, z), travel direction (tx, tz), size w across x l along, in metres */
   add(g: Glyph, x: number, z: number, tx: number, tz: number, w: number, l: number, lift: number) {
+    if (this.clip && !(this.clip(x - tx * l * 0.5, z - tz * l * 0.5) && this.clip(x + tx * l * 0.5, z + tz * l * 0.5))) return;
     const k = CELL[g], u0 = (k % 8) / 8, u1 = u0 + 1 / 8, vT = 1 - Math.floor(k / 8) * 0.5, vB = vT - 0.5;
     const nx = -tz, nz = tx; // right of travel
     const hw = w / 2, hl = l / 2, base = this.pos.length / 3;
@@ -256,21 +264,27 @@ export function decalMaterial(): THREE.MeshStandardMaterial {
 // Cross-section
 
 interface Tok {
-  t: string; // f r y c b p
+  t: string; // f r y c b p h
   turn: string;
   bus: boolean;
   sharrow: boolean;
   x0: number; // left edge offset from the path centre (m, + = right)
   x1: number;
+  w?: number; // a strip of its own width (the room left over beside capped lanes)
 }
 
-const TOK_W: Record<string, number> = { p: 2.4, b: 1.6, c: 3.3, y: 0 };
+const TOK_W: Record<string, number> = { p: 2.4, b: 1.6, c: 3.3, y: 0, h: 1.0 };
+
+/** Streets whose centre is a painted median, yellow hatched between two yellow lines, not a double yellow line ("h"
+ * for "y" in the lane plan; OSM has no tag for it). Ford Drive: the fall 2026 aerial shows it from Euclid's side
+ * (25,-727) to Mayfield (185,-576), stopping at the crosswalks. */
+export const HATCHED = /^Ford Drive$/;
 
 /** Parses a cross-section spec against the drawn half-width (lane widths scale so the paint fills the carriageway). */
 export function parseSection(spec: string, hw: number): Tok[] | null {
   if (!spec || spec === "|") return null;
   const raw = spec.split(" ").map((s) => {
-    const m = s.match(/^([frybcp])(?::([a-z]+))?(B)?(S)?$/);
+    const m = s.match(/^([frybcph])(?::([a-z]+))?(B)?(S)?$/);
     return m ? { t: m[1], turn: m[2] || "", bus: !!m[3], sharrow: !!m[4], x0: 0, x1: 0 } : null;
   });
   if (raw.some((r) => !r)) return null;
@@ -283,10 +297,27 @@ export function parseSection(spec: string, hw: number): Tok[] | null {
     sc = inner / (fixed + 2.6 * nl);
     lw = 2.6 * sc;
   }
+  // lanes wider than 3.6 m: OSM left out the parking or shoulder beside them (the county land cover gives the kerb
+  // line, the lane count gives the lanes). Lanes stay 3.5 m; the rest is a strip behind a solid line at the kerb, on
+  // both sides of a two-way street, on the right of a one-way carriageway.
+  if (nl && lw > 3.6) {
+    const extra = (lw - 3.5) * nl, oneway = !toks.some((k) => k.t === "r" || k.t === "y" || k.t === "c" || k.t === "h");
+    const strip = (at: number, w: number) => {
+      const end = toks[at < 0 ? 0 : toks.length - 1];
+      if (end.t === "p") end.w = (end.w ?? TOK_W.p) + w;
+      else toks.splice(at < 0 ? 0 : toks.length, 0, { t: "p", turn: "", bus: false, sharrow: false, x0: 0, x1: 0, w });
+    };
+    if (oneway) strip(1, extra);
+    else {
+      strip(-1, extra / 2);
+      strip(1, extra / 2);
+    }
+    lw = 3.5;
+  }
   let x = -hw + 0.3;
   for (const k of toks) {
     k.x0 = x;
-    x += k.t === "f" || k.t === "r" ? lw : (TOK_W[k.t] ?? 0) * sc;
+    x += k.t === "f" || k.t === "r" ? lw : (k.w ?? TOK_W[k.t] ?? 0) * sc;
     k.x1 = x;
   }
   return toks;
@@ -301,11 +332,11 @@ export function paintSection(toks: Tok[], pts: XZ[], lift: number, paint: LinePa
   if (len < 4) return;
   const ln = lift + 0.012, dl = lift + 0.016;
   const W = paint.white.bind(paint), Y = paint.yellow.bind(paint);
-  const oneway = !toks.some((k) => k.t === "r" || k.t === "y" || k.t === "c");
+  const oneway = !toks.some((k) => k.t === "r" || k.t === "y" || k.t === "c" || k.t === "h");
   // lines at each boundary between neighbouring strips
   for (let i = 0; i + 1 < toks.length; i++) {
     const a = toks[i], b = toks[i + 1], x = a.x1;
-    if (a.t === "y" || b.t === "y" || a.t === "c" || b.t === "c") continue; // centre lines: drawn per token below
+    if (a.t === "y" || b.t === "y" || a.t === "c" || b.t === "c" || a.t === "h" || b.t === "h") continue; // centre lines: drawn per token below
     if (isLane(a) && isLane(b)) {
       if (a.t !== b.t) {
         // opposing lanes with no centre token: double yellow
@@ -321,6 +352,14 @@ export function paintSection(toks: Tok[], pts: XZ[], lift: number, paint: LinePa
     if (k.t === "y") {
       stripe(Y, offsetLine(pts, k.x0 - 0.12), 0.1, 0, 0, ln);
       stripe(Y, offsetLine(pts, k.x0 + 0.12), 0.1, 0, 0, ln);
+    } else if (k.t === "h") {
+      // painted median: a solid yellow line each side, 60 cm yellow blocks across it every 6 m (aerial)
+      stripe(Y, offsetLine(pts, k.x0 + 0.06), 0.1, 0, 0, ln);
+      stripe(Y, offsetLine(pts, k.x1 - 0.06), 0.1, 0, 0, ln);
+      for (let s = 2; s + 0.6 < len - 2; s += 6) {
+        const A = L.at(s, k.x0 + 0.12), B = L.at(s + 0.6, k.x0 + 0.12), C = L.at(s + 0.6, k.x1 - 0.12), D = L.at(s, k.x1 - 0.12);
+        Y([A.x, A.z], [B.x, B.z], [C.x, C.z], [D.x, D.z], ln);
+      }
     } else if (k.t === "c") {
       // two-way left turn lane: solid outside, broken inside, on both edges
       stripe(Y, offsetLine(pts, k.x0 + 0.1), 0.1, 0, 0, ln);
@@ -482,6 +521,14 @@ export function* parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], 
     }
     return false;
   };
+  // a stall line stops at the lot's edge and at any other street's kerb, drive or walk it reaches (not at its own aisle)
+  const clear = (aisle: number) => (x: number, z: number) => {
+    for (const n of grid.get(Math.floor(x / cell) * 73856 + Math.floor(z / cell)) || []) {
+      const s = segs[n], k = paths[s.i].kind;
+      if (s.i !== aisle && segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.hw + (k === "footway" || k === "cycleway" || k === "steps" ? 0.05 : 0.35)) return false;
+    }
+    return true;
+  };
   const lotsNear = near(lots), bldsNear = near(blds);
   const inLot = (x: number, z: number) => lotsNear(x, z).some(({ a, bb }) => x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, a.poly) && !a.holes?.some((h) => pip(x, z, h)));
   const inBld = (x: number, z: number) => bldsNear(x, z).some(({ p, bb }) => x >= bb[0] - 0.5 && x <= bb[2] + 0.5 && z >= bb[1] - 0.5 && z <= bb[3] + 0.5 && pip(x, z, p));
@@ -510,7 +557,7 @@ export function* parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], 
     const p = paths[i];
     if (!((flags[i] || 0) & 128)) continue;
     yield;
-    const L = new Line(p.pts), len = L.length, hw = p.width / 2;
+    const L = new Line(p.pts), len = L.length, hw = p.width / 2, clr = clear(i), keep = (x: number, z: number) => clr(x, z) && inLot(x, z);
     for (const side of [1, -1]) {
       let prev = false; // the stall before this line was valid: close it with this line
       for (let s = 1.2; s <= len - 1.2; s += SW) {
@@ -520,13 +567,13 @@ export function* parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], 
         const nx = -a.tz * side, nz = a.tx * side;
         const ok = (q: number) => {
           const x = a.x + a.tx * q * SW, z = a.z + a.tz * q * SW;
-          for (const d of [0.4, SD / 2, SD - 0.3]) {
+          for (const d of [0.4, SD / 2, SD - 0.05]) { // (the far end too: a stall line ends at SD)
             const px = x + nx * (hw + d), pz = z + nz * (hw + d);
             if (!inLot(px, pz) || inBld(px, pz) || onPath(px, pz) || inIsland(px, pz)) return false;
           }
           return true;
         };
-        let here = straight && ok(0.5) && s + SW <= len - 1.2;
+        let here = straight && ok(0.5) && ok(0.06) && ok(0.94) && s + SW <= len - 1.2; // (both side lines on the lot too)
         if (here) {
           const cx = a.x + a.tx * SW * 0.5 + nx * (hw + SD / 2), cz = a.z + a.tz * SW * 0.5 + nz * (hw + SD / 2);
           const probe = [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]];
@@ -536,7 +583,7 @@ export function* parkingStalls(paths: Path[], flags: Uint8Array, areas: Area[], 
         const line = (q: number) => {
           const x = a.x + a.tx * q, z = a.z + a.tz * q, h = 0.05;
           const e0: XZ = [x + nx * hw, z + nz * hw], e1: XZ = [x + nx * (hw + SD), z + nz * (hw + SD)];
-          paint.white([e0[0] - a.tx * h, e0[1] - a.tz * h], [e1[0] - a.tx * h, e1[1] - a.tz * h], [e1[0] + a.tx * h, e1[1] + a.tz * h], [e0[0] + a.tx * h, e0[1] + a.tz * h], 0.05);
+          clipQuad([e0[0] - a.tx * h, e0[1] - a.tz * h], [e1[0] - a.tx * h, e1[1] - a.tz * h], [e1[0] + a.tx * h, e1[1] + a.tz * h], [e0[0] + a.tx * h, e0[1] + a.tz * h], 0.05, keep, paint.white);
           count++;
         };
         if (here || prev) line(0);
@@ -569,4 +616,168 @@ function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz:
   const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L));
   return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+}
+// ---------------------------------------------------------------------------------------------
+// Where a street's paint may go
+
+interface ClipSeg {
+  i: number;
+  ax: number;
+  az: number;
+  tx: number;
+  tz: number;
+  L: number;
+  l0: number;
+  r0: number;
+  l1: number;
+  r1: number;
+}
+
+/** For street i, a test for each point of its paint: on its own carriageway as drawn (p.sides, so a kerb pulled in
+ * beside a wall takes the paint with it), and not in the box of a junction. Lane lines stop where a crossing street's
+ * carriageway begins; they run on past a side street that ends at this one (a T) and past a minor street crossing a
+ * major one. A side-by-side street that is not this one's own continuation keeps its own paint. */
+export function paintClip(paths: Path[], flags: Uint8Array): ((i: number) => (x: number, z: number) => boolean) & { any: (x: number, z: number) => boolean } {
+  const street = (p: Path) => p.kind === "major" || p.kind === "road";
+  const half = (p: Path, k: number, sg: number) => (p.sides ? p.sides[k * 2 + (sg > 0 ? 1 : 0)] : p.width / 2);
+  const C = 12, grid = new Map<number, ClipSeg[]>();
+  const cell = (x: number, z: number) => Math.floor(x / C) * 8192 + Math.floor(z / C);
+  paths.forEach((p, i) => {
+    if (!street(p) || (flags[i] || 0) & 64) return;
+    for (let k = 1; k < p.pts.length; k++) {
+      const [ax, az] = p.pts[k - 1], [bx, bz] = p.pts[k], L = Math.hypot(bx - ax, bz - az);
+      if (L < 1e-3) continue;
+      const s: ClipSeg = { i, ax, az, tx: (bx - ax) / L, tz: (bz - az) / L, L, l0: half(p, k - 1, -1), r0: half(p, k - 1, 1), l1: half(p, k, -1), r1: half(p, k, 1) };
+      const pad = Math.max(s.l0, s.r0, s.l1, s.r1) + 0.5;
+      for (let a = Math.floor((Math.min(ax, bx) - pad) / C); a <= Math.floor((Math.max(ax, bx) + pad) / C); a++)
+        for (let b = Math.floor((Math.min(az, bz) - pad) / C); b <= Math.floor((Math.max(az, bz) + pad) / C); b++) {
+          const key = a * 8192 + b, l = grid.get(key);
+          if (l) l.push(s);
+          else grid.set(key, [s]);
+        }
+    }
+  });
+  // street ends: continuations (pieces of one carriageway, in line) and stems (a street ending on another)
+  const nk = (q: XZ) => q[0].toFixed(2) + "," + q[1].toFixed(2);
+  const ends = new Map<string, [number, number, number][]>(), nodes = new Map<string, Set<number>>();
+  paths.forEach((p, i) => {
+    if (!street(p) || (flags[i] || 0) & 64) return;
+    for (const q of p.pts) {
+      const k = nk(q);
+      (nodes.get(k) || nodes.set(k, new Set()).get(k)!).add(i);
+    }
+    for (const j of [0, p.pts.length - 1]) {
+      const a = p.pts[j], b = p.pts[j ? j - 1 : 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = nk(a);
+      (ends.get(k) || ends.set(k, []).get(k)!).push([i, (b[0] - a[0]) / L, (b[1] - a[1]) / L]);
+    }
+  });
+  const cont = new Set<number>(), stem = new Set<number>(); // stem: i * 65536 + j = i ends on j and goes no further
+  for (const [k, e] of ends) {
+    for (const [i, ux, uz] of e) for (const [j, vx, vz] of e) if (i !== j && ux * vx + uz * vz < -0.5) cont.add(i * 65536 + j);
+    for (const [i] of e) {
+      if (e.some(([j]) => j !== i && cont.has(i * 65536 + j))) continue; // it carries on as another piece
+      for (const j of nodes.get(k)!) if (j !== i) stem.add(i * 65536 + j);
+    }
+  }
+  const room = (s: ClipSeg, x: number, z: number) => {
+    const t = ((x - s.ax) * s.tx + (z - s.az) * s.tz) / s.L, o = -(x - s.ax) * s.tz + (z - s.az) * s.tx, u = Math.max(0, Math.min(1, t));
+    return { t, r: o >= 0 ? s.r0 + (s.r1 - s.r0) * u - o : s.l0 + (s.l1 - s.l0) * u + o };
+  };
+  // the busway counts as a main road: bus lane lines stop at its crossings like any avenue's
+  const major = (i: number) => paths[i].kind === "major" || !!((flags[i] || 0) & 8);
+  // junction boxes: nodes where three or more street arms meet; lane lines stop a kerb's width short of the node
+  // (the widest arm's half-width), except a main road's through a side street's mouth
+  const arms = new Map<string, { x: number; z: number; n: number; r: number; ways: Set<number> }>();
+  paths.forEach((p, i) => {
+    if (!street(p) || (flags[i] || 0) & 64) return;
+    p.pts.forEach((q, k) => {
+      const key = nk(q), a = arms.get(key) || arms.set(key, { x: q[0], z: q[1], n: 0, r: 0, ways: new Set() }).get(key)!;
+      a.n += k === 0 || k === p.pts.length - 1 ? 1 : 2;
+      a.r = Math.max(a.r, half(p, k, -1), half(p, k, 1));
+      a.ways.add(i);
+    });
+  });
+  const boxes = new Map<number, { x: number; z: number; r: number; ways: Set<number> }[]>();
+  for (const a of arms.values()) {
+    if (a.n < 3 || a.ways.size < 2) continue;
+    const r = Math.min(14, a.r + 1);
+    for (let u = Math.floor((a.x - r) / C); u <= Math.floor((a.x + r) / C); u++)
+      for (let v = Math.floor((a.z - r) / C); v <= Math.floor((a.z + r) / C); v++) {
+        const key = u * 8192 + v, l = boxes.get(key), b = { x: a.x, z: a.z, r, ways: a.ways };
+        if (l) l.push(b);
+        else boxes.set(key, [b]);
+      }
+  }
+  // on some street's carriageway, a little in from its kerb, or in the round of a bend (stop bars: they cross the
+  // whole road, and at a flared corner would run past the kerb)
+  const joints = new Map<number, [number, number, number][]>();
+  paths.forEach((p, i) => {
+    if (!street(p) || (flags[i] || 0) & 64) return;
+    p.pts.forEach((q, k) => {
+      if (k && k < p.pts.length - 1) (joints.get(cell(q[0], q[1])) || joints.set(cell(q[0], q[1]), []).get(cell(q[0], q[1]))!).push([q[0], q[1], Math.min(half(p, k, -1), half(p, k, 1))]);
+    });
+  });
+  const any = (x: number, z: number) => {
+    for (const s of grid.get(cell(x, z)) || []) {
+      const q = room(s, x, z);
+      if (q.t >= 0 && q.t <= 1 && q.r >= 0.04) return true;
+    }
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [jx, jz, h] of joints.get(cell(x, z) + a * 8192 + b) || []) if (Math.hypot(x - jx, z - jz) < h - 0.04) return true;
+    return false;
+  };
+  const per = (i: number) => {
+    return (x: number, z: number) => {
+      const list = grid.get(cell(x, z)) || [];
+      let mine: ClipSeg | null = null, best = -Infinity;
+      for (const s of list)
+        if (s.i === i) {
+          const q = room(s, x, z);
+          if (q.t >= -0.02 && q.t <= 1.02 && q.r > best) (best = q.r), (mine = s);
+        }
+      if (!mine || best < 0.04) return false;
+      for (const b of boxes.get(cell(x, z)) || [])
+        if (b.ways.has(i) && (x - b.x) ** 2 + (z - b.z) ** 2 < b.r * b.r && !(major(i) && ![...b.ways].some((j) => j !== i && !cont.has(i * 65536 + j) && major(j)))) return false;
+      for (const s of list) {
+        if (s.i === i) continue;
+        const q = room(s, x, z);
+        if (q.t < 0 || q.t > 1 || q.r < 0.15) continue;
+        if (Math.abs(mine.tx * s.tx + mine.tz * s.tz) > 0.87) {
+          if (!cont.has(i * 65536 + s.i)) return false; // a side-by-side carriageway
+        } else if (!stem.has(s.i * 65536 + i) && !(major(i) && !major(s.i))) return false; // a junction box
+      }
+      return true;
+    };
+  };
+  return Object.assign(per, { any });
+}
+
+/** Quad a-b-c-d (a-b and d-c the long sides, or a-d and b-c) cut to the parts whose middle passes keep(), merged runs. */
+export function clipQuad(a: XZ, b: XZ, c: XZ, d: XZ, lift: number, keep: (x: number, z: number) => boolean, put: (a: XZ, b: XZ, c: XZ, d: XZ, lift: number) => void) {
+  const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), ad = Math.hypot(d[0] - a[0], d[1] - a[1]);
+  // p0-p1 and q0-q1: the two long sides, split together
+  const [p0, p1, q0, q1] = ab >= ad ? [a, b, d, c] : [a, d, b, c];
+  const n = Math.max(1, Math.ceil(Math.max(ab, ad) / 0.75));
+  const P = (s: XZ, e: XZ, t: number): XZ => [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t];
+  let run = -1;
+  const mid = (t: number) => { const m0 = P(p0, p1, t), m1 = P(q0, q1, t); return keep((m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2); };
+  // where a run starts or stops between a slice's edge and its middle, find the edge of what keep() allows
+  const edge = (out: number, inn: number) => {
+    if (mid(out)) return out;
+    for (let j = 0; j < 6; j++) { const m = (out + inn) / 2; if (mid(m)) inn = m; else out = m; }
+    return inn;
+  };
+  const flush = (k: number) => {
+    if (run < 0) return;
+    const t0 = edge(run / n, (run + 0.5) / n), t1 = edge(k / n, (k - 0.5) / n);
+    if (ab >= ad) put(P(p0, p1, t0), P(p0, p1, t1), P(q0, q1, t1), P(q0, q1, t0), lift);
+    else put(P(p0, p1, t0), P(q0, q1, t0), P(q0, q1, t1), P(p0, p1, t1), lift);
+    run = -1;
+  };
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n, m0 = P(p0, p1, t), m1 = P(q0, q1, t);
+    if (keep((m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2)) {
+      if (run < 0) run = k;
+    } else flush(k);
+  }
+  flush(n);
 }

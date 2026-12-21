@@ -21,6 +21,11 @@ export function rng(seed: number) {
 // Georgian red brick, 1950-70s brick slabs, tan brick towers, Indiana limestone, 2000s+ brick, and the
 // grey limestone Gothic of the Church of the Covenant.
 export type FacadeKind = "brick" | "dorm" | "stone" | "modern" | "glass" | "concrete" | "house" | "garage" | "gothic" | "georgian" | "midcentury" | "buff" | "limestone" | "modbrick" | "greystone" | NorthFacadeKind;
+/** The wall colour each masonry or panel facade is painted in (sRGB 0-255): the wall's vertex colour multiplies it. */
+export const WALL_BASE: Partial<Record<FacadeKind, [number, number, number]>> = {
+  brick: [150, 78, 58], dorm: [158, 96, 70], gothic: [138, 64, 48], georgian: [160, 78, 54], midcentury: [128, 64, 48],
+  buff: [186, 166, 136], limestone: [218, 212, 197], modbrick: [150, 74, 54], modern: [185, 183, 176],
+};
 
 export interface Facade {
   kind: FacadeKind;
@@ -33,6 +38,9 @@ export interface Facade {
   floorH: number; // meters per floor
   bays: number; // bays per tile
   floors: number; // floors per tile
+  /** Every pane of glass in one tile, in metres [u0, u1, v0, v1] (v up from the tile's foot): where the rooms inside
+   *  put their windows (glass-openings.ts). */
+  panes: [number, number, number, number][];
 }
 
 const cache = new Map<string, unknown>();
@@ -169,8 +177,10 @@ let S: Ctx | null = null;
 const SPEC_FRAME = "rgb(0,130,196)", SPEC_GLASS = "rgb(255,12,215)", SPEC_PROUD = "rgb(0,215,0)", SPEC_RECESS = "rgb(0,200,165)";
 /** Meters of relief the spec map's B channel spans (0..255), and the wall face's place in it. */
 export const FACADE_DEPTH = 0.2, SPEC_WALL_B = 46;
+let PANES: number[][] | null = null; // glass() rects in canvas pixels while a facade is painted
 function specRect(x: number, y: number, w: number, h: number, style: string) {
   if (!S) return;
+  if (style === SPEC_GLASS) PANES?.push([x, y, w, h]);
   S.fillStyle = style;
   S.fillRect(x, y, w, h);
 }
@@ -282,7 +292,7 @@ function campusFacade(kind: FacadeKind, m: Ctx, e: Ctx, r: () => number, G: Grid
   if (kind === "gothic") {
     // Mather Quad: dark red brick (Flemish-ish, with burnt headers), limestone-dressed Tudor windows: a stone
     // surround, stone mullions splitting three leaded lights, a transom, and a hood mould over the head.
-    bricks(m, 0, 0, W, H, r, [138, 64, 48], "#a99a86", 0.23 * sx, 0.075 * sy * 1.6, 0.26);
+    bricks(m, 0, 0, W, H, r, WALL_BASE.gothic!, "#a99a86", 0.23 * sx, 0.075 * sy * 1.6, 0.26);
     speckle(m, W, H, r, 1400, 2, ["#4a2018", "#b07a62", "#2e1a14"], 0.3);
     for (let f = 0; f < floors; f++)
       for (let b = 0; b < bays; b++) {
@@ -315,7 +325,7 @@ function campusFacade(kind: FacadeKind, m: Ctx, e: Ctx, r: () => number, G: Grid
     m.fillRect(0, cellY(0), W, 2);
   } else if (kind === "georgian") {
     // Georgian Revival: warm red brick, white 6-over-6 sash windows, splayed jack-arch lintels with a keystone.
-    bricks(m, 0, 0, W, H, r, [160, 78, 54], "#c9bca8", 0.24 * sx, 0.075 * sy * 1.6, 0.18);
+    bricks(m, 0, 0, W, H, r, WALL_BASE.georgian!, "#c9bca8", 0.24 * sx, 0.075 * sy * 1.6, 0.18);
     speckle(m, W, H, r, 900, 2, ["#5a2e22", "#c99478"], 0.22);
     for (let f = 0; f < floors; f++)
       for (let b = 0; b < bays; b++) {
@@ -349,7 +359,7 @@ function campusFacade(kind: FacadeKind, m: Ctx, e: Ctx, r: () => number, G: Grid
   } else if (kind === "midcentury") {
     // 1950-70s residence / lab slab: red-brown brick piers, an exposed concrete floor band at every slab, and
     // paired aluminum windows over a dark spandrel panel.
-    bricks(m, 0, 0, W, H, r, [128, 64, 48], "#a39484", 0.24 * sx, 0.075 * sy * 1.6, 0.16);
+    bricks(m, 0, 0, W, H, r, WALL_BASE.midcentury!, "#a39484", 0.24 * sx, 0.075 * sy * 1.6, 0.16);
     speckle(m, W, H, r, 900, 2, ["#4a261c", "#a07060"], 0.25);
     for (let f = 0; f < floors; f++) {
       const y0 = cellY(f);
@@ -372,7 +382,7 @@ function campusFacade(kind: FacadeKind, m: Ctx, e: Ctx, r: () => number, G: Grid
     }
   } else if (kind === "buff") {
     // Tan brick tower: continuous ribbon windows with aluminum mullions between buff brick bands.
-    bricks(m, 0, 0, W, H, r, [186, 166, 136], "#b4ab9c", 0.24 * sx, 0.075 * sy * 1.6, 0.1);
+    bricks(m, 0, 0, W, H, r, WALL_BASE.buff!, "#b4ab9c", 0.24 * sx, 0.075 * sy * 1.6, 0.1);
     speckle(m, W, H, r, 800, 2, ["#94826a", "#ddd0b8"], 0.25);
     for (let f = 0; f < floors; f++) {
       const y0 = cellY(f);
@@ -388,7 +398,7 @@ function campusFacade(kind: FacadeKind, m: Ctx, e: Ctx, r: () => number, G: Grid
   } else if (kind === "limestone") {
     // Indiana limestone: smooth large blocks, tall windows in dark bronze frames recessed between piers, a
     // recessed spandrel panel between floors so each bay reads as one vertical strip.
-    bricks(m, 0, 0, W, H, r, [218, 212, 197], "", 0, 0, 0.1);
+    bricks(m, 0, 0, W, H, r, WALL_BASE.limestone!, "", 0, 0, 0.1);
     speckle(m, W, H, r, 2200, 1.4, ["#c6bfae", "#ece6d6", "#a8a090"], 0.3);
     for (let f = 0; f < floors; f++)
       for (let b = 0; b < bays; b++) {
@@ -405,7 +415,7 @@ function campusFacade(kind: FacadeKind, m: Ctx, e: Ctx, r: () => number, G: Grid
   } else {
     // 2000s+ brick (Fayette, Noyes, Tubbs Jones, the research buildings): darker iron-spot brick with big punched
     // windows in charcoal metal frames, alternating wide and narrow bays, a few with a metal panel beside.
-    bricks(m, 0, 0, W, H, r, [150, 74, 54], "#8e8478", 0.3 * sx, 0.09 * sy * 1.6, 0.22);
+    bricks(m, 0, 0, W, H, r, WALL_BASE.modbrick!, "#8e8478", 0.3 * sx, 0.09 * sy * 1.6, 0.22);
     speckle(m, W, H, r, 1600, 2, ["#3a1e16", "#b98a70", "#5a3a30"], 0.3);
     for (let f = 0; f < floors; f++)
       for (let b = 0; b < bays; b++) {
@@ -467,6 +477,7 @@ function facade(kind: FacadeKind): Facade {
   sctx.fillStyle = `rgb(0,${Math.round(wallRough[kind] * 255)},${SPEC_WALL_B})`;
   sctx.fillRect(0, 0, W, H);
   S = sctx;
+  PANES = [];
   const r = rng(kind.length * 977 + kind.charCodeAt(0) * 13);
   // px per meter
   const sx = PW / bayW, sy = PH / floorH;
@@ -474,7 +485,7 @@ function facade(kind: FacadeKind): Facade {
   const cellY = (f: number) => H - (f + 1) * PH;
 
   if (kind === "brick" || kind === "dorm") {
-    const base: [number, number, number] = kind === "brick" ? [150, 78, 58] : [158, 96, 70];
+    const base = WALL_BASE[kind]!;
     bricks(m, 0, 0, W, H, r, base, kind === "brick" ? "#b9aa98" : "#c2b4a2", 0.24 * sx, 0.075 * sy * 1.6, 0.2);
     speckle(m, W, H, r, 900, 2, ["#5a2e22", "#c99478"], 0.25);
     for (let f = 0; f < floors; f++)
@@ -610,7 +621,7 @@ function facade(kind: FacadeKind): Facade {
     }
   } else if (kind === "modern") {
     // Metal / terracotta panels with ribbon windows.
-    m.fillStyle = "#b9b7b0";
+    m.fillStyle = "#" + WALL_BASE.modern!.map((v) => v.toString(16).padStart(2, "0")).join("");
     m.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y += 0.75 * sy) {
       m.fillStyle = "rgba(0,0,0,0.12)";
@@ -713,13 +724,30 @@ function facade(kind: FacadeKind): Facade {
   }
 
   S = null;
+  const panes = PANES!.map(([x, y, w, h]): [number, number, number, number] => [x / sx, (x + w) / sx, (H - y - h) / sy, (H - y) / sy]);
+  PANES = null;
   const map = tex(mc);
   const emissive = tex(ec);
   const specT = tex(scv, false);
   for (const t of [map, emissive, specT]) t.repeat.set(1 / (bayW * bays), 1 / (floorH * floors));
-  const f: Facade = { kind, map, emissive, spec: specT, bayW, floorH, bays, floors };
+  const f: Facade = { kind, map, emissive, spec: specT, bayW, floorH, bays, floors, panes };
   cache.set("f-" + kind, f);
   return f;
+}
+
+/** Luminance of a facade's painted wall colour (linear), or 0 for facades without one. */
+export function wallLum(kind: FacadeKind): number {
+  const b = WALL_BASE[kind];
+  if (!b) return 0;
+  const c = new THREE.Color().setRGB(b[0] / 255, b[1] / 255, b[2] / 255, THREE.SRGBColorSpace);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+}
+/** A vertex colour that makes a facade's bare wall come out in its own colour (hex) rather than tinting the painted
+ *  masonry (a buff or grey building on the red brick facade): the colour plus 2, which the facade shader
+ *  (buildings-kit.ts) reads as "recolour the wall to this, keep the brick's shading; trim and glass as painted". */
+export function wallTrue(kind: FacadeKind, hex: string): THREE.Color {
+  const want = new THREE.Color(hex);
+  return WALL_BASE[kind] ? want.setRGB(want.r + 2, want.g + 2, want.b + 2) : want;
 }
 
 export function facadeTex(kind: FacadeKind): Facade {

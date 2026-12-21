@@ -85,7 +85,7 @@ export function lampGeos(): { post: THREE.BufferGeometry; glass: THREE.BufferGeo
   return out;
 }
 
-const WOOD_STREETS = /Bellflower|Ford Drive|Juniper|Murray Hill|Cedar Road|Edgehill|Cornell Road|East 115th|East 116th|East 117th|East 118th|East 119th|East 120th|East 123rd|Hessler|Mistletoe|Random Road|Hazel/i;
+const WOOD_STREETS = /Bellflower|Ford Drive|Juniper|Murray Hill|Cedar Road|Edgehill|Cornell Road|East 115th|East 116th|East 117th|East 118th|East 119th|East 120th|East 123rd|Hessler|Mistletoe|Random Road|Hazel|Coltman|Mayfield Road|Wade Park Avenue|(?<!South )Overlook Road|Frank Avenue|Fairview Avenue|Paul Avenue|East 103rd|East 108th|Ambleside|Wilbur|Arthur Avenue|Deering|Chestnut Hills|Harcourt|Cedar Avenue/i; // off campus: Street View, May 2026 (south)
 const PARK_STREETS = /East Boulevard|Wade Oval|Magnolia|Fairhill|Carlton|Bellflower Circle/i;
 
 let grid: Map<number, number[]> | null = null;

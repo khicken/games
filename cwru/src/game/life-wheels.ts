@@ -22,9 +22,10 @@ function wheelAt(world: World, x: number, y: number, z: number, fx: number, fz: 
   const n = r < 0.05 ? 1 : RIM_D.length;
   for (let k = 0; k < n; k++) {
     const u = d + RIM_D[k] * r;
-    const h = world.floorAt(x + fx * u, z + fz * u, y - 0.15, 0.04);
-    // a wheel over something much higher or lower (a bench, the edge of a wall) does not count
-    if (Math.abs(h - y) > 0.4) continue;
+    const px = x + fx * u, pz = z + fz * u, h = world.floorAt(px, pz, y - 0.15, 0.04);
+    // a wheel over something much higher or lower (a bench, the edge of a wall) does not count; the ground itself does
+    // as far up or down as the ride can pitch (a 60 % bank on the 2.5 m terrain is 0.46 m under the front wheel)
+    if (Math.abs(h - y) > (Math.abs(h - world.heightAt(px, pz)) < 1e-3 ? 0.4 + Math.abs(u) : 0.4)) continue;
     const t = h - RIM_H[k] * r;
     if (!(t <= best)) best = t;
   }
@@ -37,18 +38,22 @@ const out = { dy: 0, pitch: 0 };
 export function wheelStance(world: World, kind: Kind, x: number, y: number, z: number, yaw: number) {
   const W = WHEELBASE[kind], fx = -Math.sin(yaw), fz = -Math.cos(yaw), L = W.front + W.rear;
   let s = 0, c = 1, f = 0, r = 0;
-  // where the wheels are depends on the pitch: once for the pitch, and on a slope again with it
-  for (let k = 0; k < 3; k++) {
+  // where the wheels are depends on the pitch: once for the pitch, and on a slope again with it (the top and foot of a
+  // bank on the 2.5 m terrain take a few rounds)
+  for (let k = 0; k < 6; k++) {
     f = wheelAt(world, x, y, z, fx, fz, W.front * c - W.r * s, W.r);
     r = wheelAt(world, x, y, z, fx, fz, -W.rear * c - W.r * s, W.r);
     const t = Math.max(-0.7, Math.min(0.7, (f - r) / L));
-    const same = Math.abs(t - s) < 0.04;
+    const same = Math.abs(t - s) < 0.01;
     s = t;
     c = Math.sqrt(1 - s * s);
     if (same) break;
   }
+  // both wheels where they are at that pitch: neither in the ground, one on it
+  f = wheelAt(world, x, y, z, fx, fz, W.front * c - W.r * s, W.r);
+  r = wheelAt(world, x, y, z, fx, fz, -W.rear * c - W.r * s, W.r);
   out.pitch = Math.asin(s);
-  out.dy = r + W.rear * s + W.r * (1 - c) - y;
+  out.dy = Math.max(r + W.rear * s, f - W.front * s) + W.r * (1 - c) - y;
   return out;
 }
 

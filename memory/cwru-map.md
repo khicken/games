@@ -6,6 +6,7 @@ Positions are game metres: x east, z south, origin near Case Quad.
 | To change | Read |
 |---|---|
 | Where a building, street, sidewalk or stair sits | [cwru-placement.md](cwru-placement.md) |
+| Street widths, lanes and paint, kerbs, junctions, road grades | [cwru-streets.md](cwru-streets.md) |
 | Which buildings are new, renamed or gone | [cwru-newest.md](cwru-newest.md) |
 | How any building is made, or a new one | [cwru-buildings-system.md](cwru-buildings-system.md) |
 | Case Quad buildings | [cwru-buildings-quad.md](cwru-buildings-quad.md) |
@@ -18,8 +19,10 @@ Positions are game metres: x east, z south, origin near Case Quad.
 | Trees and seasons | [cwru-trees.md](cwru-trees.md) |
 | Brick, stone, grass, road and roof colours | [cwru-materials.md](cwru-materials.md) |
 | Day and night light | [cwru-lighting.md](cwru-lighting.md) |
+| Ambient sound, recorded clips and credits | [cwru-sound.md](cwru-sound.md) |
 | Students, the E key, jab | [cwru-people.md](cwru-people.md) |
 | Bikes, scooters, racks; wheels or feet that sink into the ground | [cwru-bikes.md](cwru-bikes.md) |
+| Cars you can drive | [cwru-vehicles.md](cwru-vehicles.md) |
 | Pause menu and quests | [cwru-menu.md](cwru-menu.md) |
 | Bugs that came back, and why | [cwru-bugs.md](cwru-bugs.md) |
 
@@ -44,7 +47,7 @@ Positions are game metres: x east, z south, origin near Case Quad.
 
 ## Tests (from `cwru/`, with a dev server running)
 
-`node scripts/<name>-test.mjs http://localhost:PORT/cwru`: `ground`, `stairs`, `interior`, `act`, `menu`, `doors`, and
-`placement` (add `--all`). `doors-test` ends in FAIL over buildings that truly have no door; read the count of failing doors instead.
+`node scripts/<name>-test.mjs http://localhost:PORT/cwru`: `ground`, `stairs`, `interior`, `act`, `car`, `wheels`, `menu`, `doors`, and
+`placement` (add `--all`), `street` (lanes, paint, kerbs, grades). `doors-test` ends in FAIL over buildings that truly have no door; read the count of failing doors instead.
 `node scripts/building-audit.mjs` checks every building in 4 seconds with no server.
 A check that fails once may be load: rerun before you dig.

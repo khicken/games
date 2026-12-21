@@ -12,6 +12,7 @@ import { currentSeason } from "./render-env";
 import { face } from "./type";
 import { rot } from "./world-art";
 import { rng } from "./world-geom";
+import { inJunctionFill } from "./world-junctions";
 
 /** Cells of the ground decal atlas. */
 export const D = { manhole: 0, grate: 1, cap: 2, pad: 3, mulch: 4, mulch2: 5, leaves: 6, leaves2: 7, oil: 8, crack: 9, patch: 10, chalk: 11, chalk2: 12, box: 13, mat: 14, bare: 15, treegrate: 16, gum: 17, crack2: 18, salt: 19, cobble: 20, dismount: 21 };
@@ -358,7 +359,11 @@ function streets(s: Site, P: Protos) {
     });
     along(p, 47, (x, z, tx, tz) => {
       if (!CAMPUS_BOX(x, z)) return;
-      for (const sd of [-1, 1]) s.decals.put(D.grate, x - tz * sd * (hw - 0.34), z + tx * sd * (hw - 0.34), Math.atan2(-tz, tx), 0.75, 0.55, 0.06);
+      for (const sd of [-1, 1]) {
+        const gx = x - tz * sd * (hw - 0.34), gz = z + tx * sd * (hw - 0.34);
+        // a grate sits in the gutter: none where a junction fill has taken the kerb away (world-junctions.ts)
+        if (!inJunctionFill(gx, gz)) s.decals.put(D.grate, gx, gz, Math.atan2(-tz, tx), 0.75, 0.55, 0.06);
+      }
     });
     along(p, 17, (x, z, tx, tz, i) => {
       if (!CAMPUS_BOX(x, z)) return;

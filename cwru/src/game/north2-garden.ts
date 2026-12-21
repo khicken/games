@@ -3,16 +3,17 @@
 import type { Building, XZ } from "./contracts";
 import type { V3 } from "./buildings-geo";
 import { cap, groundRange, type Kit } from "./buildings-kit";
-import { centroid, positive } from "./buildings-shape";
+import { centroid, pointInRing, positive } from "./buildings-shape";
+import { quadGlass } from "./building-kit";
 import { doorsOf } from "./doors";
 import { course, mass, massCol, nameAt, slab } from "./north2-kit";
 import { along, glass, sideAt, sides } from "./north2-nrv";
 
-/** One facet of the glasshouse: pale glass in a white grid. A-B is the foot, C over B, D over A. */
-function facet(k: Kit, A: V3, B: V3, C: V3, D: V3, nu: number, nv: number, out: V3, shade: number) {
+/** One facet of the glasshouse: see-through glass (the building's spec: clear, pale) in a white grid. A-B is the foot,
+ *  C over B, D over A. The glass is `quadGlass` (buildings-glass.ts lobbyGlass), so the plants inside show. */
+function facet(k: Kit, A: V3, B: V3, C: V3, D: V3, nu: number, nv: number, out: V3) {
   const at = (u: number, v: number): V3 => [0, 1, 2].map((i) => (A[i] + (B[i] - A[i]) * u) * (1 - v) + (D[i] + (C[i] - D[i]) * u) * v) as V3;
-  k.g.dark.setCol("#8a9782", shade);
-  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) k.g.dark.quadOut(at(i / nu, j / nv), at((i + 1) / nu, j / nv), at((i + 1) / nu, (j + 1) / nv), at(i / nu, (j + 1) / nv), ...out);
+  quadGlass(k).quadOut(A, B, C, D, ...out);
   const l = Math.hypot(...out), o = out.map((c) => (c / l) * 0.07) as V3, up = (p: V3): V3 => [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
   const wu = 0.07 / Math.max(1, Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2])), wv = 0.07 / Math.max(1, Math.hypot(D[0] - A[0], D[1] - A[1], D[2] - A[2])), g = k.g.plain.setCol("#f4f6f4");
   for (let i = 0; i <= nu; i++) {
@@ -23,6 +24,46 @@ function facet(k: Kit, A: V3, B: V3, C: V3, D: V3, nu: number, nv: number, out: 
     const v = j / nv, q = wv * 1.2;
     g.quadOut(up(at(0, v - q)), up(at(1, v - q)), up(at(1, v + q)), up(at(0, v + q)), ...out);
   }
+}
+
+/** What shows through the glasshouse: a paved floor, palms, broadleaf trees and low beds (Madagascar and Costa Rica
+ *  biomes, guessed from photos of the glass). Plain merged boxes and fronds, drawn once with the building. */
+function plants(k: Kit, ring: XZ[], fy: number) {
+  const g = k.g.plain, h = (a: number, b: number) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+  cap(g.setCol("#8a7c68"), ring, undefined, fy);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of ring) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
+  const GREENS = ["#3f6b34", "#4d7a3a", "#2f5a2c", "#5b8a42", "#6a8f3a"];
+  for (let x = x0 + 1.5; x < x1 - 1; x += 2.6)
+    for (let z = z0 + 1.5; z < z1 - 1; z += 2.6) {
+      const r = h(x, z), px = x + (h(z, x) - 0.5) * 1.8, pz = z + (r - 0.5) * 1.8;
+      if (!pointInRing(ring, px, pz) || !pointInRing(ring, px + 1.2, pz) || !pointInRing(ring, px - 1.2, pz) || !pointInRing(ring, px, pz + 1.2) || !pointInRing(ring, px, pz - 1.2)) continue;
+      const col = GREENS[Math.floor(h(px, pz) * GREENS.length)];
+      if (r < 0.3) {
+        // a palm: a ringed trunk and drooping fronds
+        const th = 4 + h(px + 1, pz) * 6, top = fy + th;
+        g.setCol("#7a6a52").box(px, fy, pz, 0.32, th, 0.32, r * 9);
+        g.setCol(col);
+        for (let f = 0; f < 7; f++) {
+          const a = (f / 7) * Math.PI * 2 + r * 5, L = 2.2 + h(f, px) * 1.2, cx = Math.cos(a), cz = Math.sin(a), sx = -cz * 0.35, sz = cx * 0.35;
+          const tip: V3 = [px + cx * L, top - 1.1, pz + cz * L], mid: V3 = [px + cx * L * 0.5, top + 0.25, pz + cz * L * 0.5];
+          for (const o of [1, -1]) {
+            g.quadOut([px, top, pz], [mid[0] + sx, mid[1], mid[2] + sz], tip, [mid[0] - sx, mid[1], mid[2] - sz], 0, o, 0);
+          }
+        }
+      } else if (r < 0.62) {
+        // a broadleaf tree: a short trunk under a few stacked leaf masses
+        const th = 2 + h(px, pz + 2) * 3;
+        g.setCol("#6b5a44").box(px, fy, pz, 0.22, th, 0.22, 0);
+        for (let m = 0; m < 3; m++) {
+          const s = 2.4 - m * 0.55, oy = th - 0.4 + m * 1.0;
+          g.setCol(GREENS[(m + Math.floor(r * 10)) % GREENS.length]).box(px + (h(m, px) - 0.5) * 0.8, fy + oy, pz + (h(px, m) - 0.5) * 0.8, s, 1.3, s, r * 7 + m);
+        }
+      } else {
+        // a low bed of ferns and shrubs
+        for (let m = 0; m < 3; m++) g.setCol(GREENS[(m + Math.floor(r * 7)) % GREENS.length]).box(px + (h(m, pz) - 0.5) * 1.6, fy, pz + (h(pz, m) - 0.5) * 1.6, 0.9 + h(m, m + px), 0.5 + h(px, m) * 0.9, 0.9 + h(m + pz, m), r * 11 + m);
+      }
+    }
 }
 
 export function botanical(k: Kit, b: Building) {
@@ -43,15 +84,16 @@ export function botanical(k: Kit, b: Building) {
   for (let i = 0; i + 1 < W.length; i++) {
     const a = W[i], e = W[i + 1], L = Math.hypot(e[0] - a[0], e[1] - a[1]), n: V3 = [-(e[1] - a[1]) / L, 0.12, (e[0] - a[0]) / L];
     const out: V3 = n[0] * ((a[0] + e[0]) / 2 - c[0]) + n[2] * ((a[1] + e[1]) / 2 - c[1]) >= 0 ? n : [-n[0], 0.12, -n[2]], f = base + 0.5;
-    facet(k, [a[0], f, a[1]], [e[0], f, e[1]], R[i + 1], R[i], Math.max(3, Math.round(L / 1.1)), Math.max(4, Math.round(HT[i] / 2)), out, 0.82 + (i % 2) * 0.16);
-    facet(k, R[i], R[i + 1], IN[i + 1], IN[i], Math.max(3, Math.round(L / 1.1)), 7, [-0.35, 1, 0], 1.02 + (i % 2) * 0.1);
+    facet(k, [a[0], f, a[1]], [e[0], f, e[1]], R[i + 1], R[i], Math.max(3, Math.round(L / 1.1)), Math.max(4, Math.round(HT[i] / 2)), out);
+    facet(k, R[i], R[i + 1], IN[i + 1], IN[i], Math.max(3, Math.round(L / 1.1)), 7, [-0.35, 1, 0]);
     // stone foot
     k.g.ashlar.setCol("#cfc7b6").quadOut([a[0], Math.min(y(a), y(e)) - 1, a[1]], [e[0], Math.min(y(a), y(e)) - 1, e[1]], [e[0], f, e[1]], [a[0], f, a[1]], ...out);
   }
   const gh = [...W, ...[...I].reverse()];
   massCol(k, positive(gh), base - 1, base + 8);
   // north end wall of the glasshouse
-  for (const [i, o] of [[0, 1], [8, -1]] as const) facet(k, [W[i][0], base, W[i][1]], [I[i][0], base, I[i][1]], IN[i], R[i], 5, 5, [0, 0, o], 0.9);
+  for (const [i, o] of [[0, 1], [8, -1]] as const) facet(k, [W[i][0], base, W[i][1]], [I[i][0], base, I[i][1]], IN[i], R[i], 5, 5, [0, 0, o]);
+  plants(k, positive(gh), base + 0.5);
 
   for (const [ring, top, edge, roof] of [[H, yH, "#2f333a", "#33373f"], [NH, yN, "#efece4", "#e6e4de"], [PV, yP, "#3a3f46", "#3a3f48"]] as const) {
     const g = groundRange(k.world, ring);

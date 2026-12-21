@@ -129,20 +129,24 @@ await sleep(400);
 
 // E with nothing in front: a tap does nothing, a hold opens the bike-or-skateboard pick; B is retired
 // A clear spot: step along the open heading until E has no target. People and Spartie roam, so one fixed spot is not enough.
-for (const d of [12, 8, 16, 20, 24, 5, 28]) {
-  if (d > open.d - 3) continue;
-  await W(A, ([x, z, yaw, d]) => {
-    window.__cwru.player.teleport(x - Math.sin(yaw) * d, z - Math.cos(yaw) * d, yaw);
-    window.__cwru.cam.snap(yaw, 0.25);
-  }, [sp.x, sp.z, open.yaw, d]);
-  await sleep(500);
-  if (!(await W(A, () => window.__cwru.ix.now))) break;
-}
+const clearSpot = async () => {
+  for (const d of [12, 8, 16, 20, 24, 5, 28, 34, 40]) {
+    if (d > open.d - 3) continue;
+    await W(A, ([x, z, yaw, d]) => {
+      window.__cwru.player.teleport(x - Math.sin(yaw) * d, z - Math.cos(yaw) * d, yaw);
+      window.__cwru.cam.snap(yaw, 0.25);
+    }, [sp.x, sp.z, open.yaw, d]);
+    await sleep(500);
+    if (!(await W(A, () => window.__cwru.ix.now))) return;
+  }
+};
+await clearSpot();
 await key(A, "b");
 await key(A, "k");
 await key(A, "e");
 await sleep(1500);
 check("B, K and a tap of E call nothing", !(await state(A)).riding && (await W(A, () => window.__cwru.bikes.hud().kind)) === "none");
+if (await W(A, () => window.__cwru.ix.now)) await clearSpot(); // squirrels on Freiberger Field walk up to you
 await A.page.keyboard.down("e");
 await sleep(600);
 check("holding E with nothing in front opens the ride pick", (await A.page.locator("[data-ride-pick]").count()) === 1, JSON.stringify(await W(A, () => window.__cwru.ix.now && window.__cwru.ix.now.label)));
@@ -529,6 +533,35 @@ check("E picks the board up", !sa.riding && sa.kind === "none", JSON.stringify(s
     const a = await face(inYaw), away = await face(inYaw + Math.PI);
     check("E picks the door or the bike by which one you face", /^Enter/.test(a) && /bike/.test(away), `${a} / ${away}`);
     await shot(A, "e-1-bike-by-door");
+  }
+}
+
+{
+  // a parked car (life-cars.ts): at the driver's door E says Drive car, E gets in, the HUD says how to get out, E gets out
+  const C = await W(A, () => {
+    const { cars, world, player } = window.__cwru;
+    const v = player.position.clone(), sp = world.data.spawn;
+    const list = cars.list.filter((c) => !c.driver).map((c) => ({ c, d: Math.hypot(c.x - sp.x, c.z - sp.z) })).sort((a, b) => a.d - b.d);
+    for (const { c } of list) {
+      const s = Math.sin(c.yaw), co = Math.cos(c.yaw), x = c.x - 1.5 * co, z = c.z + 1.5 * s;
+      v.set(x, world.heightAt(x, z) + 0.05, z);
+      if (!world.collide(v, 0.3, 1.6)) return { i: c.i, x, z, yaw: c.yaw - Math.PI / 2 };
+    }
+    return null;
+  });
+  if (!C) check("found a car to test E at", false);
+  else {
+    await tp(A, C.x, C.z, C.yaw);
+    await sleep(700);
+    const at = await W(A, () => window.__cwru.ix.now?.label ?? "");
+    await key(A, "e");
+    await sleep(600);
+    const inside = await W(A, () => ({ driving: window.__cwru.cars.driving, anim: window.__cwru.player.state.anim, out: document.body.innerText.includes("Get out") }));
+    await shot(A, "e-2-car");
+    await key(A, "e");
+    await sleep(700);
+    const out = await W(A, () => ({ driving: window.__cwru.cars.driving, seated: window.__cwru.player.seated }));
+    check("E at a car door: Drive car, E gets in (HUD: Get out), E gets out", at === "Drive car" && inside.driving && inside.anim === "sit" && inside.out && !out.driving && !out.seated, JSON.stringify({ at, inside, out }));
   }
 }
 

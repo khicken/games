@@ -210,9 +210,12 @@ for (const kind of ["bike", "scooter", "skate"]) {
         if (m && c.player.riding) {
           m.updateWorldMatrix(true, false);
           const e = m.matrixWorld.elements;
+          // the way it rolls, level and of unit length (pitched, the model's axis is shorter seen from above: on a 40 deg
+          // bank the ground was read 26 % too near the wheel and a wheel on it showed 5 cm over it)
+          const q = Math.hypot(e[8], e[10]) || 1;
           for (const lz of [-base[0], base[1]]) {
             const R = base[2];
-            rec.w.push([e[4] * R + e[8] * lz + e[12], e[5] * R + e[9] * lz + e[13] - R, e[6] * R + e[10] * lz + e[14], -e[8], -e[10], R]);
+            rec.w.push([e[4] * R + e[8] * lz + e[12], e[5] * R + e[9] * lz + e[13] - R, e[6] * R + e[10] * lz + e[14], -e[8] / q, -e[10] / q, R]);
           }
           rec.off = Math.max(rec.off, Math.hypot(A.x - e[12], A.y - e[13], A.z - e[14]));
           rec.n++;

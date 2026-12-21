@@ -103,7 +103,7 @@ console.log("3. The walk network: gaps, pinches and dead ends (walk-network.mjs)
   // Walks that really end there: [x, z, why]. All compared with the county's Fall 2026 aerial.
   const REAL = [
     [-129, -153, "Euclid's median: the crossing's two halves meet on it"], [-525, -834, "Rockefeller Park trail ends in the woods"],
-    [-169, -792, "Botanical Garden bed"], [-185, -819, "garden ring, ends at the fountain bed"], [-232, -877, "garden"], [-278, -932, "garden"], [-410, -777, "garden"],
+    [-169, -792, "Botanical Garden bed"], [898, -37, "foot of a 3 m wall (lidar 35.9 to 39.1 m in 1.3 m), the walk above behind it; no flight mapped"], [-185, -819, "garden ring, ends at the fountain bed"], [-232, -877, "garden"], [-278, -932, "garden"], [-410, -777, "garden"],
     [305, -721, "stops at the hedge behind the lot"], [540, -1325, "lawn between it and the street"], [-628, -991, "lawn between two yards"],
     [591, 365, "the tennis courts' gate"], [234, 336, "service yard"], [269, 260, "service yard by the tracks"], [202, -1023, "spur to the dining hall's side door"],
     [401, -946, "the Village's bench court"], [-317, -616, "under the building's bridge"], [-363, -275, "woods over the lagoon"], [-117, -313, "Severance's loading dock"],
@@ -113,7 +113,7 @@ console.log("3. The walk network: gaps, pinches and dead ends (walk-network.mjs)
     [490, 208, "squeezed between a wall and the planting strip"], [481, 221, "the same strip"], [271, -143, "squeezed past the tower's corner"], [-225, 732, "squeezed past a wall"],
     [31, -637, "tail of the walk beside its way round Peter B. Lewis's flare"], [445, 265, "tail beside its way round Noyes Commons' steps"], [-55, -98, "stops at Amasa's east steps"],
     [28, -633, "its other tail"], [-381, -303, "tails beside the way round the fountain"], [956, -357, "tails beside the way round a stoop"], [311, -949, "goes on under a roof"], [305, -368, "goes on under a roof"],
-    [650, -23, "house corner on the sidewalk"], [749, -369, "house on the sidewalk"], [-488, -760, "squeezed past a wall"],
+    [650, -23, "house corner on the sidewalk"], [749, -369, "house on the sidewalk"], [-488, -760, "squeezed past a wall"], [878, -847, "0.9 m past a house corner on E 123rd (the drawn kerb is ~1 m out there, aerial)"],
   ];
   const ok = (g) => REAL.some(([x, z]) => Math.hypot(g.x - x, g.z - z) < 3);
   const rows = [...net.gaps.map((g) => [g, `${g.d.toFixed(1)} m short of a ${g.to}`]), ...net.dead.map((g) => [g, "goes nowhere"]), ...net.pinched.map((g) => [g, `${g.w.toFixed(1)} m wide`]), ...net.notches.map((g) => [g, "notch at a joint"])].filter(([g]) => !ok(g));
@@ -202,7 +202,8 @@ if (URL_) {
   const meshes = (g) => { const n = {}; for (const c of g.cells) { const k = c[4].split("/").filter(Boolean).at(-1); n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0].replace("bld-", "")).join("+"); };
   // Really on the pavement in life: [x, z, radius, why]
   const ALLOW = [[-104, -178, 24, "HealthLine station"], [357, -671, 24, "HealthLine station"], [-67, -433, 4, "Tinkham Veale arcade posts"], [-83, -489, 4, "Tinkham Veale arcade posts"], [150, 435, 30, "Cedar-University bus shelter roof"],
-    [-493, -135, 2.5, "The Artisan: the drive runs right up to this door's frame"], [1005, 258, 2.5, "The Ascent: the drive runs right up to this door's frame"]];
+    [-493, -135, 2.5, "The Artisan: the drive runs right up to this door's frame"], [1005, 258, 2.5, "The Ascent: the drive runs right up to this door's frame"],
+    [414.7, -42.3, 3, "Robbins' terrace: the walk mapped on it lies under the deck at the old ground and meets the top of the steps"], [409.4, -31.6, 2.5, "Robbins' terrace steps: their foot and cheeks at the start of the walk to Circle Drive"]];
   // a parking gate's arm is meant to lie across its drive: the surveyed gates in details-mapped.ts
   const gates = [...readFileSync(new URL("../src/game/details-mapped.ts", import.meta.url), "utf8").match(/const GATES[^=]*= (\[.*\]);/)[1].matchAll(/\[(-?[\d.]+), (-?[\d.]+)\]/g)].map((m) => [+m[1], +m[2], 5, "parking gate"]);
   const gateArm = (r) => /^service/.test(r.on) && r.mesh.includes("details") && gates.some(([x, z, q]) => Math.hypot(r.x - x, r.z - z) < q);
@@ -268,6 +269,14 @@ if (URL_) {
     });
     return out;
   }, [...CAMPUS_EXTRA.pathFlags]);
+  // Walks that really pass a wall here: [x, z, why]. A rail bridge's abutment stands beside the walk: the grid node on
+  // it carries the rail bed up to the deck (the track walk needs it there) and the walk's triangle takes the face.
+  const WALK_OK = [
+    [614, -506, "walk under the Lake Erie District bridge, 2.4 m from its north abutment"],
+    [594, -506, "the same walk under the Cleveland Short Line bridges, 2.8 m from the west track's abutment"],
+    [636, -951, "walk under the RTA Red Line bridge, 3 m from its abutment"],
+  ];
+  for (let k = steps.length - 1; k >= 0; k--) { const ok = WALK_OK.find(([x, z]) => Math.hypot(steps[k][1] - x, steps[k][2] - z) < 2.5); if (ok) { console.log(`  (${steps[k][1].toFixed(0)},${steps[k][2].toFixed(0)}: ${(steps[k][3] * 100).toFixed(0)} cm, shown, not failed: ${ok[2]})`); steps.splice(k, 1); } }
   for (const r of steps.sort((a, b) => b[3] - a[3]).slice(0, ALL ? 999 : 20)) console.log(`  ${r[0]} at ${r[1].toFixed(0)},${r[2].toFixed(0)}: ${(r[3] * 100).toFixed(0)} cm`);
   console.log(`  ${steps.length} walks with a step`);
   failed += steps.length;

@@ -5,12 +5,14 @@ import * as THREE from "three";
 import type { Building, XZ } from "./contracts";
 import { Frame, type V3 } from "./buildings-geo";
 import { band, cap, groundRange, setWallGround, walls, type Kit, type MatKey } from "./buildings-kit";
-import { clean, offset, polyColliders, positive } from "./buildings-shape";
+import { clean, offset, pointIn, polyColliders, positive } from "./buildings-shape";
 import { buildGeneric } from "./buildings";
 import { pavementOf } from "./pavement";
 import { textSign } from "./landmarks-quad-kit";
-import { colBox, colStrip, signAt, windowQ } from "./landmarks-kit";
-import { littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
+import { colBox, colStrip, signAt, steps, windowQ } from "./landmarks-kit";
+import { face, letters as kletters, railing, win as kwin } from "./building-kit";
+import { doorsOf as doorSpecs, type DoorLook } from "./doors";
+import { garage, homes, littleItaly, RAINBOW_CANOPY, rainbowEntrance, SOUTH3 } from "./landmarks-south3";
 import { facadeTex, type FacadeKind } from "./buildings-tex";
 
 const DARK = "#26292c", TIMBER = "#a8794e", TAN = "#cfae98", SLATE_STONE = "#4b4e52";
@@ -33,10 +35,10 @@ export const edge = (a: XZ, q: XZ): Edge => edgesOf([a, q])[0];
 export const along = (e: Edge, t: number, o = 0): XZ => [e.a[0] + ((e.q[0] - e.a[0]) * t) / e.L + e.nx * o, e.a[1] + ((e.q[1] - e.a[1]) * t) / e.L + e.nz * o];
 
 /** buildGeneric with plain (window-free) walls. */
-export function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean | "bare" = true, exactTop = false) {
+export function plainBody(k: Kit, b: Building, fk?: FacadeKind, noRoofDetail: boolean | "bare" = true, exactTop = false, door?: DoorLook) {
   setWallGround(() => 1e4);
   try {
-    buildGeneric(k, b, fk, { noRoofDetail, exactTop });
+    buildGeneric(k, b, fk, { noRoofDetail, exactTop, door });
   } finally {
     setWallGround((x, z) => k.world.heightAt(x, z));
   }
@@ -494,6 +496,22 @@ function hospital(k: Kit, full: Building) {
     const E = block(k, b, "h", horv.poly, horv.height, HOSP, "punched");
     for (const e of E) if (e.L > 30 && e.nx < 0) curtain(k, e, 3, e.L * 0.62, lo + 4.4, lo + horv.height + 0.6, { o: 0.4, vx: 1.8, floors: [9, 13.2, 17.4, 21.6, 25.8, 30, 34.2, 38.4].map((y) => lo + y), tint: "#4f8d8f", frame: TEAL });
   }
+  // the long low block on the service drive south of the sign tower (Street View from 317,-284): its whole ground
+  // storey is green-tinted glass in dark green frames, in bays between stone piers, under the stone belt
+  for (const e of edgesOf(ring)) {
+    const m = along(e, e.L / 2);
+    if (e.L < 40 || Math.hypot(m[0] - 285.5, m[1] + 284.5) > 6) continue;
+    const n = Math.round(e.L / 5.6), s = e.L / n, hs = [0, 0.5, 1].map((t) => { const p = along(e, e.L * t, 0.8); return k.world.heightAt(p[0], p[1]); });
+    const yT = Math.max(...hs) + 3.3; // the drive falls about 2 m along the block; the glass storey keeps one top line
+    e.F.box(k.g.ashlar.setCol("#cfc6b4"), e.L / 2, yT, -0.07, e.L, 0.55, 0.14);
+    for (let j = 0; j < n; j++) {
+      const a = s * j + 0.6, q = s * (j + 1) - 0.6, P = along(e, (a + q) / 2, 0.8), gy = k.world.heightAt(P[0], P[1]);
+      const onWalk = [0, 0.25, 0.5, 0.75, 1].some((t) => { const p = along(e, a + (q - a) * t, 0.25); return !pavementOf(k.world.data).clear(p[0], p[1], 0.05); });
+      if (yT - gy < 2.6 || onWalk || !clearOfDoor(k, b, P, gy + 1, s / 2 + 1)) continue; // where a footway runs against the wall the painted wall stays
+      curtain(k, e, a, q, gy + 0.45, yT, { o: 0.1, vx: 1.2, floors: [yT - 1.1], tint: "#5d8f8c", frame: "#2a4a40" });
+      panel(k, e, a, q, gy - 0.3, gy + 0.45, "#b9b2a2", 0.1, "ashlar");
+    }
+  }
   if (sign) {
     const H = 51, E = block(k, b, "t", sign.poly, H, "#dccdb0", "concrete", true);
     const y0 = groundRange(k.world, sign.poly).lo;
@@ -533,24 +551,229 @@ function brb(k: Kit, b: Building) {
 }
 
 // Wolstein Research: cream stone and white ribbons, rounded stone wall with the name on Cornell Road.
+// Wolstein (Street View May 2026, Circle Dr): bright white stone and metal round the green-grey ribbons.
 function wolstein(k: Kit, b: Building) {
-  buildGeneric(k, { ...b, style: undefined, tint: "#f4efe2", trim: "#ece7da" }, "modern");
+  buildGeneric(k, { ...b, style: undefined, tint: "#f4efe2", trim: "#f1efe9" }, "modern", { wall: "#fbfaf6" });
+}
+
+// The Artisan (Street View May and Oct 2026, Chester Ave): the blue glass tower comes down to the street at the west
+// end (x < -481); east of it four garage decks behind screens of perforated grey metal, with paler panels in loose groups, over
+// the black and glass ground floor. The screens stand 0.1 m off the glass the generic model draws (none on the wall
+// it shares with the garage to the south).
+function artisan(k: Kit, b: Building) {
+  buildGeneric(k, b);
+  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, X = -481, y0 = lo + 4.7, lev = 3.1;
+  let h = 17;
+  for (const e of edgesOf(ring)) {
+    if (e.L < 1 || (e.nz > 0.9 && e.a[1] > -105)) continue;
+    // the stretch of the edge east of X
+    const ta = e.a[0] > X ? 0 : null, tq = e.q[0] > X ? e.L : null;
+    if (ta === null && tq === null) continue;
+    const tx = e.q[0] === e.a[0] ? 0 : ((X - e.a[0]) / (e.q[0] - e.a[0])) * e.L;
+    const t0 = ta ?? tx, t1 = tq ?? tx;
+    if (t1 - t0 < 0.5) continue;
+    face(k.g.plain.setCol("#8d9193"), e.F, t0, t1, y0, y0 + 4 * lev, -0.1);
+    for (let f = 0; f <= 4; f++) face(k.g.plain.setCol("#d6d7d6"), e.F, t0, t1, y0 + f * lev - 0.2, y0 + f * lev + 0.15, -0.12);
+    for (let f = 0; f < 4; f++)
+      for (let x = t0 + 0.4; x + 0.6 < t1; x += 0.9) {
+        h = (h * 1103515245 + 12345) >>> 0;
+        if (h % 5 > 1) continue;
+        const n = 1 + (h >> 8) % 5, w = Math.min(t1 - 0.3, x + n * 0.32) - x;
+        face(k.g.plain.setCol(h % 3 ? "#eeefed" : "#6c7073"), e.F, x, x + w, y0 + f * lev + 0.15, y0 + (f + 1) * lev - 0.2, -0.11);
+        x += w;
+      }
+  }
+  // street level of the podium's north face (Street View May 2026): a black and white photo mural across its east
+  // half ending in a dark leasing banner with the name, then a dark service bay before the shop glass
+  let m = 91;
+  for (const e of edgesOf(ring)) {
+    if (e.nz > -0.9 || Math.min(e.a[0], e.q[0]) < X) continue;
+    const xAt = (t: number) => e.a[0] + ((e.q[0] - e.a[0]) * t) / e.L, east = xAt(0) > xAt(e.L);
+    const P = along(e, e.L / 2, 0.5), gy = k.world.heightAt(P[0], P[1]), y0m = gy + 0.5, y1m = lo + 4.3;
+    const tOf = (x: number) => ((x - e.a[0]) / (e.q[0] - e.a[0])) * e.L;
+    if (Math.min(e.a[0], e.q[0]) > -460) {
+      // the mural edge: from 0.6 m inside its east end to the banner, the banner 7 m wide at the west end
+      const tE = tOf(Math.max(e.a[0], e.q[0]) - 0.6), tW = tOf(Math.min(e.a[0], e.q[0]) + 0.3), dir = tW > tE ? 1 : -1, tB = tW - dir * 7;
+      const ok = (t: number) => clearOfDoor(k, b, along(e, t, 0.3), gy + 1, 1.6);
+      for (let t = tE; (tB - t) * dir > 0.3; ) {
+        m = (Math.imul(m, 1103515245) + 12345) >>> 0;
+        const w = Math.min(0.8 + (m % 6) * 0.25, Math.abs(tB - t)), t2 = t + dir * w, a = Math.min(t, t2), q = Math.max(t, t2);
+        if (ok((a + q) / 2)) {
+          const tone = 70 + ((m >>> 4) % 8) * 18;
+          face(k.g.plain.setCol(new THREE.Color(`rgb(${tone},${tone},${tone})`)), e.F, a, q, y0m, y1m, -0.16);
+          // a figure or two in a lighter or darker grey
+          for (let j = 0, nf = 2 + ((m >>> 9) % 3); j < nf; j++) {
+            m = (Math.imul(m, 1103515245) + 12345) >>> 0;
+            const fw = w * (0.3 + (m % 5) * 0.1), fx = a + (w - fw) * (((m >>> 5) % 10) / 10), fh = (y1m - y0m) * (0.3 + ((m >>> 11) % 6) * 0.1), fy = y0m + (y1m - y0m - fh) * (((m >>> 17) % 4) / 6), ft = Math.max(25, Math.min(235, tone + (((m >>> 14) % 2) ? 1 : -1) * (40 + ((m >>> 20) % 4) * 15)));
+            const fg = k.g.plain.setCol(new THREE.Color(`rgb(${ft},${ft},${ft})`)), hw = Math.min(fw * 0.6, 0.5);
+            face(fg, e.F, fx, fx + fw, fy, fy + fh, -0.17 - j * 0.004);
+            if (fy + fh + hw < y1m) face(fg, e.F, fx + (fw - hw) / 2, fx + (fw + hw) / 2, fy + fh + 0.04, fy + fh + 0.04 + hw, -0.17 - j * 0.004); // a head
+          }
+        }
+        t = t2;
+      }
+      const a = Math.min(tB, tW), q = Math.max(tB, tW);
+      face(k.g.plain.setCol("#262628"), e.F, a, q, y0m, y1m, -0.16);
+      kletters(k, e.F, "ARTISAN", (a + q) / 2, y0m + 0.9, -0.17, 0.42, "#e8e6e0", "plain", 0.12, 0.02);
+      face(k.g.plain.setCol("#e8e6e0"), e.F, a + 0.6, q - 0.6, y0m + 1.6, y0m + 1.64, -0.17);
+      void east;
+    } else {
+      // the dark service bay west of the mural
+      const t0 = tOf(-456), t1 = tOf(-461.5), a = Math.min(t0, t1), q = Math.max(t0, t1);
+      if (q > a + 1 && clearOfDoor(k, b, along(e, (a + q) / 2, 0.3), gy + 1, 2)) {
+        face(k.g.plain.setCol("#2a2b2d"), e.F, a, q, gy, y1m + 0.3, -0.16);
+        face(k.g.plain.setCol("#3a3c3f"), e.F, (a + q) / 2 - 0.5, (a + q) / 2 + 0.5, gy, gy + 2.2, -0.17); // its door
+      }
+    }
+  }
 }
 
 const reskin = (fk: FacadeKind, tint: string, trim = HOSP_TRIM, more: Partial<Building> = {}) => (k: Kit, b: Building) => buildGeneric(k, { ...b, style: undefined, tint, trim, ...more }, fk);
 
-// Robbins: pink-tan concrete, thin fins the full height, hardly any windows.
+// Robbins (Street View May 2026, from Cornell Rd): buff concrete in bays between deep piers. A dark glass ground floor
+// under a concrete beam; over it the lower storeys have one tall navy strip of two lights per bay (two in the wide
+// bays), about six metres high in pale frames; the top storeys have close-set pairs of small windows.
+// On Circle Drive the building stands on a terrace behind a retaining wall, and its storeys count from the terrace:
+// the glass ground floor starts at the top of the wall. Elsewhere the ground is lower and a concrete plinth carries the
+// building down to it.
 function robbins(k: Kit, b: Building) {
-  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, top = lo + b.height;
-  plainBody(k, { ...b, style: undefined, tint: "#dcc6a6", trim: "#d2bf9f" }, "concrete", false);
-  for (const e of edgesOf(ring)) {
-    if (e.L < 8) continue;
-    const n = Math.round(e.L / 3.2), s = e.L / n;
-    for (let i = 0; i <= n; i++) e.F.box(k.g.plain.setCol("#cdb694"), i * s, lo + 4.4, -0.13, 0.35, top - lo - 4.4, 0.3);
-    grid(k, b, e, { w: 1.5, h: 2.2, gap: s, rows: [lo + 9.4], frame: "#6f675a", margin: 0.1 });
-    grid(k, b, e, { w: 0.8, h: 1.6, gap: s, rows: [top - 3], frame: "#6f675a", margin: 0.1 });
-    panel(k, e, 0.2, e.L - 0.2, lo + 0.9, lo + 4.2, "#3b4348", 0.06, "glass");
+  const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo;
+  // the terrace level: the floor of its glass door (data/doors.ts gives it 3.5 m over the ground in front)
+  let base = lo + 4.3;
+  const td = doorSpecs(k.world, b).find((d) => (d.rise ?? 0) > 1);
+  if (td) {
+    let g = -Infinity;
+    for (const s of [-td.w / 2, 0, td.w / 2]) for (const t of [0.25, 1.0]) g = Math.max(g, k.world.heightAt(td.x - td.nz * s + td.nx * t, td.z + td.nx * s + td.nz * t));
+    base = g + (td.rise ?? 0) - 0.05; // the door's threshold slab stands 5 cm proud of the paving
   }
+  const top = base + b.height, deck = robbinsTerrace(k, base);
+  plainBody(k, { ...b, height: top - lo, style: undefined, tint: "#dcc6a6", trim: "#d2bf9f" }, "concrete", false);
+  const PIER = "#cdb694", FR = "#d6d1c4", y0 = base + 5.3, y1 = base + 11.3;
+  for (const e of edgesOf(ring)) {
+    if (e.L < 6) continue;
+    const n = Math.max(1, Math.round(e.L / 4.3)), s = e.L / n;
+    for (let i = 0; i <= n; i++) e.F.box(k.g.plain.setCol(PIER), Math.min(e.L - 0.3, Math.max(0.3, i * s)), lo, -0.07, 0.6, top - lo, 0.14);
+    e.F.box(k.g.plain.setCol(PIER), e.L / 2, base + 3.9, -0.07, e.L, 0.6, 0.14); // the beam over the ground floor
+    for (let j = 0; j < n; j++) {
+      const c = s * (j + 0.5), P = along(e, c, 0.8), onDeck = pointIn(deck, undefined, P[0], P[1]), gy = onDeck ? base : k.world.heightAt(P[0], P[1]);
+      const a = c - s / 2 + 0.35, q = c + s / 2 - 0.35, g0 = onDeck ? base + 0.02 : base + 0.25;
+      const door = doorsOf(k, b).find((d) => d.y > base - 1 && Math.hypot(d.x - P[0], d.z - P[1]) < s / 2 + 1);
+      const atStreet = doorsOf(k, b).some((d) => d.y < base - 1 && Math.hypot(d.x - P[0], d.z - P[1]) < s / 2 + 1);
+      // the plinth: board-marked concrete like the terrace wall, down to the ground (not over a street-level door)
+      if (!onDeck && gy < base - 0.1 && !atStreet) face(k.g.plain.setCol("#cfc9bb"), e.F, c - s / 2, c + s / 2, gy - 0.3, base, -0.04);
+      // ground floor: dark glass in thin black mullions between the piers (round a terrace door: glass beside and over it)
+      const mu = k.g.plain.setCol("#1f2326");
+      const glass = (x0: number, x1: number, y: number, rows: boolean) => {
+        if (x1 - x0 < 0.3) return;
+        panel(k, e, x0, x1, y, base + 3.9, "#30373c", 0.05, "glass");
+        const m = Math.max(1, Math.round((x1 - x0) / 1.2));
+        for (let i = 1; i < m; i++) face(mu, e.F, x0 + ((x1 - x0) * i) / m - 0.035, x0 + ((x1 - x0) * i) / m + 0.035, y, base + 3.9, -0.07);
+        if (rows) face(mu, e.F, x0, x1, y + 2.37, y + 2.44, -0.07);
+      };
+      if (door) {
+        const t = (door.x - e.a[0]) * (e.q[0] - e.a[0]) / e.L + (door.z - e.a[1]) * (e.q[1] - e.a[1]) / e.L, hw = (door.w ?? 2.2) / 2 + 0.2;
+        glass(a, t - hw, g0, true);
+        glass(t + hw, q, g0, true);
+        glass(t - hw, t + hw, door.y + 2.75, false);
+      } else glass(a, q, g0, true);
+      // lower storeys: tall navy strips, two lights wide
+      for (const x of s > 5.2 ? [c - s * 0.2, c + s * 0.2] : [c]) {
+        const w = 1.05;
+        panel(k, e, x - w / 2, x + w / 2, y0, y1, "#2b3a5c", 0.04, "glass");
+        const f = k.g.plain.setCol(FR);
+        for (const fx of [x - w / 2, x, x + w / 2]) { const hw = fx === x ? 0.03 : 0.05; face(f, e.F, fx - hw, fx + hw, y0 - 0.06, y1 + 0.06, -0.07); }
+        for (let r = 0; r <= 5; r++) { const y = y0 + ((y1 - y0) * r) / 5, hh = r % 5 ? 0.03 : 0.05; face(f, e.F, x - w / 2, x + w / 2, y - hh, y + hh, -0.07); }
+      }
+      // top storeys: pairs of small windows, two pairs to a bay
+      for (const y of [base + 12.6, base + 15.4]) {
+        if (y + 1.5 > top - 0.6) continue;
+        for (const x of [c - s * 0.22, c + s * 0.22]) for (const d of [-0.32, 0.32]) win(k, e, x + d, y, 0.5, 1.5, "#6f675a", 0.06, 0.05);
+      }
+    }
+  }
+}
+
+// Robbins' terrace (Street View May 2026 from Cornell Rd at 429,-46): pale board-marked concrete panels about 3.4 m
+// high at the back of the Circle Drive footway, a ledge, then a parapet set back a little, with dark lamps every 12 m on the
+// wall. It holds up a paved terrace from the wall back to the building, with a lawn under the trees at its north end
+// (the trees there stand on it). The mapped steps at its south end (OSM, 414.7,-42.3 down to 409.4,-31.6) climb the
+// whole height here; the game ground under the terrace is flat, so the steps and the deck are built solid with
+// colliders, over the flat flight the stairs layer lays there. Returns the terrace outline.
+function robbinsTerrace(k: Kit, D: number): XZ[] {
+  // the flight: bottom, top, half width (OSM: 2.6 m) and the cheeks beside it
+  const B: XZ = [409.4, -31.6], T: XZ = [414.7, -42.3], HW = 1.3, CH = 0.3;
+  const L = Math.hypot(T[0] - B[0], T[1] - B[1]), ux = (T[0] - B[0]) / L, uz = (T[1] - B[1]) / L, ex = -uz, ez = ux; // e: to the east
+  const C1: XZ = [T[0] + ex * (HW + CH / 2), T[1] + ez * (HW + CH / 2)], C2: XZ = [T[0] - ex * (HW + CH / 2), T[1] - ez * (HW + CH / 2)];
+  // the terrace: the wall along Circle Drive, its north end, the building's walls, and its south edge west of the flight
+  const FACE: XZ = [393.3, -43.05]; // on the building's long Circle Drive front
+  const ring = positive([C1, [423.7, -59.7], [435.2, -85.2], [438.9, -95.3], [403, -94.9], [407.1, -91.6], [416.8, -81.3], [414.6, -78.6], [420.8, -72.4], FACE, C2]);
+  const runs: XZ[][] = [[[403, -94.9], [438.9, -95.3], [435.2, -85.2], [423.7, -59.7], C1], [C2, FACE]];
+  const CON = "#cfc9bb", LEDGE = "#dcd7cb", T0 = 0.45;
+  // the deck: paving, then the lawn under the trees
+  cap(k.g.plain.setCol("#c4bfb3"), ring, undefined, D);
+  const lawn: XZ[] = [[423.5, -68.5], [433, -84.8], [436.4, -93.6], [406.6, -93.5], [409.2, -91.3], [418.9, -81], [416.8, -78.5], [421.8, -73.5]];
+  cap(k.g.plain.setCol("#6c8048"), positive(lawn), undefined, D + 0.03);
+  const kerb = k.g.plain.setCol("#b3ad9f");
+  for (let i = 0; i < lawn.length; i++) { const e = edge(lawn[i], lawn[(i + 1) % lawn.length]); e.F.box(kerb, e.L / 2, D, 0, e.L + 0.15, 0.08, 0.15); }
+  let gmin = Infinity;
+  for (let x = 392; x < 440; x += 2) for (let z = -96; z < -41; z += 2) if (pointIn(ring, undefined, x, z)) gmin = Math.min(gmin, k.world.heightAt(x, z));
+  for (const c of polyColliders(ring, undefined, gmin - 0.5, D, 0.9)) k.colliders.push(c);
+  // the walls: lower wall to the deck, a ledge, the parapet set back above it
+  let run0 = 0; // lamps every 12 m along the Circle Drive wall
+  for (const run of runs)
+    for (let i = 0; i + 1 < run.length; i++) {
+      let e = edge(run[i], run[i + 1]);
+      const m = along(e, e.L / 2, 0.6);
+      if (pointIn(ring, undefined, m[0], m[1])) e = edge(run[i + 1], run[i]); // local -z: away from the deck
+      const F = e.F, Lw = e.L, ga = k.world.heightAt(e.a[0], e.a[1]), gq = k.world.heightAt(e.q[0], e.q[1]), y0 = Math.min(ga, gq) - 0.4, gt = Math.max(ga, gq);
+      F.box(k.g.plain.setCol(CON), Lw / 2, y0, 0, Lw + T0, D - 0.12 - y0, T0);
+      F.box(k.g.plain.setCol(LEDGE), Lw / 2, D - 0.12, -0.03, Lw + T0 + 0.06, 0.12, T0 + 0.1);
+      F.box(k.g.plain.setCol(CON), Lw / 2, D, 0.075, Lw + 0.3, 0.95, 0.3);
+      F.box(k.g.plain.setCol(LEDGE), Lw / 2, D + 0.95, 0.075, Lw + 0.36, 0.1, 0.38);
+      const seam = k.g.plain.setCol("#b8b2a4");
+      for (let x = 1.4; x < Lw - 0.3; x += 1.4) face(seam, F, x - 0.025, x + 0.025, gt - 0.1, D - 0.14, -(T0 / 2 + 0.01));
+      face(seam, F, 0, Lw, D - 0.6, D - 0.55, -(T0 / 2 + 0.01));
+      if (run === runs[0] && i > 0) for (let x = 6 - (run0 % 12); x < Lw - 1; x += 12) if (x > 1) F.box(k.g.plain.setCol("#3a3d40"), x, D - 1.05, -(T0 / 2 + 0.08), 0.42, 0.22, 0.16);
+      colStrip(k, F, Lw / 2, 0, Lw + T0, T0, y0, D + 1.05);
+      if (run === runs[0] && i > 0) run0 += Lw;
+    }
+  // the steps, over the mapped flight, with concrete cheeks stepping up beside them
+  const yb = k.world.heightAt(B[0], B[1]) + 0.02, F = new Frame(B[0], 0, B[1], Math.atan2(ux, uz)); // local +z: up the flight, +x: west
+  steps(k, F, 0, HW * 2, 0, L, yb, D, "#c9c3b6");
+  const n = Math.max(1, Math.round((D - yb) / 0.17)), dz = L / n, dy = (D - yb) / n;
+  for (const side of [-1, 1])
+    for (let i = 0; i < n; i++) {
+      const x = side * (HW + CH / 2), yt = yb + dy * (i + 1) + 0.6;
+      F.box(k.g.plain.setCol(CON), x, yb - 0.3, dz * (i + 0.5), CH, yt - yb + 0.3, dz + 0.01);
+      colBox(k, F, x, dz * (i + 0.5), CH, dz, yb - 0.3, yt);
+    }
+  return ring;
+}
+
+// UH Service Building (Street View from the court at 324,16, May 2025): buff brick, five and six storeys over the low
+// dock wing, with big dark steel windows of three by three panes and single sash windows between them.
+function serviceBuilding(k: Kit, b: Building) {
+  plainBody(k, { ...b, style: undefined, tint: "#dccb9f", trim: "#cdb68c" }, "buff", false);
+  const main = positive(clean(b.poly)), lo = groundRange(k.world, main).lo, mainTop = lo + b.height;
+  const rings = [{ r: main, top: mainTop }, ...(b.parts ?? []).map((p) => ({ r: positive(clean(p.poly)), top: lo + p.height }))];
+  const solid = (p: XZ, y: number) => rings.some((q) => q.top > y && pointIn(q.r, undefined, p[0], p[1]));
+  const done: [number, number, number][] = [], FH = 3.6, STEEL = "#3d4144", SILL = "#cdb68c";
+  for (const { r, top } of rings)
+    for (const e of edgesOf(r)) {
+      if (e.L < 3) continue;
+      const n = Math.max(1, Math.round(e.L / 4.4)), s = e.L / n;
+      for (let j = 0; j < n; j++) {
+        const x = s * (j + 0.5), P = along(e, x, 0.6), W = along(e, x), gy = k.world.heightAt(P[0], P[1]), big = (j + e.i) % 2 === 0 && s > 3.6;
+        const w = big ? Math.min(2.6, s - 1.2) : 1, h = big ? 2.4 : 1.8;
+        for (let y = lo + 1; y + 1.4 < top - 0.5; y += FH) {
+          const hh = Math.min(h, top - 0.5 - y); // the low wing's top storey is a little shorter
+          if (y < gy + 0.6 || solid(P, y - 0.3) || solid(P, y + hh) || !clearOfDoor(k, b, P, y)) continue;
+          if (done.some((d) => Math.abs(d[2] - y) < 1 && Math.hypot(d[0] - W[0], d[1] - W[1]) < 1.6)) continue;
+          done.push([W[0], W[1], y]);
+          kwin(k, e.F, x, y, w, hh, big ? { frame: STEEL, cols: 3, rows: 3, sill: SILL, z: -0.03 } : { frame: STEEL, rows: 2, sill: SILL, z: -0.03 });
+        }
+      }
+    }
 }
 
 // Power plant: two tall brick stacks over the roof.
@@ -588,13 +811,50 @@ function archWin(k: Kit, e: Edge, x: number, w: number, y0: number, y1: number, 
   }
 }
 
+// Holy Rosary's entrance terrace (Street View 2024): a stone landing as high as the plinth across the middle bay with an
+// iron railing on its front, a flight down each side along the wall, oak doors in the two arches.
+function frontStair(k: Kit, b: Building, e: Edge, yT: number) {
+  const c = e.L / 2, hw = 3.6, D = 1.9, W = 1.6, IRON = "#2b2b2a";
+  const g0 = Math.min(...[-hw, 0, hw].map((x) => { const p = along(e, c + x, D); return k.world.heightAt(p[0], p[1]); }));
+  e.F.box(k.g.ashlar.setCol(CH_STONE), c, g0 - 0.3, -D / 2, hw * 2, yT - g0 + 0.3, D);
+  colBox(k, e.F, c, -D / 2, hw * 2, D, g0 - 0.3, yT);
+  railing(k, along(e, c - hw + 0.1, D - 0.08), along(e, c + hw - 0.1, D - 0.08), yT, IRON, 1, 2);
+  for (const s of [-1, 1]) {
+    const p = along(e, c + s * (hw + 1.8), W / 2), y0 = k.world.heightAt(p[0], p[1]), n = Math.max(1, Math.round((yT - y0) / 0.17)), run = n * 0.3;
+    const o = along(e, c, W / 2), F = new Frame(o[0], 0, o[1], e.F.yaw - (s * Math.PI) / 2);
+    steps(k, F, 0, W, -(hw + run), -hw, y0, yT, CH_STONE);
+    // stone cheek on the open side, its top following the flight, and the iron handrail over it
+    const len = Math.hypot(run, yT - y0), tilt = Math.atan2(yT - y0, run), lx = s > 0 ? -W / 2 - 0.12 : W / 2 + 0.12;
+    const m = (y: number) => F.m(lx, y, -(hw + run / 2), 0, 1, 1, 1, -tilt);
+    const box = new THREE.BoxGeometry(0.25, 0.5, len);
+    k.g.ashlar.setCol(CH_STONE).add(box, m((y0 + yT) / 2 + 0.05));
+    const bar = new THREE.BoxGeometry(0.06, 0.06, len);
+    k.g.plain.setCol(IRON).add(bar, m((y0 + yT) / 2 + 1.05));
+    for (let i = 0; i <= n; i += 2) F.box(k.g.plain, lx, y0 + ((yT - y0) * i) / n + 0.3, -(hw + run) + (run * i) / n, 0.04, 0.8, 0.04);
+    box.dispose();
+    bar.dispose();
+    const a = along(e, c + s * hw, W + 0.12), q = along(e, c + s * (hw + run), W + 0.12);
+    for (let i = 0; i < 6; i++) {
+      const t0 = i / 6, t1 = (i + 1) / 6, ya = yT + (y0 - yT) * t1;
+      k.colliders.push({ minX: Math.min(a[0] + (q[0] - a[0]) * t0, a[0] + (q[0] - a[0]) * t1) - 0.13, maxX: Math.max(a[0] + (q[0] - a[0]) * t0, a[0] + (q[0] - a[0]) * t1) + 0.13, minZ: Math.min(a[1] + (q[1] - a[1]) * t0, a[1] + (q[1] - a[1]) * t1) - 0.13, maxZ: Math.max(a[1] + (q[1] - a[1]) * t0, a[1] + (q[1] - a[1]) * t1) + 0.13, minY: ya - 0.3, maxY: ya + 1.1 });
+    }
+    // oak double doors in the arch
+    e.F.box(k.g.plain.setCol("#4d3424"), c + s * 1.25, yT, -0.27, 1.5, 2.25, 0.1);
+    e.F.box(k.g.plain.setCol("#2f2119"), c + s * 1.25, yT, -0.33, 0.05, 2.25, 0.04);
+  }
+  const l = along(e, c, 0.9);
+  k.lights.push({ x: l[0], y: yT + 2.9, z: l[1], r: 2.4, color: "#ffd59a" });
+  for (const d of doorsOf(k, b)) if (d.nx * e.nx + d.nz * e.nz > 0.9) d.y = yT; // the mapped door, drawn here up the stair
+}
+
 function holyRosary(k: Kit, b: Building) {
   const ring = positive(clean(b.poly)), lo = groundRange(k.world, ring).lo, BR = "#a3948a", H = 11.6;
-  plainBody(k, { ...b, height: H, style: undefined, tint: BR, trim: CH_STONE }, "modbrick");
+  plainBody(k, { ...b, height: H, style: undefined, tint: BR, trim: CH_STONE }, "modbrick", true, false, { look: false, steps: false });
   footBand(k, ring, lo - 0.4, lo + 1.9, CH_STONE, CH_STONE);
   for (const e of edgesOf(ring)) {
     if (e.L < 5) continue;
     if (e.nz > 0.9 && e.L > 20) { // Mayfield front
+      frontStair(k, b, e, lo + 2);
       for (const s of [-1, 1]) archWin(k, e, e.L / 2 + s * 1.25, 1.9, lo + 7.2, lo + 10.4);
       for (const s of [-1, 1]) {
         archWin(k, e, e.L / 2 + s * 4.6, 1, lo + 7.2, lo + 8.8);
@@ -658,10 +918,11 @@ function prestis(k: Kit, b: Building) {
 // Mayfield Road shops: a glass shopfront, name board and awning along the street wall, brick shades that differ from
 // house to house, a bracketed cornice on the flat-roofed ones.
 const SHOP_TINTS = ["#ffffff", "#e6d2bd", "#d9b79f", "#f0e6d2", "#cdb6a6"], AWNINGS = ["#1f5a3a", "#7a1f2b", "#2b3a55", "#8a2f22"];
-function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean } = {}) {
+function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: boolean; name?: string; bays?: boolean; frame?: string; wall?: string } = {}) {
   return (k: Kit, b: Building) => {
     const ring = positive(clean(b.poly)), h = [...b.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-    buildGeneric(k, { ...b, style: undefined, tint: opt.tint ?? SHOP_TINTS[h % SHOP_TINTS.length], trim: "#d6ccb8" }, opt.fk ?? "brick");
+    const tint = opt.tint ?? SHOP_TINTS[h % SHOP_TINTS.length], name = opt.name ?? b.name;
+    buildGeneric(k, { ...b, style: undefined, tint, trim: "#d6ccb8" }, opt.fk ?? "brick", { wall: opt.wall });
     const col = opt.awning ?? AWNINGS[(h >> 3) % AWNINGS.length], gr = groundRange(k.world, ring).lo;
     const E = edgesOf(ring).filter((e) => e.L > 4.5 && Math.abs(e.nz) > 0.85 && (e.nz > 0 ? e.a[1] > -530 && e.a[1] < -518 : e.a[1] < -500 && e.a[1] > -512));
     for (const e of E) {
@@ -670,11 +931,21 @@ function shop(opt: { fk?: FacadeKind; tint?: string; awning?: string; porch?: bo
       for (let i = 0; i < n; i++) {
         const x0 = 0.3 + w * i + 0.12, x1 = 0.3 + w * (i + 1) - 0.12;
         if (doors.some((d) => d > x0 - 1.1 && d < x1 + 1.1)) continue;
-        curtain(k, e, x0, x1, lo + 0.65, lo + 2.75, { o: 0.07, vx: 2.6, frame: "#2d2a28" });
-        panel(k, e, x0, x1, lo - 0.3, lo + 0.65, "#4a3d34", 0.07);
+        curtain(k, e, x0, x1, lo + 0.65, lo + 2.75, { o: 0.07, vx: 2.6, frame: opt.frame ?? "#2d2a28" });
+        panel(k, e, x0, x1, lo - 0.3, lo + 0.65, opt.frame ?? "#4a3d34", 0.07);
       }
-      e.F.box(k.g.plain.setCol("#2f2b28"), e.L / 2, lo + 2.95, -0.1, e.L - 0.4, 0.75, 0.2);
-      if (b.name) letters(k, e, e.L / 2, lo + 3.32, Math.min(e.L - 1, 0.42 * b.name.length + 0.6), 0.6, b.name.toUpperCase(), "#f3e6c0", "#2f2b28", 0.22);
+      e.F.box(k.g.plain.setCol(opt.frame ?? "#2f2b28"), e.L / 2, lo + 2.95, -0.1, e.L - 0.4, 0.75, 0.2);
+      if (name) letters(k, e, e.L / 2, lo + 3.32, Math.min(e.L - 1, 0.42 * name.length + 0.6), 0.6, name.toUpperCase(), "#f3e6c0", opt.frame ?? "#2f2b28", 0.22);
+      // wooden houses over the shops: a box bay window or two upstairs (Street View, Maxi's and its neighbours)
+      if (opt.bays && e.L > 4.5) {
+        const xs = e.L > 7.5 ? [e.L * 0.27, e.L * 0.73] : [e.L / 2], bw = Math.min(2.3, e.L / xs.length - 0.9), y0 = lo + 4.1, y1 = lo + 6.1;
+        for (const x of xs) {
+          e.F.box(k.g.plain.setCol(tint), x, y0, -0.3, bw, y1 - y0, 0.6);
+          e.F.box(k.g.plain.setCol("#3f4144"), x, y1, -0.34, bw + 0.2, 0.16, 0.72);
+          e.F.box(k.g.plain.setCol("#d6ccb8"), x, y0 - 0.14, -0.34, bw + 0.2, 0.14, 0.72);
+          windowQ(k, e.F, x - bw / 2 + 0.22, x + bw / 2 - 0.22, y0 + 0.45, y1 - 0.25, -0.62);
+        }
+      }
       // awning between the name board and the glass, striped
       const m = Math.max(2, Math.round((e.L - 1) / 0.8)), s = (e.L - 1) / m;
       for (let i = 0; i < m; i++) {
@@ -756,9 +1027,9 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w531468207: holyRosary,
   w531468186: shop({ tint: "#e8d7c0", awning: "#7a1f2b" }), // Mama Santa's
   w531468184: shop({ tint: "#e6d2bd", awning: "#1f5a3a" }), // Guarino's
-  w531468201: shop({ fk: "house", tint: "#cfc8b4" }), // Maxi's
-  w531468202: shop({ fk: "house", tint: "#e4e0d6" }),
-  w531468203: shop({ fk: "house", tint: "#a9aea4" }),
+  w531468201: shop({ fk: "house", tint: "#cfc8b4", bays: true }), // Maxi's
+  w531468202: shop({ fk: "house", tint: "#e4e0d6", bays: true }),
+  w531468203: shop({ fk: "house", tint: "#a9aea4", bays: true }),
   w531468175: shop(),
   w531468176: shop(),
   w531468177: shop(),
@@ -768,7 +1039,7 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w531468181: shop(),
   w531468185: shop(),
   w531468187: shop(),
-  w531468189: shop(),
+  w531468189: shop({ name: "", frame: "#24553a", awning: "#24553a", wall: "#c2a77a" }), // The Mayfield (flats): Corbo's Bakery below in green shopfronts (Street View May 2026); its sign from details
   w531468191: shop(),
   w531468194: shop(),
   w531468195: shop(),
@@ -784,17 +1055,18 @@ const SKINS: Record<string, (k: Kit, b: Building) => void> = {
   w993785564: reskin("punched", HOSP),
   w108821912: brb,
   w190818685: wolstein,
+  r18786186: artisan,
   w108756516: robbins,
   w108756521: reskin("warehouse", "#e3d2b0"), // Wood: tall windows between pilasters
   w108756515: reskin("concrete", "#dcc6a6"), // Sears Tower
-  w108756517: reskin("warehouse", "#dcc8a4"), // Service Building
+  w108756517: serviceBuilding,
   w108756514: powerPlant,
   w108821913: reskin("concrete", "#e0dccf"), // Nursing
 };
 
 /** Builds `b` if this file models it. */
 /** The hand-built model of a building south of Euclid, if it has one. */
-export const south2 = (b: Building) => SKINS[b.id] ?? SOUTH3[b.id] ?? littleItaly(b);
+export const south2 = (b: Building) => SKINS[b.id] ?? SOUTH3[b.id] ?? homes(b) ?? garage(b) ?? littleItaly(b);
 export function buildSouth2(k: Kit, b: Building): boolean {
   const f = south2(b);
   if (!f) return false;

@@ -28,9 +28,17 @@ export function bossFor(n: number): BossKind | null {
 
 export const heat = (n: number) => Math.max(0, n - 10);
 export const isHorde = (n: number) => n > 10 && (n - 10) % 3 === 2;
-export const quotaFor = (n: number, boss: boolean) => (boss ? 4 + Math.ceil(Math.min(n, 16) / 2) : Math.round((6 + 2 * Math.min(n, 17)) * (isHorde(n) ? 1.5 : 1)));
-export const damageK = (n: number) => Math.min(1.8, 1 + heat(n) * 0.05);
-export const speedK = (n: number) => Math.min(1.45, 1 + heat(n) * 0.03);
+// Waves 1 to 4 teach the game. After that the titans get better, and the count grows slowly so a wave is not a grind.
+const past = (n: number, from: number) => Math.max(0, n - from);
+export const quotaFor = (n: number, boss: boolean) => (boss ? 4 + Math.ceil(Math.min(n, 16) / 2) : Math.round((n <= 5 ? 6 + 2 * n : Math.min(26, 16 + past(n, 5) * 0.7)) * (isHorde(n) ? 1.5 : 1)));
+export const damageK = (n: number) => Math.min(2, 1 + past(n, 5) * 0.06);
+export const speedK = (n: number) => Math.min(1.6, 1 + past(n, 4) * 0.04);
+export const aggroK = (n: number) => Math.min(2.5, 1 + past(n, 4) * 0.12); // how often a titan attacks
+export const paceK = (n: number) => Math.min(1.3, 1 + past(n, 5) * 0.025); // how fast an attack plays, the tell stays readable
+export const guardP = (n: number) => (n < 6 ? 0 : Math.min(0.5, 0.15 + past(n, 6) * 0.035)); // share of titans that cover the nape
+export const depotsOpen = (n: number) => (n >= 11 ? 2 : n >= 6 ? 3 : 5);
+// Full nape cuts a boss takes. A boss that returns takes more.
+export const bossHits = (k: BossKind, n: number) => (k === "beast" ? 3 : 2) + (n >= 14 ? 1 : 0) + (n >= 26 ? 1 : 0);
 
 export function pickKind(n: number, r: number, R0: (a: number, b: number) => number): [TitanKind, number] {
   const R = (a: number, b: number) => R0(a, b) * S;

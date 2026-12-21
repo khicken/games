@@ -25,7 +25,7 @@ export class Geo {
   static room = 0;
   rm: number[] = [];
 
-  setCol(hex: string | number, k = 1) {
+  setCol(hex: string | number | THREE.Color, k = 1) {
     this.col.set(hex);
     if (k !== 1) this.col.multiplyScalar(k);
     return this;
@@ -134,8 +134,8 @@ export class Geo {
     return this.p.length / 3;
   }
 
-  /** rooms: turns each vertex's building number into its aRoom attribute (glass-bearing materials only). */
-  build(rooms?: (id: number, x: number, z: number) => [number, number]): THREE.BufferGeometry {
+  /** rooms: turns each vertex's building number (and facing) into its aRoom attribute (glass-bearing materials only). */
+  build(rooms?: (id: number, x: number, z: number, nx: number, nz: number) => [number, number, number]): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
@@ -143,9 +143,9 @@ export class Geo {
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
     g.setAttribute("aGround", new THREE.Float32BufferAttribute(this.gnd, 1));
     if (rooms) {
-      const a = new Float32Array(this.rm.length * 2);
-      this.rm.forEach((id, i) => a.set(rooms(id, this.p[i * 3], this.p[i * 3 + 2]), i * 2));
-      g.setAttribute("aRoom", new THREE.BufferAttribute(a, 2));
+      const a = new Float32Array(this.rm.length * 3);
+      this.rm.forEach((id, i) => a.set(rooms(id, this.p[i * 3], this.p[i * 3 + 2], this.n[i * 3], this.n[i * 3 + 2]), i * 3));
+      g.setAttribute("aRoom", new THREE.BufferAttribute(a, 3));
     }
     g.computeBoundingSphere();
     g.computeBoundingBox();

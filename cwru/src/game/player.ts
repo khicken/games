@@ -4,6 +4,7 @@ import { settle, wheelStance } from "./life-wheels";
 import { createAvatar, stepLength } from "./avatar";
 import { SKATE_PUSH } from "./avatar-anim";
 import type { AvatarX } from "./avatar";
+import { CLIMB_MAX, CLIMB_T, RIDE_WET, SWIM, SWIM_ACC, SWIM_DRAG, SWIM_FAST, SWIM_IN, SWIM_OUT, SWIM_SINK, wadeSlow } from "./player-swim";
 
 // Local player: camera-relative movement with eased acceleration, stamina run, coyote + buffered jump,
 // step-up via world.floorAt, wall sliding via world.collide, substeps, knock-back and stun, emote overrides.
@@ -99,6 +100,17 @@ const RIDE_CLIMB: Record<Exclude<Vehicle, "none">, number> = { bike: 1.5, scoote
 
 const EMOTE_LEN: Partial<Record<AnimState, number>> = { wave: 2.6, cheer: 2.6, clap: 2.8, point: 2.2, laugh: 2.4, flex: 2.6 };
 
+/** Where a driver sits (life-cars.ts writes it every frame): the avatar root, and the car's pitch / yaw / roll. */
+export interface Seat {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+}
+const SEAT_H = 0.28; // seat over the car floor (the avatar's sit pose: thighs on the seat, feet on the floor)
+
 /** createPlayer returns these extras on top of the contracts Player. */
 export interface PlayerX extends Player {
   readonly avatar: AvatarX;
@@ -111,13 +123,21 @@ export interface PlayerX extends Player {
   readonly riding: boolean;
   /** What is ridden ("none" on foot). */
   readonly vehicle: Vehicle;
+  /** In the water: on = swimming (player-swim.ts), wade = water depth at the feet (0 dry), level = its surface. */
+  readonly swim: { readonly on: boolean; readonly wade: number; readonly level: number; canClimb(): boolean; canDive(): boolean };
   /** Riding: signed forward speed m/s, lean (rad, + = left), true while braking, skateboard push-kicking, ollie pitch. */
   readonly bike: { readonly v: number; readonly lean: number; readonly braking: boolean; readonly crashed: boolean; readonly pushing: boolean; readonly grounded: boolean; readonly airT: number };
+  /** In a car's driver seat (life-cars.ts moves the seat; nothing else moves the player). */
+  readonly seated: boolean;
+  /** Sit in (a seat object kept up to date by its owner) or leave the seat (then teleport to where you get out). */
+  seat(s: Seat | null): void;
   /** Get on (at the current spot, facing yaw) or off. Off steps to the left side. */
   ride(on: boolean, yaw?: number, kind?: Exclude<Vehicle, "none">): void;
   setLook(look: AvatarLook): void;
   /** With `y`, the feet go to the floor at or just below y (building interiors) instead of onto the terrain. */
   teleport(x: number, z: number, yaw: number, y?: number): void;
+  /** Driven into deep water (life-cars.ts): out at (x, z) on the bank, flying on along yaw into it at about sp m/s. */
+  throwIn(x: number, z: number, yaw: number, sp: number): void;
 }
 
 /** Seat height of a bench / ledge just behind (x, z) facing yaw, relative to feet y; 0 if none (sit on the ground). */
@@ -152,6 +172,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
   let anim: AnimState = "idle";
   const events: GameEvent[] = [];
   let riding = false;
+  let seatP: Seat | null = null;
   let veh: Vehicle = "none";
   let S: RideSpec = BIKE;
   let bikeV = 0, lean = 0, braking = false, crashed = false;
@@ -174,7 +195,32 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     x: 0, y: 0, z: 0, yaw: 0, vy: 0, speed: 0, anim: "idle", grounded: true, held: "none", stamina: 1, stunned: 0,
   };
 
-  const floorAt = (x: number, z: number, y: number) => world.floorAt(x, z, y, RADIUS * 0.6);
+  // Water: world.heightAt stands everyone 0.3 m under the surface of a pond; the player goes down to the real bottom.
+  const WH = { level: NaN, bed: NaN }, WF = { level: NaN, bed: NaN };
+  let swimming = false, wade = 0, climbCd = 0, strokeT = 0, plunge = 0, diving = false;
+  // Space at a board's end (or a deck edge): deep water 1.2 m ahead, below the feet, nothing to stand on over it: a dive
+  const WD = { level: NaN, bed: NaN };
+  const diveAhead = () => {
+    const x = pos.x - Math.sin(yaw) * 1.2, z = pos.z - Math.cos(yaw) * 1.2;
+    return !!world.swimAt && world.swimAt(x, z, pos.y - 3.5, WD) && WD.level < pos.y - 0.25 && WD.level > pos.y - 6 && WD.level - WD.bed > 1.8 && footFloor(x, z, pos.y + 0.2, 0.15) < WD.level;
+  };
+  const climb = { t: -1, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 };
+  const probe = new THREE.Vector3();
+  const footFloor = (x: number, z: number, y: number, r: number) => {
+    const f = world.floorAt(x, z, y, r);
+    if (!world.swimAt || !world.swimAt(x, z, y, WF)) return f;
+    return Math.abs(f - (WF.level - 0.3)) < 0.015 && WF.bed < f ? WF.bed : f; // heightAt's clamp over a lake
+  };
+  const swimInfo = {
+    get on() { return swimming; },
+    get wade() { return wade; },
+    get level() { return WH.level; },
+    /** Would Space haul out here (a low bank or pool edge ahead)? For the hint bar, 10 Hz. */
+    canClimb: () => swimming && climbAt(WH.level) > -1e8,
+    /** Would Space dive here? For the hint bar, 10 Hz. */
+    canDive: () => !swimming && !riding && !seatP && grounded && wade <= 0 && diveAhead(),
+  };
+  const floorAt = (x: number, z: number, y: number) => footFloor(x, z, y, RADIUS * 0.6);
 
   const place = (x: number, z: number, y?: number) => {
     const g = y ?? world.heightAt(x, z);
@@ -337,6 +383,12 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       before.copy(pos);
       pos.x += vx * sdt;
       pos.z += vz * sdt;
+      // deep water ahead: you go in, the ride stays at the edge
+      if (world.swimAt && world.swimAt(pos.x, pos.z, pos.y, WH) && WH.level - footFloor(pos.x, pos.z, pos.y + 0.3, S.radius) > RIDE_WET) {
+        pos.copy(before);
+        plunge = Math.max(1.5, Math.abs(bikeV));
+        break;
+      }
       if (grounded) {
         const f = world.floorAt(pos.x, pos.z, pos.y + S.step, S.radius + 0.03);
         if (f > pos.y && f - pos.y <= S.step) {
@@ -426,7 +478,220 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       player.knock(pos.x + fx * 2, pos.z + fz * 2, Math.min(1.4, sp / 8));
       events.push({ t: "bike", kind: "crash", x: pos.x, z: pos.z, veh: was });
     }
+    if (plunge > 0 && riding) {
+      // off at the edge this frame (life-bike.ts leaves the ride where you were), flying on into the water
+      const ex = pos.x, ey = pos.y, ez = pos.z, sp = plunge;
+      getOff();
+      pos.set(ex, ey, ez);
+      vx = fx * Math.min(4, Math.max(2.2, sp * 0.45));
+      vz = fz * Math.min(4, Math.max(2.2, sp * 0.45));
+      vy = 3.2;
+      grounded = false;
+    }
+    plunge = 0;
     stamina = Math.min(1, stamina + STAMINA_REGEN * dt);
+  };
+
+  const startSwim = () => {
+    swimming = true;
+    crawling = false;
+    setOverride(null);
+    oneShot = null;
+    grounded = false;
+    stunned = 0;
+    events.push({ t: "splash", x: pos.x, z: pos.z, k: Math.min(1, 0.3 + Math.max(0, -vy) / 7) });
+    vy *= diving ? 0.7 : 0.35; // a dive goes deeper before you bob up
+    diving = false;
+    strokeT = 0;
+  };
+
+  // Writes the avatar and the state at the end of a swimming / climbing frame.
+  const swimOut = (dt: number, a: AnimState, speed: number) => {
+    anim = a;
+    visOff *= Math.exp(-dt * 14);
+    if (Math.abs(visOff) < 1e-3) visOff = 0;
+    avatar.root.position.set(pos.x, pos.y + visOff, pos.z);
+    avatar.root.rotation.y = yaw;
+    avatar.setAir(0);
+    avatar.update(dt, a, speed);
+    state.x = pos.x;
+    state.y = pos.y;
+    state.z = pos.z;
+    state.yaw = yaw;
+    state.vy = vy;
+    state.speed = speed;
+    state.anim = a;
+    state.grounded = climb.t < 0 && !swimming;
+    state.held = held;
+    state.stamina = stamina;
+    state.stunned = stunned;
+  };
+
+  // A low bank or pool edge ahead to haul out onto: its floor height (probe holds the spot), or -1e9.
+  const climbAt = (level: number) => {
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    for (const d of [0.5, 0.8]) {
+      const ax = pos.x + fx * d, az = pos.z + fz * d;
+      const f = footFloor(ax, az, level + CLIMB_MAX, RADIUS * 0.6);
+      if (f <= level - 0.4 || f > level + CLIMB_MAX) continue;
+      probe.set(ax + fx * 0.15, f + 0.02, az + fz * 0.15);
+      if (!world.collide(probe, RADIUS, HEIGHT)) return f;
+    }
+    return -1e9;
+  };
+  // Space at a low bank or pool edge ahead: haul out onto it.
+  const tryClimb = (level: number) => {
+    const f = climbAt(level);
+    if (f > -1e8) {
+      climb.t = 0;
+      climb.x0 = pos.x;
+      climb.y0 = pos.y;
+      climb.z0 = pos.z;
+      climb.x1 = probe.x;
+      climb.y1 = f;
+      climb.z1 = probe.z;
+      vx = vz = vy = 0;
+      swimming = false;
+      events.push({ t: "splash", x: pos.x, z: pos.z, k: 0.3 });
+      return true;
+    }
+    return false;
+  };
+
+  const climbFrame = (dt: number) => {
+    climb.t = Math.min(1, climb.t + dt / CLIMB_T);
+    const u = climb.t, up = u < 0.6 ? u / 0.6 : 1, fw = u < 0.3 ? 0 : (u - 0.3) / 0.7;
+    const sm = (v: number) => v * v * (3 - 2 * v);
+    pos.x = climb.x0 + (climb.x1 - climb.x0) * sm(fw);
+    pos.z = climb.z0 + (climb.z1 - climb.z0) * sm(fw);
+    pos.y = climb.y0 + (climb.y1 - climb.y0) * sm(up) + 0.12 * Math.sin(Math.PI * u);
+    if (climb.t >= 1) {
+      climb.t = -1;
+      pos.y = climb.y1;
+      grounded = true;
+      climbCd = 0.5;
+      vy = 0;
+    }
+    swimOut(dt, "crouch", 0);
+  };
+
+  // In deep water: slow strokes (Shift for crawl), buoyancy at the surface, walls and banks stop you, Space climbs
+  // out where the bank is low. No drowning. False = you touched bottom and stand up (walk on this frame).
+  const swimUpdate = (dt: number, input: InputState, camYaw: number): boolean => {
+    if (!world.swimAt || !world.swimAt(pos.x, pos.z, pos.y, WH) || WH.level - WH.bed < SWIM_OUT) {
+      swimming = false;
+      const f = floorAt(pos.x, pos.z, pos.y + STEP);
+      if (f > pos.y - 1) {
+        visOff += pos.y - f;
+        pos.y = f;
+        vy = 0;
+        grounded = true;
+      }
+      return false;
+    }
+    const level = WH.level, bed = WH.bed;
+    if (stunned > 0) stunned = Math.max(0, stunned - dt);
+    if (oneShot) {
+      oneT -= dt;
+      if (oneT <= 0) oneShot = null;
+    }
+    let mx = input.moveX, my = input.moveY;
+    let mag = Math.hypot(mx, my);
+    if (mag > 1) {
+      mx /= mag;
+      my /= mag;
+      mag = 1;
+    }
+    const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
+    let wx = -sy * my + cy * mx, wz = -cy * my - sy * mx;
+    const wl = Math.hypot(wx, wz);
+    if (wl > 1e-4) {
+      wx /= wl;
+      wz /= wl;
+    }
+    if (exhausted && stamina > 0.3) exhausted = false;
+    const fast = input.run && mag > 0.5 && !exhausted;
+    const top = mag > 0.05 ? (fast ? SWIM_FAST : SWIM * Math.min(1, mag / 0.85)) : 0;
+    const cur = Math.hypot(vx, vz);
+    if (fast && cur > 1.4) {
+      stamina = Math.max(0, stamina - STAMINA_DRAIN * 0.8 * dt);
+      if (stamina <= 0) exhausted = true;
+    } else stamina = Math.min(1, stamina + STAMINA_REGEN * dt);
+    const tvx = wx * top, tvz = wz * top, dvx = tvx - vx, dvz = tvz - vz, dl = Math.hypot(dvx, dvz);
+    if (dl > 1e-5) {
+      const a = tvx * vx + tvz * vz >= 0 && top >= cur ? SWIM_ACC : SWIM_DRAG;
+      const s = Math.min(dl, a * dt);
+      vx += (dvx / dl) * s;
+      vz += (dvz / dl) * s;
+    }
+    if (mag > 0.1 && wl > 1e-4) yawGoal = Math.atan2(-wx, -wz);
+    {
+      const d = angDiff(yawGoal, yaw);
+      yaw += Math.max(-MAX_TURN * 0.35 * dt, Math.min(MAX_TURN * 0.35 * dt, d * (1 - Math.exp(-TURN * 0.45 * dt))));
+      if (yaw > Math.PI) yaw -= Math.PI * 2;
+      if (yaw < -Math.PI) yaw += Math.PI * 2;
+    }
+    if (input.jump) jumpBuf = BUFFER;
+    else jumpBuf -= dt;
+    const goal = level - SWIM_SINK;
+    if (jumpBuf > 0 && pos.y > goal - 0.35 && tryClimb(level)) {
+      jumpBuf = 0;
+      climbFrame(dt);
+      return true;
+    }
+    // buoyancy: a damped spring to the floating height, a slow bob; Space kicks up from under the surface
+    vy += ((goal + 0.025 * Math.sin(avatar.phase * 0.5) - pos.y) * 16 - vy * 5.5 + (jumpBuf > 0 && pos.y < goal - 0.12 ? 9 : 0)) * dt;
+    pos.y += vy * dt;
+    if (pos.y < bed) {
+      pos.y = bed;
+      if (vy < 0) vy = 0;
+    }
+    // across: banks higher than the waterline stop you like walls (slide along them), colliders too
+    const bank = (x: number, z: number) => footFloor(x, z, level + 0.5, RADIUS * 0.6) > level - 0.4;
+    const n = Math.min(4, Math.max(1, Math.ceil((Math.hypot(vx, vz) * dt) / 0.1)));
+    const sdt = dt / n;
+    for (let i = 0; i < n; i++) {
+      before.copy(pos);
+      pos.x += vx * sdt;
+      pos.z += vz * sdt;
+      if (bank(pos.x, pos.z)) {
+        if (!bank(pos.x, before.z)) {
+          pos.z = before.z;
+          vz = 0;
+        } else if (!bank(before.x, pos.z)) {
+          pos.x = before.x;
+          vx = 0;
+        } else {
+          pos.x = before.x;
+          pos.z = before.z;
+          vx = vz = 0;
+        }
+      }
+      const py = pos.y;
+      if (world.collide(pos, RADIUS, 1.6)) {
+        pos.y = py;
+        const nx = pos.x - (before.x + vx * sdt), nz = pos.z - (before.z + vz * sdt), nl = Math.hypot(nx, nz);
+        if (nl > 1e-6) {
+          const ux = nx / nl, uz = nz / nl, vn = vx * ux + vz * uz;
+          if (vn < 0) {
+            vx -= ux * vn;
+            vz -= uz * vn;
+          }
+        }
+      }
+    }
+    const speed = Math.hypot(vx, vz);
+    // a stroke sound per arm (the water footstep), now and then while treading
+    strokeT += dt * (speed > 0.25 ? 2 * (0.42 + 0.22 * speed) : 0.6);
+    if (strokeT >= 1) {
+      strokeT -= 1;
+      events.push({ t: "step", x: pos.x, z: pos.z, surface: "water", run: fast });
+    }
+    grounded = false;
+    coyote = 0;
+    airT = 0;
+    swimOut(dt, stunned > 0.3 ? "hit" : speed > 0.25 ? "swim" : "tread", speed);
+    return true;
   };
 
   const player: PlayerX = {
@@ -438,11 +703,34 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
     get vehicle() {
       return veh;
     },
+    get seated() {
+      return seatP !== null;
+    },
+    seat(s) {
+      if (s) {
+        if (riding) getOff();
+        swimming = false;
+        climb.t = -1;
+        wade = 0;
+        crawling = false;
+        setOverride(null);
+        oneShot = null;
+        vx = vz = vy = 0;
+        avatar.setSitHeight(SEAT_H);
+      } else if (seatP) {
+        avatar.setSitHeight(0);
+        avatar.root.rotation.x = avatar.root.rotation.z = 0;
+      }
+      seatP = s;
+    },
     bike: bikeInfo,
+    swim: swimInfo,
     ride(on, yw, kind = "bike") {
       if (on === riding && (!on || kind === veh)) return;
       if (!on) return getOff();
       riding = true;
+      swimming = false;
+      climb.t = -1;
       veh = kind;
       rideY = NaN;
       S = RIDE_SPECS[kind];
@@ -472,6 +760,31 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (pendingShake > 0) {
         events.push({ t: "shake", amount: pendingShake });
         pendingShake = 0;
+      }
+
+      if (seatP) {
+        // driving: the car moves; the avatar sits in it
+        const s = seatP;
+        pos.set(s.x, s.y, s.z);
+        yaw = yawGoal = s.yaw;
+        anim = "sit";
+        grounded = true;
+        visOff = 0;
+        avatar.root.position.copy(pos);
+        avatar.root.rotation.set(s.pitch, s.yaw, s.roll, "YXZ");
+        avatar.update(dt, anim, 0);
+        state.x = pos.x;
+        state.y = pos.y;
+        state.z = pos.z;
+        state.yaw = yaw;
+        state.vy = 0;
+        state.speed = 0;
+        state.anim = anim;
+        state.grounded = true;
+        state.held = held;
+        state.stamina = stamina;
+        state.stunned = 0;
+        return events;
       }
 
       if (riding) {
@@ -527,6 +840,24 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (crashed) {
         // just thrown off this frame: finish as a normal (knocked) frame below
         crashed = false;
+      }
+
+      // water: wading slows you; past chest depth you swim (player-swim.ts)
+      climbCd -= dt;
+      if (climb.t >= 0) {
+        prevCrawlIn = input.crawl;
+        climbFrame(dt);
+        return events;
+      }
+      const wet = !!world.swimAt && world.swimAt(pos.x, pos.z, pos.y, WH);
+      wade = wet && pos.y < WH.level ? WH.level - pos.y : 0;
+      if (!swimming && wet && WH.level - WH.bed > SWIM_IN && pos.y < WH.level - SWIM_SINK + 0.25 && climbCd <= 0) startSwim();
+      if (swimming) {
+        prevCrawlIn = input.crawl;
+        if (swimUpdate(dt, input, camYaw)) {
+          wade = swimming ? WH.level - pos.y : 0;
+          return events;
+        }
       }
 
       // crawl toggles on every change of the input's crawl flag
@@ -596,6 +927,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (oneShot && grounded) top *= 0.85; // a punch or throw on the move costs a little speed, the legs keep going
       if (mag > 0.05 && wl > 1e-4) top *= walkSlope(gradeAt(wx, wz));
       if (grounded && world.brushAt) top *= 1 - world.brushAt(pos.x, pos.y, pos.z) * (running ? 0.22 : 0.12); // branches and hedges drag a little
+      top *= wadeSlow(wade);
       const curSpeed = Math.hypot(vx, vz);
       if (running && curSpeed > 2.5) {
         stamina = Math.max(0, stamina - STAMINA_DRAIN * dt);
@@ -612,7 +944,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       const dl = Math.hypot(dvx, dvz);
       if (dl > 1e-5) {
         const speeding = tvx * vx + tvz * vz >= 0 && Math.hypot(tvx, tvz) >= curSpeed;
-        const a = stunned > 0 ? 6 : !grounded ? AIR_ACCEL : speeding ? ACCEL : DECEL;
+        const a = stunned > 0 ? 6 : !grounded ? (diving ? 0.6 : AIR_ACCEL) : speeding ? ACCEL : DECEL;
         const stepv = Math.min(dl, a * dt);
         vx += (dvx / dl) * stepv;
         vz += (dvz / dl) * stepv;
@@ -633,7 +965,13 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (input.jump) jumpBuf = BUFFER;
       else jumpBuf -= dt;
       if (jumpBuf > 0 && coyote > 0 && stunned <= 0 && override !== "sit") {
-        vy = JUMP_V;
+        diving = wade <= 0 && diveAhead();
+        vy = JUMP_V * (diving ? 1.08 : wade > 0.3 ? 0.8 : 1);
+        if (diving) {
+          const s = Math.max(Math.hypot(vx, vz), 2.6);
+          vx = -Math.sin(yaw) * s;
+          vz = -Math.cos(yaw) * s;
+        }
         grounded = false;
         coyote = 0;
         jumpBuf = 0;
@@ -654,14 +992,14 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
         pos.z += vz * sdt;
         // step up onto low things before resolving walls
         if (grounded) {
-          const f = world.floorAt(pos.x, pos.z, pos.y + STEP, RADIUS + 0.03); // probe at the capsule edge: walls stop us at RADIUS
+          const f = footFloor(pos.x, pos.z, pos.y + STEP, RADIUS + 0.03); // probe at the capsule edge: walls stop us at RADIUS
           if (f > pos.y && f - pos.y <= STEP) {
             visOff -= f - pos.y;
             pos.y = f;
           }
         } else if (vy < 2.5) {
           // forgiving ledge catch: near the top of a jump, hop onto edges up to 0.4 m above the feet
-          const f = world.floorAt(pos.x, pos.z, pos.y + 0.4, RADIUS + 0.03);
+          const f = footFloor(pos.x, pos.z, pos.y + 0.4, RADIUS + 0.03);
           if (f > pos.y && f - pos.y <= 0.4) {
             visOff -= f - pos.y;
             pos.y = f;
@@ -707,6 +1045,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       }
       if (grounded) {
         coyote = COYOTE;
+        diving = false;
         airT = 0;
       } else {
         coyote -= dt;
@@ -723,6 +1062,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
       if (stunned > GETUP_T) anim = "knocked";
       else if (stunned > 0) anim = "crouch";
       else if (oneShot) anim = oneShot;
+      else if (!grounded && diving) anim = "dive";
       else if (!grounded && (vy > 0.5 || airT > 0.18)) anim = vy > 0 ? "jump" : "fall";
       else if (crawling) anim = "crawl";
       else if (guarding) anim = "guard";
@@ -736,7 +1076,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
         if (stepDist >= sl) {
           stepDist -= sl;
           const g = world.heightAt(pos.x, pos.z);
-          const surf: Surface = pos.y > g + 0.15 ? "stone" : SURF[world.surfaceAt(pos.x, pos.z)] ?? "path";
+          const surf: Surface = wade > 0.04 ? "water" : pos.y > g + 0.15 ? "stone" : SURF[world.surfaceAt(pos.x, pos.z)] ?? "path";
           events.push({ t: "step", x: pos.x, z: pos.z, surface: surf, run: speed > 3.2 });
         }
       } else stepDist = Math.min(stepDist, 0.3);
@@ -785,6 +1125,13 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
         dx /= d;
         dz /= d;
       }
+      if (swimming || climb.t >= 0) {
+        // in the water a hit only shoves you
+        vx = dx * 2;
+        vz = dz * 2;
+        pendingShake = Math.max(pendingShake, 0.12);
+        return;
+      }
       let p = Math.max(0, power);
       // guarding while facing the hit soaks most of it
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
@@ -810,8 +1157,20 @@ export function createPlayer(scene: THREE.Scene, world: World, look: AvatarLook)
         pendingShake = Math.max(pendingShake, 0.15 + 0.3 * p);
       }
     },
+    throwIn(x, z, yw, sp) {
+      player.teleport(x, z, yw);
+      const k = Math.min(4, Math.max(2.2, sp * 0.45));
+      vx = -Math.sin(yw) * k;
+      vz = -Math.cos(yw) * k;
+      vy = 3.2;
+      grounded = false;
+    },
     teleport(x, z, yw, y) {
       if (y !== undefined && riding) getOff();
+      swimming = false;
+      climb.t = -1;
+      wade = 0;
+      if (seatP) player.seat(null); // (the car notices: life-cars.ts parks it)
       place(x, z, y);
       vx = vz = vy = 0;
       bikeV = 0;
