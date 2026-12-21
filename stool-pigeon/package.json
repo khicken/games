@@ -1,0 +1,36 @@
+{
+  "name": "stool-pigeon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --turbopack -p 3400",
+    "server": "tsx watch server/node.ts",
+    "build": "next build --turbopack",
+    "start": "next start",
+    "test": "tsx --test tests/*.test.ts",
+    "check": "tsc --noEmit",
+    "deploy:server": "wrangler deploy"
+  },
+  "dependencies": {
+    "next": "16.1.5",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "^0.186.0",
+    "@types/ws": "^8",
+    "playwright-core": "^1.55.0",
+    "tailwindcss": "^4",
+    "tsx": "^4.20.0",
+    "typescript": "^5",
+    "wrangler": "^4",
+    "ws": "^8"
+  }
+}
