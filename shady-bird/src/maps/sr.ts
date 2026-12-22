@@ -164,7 +164,7 @@ export const sr: MapDef = {
     { id: "s-seeds", kind: "crumbs", label: "Sort the zucchini crumbs", zone: "garden", x: -24.3, z: -5.6 },
     { id: "s-drip", kind: "pipes", label: "Fix the drip line", zone: "garden", x: -22.2, z: 1.6 },
     { id: "s-mail", kind: "post", label: "Sort the HOA letters", zone: "culdesac", x: -23.8, z: 13.6 },
-    { id: "s-guitar", kind: "grip", label: "Tune the garage guitar", zone: "culdesac", x: -28, z: 18.5 },
+    { id: "s-guitar", kind: "grip", label: "Tune the garage guitar", zone: "culdesac", x: -28, z: 18.5, prop: "guitar" },
     { id: "s-tire", kind: "grip", label: "Pump the flat bike tire", zone: "trail", x: -3.8, z: 12 },
     { id: "s-seesaw", kind: "scale", label: "Weigh the seesaw kid", zone: "park", x: -3.9, z: 21, prop: "kid" },
     { id: "s-splash", kind: "pipes", label: "Fix the splash pad", zone: "park", x: 0.95, z: 16.9 },

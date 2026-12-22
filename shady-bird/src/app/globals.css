@@ -250,3 +250,10 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
 /* lobby: only the list of birds scrolls, so "Leave room" stays in sight */
 .sp-players { display: flex; flex-direction: column; overflow: hidden; } .sp-players ul { flex: 1; min-height: 0; overflow: auto; } .sp-players > :not(ul) { flex: none; }
 @media (max-height: 700px) { .sp-players li { min-height: 36px; } .sp-players .sp-mini { height: 28px; } }
+
+/* ---------- after the second playtest ---------- */
+.sp-alert small { display: block; }
+@media (max-height: 500px) and (min-width: 701px) {
+  .sp-result { gap: 10px; } .sp-crate { width: 84px; } .sp-out h1 { font-size: 32px; } .sp-out p { font-size: 21px; margin-top: 4px; } .sp-tally { gap: 8px; } .sp-tally li { padding: 5px 16px; } .sp-tally li > .sp-bird { width: 32px; }
+  .sp-players ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; align-content: start; } .sp-players li { gap: 4px; font-size: 13px; min-height: 34px; } .sp-players li .sp-bird { width: 26px; } .sp-players, .sp-code { width: 320px; } .sp-players li small, .sp-players .sp-stamp { display: none; }
+}

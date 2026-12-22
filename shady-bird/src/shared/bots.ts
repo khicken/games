@@ -44,6 +44,7 @@ export class Bot implements BotBrain {
   private nearFeathers: number | null = null;
   private zone = "";
   private answered = false;
+  private told = false;
   private dimAt = 0;
   private claim = "";
   private says: { at: number; text: string }[] = [];
@@ -136,9 +137,18 @@ export class Bot implements BotBrain {
       if (!weight && human && !denies && / (sus|saw|did|was|vote|cuckoo|bagged|liar|lying) /.test(heard)) weight = 0.9;
       if (p.slot === this.slot) {
         if (weight) this.answer(from);
+        else if (human && / where /.test(heard)) this.tell();
       } else if (weight) this.sus[p.slot] = (this.sus[p.slot] ?? 0) + weight;
       else if (heard.includes(` with${words(p.name)}`)) this.sus[p.slot] = (this.sus[p.slot] ?? 0) - 0.4;
     }
+  }
+
+  // "Biscuit, where were you?"
+  private tell(): void {
+    if (this.told || this.state.phase !== "meeting" || !this.me?.alive) return;
+    this.told = true;
+    const at = this.me.role === "cuckoo" ? this.claim : this.zone;
+    this.says.push({ at: this.io.now() + this.rand(1.2, 3) * 1000, text: at ? `I was at ${at}.` : "I was on the street." });
   }
 
   // An accused bot defends itself one time, and trusts the other bird less.
@@ -146,8 +156,8 @@ export class Bot implements BotBrain {
     if (this.answered || this.state.phase !== "meeting" || !this.me?.alive) return;
     this.answered = true;
     const at = this.me.role === "cuckoo" ? this.claim : this.zone;
-    this.says.push({ at: this.io.now() + this.rand(1.2, 3) * 1000, text: at ? `Not me! I was at ${at}.` : "Not me!" });
-    if (this.me.role === "flock") this.says.push({ at: this.io.now() + this.rand(3.5, 6) * 1000, text: `Why does ${this.name(from)} blame me?` });
+    this.says.push({ at: this.io.now() + this.rand(1.2, 3) * 1000, text: `${this.pick(["Not me!", "It was not me.", "You have the wrong bird."])}${at ? ` I was at ${at}.` : ""}` });
+    if (this.me.role === "flock") this.says.push({ at: this.io.now() + this.rand(3.5, 6) * 1000, text: this.pick([`Why does ${this.name(from)} blame me?`, `Where was ${this.name(from)}?`, `${this.name(from)}, did you see me do it?`]) ?? "Why me?" });
     this.sus[from] = (this.sus[from] ?? 0) + 0.8;
   }
 
@@ -179,7 +189,7 @@ export class Bot implements BotBrain {
     const meeting = this.state.meeting!;
     this.voteAt = meeting.voteAt + this.rand(1, 9) * 1000;
     this.says = [];
-    this.answered = false;
+    this.answered = this.told = false;
     if (!this.me?.alive) return;
     const talk = Math.max(1, (meeting.voteAt - now) / 1000);
     const say = (text: string) => this.says.push({ at: now + this.rand(0.5, talk) * 1000, text });

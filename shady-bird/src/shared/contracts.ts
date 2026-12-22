@@ -92,15 +92,16 @@ export type PublicPlayer = {
   bot: boolean;
   online: boolean;
   alive: boolean; // only updated for others when a meeting starts or the game ends
+  gone: "bagged" | "voted" | null; // how the bird went out, told together with alive
   waiting: boolean; // joined during a game, plays from the next lobby
   voted: boolean;
   voice: boolean; // microphone on
 };
-// by is null when the town calls the meeting. where: the place name of the feathers.
-export type Meeting = { by: number | null; body: number | null; where: string; voteAt: number; endAt: number }; // server ms
+// by is null when the town calls the meeting. where: the place name of the feathers. ago: seconds from the bag to the meeting.
+export type Meeting = { by: number | null; body: number | null; where: string; ago: number; voteAt: number; endAt: number }; // server ms
 export type Result = { out: number | null; role: Role | null; tally: Record<string, number[]> }; // tally: slot or "skip" -> voters
 // by is null when the players voted the bird out.
-export type Lost = { slot: number; by: number | null; where: string };
+export type Lost = { slot: number; by: number | null; where: string; at: number };
 export type Over = { winner: Team; why: "jobs" | "votes" | "numbers" | "crisis" | "left"; cuckoos: number[]; lost: Lost[]; unfixed: string[] };
 export type Trouble = { kind: TroubleKind; fixed: string[]; endAt: number | null };
 export type PublicState = {
@@ -113,6 +114,7 @@ export type PublicState = {
   jobsDone: number; // of the full flock
   jobsTotal: number;
   trouble: Trouble | null;
+  fixedBy: number[]; // who fixed the last emergency, as the others saw them
   meeting: Meeting | null;
   result: Result | null;
   over: Over | null;

@@ -391,8 +391,11 @@ test("meetings: vote rules, tally at the result, ties and skips, early end", () 
   const { w, cs, cuckoo, flock } = World.game(6, { discuss: 5 });
   const [a, b, c, d, e] = flock;
   w.bag(cuckoo, e);
+  w.run(0.3);
+  assert.deepEqual([a, e].map((p) => p.state.players[e.slot].gone), [null, "bagged"], "the living do not know yet");
   w.meetByBell(a);
   assert.equal(a.state.phase, "meeting");
+  assert.equal(a.state.players[e.slot].gone, "bagged");
   assert.deepEqual([a.pos.x, a.pos.z], [testMap.spawns[a.slot].x, testMap.spawns[a.slot].z]);
   w.step(a, a.pos.x + 0.3, a.pos.z);
   assert.equal(a.pos.x, testMap.spawns[a.slot].x);

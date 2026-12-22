@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import { Portrait, Press, Stamp } from "./kit";
 import { Backdrop } from "./logo";
 import type { OverProps } from "./props";
@@ -11,6 +12,9 @@ const WHY = {
   left: "The other side left the game.",
 };
 export function OverScreen({ state, over, you, role, onAgain, onLeave }: OverProps) {
+  // "Play again" moves all players to the lobby, so give them time to read this.
+  const [ready, setReady] = useState(false);
+  useEffect(() => { const id = setTimeout(() => setReady(true), 6000); return () => clearTimeout(id); }, []);
   const cuckoos = state.players.filter((p) => over.cuckoos.includes(p.slot));
   const flock = state.players.filter((p) => !over.cuckoos.includes(p.slot));
   const boss = state.players.find((p) => p.slot === state.host);
@@ -36,7 +40,7 @@ export function OverScreen({ state, over, you, role, onAgain, onLeave }: OverPro
         <ul className="sp-rest" aria-label="The pigeons">{flock.map((p) => <li key={p.slot} className={p.alive ? "" : "gone"}><Portrait look={p.look} /><span>{p.slot === you ? "You" : p.name}</span><small>{fate(p.slot)}</small></li>)}</ul>
         <footer>
           <Press className="sp-btn dark" onPress={onLeave}>Leave</Press>
-          {state.host === you ? <Press className="sp-btn main" onPress={onAgain}>Play again</Press> : <p className="sp-plate sp-wait">Waiting for {boss?.name ?? "the host"}.</p>}
+          {state.host === you ? <Press className="sp-btn main" disabled={!ready} onPress={onAgain}>Play again</Press> : <p className="sp-plate sp-wait">Waiting for {boss?.name ?? "the host"}.</p>}
         </footer>
       </div>
     </div>

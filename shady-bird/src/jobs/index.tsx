@@ -23,7 +23,7 @@ export const HINTS: Record<JobKind, string> = {
   kite: "Drag knots. No strings crossing.",
   marquee: "Tap letters until they stand straight",
   photo: "Frame the matching one, then snap",
-  pipes: "Turn pipes to water the plant",
+  pipes: "Turn pipes to fill the bucket",
   post: "Drop letters into matching slots",
   scale: "Add weights until both sides balance",
 };

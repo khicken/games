@@ -7,7 +7,7 @@ const CX = 180, CY = 200, R = 150;
 const at = (deg: number, r: number) => `${CX + Math.sin((deg * Math.PI) / 180) * r} ${CY - Math.cos((deg * Math.PI) / 180) * r}`;
 const arc = (a: number, b: number) => `M${at(a, R)} A${R} ${R} 0 0 1 ${at(b, R)} L${at(b, R - 40)} A${R - 40} ${R - 40} 0 0 0 ${at(a, R - 40)} Z`;
 
-export default function Grip({ seed, onSolve }: GameProps) {
+export default function Grip({ seed, prop, onSolve }: GameProps) {
   const p = useMemo(() => genGrip(seed), [seed]);
   const [hits, setHits] = useState(0);
   const [press, setPress] = useState<"" | "hit" | "miss">("");
@@ -50,12 +50,19 @@ export default function Grip({ seed, onSolve }: GameProps) {
       <circle cx={CX} cy={CY} r="18" fill={press === "miss" ? C.orange : press === "hit" ? C.mint : C.wood} stroke={C.ink} strokeWidth="4" />
       {[0, 1, 2].map((i) => <circle key={i} cx={130 + i * 50} cy="30" r="15" fill={i < hits ? C.mint : "#fffaf0"} stroke={C.ink} strokeWidth="4" />)}
       {/* squeeze handles close on the press */}
-      {[-1, 1].map((d) => (
+      {prop !== "guitar" && [-1, 1].map((d) => (
         <g key={d} transform={`translate(${CX + d * (press ? 34 : 56)} 256) rotate(${d * (press ? 4 : 14)})`}>
           <rect x="-16" y="-34" width="32" height="70" rx="15" fill={C.wood} stroke={C.ink} strokeWidth="4" />
           <path d="M-8 -12 H8 M-8 2 H8 M-8 16 H8" stroke={C.bark} strokeWidth="4" strokeLinecap="round" />
         </g>
       ))}
+      {prop === "guitar" && (
+        <g transform={`translate(${CX} 258) rotate(${press ? -2 : 0})`} stroke={C.ink} strokeWidth="4" strokeLinejoin="round">
+          <path d="M-30 -7 H112 V7 H-30 Z" fill={C.bark} /><path d="M110 -11 H140 L146 0 L140 11 H110 Z" fill={C.wood} />
+          <path d="M-26 -22 C-44 -28 -52 -16 -64 -20 C-92 -32 -122 -20 -122 2 C-122 26 -92 36 -64 24 C-52 20 -44 30 -26 24 C-12 18 -12 -16 -26 -22 Z" fill={C.orange} />
+          <circle cx="-48" cy="1" r="11" fill={C.ink} /><path d="M-92 -3 H122 M-92 4 H122" stroke={C.cream} strokeWidth="1.5" /><path d="M-92 -12 V13" />
+        </g>
+      )}
     </Stage>
   );
 }

@@ -63,7 +63,7 @@ export type HudProps = {
 // These overlays close on Esc by themselves. TroubleMenu also takes keys 1 and 2.
 export type TroubleMenuProps = { map: MapDef; onPick(kind: TroubleKind): void; onClose(): void };
 export type MimicPickerProps = { state: PublicState; you: number; onPick(slot: number): void; onClose(): void };
-export type MapOverlayProps = { map: MapDef; me: PrivateState | null; state: PublicState; pos(): Vec; onClose(): void };
+export type MapOverlayProps = { map: MapDef; me: PrivateState | null; state: PublicState; pos(): Vec; onClose(): void; onLeave(): void };
 
 export type RoostProps = {
   state: PublicState; // phase "meeting"

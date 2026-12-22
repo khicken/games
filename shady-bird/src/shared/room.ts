@@ -85,6 +85,7 @@ export class Room implements RoomLike {
   private settings: Settings = { ...DEFAULT_SETTINGS };
   private trouble: Trouble | null = null;
   private lost: Lost[] = [];
+  private fixedBy: number[] = [];
   private missingAt: number | null = null;
   private meeting: Meeting | null = null;
   private result: Result | null = null;
@@ -658,7 +659,7 @@ export class Room implements RoomLike {
     o.fixing = o.working = null;
     const body = { slot: o.slot, x: o.x, z: o.z };
     this.bodies.push(body);
-    this.lost.push({ slot: o.slot, by: p.slot, where: this.placeName(body) });
+    this.lost.push({ slot: o.slot, by: p.slot, where: this.placeName(body), at: now });
     this.missingAt ??= now + TIMES.missing * 1000;
     for (const v of this.list()) {
       if (v.waiting) continue;
@@ -701,6 +702,7 @@ export class Room implements RoomLike {
   private onTrouble(p: Player, kind: unknown, now: number): void {
     if (p.role !== "cuckoo" || !p.alive || this.trouble || now < p.troubleAt) return;
     if (kind !== "dim" && kind !== "crisis") return;
+    this.fixedBy = [];
     this.trouble = { kind: kind as TroubleKind, fixed: [], endAt: kind === "crisis" ? now + TIMES.crisis * 1000 : null };
     this.cooldownTrouble(now);
     this.dirty = true;
@@ -757,7 +759,7 @@ export class Room implements RoomLike {
 
   // ---------- game flow ----------
   private placeName(at: Vec): string {
-    return this.map.zones.find((z) => at.x >= z.x0 && at.x <= z.x1 && at.z >= z.z0 && at.z <= z.z1)?.name ?? "the street";
+    return this.map.zones.find((z) => at.x >= z.x0 && at.x <= z.x1 && at.z >= z.z0 && at.z <= z.z1)?.name ?? "a street corner";
   }
 
   private startMeeting(by: Player | null, body: number | null, now: number): void {
@@ -765,7 +767,8 @@ export class Room implements RoomLike {
     const endAt = voteAt + this.settings.vote * 1000;
     this.phase = "meeting";
     this.phaseEnd = endAt;
-    this.meeting = { by: by?.slot ?? null, body, where: this.lost.find((l) => l.slot === body)?.where ?? "", voteAt, endAt };
+    const bag = this.lost.find((l) => l.slot === body);
+    this.meeting = { by: by?.slot ?? null, body, where: bag?.where ?? "", ago: bag ? Math.round((now - bag.at) / 1000) : 0, voteAt, endAt };
     this.missingAt = null;
     this.result = null;
     this.clearBodies();
@@ -808,7 +811,7 @@ export class Room implements RoomLike {
     const out = best !== "skip" && !tie ? this.players[Number(best)] : null;
     if (out) {
       out.alive = out.shownAlive = false;
-      this.lost.push({ slot: out.slot, by: null, where: "" });
+      this.lost.push({ slot: out.slot, by: null, where: "", at: now });
     }
     this.result = { out: out?.slot ?? null, role: out?.role ?? null, tally };
     this.phase = "result";
@@ -909,6 +912,8 @@ export class Room implements RoomLike {
       else if (now - f.at >= TIMES.fixHold * 1000) {
         p.fixing = null;
         this.trouble!.fixed.push(at.id);
+        const seen = p.disguise?.as ?? p.slot;
+        if (!this.fixedBy.includes(seen)) this.fixedBy.push(seen);
         if (this.trouble!.fixed.length >= this.map.troubles[this.trouble!.kind].panels.length) {
           this.trouble = null;
           this.cooldownTrouble(now);
@@ -958,6 +963,11 @@ export class Room implements RoomLike {
     return dist(v, at) <= this.vision(v) && sees(solidOf(this.map), v, at);
   }
 
+  private howOut(p: Player, alive: boolean): "bagged" | "voted" | null {
+    const l = alive ? undefined : this.lost.find((q) => q.slot === p.slot);
+    return !l ? null : l.by === null ? "voted" : "bagged";
+  }
+
   private stateFor(v: Player): PublicState {
     const [done, total] = this.jobCounts();
     const spirit = this.spirit(v);
@@ -974,6 +984,7 @@ export class Room implements RoomLike {
         bot: !!p.brain,
         online: p.conn !== null,
         alive: spirit || p === v ? p.alive : p.shownAlive,
+        gone: this.howOut(p, spirit || p === v ? p.alive : p.shownAlive),
         waiting: p.waiting,
         voted: p.vote !== null,
         voice: p.voice,
@@ -981,6 +992,7 @@ export class Room implements RoomLike {
       jobsDone: done,
       jobsTotal: total,
       trouble: this.trouble && { ...this.trouble, fixed: this.trouble.fixed.slice() },
+      fixedBy: this.fixedBy.slice(),
       meeting: this.meeting && { ...this.meeting },
       result: this.result && { ...this.result, tally: Object.fromEntries(Object.entries(this.result.tally).map(([k, v]) => [k, v.slice()])) },
       over: this.over && { ...this.over, cuckoos: this.over.cuckoos.slice(), lost: this.over.lost.slice() },

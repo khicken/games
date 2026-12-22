@@ -41,12 +41,8 @@ export default function Pipes({ seed, onSolve }: GameProps) {
         <rect x="0" y={inY - 11} width="52" height="22" fill={WATER} />
         <path d={`M26 ${inY - 11} V${inY - 28} M14 ${inY - 28} H38`} strokeWidth="7" stroke={C.orange} />
         <rect x="308" y={outY - 9} width="16" height="18" fill={done ? WATER : "#c9d0de"} />
-        <path d={`M322 ${outY + 4} H356 L350 ${outY + 32} H328 Z`} fill={C.orange} />
-        {done ? (
-          <g fill={C.mint}><path d={`M339 ${outY + 4} V${outY - 24}`} /><circle cx="339" cy={outY - 29} r="11" fill="#ffd873" /></g>
-        ) : (
-          <path d={`M339 ${outY + 4} q0 -22 -14 -18`} fill="none" stroke="#7a8a5a" />
-        )}
+        <path d={`M318 ${outY + 14} H354 L349 ${outY + 50} H323 Z`} fill={C.orange} />
+        {done && <><path d={`M320 ${outY + 20} H352 L350 ${outY + 32} H322 Z`} fill={WATER} stroke="none" /><path d={`M326 ${outY - 4} Q337 ${outY - 4} 337 ${outY + 20}`} fill="none" stroke={WATER} strokeWidth="9" /></>}
       </g>
     </Stage>
   );

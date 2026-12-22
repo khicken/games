@@ -232,7 +232,7 @@ export function createViewWith(canvas: HTMLCanvasElement, q: Quality, createBird
       s.root.rotation.y = b.yaw;
       s.show = THREE.MathUtils.clamp(s.show + (s.seen ? dt : -dt) / FADE, 0, 1);
       if (s.show > 0) s.bird.update(dt, t, b.speed);
-      labels.set(b.slot, b.name, b.x, 1.45, b.z, b.me, b.mate, s.show * (b.spirit ? 0.6 : 1), camera);
+      labels.set(b.slot, b.busy ? `${b.name} 🔨` : b.name, b.x, 1.45, b.z, b.me, b.mate, s.show * (b.spirit ? 0.6 : 1), camera);
     }
     for (let i = 0; i < birds.length; i++) {
       const s = birds[i];

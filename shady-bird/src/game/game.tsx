@@ -59,8 +59,8 @@ const MAP_CARDS = Object.values(MAPS);
 // The lobby shows before the server answers. The server state replaces this one.
 const firstState = (h: Hello): PublicState => ({
   code: h.code, phase: "lobby", phaseEnd: null, host: 0, settings: DEFAULT_SETTINGS,
-  players: [{ slot: 0, name: h.name, look: h.look, bot: false, online: true, alive: true, waiting: false, voted: false, voice: false }],
-  jobsDone: 0, jobsTotal: 0, trouble: null, meeting: null, result: null, over: null,
+  players: [{ slot: 0, name: h.name, look: h.look, bot: false, online: true, alive: true, gone: null, waiting: false, voted: false, voice: false }],
+  jobsDone: 0, jobsTotal: 0, trouble: null, meeting: null, result: null, over: null, fixedBy: [],
 });
 
 export type GameProps = { hello: Hello; practice: boolean; onExit(why: string | null): void };
@@ -285,7 +285,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
       )}
       {play && !me!.alive && hud!.out === "bagged" && <Bagged by={state!.players.find((p) => p.slot === hud!.outBy)} />}
       {play && me!.hatch && <Hops hatch={me!.hatch} map={map} onHop={(id) => g?.session.hop(id)} />}
-      {play && open === "map" && <MapOverlay map={map} me={me} state={state!} pos={pos} onClose={close} />}
+      {play && open === "map" && <MapOverlay map={map} me={me} state={state!} pos={pos} onClose={close} onLeave={() => leave()} />}
       {cuckoo && open === "mimic" && <MimicPicker state={state!} you={you} onClose={close} onPick={(slot) => { send({ t: "mimic", slot }); g?.sound.play("mimic"); close(); }} />}
       {cuckoo && open === "trouble" && <TroubleMenu map={map} onClose={close} onPick={(kind) => { send({ t: "trouble", kind }); close(); }} />}
       {job && <JobPanel key={job.id} kind={job.kind} label={job.label} prop={job.prop} seed={seed} onDone={() => g?.session.finishJob()} onClose={() => g?.session.closeJob()} />}

@@ -109,7 +109,7 @@ export function createSession(o: {
       lastPhase = s.phase;
     }
     if (s.trouble && !prev?.trouble) hooks.sound("trouble");
-    if (!s.trouble && prev?.trouble && s.phase === "play") { hooks.sound("fixed"); toast("Emergency fixed."); }
+    if (!s.trouble && prev?.trouble && s.phase === "play") { hooks.sound("fixed"); const who = s.fixedBy.map((i) => s.players.find((p) => p.slot === i)?.name).filter(Boolean); toast(who.length ? `${who.join(" and ")} fixed the emergency.` : "Emergency fixed."); }
     if (prev && s.players.length > prev.players.length) hooks.sound("join");
   }
 
@@ -212,7 +212,7 @@ export function createSession(o: {
     if (c.kind === "report") act({ t: "report" });
     else if (c.kind === "bell") act({ t: "bell" });
     else if (c.kind === "hatch") act({ t: "hatch", to: hud.me?.hatch ? null : c.id });
-    else if (c.kind === "job" && hud.me?.role === "cuckoo") { faking = true; act({ t: "jobStart", station: c.station.id }); }
+    else if (c.kind === "job" && hud.me?.role === "cuckoo") { faking = true; act({ t: "jobStart", station: c.station.id }); toast("The others see you work for 20 s, or until you move."); }
     else if (c.kind === "job") { act({ t: "jobStart", station: c.station.id }); hud.job = c.station; jobAt = performance.now(); hooks.sound("jobOpen"); }
     else if (c.kind === "fix") { fixPanel = c.panel; fixAt = performance.now(); act({ t: "fix", panel: c.panel, on: true }); }
     dirty = true;
@@ -281,9 +281,9 @@ export function createSession(o: {
       birds.length = 0;
       if (s) {
         const lookOf = (slot: number) => s.players.find((p) => p.slot === (disguise.get(slot) ?? slot));
-        const add = (slot: number, x: number, z: number, yaw: number, v: number, ghost: boolean) => {
+        const add = (slot: number, x: number, z: number, yaw: number, v: number, ghost: boolean, busy: boolean) => {
           const p = lookOf(slot);
-          if (p) birds.push({ slot, name: p.name, look: p.look, x, z, yaw, speed: v, spirit: ghost, me: slot === hud.you, mate: !!hud.me?.mates.includes(slot) });
+          if (p) birds.push({ slot, name: p.name, look: p.look, x, z, yaw, speed: v, spirit: ghost, me: slot === hud.you, mate: !!hud.me?.mates.includes(slot), busy });
         };
         for (const p of o.interp.sample(now)) {
           if (p.slot === hud.you || p.flags & FLAG.hidden) continue;
@@ -291,12 +291,12 @@ export function createSession(o: {
           if (dt > 0) q.v += (Math.min(12, Math.hypot(p.x - q.x, p.z - q.z) / dt) - q.v) * Math.min(1, dt * 12);
           q.x = p.x; q.z = p.z;
           speeds.set(p.slot, q);
-          add(p.slot, p.x, p.z, p.yaw, q.v, !!(p.flags & FLAG.ghost));
+          add(p.slot, p.x, p.z, p.yaw, q.v, !!(p.flags & FLAG.ghost), !!(p.flags & FLAG.busy));
           if (p.flags & FLAG.busy) peck(p.slot);
         }
         if (speed > 0 || s.phase !== "play") faking = false;
         if (faking) peck(hud.you);
-        if (hud.you >= 0 && !hud.me?.hatch) add(hud.you, me.x, me.z, me.yaw, speed, spirit());
+        if (hud.you >= 0 && !hud.me?.hatch) add(hud.you, me.x, me.z, me.yaw, speed, spirit(), faking);
       }
 
       // The nearest pigeon that the cuckoo can bag now
