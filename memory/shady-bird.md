@@ -7,6 +7,8 @@ A 3D social-deduction game for 4 to 10 players in a browser. City pigeons do nig
 ## Decisions. Do not undo these without a question to Kaleb.
 
 - **Name: Shady Bird.** Kaleb decided this on 2026-12-21. Before that it was "Stool Pigeon", then "Among Us: Shady Bird". The git branch is still `stool-pigeon`. A subagent found no game with the name Shady Bird (not a trademark check). The main address is `/shady-bird`, and `/among-us` redirects to it. The birds, maps, mini-games, text and sounds are our own.
+- **Player text is normal spoken English.** Kaleb decided this on 2026-12-21. Explain a game word before you use it: people did not know what "found feathers" means. Do not add a "fan game" line.
+- **Bird style:** flat colors, one thick ink line, large half-shut eyes and a hooked beak. `portrait.ts` (2D) and `bird.ts` (3D, with an ink outline) must match. Kaleb said that the earlier soft portrait looked strange.
 - **Three maps.** San Francisco is the main map and has the Bluejay office. The others are New York and San Ramon.
 - **The browser makes the room code** and shows the lobby before the socket opens. This is why Create room has no delay.
 - **One `Room` class** (`src/shared/room.ts`) runs in the Cloudflare Durable Object, in the local Node server and in the browser for practice. It has no timers of its own.

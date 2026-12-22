@@ -18,13 +18,13 @@ The city pigeons keep the city in order at night: they pour the coffee, set the 
 | feathers | what a player reports |
 | bell | the town bell that calls a roost |
 | roost | the meeting: talk, then vote |
-| sent away | the vote result. The bird leaves town in a crate under a balloon |
+| voted out | the vote result. The bird leaves town in a crate under a balloon |
 | hatch | roof hatches that only the cuckoo can use |
 | mimic | the cuckoo looks like another bird for 12 s |
 | trouble | sabotage. Each map has a "dim" trouble and a "crisis" trouble |
 | spirit | a player who is out. Spirits finish jobs, chat with spirits and see everything |
 
-Flock wins: all jobs done, or all cuckoos sent away. Cuckoo wins: cuckoos >= other living birds, or the crisis timer ends.
+Flock wins: all jobs done, or all cuckoos voted out. Cuckoo wins: cuckoos >= other living birds, or the crisis timer ends.
 
 Text says plainly what happened and what to do next. 10 words or fewer. No lore. No poetic lines.
 

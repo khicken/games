@@ -31,7 +31,7 @@ export function Roost({ state, you, now, chat, mic, talking = [], onVote, onChat
       <header>
         <div>
           {body && <Portrait look={body.look} />}
-          <h1>{body ? `${by?.name ?? "A bird"} found ${body.name}'s feathers.` : `${by?.name ?? "A bird"} rang the bell.`}</h1>
+          <h1>{body ? `${body.name} got bagged! ${by?.name ?? "Someone"} found the feathers.` : `${by?.name ?? "Someone"} rang the bell to talk.`}</h1>
         </div>
         <p className={`sp-clock ${opens === 0 && ends <= 10 ? "late" : ""}`} role="timer"><b>{opens > 0 ? opens : ends}</b><span>{opens > 0 ? "Talk first" : "Time to vote"}</span></p>
       </header>
@@ -59,7 +59,7 @@ export function Roost({ state, you, now, chat, mic, talking = [], onVote, onChat
 
       <div className="sp-ballot">
         <p role="status">
-          {mine?.waiting ? "You play in the next game." : !mine?.alive ? "You are out, so you cannot vote." : voted ? "Your vote is in." : opens > 0 ? `Voting opens in ${opens} s.` : pick === null ? "Tap a bird, or skip." : pick === "skip" ? "Send no bird away?" : `Send ${chosen?.name} away?`}
+          {mine?.waiting ? "You play in the next game." : !mine?.alive ? "You are out, so you cannot vote." : voted ? "Your vote is in." : opens > 0 ? `Voting opens in ${opens} s.` : pick === null ? "Tap a bird, or skip." : pick === "skip" ? "Vote for nobody?" : `Vote out ${chosen?.name}?`}
           <small>{living.filter((p) => p.voted).length} of {living.length} voted</small>
         </p>
         <Press className="sp-btn small dark" aria-pressed={mic} aria-label={mic ? "Turn mic off" : "Turn mic on"} onPress={onMic}><Icon n={mic ? "mic" : "micOff"} />{!touch && <Key>V</Key>}</Press>
@@ -102,7 +102,7 @@ export function Result({ state, you }: ResultProps) {
       <div className="sp-out" role="alert">
         {out && <Crate p={out} />}
         <div>
-          <h1>{out ? (out.slot === you ? "You were sent away." : `${out.name} was sent away.`) : "Nobody was sent away."}</h1>
+          <h1>{out ? (out.slot === you ? "You were voted out." : `${out.name} was voted out.`) : "Nobody was voted out."}</h1>
           <p className={r.role ?? ""}>{out ? (r.role === "cuckoo" ? `${out.slot === you ? "You were" : "It was"} ${state.settings.cuckoos === 1 ? "the" : "a"} cuckoo.` : r.role === "flock" ? `${out.slot === you ? "You were" : "It was"} a pigeon.` : "") : why}</p>
         </div>
       </div>

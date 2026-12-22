@@ -54,71 +54,115 @@ export function portrait(look: Look, size = 128): string {
   c.width = c.height = size;
   const g = c.getContext("2d")!;
   g.scale(size / 100, size / 100);
-  draw(g, look);
+  sticker(g, look, size);
   cache.set(key, (url = c.toDataURL()));
   return url;
 }
 
-function draw(g: Ctx, { color, hat }: Look) {
-  const { body, accent } = COLORS[color];
-  const dark = mix(body, "#17141c", 0.28), light = mix(body, "#ffffff", 0.28), P = HAT_PAINT;
-  const fill = (s: string | CanvasGradient) => { g.fillStyle = s; g.fill(); };
-  const oval = (x: number, y: number, rx: number, ry: number, s: string | CanvasGradient, r = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, r, 0, 7); fill(s); };
-  const path = (d: string, s: string | CanvasGradient) => { g.fillStyle = s; g.fill(new Path2D(d)); };
-  const line = (d: string, s: string, w: number) => { g.strokeStyle = s; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.stroke(new Path2D(d)); };
-  const shade = (x: number, y: number, r: number) => { const q = g.createRadialGradient(x - r * 0.35, y - r * 0.45, r * 0.1, x, y, r * 1.1); q.addColorStop(0, light); q.addColorStop(0.55, body); q.addColorStop(1, dark); return q; };
-
-  // Things behind the head
-  if (hat === "cap") path("M25 30 Q6 33 5 42 Q18 45 33 40Z", mix(P.cap, "#000000", 0.22));
-  if (hat === "sunhat") oval(49, 29, 45, 12, mix(P.straw, "#7a4a18", 0.35), -0.08);
-  // Shoulders, neck and band
-  oval(48, 101, 41, 33, shade(48, 96, 40));
-  path("M10 100 Q10 76 27 74 Q33 86 27 101Z", mix(body, "#17141c", 0.14));
-  line("M13 90 L28 86", accent, 4);
-  const neck = "M27 50 Q29 66 20 83 Q48 97 77 83 Q69 66 73 50Z";
-  path(neck, body);
-  g.save(); g.clip(new Path2D(neck));
-  // The band bends, so paint it in thin columns on an arc.
-  const strip = document.createElement("canvas"); strip.width = 240; strip.height = 72;
-  paintBand(strip.getContext("2d")!, color, 0, 0, 240, 72, 5);
-  for (let i = 0; i < 64; i++) { const x = 16 + i, k = (x - 48) / 32; g.drawImage(strip, (i / 64) * 240, 0, 240 / 64, 72, x, 72 - k * k * 6, 1.4, 17); }
-  g.restore();
-  // Head
-  oval(50, 44, 25.5, 25, shade(50, 44, 26));
-  // Beak and cere
-  path("M66 47 Q80 45 88 55 Q89 60 85 60 Q76 57 65 58Z", BIRD_PAINT.beak);
-  path("M66 57 Q76 57 82 60 Q74 64 65 60Z", mix(BIRD_PAINT.beak, "#000000", 0.3));
-  oval(70, 47, 6, 4.6, BIRD_PAINT.cere, 0.4);
-  // Eyes, with the sleepy half lid
-  const eye = (x: number, y: number, rx: number, ry: number) => {
-    oval(x, y, rx, ry, BIRD_PAINT.white); oval(x + rx * 0.12, y + 0.4, rx * 0.74, ry * 0.76, BIRD_PAINT.iris); oval(x + rx * 0.15, y + 0.6, rx * 0.5, ry * 0.54, BIRD_PAINT.pupil);
-    oval(x + rx * 0.32, y - ry * 0.12, rx * 0.16, ry * 0.16, "#ffffff");
-    g.save(); g.beginPath(); g.ellipse(x, y, rx + 0.8, ry + 0.8, 0, 0, 7); g.clip(); g.beginPath(); g.rect(x - rx - 2, y - ry - 2, rx * 2 + 4, ry * 0.72 + 1); fill(mix(body, "#17141c", 0.22)); g.restore();
+const INK = "#1b2036";
+/** The bird with one ink line and one paper edge around it, like a die-cut sticker. */
+function sticker(g: Ctx, look: Look, size: number) {
+  const layer = () => { const c = document.createElement("canvas"); c.width = c.height = size; return [c, c.getContext("2d")!] as const; };
+  const [bird, b] = layer(), [flat, f] = layer();
+  b.scale(size / 100, size / 100); b.translate(3.5, 6.5); b.scale(0.935, 0.935); // room for the edge
+  draw(b, look);
+  const ring = (r: number, color: string) => {
+    f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, size, size); f.drawImage(bird, 0, 0);
+    f.globalCompositeOperation = "source-in"; f.fillStyle = color; f.fillRect(0, 0, size, size);
+    for (let i = 0; i < 28; i++) g.drawImage(flat, r * Math.cos((i / 28) * 2 * Math.PI), r * Math.sin((i / 28) * 2 * Math.PI), 100, 100);
   };
-  eye(73, 40, 3.6, 7.2);
-  eye(50, 42, 9, 9.4);
+  ring(3.6, "#fff6e0"); ring(1.7, INK);
+  g.drawImage(bird, 0, 0, 100, 100);
+}
+
+function draw(g: Ctx, { color, hat }: Look) {
+  const { body, accent } = COLORS[color], P = HAT_PAINT;
+  const dark = mix(body, INK, 0.3), light = mix(body, "#ffffff", 0.3);
+  const LINE = 2.4;
+  type Shape = string | [x: number, y: number, rx: number, ry: number, turn?: number];
+  const outline = (d: Shape) => { if (typeof d === "string") return new Path2D(d); const q = new Path2D(); q.ellipse(d[0], d[1], d[2], d[3], d[4] ?? 0, 0, 7); return q; };
+  const flat = (d: Shape, s: string) => { g.fillStyle = s; g.fill(outline(d)); };
+  const line = (d: string, s: string, w: number) => { g.strokeStyle = s; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.stroke(new Path2D(d)); };
+  /** Color, then flat shadows and lights inside the shape, then the ink line. */
+  const shape = (d: Shape, s: string, inside?: () => void) => {
+    const q = outline(d);
+    g.fillStyle = s; g.fill(q);
+    if (inside) { g.save(); g.clip(q); inside(); g.restore(); }
+    g.strokeStyle = INK; g.lineWidth = LINE; g.lineJoin = "round"; g.stroke(q);
+  };
+  const tube = (d: string, s: string, w: number) => { line(d, INK, w + LINE * 2); line(d, s, w); };
+  const shade = (c: string, t = 0.28) => mix(c, INK, t), lift = (c: string, t = 0.35) => mix(c, "#ffffff", t);
+
+  // Behind the head
+  if (hat === "cap") shape("M27 27 Q9 28 5 38 Q17 43 33 36Z", shade(P.cap));
+  if (hat === "sunhat") shape([49, 27, 44, 11, -0.06], shade(P.straw, 0.35));
+  if (hat === "none") shape("M40 24 Q30 14 33 8 Q40 9 45 17 Q46 8 53 5 Q57 12 55 22Z", body);
+
+  // Shoulders and the folded wing with its two bars
+  shape("M6 106 Q8 82 32 76 L66 76 Q88 82 90 106Z", body, () => {
+    flat("M80 110 Q82 90 66 76 H96 V110Z", light);
+    flat("M0 106 Q6 78 30 76 Q40 90 32 106Z", dark);
+    line("M10 93 Q20 88 34 90", accent, 4); line("M8 102 Q20 97 34 99", accent, 4);
+  });
+  // Neck: the band bends, so paint it in thin columns on an arc.
+  shape("M28 52 Q28 68 19 83 Q46 99 77 83 Q69 68 71 52Z", body, () => {
+    const strip = document.createElement("canvas"); strip.width = 240; strip.height = 72;
+    paintBand(strip.getContext("2d")!, color, 0, 0, 240, 72, 5);
+    for (let i = 0; i < 64; i++) { const x = 16 + i, k = (x - 48) / 32; g.drawImage(strip, (i / 64) * 240, 0, 240 / 64, 72, x, 74 - k * k * 6, 1.4, 20); }
+    g.globalAlpha = 0.24; flat("M14 50 H36 Q28 74 34 100 H14Z", INK); flat("M24 58 Q48 82 76 60 V72 Q50 86 24 74Z", INK); g.globalAlpha = 1;
+    line("M20 77 Q47 90 76 77", INK, 1.6);
+  });
+  // Head: one flat shadow at the back and under the cheek, one light on the brow.
+  shape("M22 46 Q21 19 49 18 Q77 18 77 45 Q77 71 50 71 Q23 71 22 46Z", body, () => {
+    flat("M18 30 Q29 34 30 50 Q34 65 58 65 Q70 65 80 56 V76 H16Z", dark);
+    flat([58, 23, 14, 4.5, 0.1], light);
+  });
+
+  // Eyes: big, close together, half shut, with a look to the side.
+  const eye = (x: number, y: number, rx: number, ry: number, lid: number) => {
+    shape([x, y, rx, ry], BIRD_PAINT.white, () => {
+      flat([x + rx * 0.34, y + ry * 0.2, rx * 0.68, ry * 0.68], BIRD_PAINT.iris);
+      flat([x + rx * 0.42, y + ry * 0.2, rx * 0.4, ry * 0.44], BIRD_PAINT.pupil);
+      flat([x + rx * 0.6, y + ry * 0.02, rx * 0.15, ry * 0.15], "#ffffff");
+      const l = y - ry * 0.12;
+      flat(`M${x - rx - 2} ${y - ry - 3} H${x + rx + 2} V${l + lid} L${x - rx - 2} ${l - lid}Z`, shade(body, 0.16));
+      line(`M${x - rx - 2} ${l - lid} L${x + rx + 2} ${l + lid}`, INK, LINE);
+    });
+  };
+  eye(71.5, 42, 8.6, 11.4, -1.2);
+  eye(49, 43, 12.6, 13.2, 1.6);
+
+  // Beak: a chunky hook, with the pale cere at its root.
+  shape("M62 61 Q74 60 82 63 Q78 70 66 68Z", shade(BIRD_PAINT.beak, 0.45));
+  shape("M59 58 Q63 49 74 50 Q91 52 92 66 Q91 71 87 67 Q80 62 63 63 Q58 62 59 58Z", BIRD_PAINT.beak, () => flat("M66 50 Q86 50 91 62 Q80 54 64 57Z", lift(BIRD_PAINT.beak, 0.28)));
+  shape("M59 57 Q59 49 66 49.5 Q69 47 74 49.5 Q79 53 73 56 Q65 60 59 57Z", BIRD_PAINT.cere);
 
   if (hat === "beanie") {
-    path("M25 32 Q24 6 49 5 Q74 6 74 30Z", P.beanie);
-    ["M37 28 Q36 14 43 7", "M50 27 L50 6", "M63 27 Q63 14 56 7"].forEach((d) => line(d, mix(P.beanie, "#7a2a00", 0.35), 1.6));
-    line("M27 31 Q50 23 73 29", P.cream, 8); oval(49, 6, 7, 6, P.cream);
+    shape("M22 31 Q21 7 48 6 Q76 6 76 29Z", P.beanie, () => { flat("M18 34 Q22 8 40 4 Q32 16 34 34Z", shade(P.beanie)); ["M38 28 Q36 15 42 7", "M50 26 L49 5", "M63 27 Q62 14 56 7"].forEach((d) => line(d, shade(P.beanie, 0.4), 1.8)); });
+    tube("M25 31 Q49 23 74 29", P.cream, 7.5); shape([48, 7.5, 7, 6.2], P.cream);
   } else if (hat === "cap") {
-    path("M25 33 Q23 9 50 9 Q75 10 74 30 Q50 24 25 33Z", P.cap); line("M26 32 Q50 23 74 29", mix(P.cap, "#000000", 0.25), 3); path("M57 26 Q58 15 66 17 Q72 21 72 28Z", mix(P.cap, "#000000", 0.35)); oval(50, 9, 3, 2, "#ffffff");
+    shape("M23 32 Q21 8 49 8 Q76 9 76 29 Q50 22 23 32Z", P.cap, () => { flat("M18 36 Q20 8 40 6 Q31 18 33 34Z", shade(P.cap)); flat("M56 27 Q57 14 66 15 Q74 20 74 30Z", "#ffffff"); });
+    tube("M25 31 Q49 22 74 28.5", lift(P.cap, 0.25), 2.6); shape([49, 8, 3.4, 2.4], "#ffffff");
   } else if (hat === "beret") {
-    line("M29 28 Q50 21 72 27", mix(P.beret, "#000000", 0.35), 5); oval(44, 18, 31, 11.5, P.beret, -0.14); oval(40, 14, 17, 5, mix(P.beret, "#ffffff", 0.16), -0.14); line("M45 9 L47 3", P.beret, 3);
+    shape([42, 17, 32, 12, -0.14], P.beret, () => { flat([36, 25, 32, 9, -0.14], shade(P.beret)); flat([48, 11, 14, 3, -0.14], lift(P.beret, 0.25)); });
+    tube("M28 28 Q50 20 73 27", shade(P.beret, 0.35), 3.4); tube("M44 7 L46 3.5", P.beret, 2);
   } else if (hat === "hardhat") {
-    path("M24 29 Q23 5 50 5 Q76 6 75 28Z", P.hardhat); path("M44 27 L45 3 Q51 1 56 4 L57 26Z", mix(P.hardhat, "#ffffff", 0.45)); line("M20 31 Q50 23 82 30", mix(P.hardhat, "#a05a00", 0.25), 5.5);
+    shape("M22 30 Q21 5 49 5 Q77 6 77 28Z", P.hardhat, () => { flat("M16 32 Q20 8 38 4 Q30 16 32 32Z", shade(P.hardhat, 0.22)); flat("M43 32 L44 0 H57 L58 32Z", lift(P.hardhat, 0.6)); line("M43 30 L44 4 M58 28 L57 4", INK, 1.6); });
+    tube("M19 31.5 Q49 22 85 30", P.hardhat, 4);
   } else if (hat === "bucket") {
-    path("M31 28 L36 7 Q50 3 64 7 L70 27Z", P.bucket); line("M32 24 Q50 18 69 23", P.bucketDark, 5); path("M29 25 Q50 18 72 24 L84 34 Q50 24 15 37Z", mix(P.bucket, "#1b3a5a", 0.16));
+    shape("M29 28 L35 7 Q50 3 65 7 L72 27Z", P.bucket, () => { flat("M24 30 L34 4 L44 4 L38 30Z", shade(P.bucket, 0.2)); line("M28 24 Q50 17 74 22", P.bucketDark, 5); });
+    shape("M29 25 Q50 18 73 24 L86 34 Q50 23 13 37Z", P.bucket, () => line("M18 36 Q50 22 84 33", shade(P.bucket, 0.25), 2.5));
   } else if (hat === "headphones") {
-    line("M27 42 Q22 11 50 12 Q72 12 74 32", P.phones, 6.5); line("M27 42 Q22 11 50 12 Q72 12 74 32", P.band, 4.6); oval(28, 45, 8, 11, P.phones); oval(26, 45, 5.6, 8.6, P.cups);
+    tube("M25 42 Q19 11 49 11 Q75 11 77 30", P.band, 4.4); shape([26, 46, 8.5, 12], P.phones); shape([23.5, 46, 6, 9.4], P.cups, () => flat([21, 42, 3, 4], lift(P.cups)));
   } else if (hat === "sunhat") {
-    path("M30 27 Q29 4 50 4 Q70 5 70 25Z", P.straw); line("M31 24 Q50 17 70 22", P.ribbon, 5.5); path("M5 33 Q22 22 50 21 Q78 20 94 27 Q92 34 73 31 Q50 24 28 35 Q10 39 5 33Z", P.straw);
+    shape("M28 27 Q27 4 49 4 Q72 5 73 25Z", P.straw, () => { flat("M24 30 Q26 6 42 2 Q34 14 36 30Z", shade(P.straw, 0.2)); line("M26 24 Q50 16 76 21", P.ribbon, 6); });
+    shape("M5 33 Q22 22 50 21 Q78 20 95 27 Q92 35 73 31 Q50 24 28 35 Q10 40 5 33Z", P.straw, () => flat("M5 28 Q30 22 60 24 Q30 27 10 36Z", lift(P.straw, 0.35)));
   } else if (hat === "bow") {
-    path("M47 15 Q31 -3 24 6 Q20 18 26 27 Q36 27 47 17Z", P.bow); path("M49 15 Q63 -4 72 5 Q77 16 71 26 Q61 27 49 17Z", P.bow);
-    line("M44 15 L31 12 M44 17 L33 20 M53 15 L66 11 M53 17 L64 20", P.bowDark, 1.8); oval(48, 16, 5.5, 6, P.bowDark);
+    shape("M47 17 Q30 -2 22 7 Q18 19 24 29 Q36 29 47 19Z", P.bow, () => flat("M20 20 Q32 24 47 18 V32 H20Z", shade(P.bow, 0.2))); shape("M50 17 Q65 -3 75 6 Q80 17 74 28 Q62 28 50 19Z", P.bow, () => flat("M50 18 Q64 24 80 18 V32 H50Z", shade(P.bow, 0.2)));
+    shape([48.5, 17.5, 5.6, 6.4], P.bowDark);
   } else if (hat === "scarf") {
-    path("M57 72 L72 71 L76 97 L61 98Z", P.scarf); path("M59.5 82 L74 81 L75 88 L60.5 89Z", P.cream);
-    line("M27 69 Q48 80 71 69", P.scarf, 12); [34, 47, 60].forEach((x, i) => line(`M${x} ${[67, 70, 69][i]} L${x + 1} ${[77, 80, 78][i]}`, P.cream, 4.5));
+    shape("M56 76 L71 74 L76 101 L60 102Z", P.scarf, () => { flat("M58 84 L74 82 L75 89 L59 91Z", P.cream); });
+    line("M25 71 Q48 84 73 71", INK, 12 + LINE * 2); line("M25 71 Q48 84 73 71", P.scarf, 12);
+    [33, 47, 61].forEach((x, i) => line(`M${x} ${[70, 73, 71][i]} L${x + 1} ${[79, 82, 80][i]}`, P.cream, 4.5));
   }
 }

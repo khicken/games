@@ -64,8 +64,8 @@ export const Hud = memo(function Hud(p: HudProps) {
   return (
     <div className={`sp-root sp-hud ${touch ? "touch" : ""} ${small ? "small" : ""}`}>
       <div className="sp-hud-left">
-        <section className="sp-plate sp-flock" aria-label="Flock jobs">
-          <span>Flock jobs</span><b>{state.jobsDone}/{state.jobsTotal}</b>
+        <section className="sp-plate sp-flock" aria-label="Everyone’s jobs">
+          <span>Everyone’s jobs</span><b>{state.jobsDone}/{state.jobsTotal}</b>
           <i role="progressbar" aria-valuenow={state.jobsDone} aria-valuemin={0} aria-valuemax={state.jobsTotal}><u style={{ transform: `scaleX(${pct})` }} /></i>
         </section>
         {jobs.length > 0 && !(spirit && cuckoo) && (
@@ -79,7 +79,7 @@ export const Hud = memo(function Hud(p: HudProps) {
       </div>
 
       <div className="sp-hud-top">
-        {spirit && <section className="sp-plate sp-spirit" role="status">{me.waiting ? "This game already started." : p.out === "sent" ? "You were sent away." : p.out === "bagged" ? "You were bagged." : "You are a spirit."} {me.waiting ? "You play in the next one." : cuckoo ? "Watch the game." : next ? "Finish your jobs." : "Your jobs are done."}</section>}
+        {spirit && <section className="sp-plate sp-spirit" role="status">{me.waiting ? "This game already started." : p.out === "sent" ? "You were voted out." : p.out === "bagged" ? "You were bagged." : "You are a ghost."} {me.waiting ? "You play in the next one." : cuckoo ? "Watch the game." : next ? "You can still finish your jobs." : "Your jobs are done."}</section>}
         {state.trouble && <TroubleAlert trouble={state.trouble} map={map} now={now} />}
         {as && mimicLeft > 0 && <section className="sp-plate sp-as" role="status"><Portrait look={as.look} />You look like {as.name}. <b>{mimicLeft} s</b></section>}
       </div>
@@ -89,12 +89,12 @@ export const Hud = memo(function Hud(p: HudProps) {
         <div>
           <Press className="sp-tool" aria-label="Map" onPress={p.onMap}><Icon n="map" />{!touch && <Key>M</Key>}</Press>
           <Press className={`sp-tool ${p.mic ? "on" : ""}`} aria-pressed={p.mic} aria-label={p.mic ? "Turn mic off" : "Turn mic on"} onPress={p.onMic}><Icon n={p.mic ? "mic" : "micOff"} />{!touch && <Key>V</Key>}</Press>
-          {spirit && !me.waiting && small && p.onChat && <Press className={`sp-tool ${chatOpen ? "on" : ""}`} aria-label="Spirit chat" aria-expanded={chatOpen} onPress={() => setChat(!chatOpen)}><Icon n="chat" /></Press>}
+          {spirit && !me.waiting && small && p.onChat && <Press className={`sp-tool ${chatOpen ? "on" : ""}`} aria-label="Ghost chat" aria-expanded={chatOpen} onPress={() => setChat(!chatOpen)}><Icon n="chat" /></Press>}
         </div>
         {p.talking && p.talking.length > 0 && <ul className="sp-talk">{state.players.filter((x) => p.talking!.includes(x.slot)).map((x) => <li key={x.slot}><Icon n="mic" />{x.name}</li>)}</ul>}
       </div>
 
-      {spirit && p.onChat && chatOpen && <div className="sp-spirit-chat"><Chat lines={p.chat ?? []} players={state.players} you={p.you} onChat={p.onChat} note="Only birds that are out read this chat." /></div>}
+      {spirit && p.onChat && chatOpen && <div className="sp-spirit-chat"><Chat lines={p.chat ?? []} players={state.players} you={p.you} onChat={p.onChat} note="Only players who are out can read this." /></div>}
 
       <div className="sp-acts">
         {cuckoo && !spirit && <>

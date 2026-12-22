@@ -80,11 +80,11 @@ function curve<T extends number[]>(rows: T[], v: number): T {
 
 // ---------- skeleton ----------
 const B = { body: 0, neck: 1, head: 2, eyeL: 3, eyeR: 4, lidL: 5, lidR: 6, jaw: 7, wingL: 8, wingR: 9, tail: 10, legL: 11, legR: 12, tuft: 13, crest: 14 } as const;
-const EYE_YAW = 0.96;
+const EYE_YAW = 0.6;
 const BONES: { at: P3; up: number; yaw?: number }[] = [
   { at: [0, 0.36, 0], up: -1 }, { at: [0, 0.55, 0.07], up: B.body }, { at: [0, 0.71, 0.11], up: B.neck },
-  { at: [0.146, 0.795, 0.217], up: B.head, yaw: EYE_YAW }, { at: [-0.146, 0.795, 0.217], up: B.head, yaw: -EYE_YAW },
-  { at: [0.146, 0.795, 0.217], up: B.eyeL, yaw: EYE_YAW }, { at: [-0.146, 0.795, 0.217], up: B.eyeR, yaw: -EYE_YAW },
+  { at: [0.098, 0.805, 0.252], up: B.head, yaw: EYE_YAW }, { at: [-0.098, 0.805, 0.252], up: B.head, yaw: -EYE_YAW },
+  { at: [0.098, 0.805, 0.252], up: B.eyeL, yaw: EYE_YAW }, { at: [-0.098, 0.805, 0.252], up: B.eyeR, yaw: -EYE_YAW },
   { at: [0, 0.725, 0.265], up: B.head }, { at: [0.21, 0.5, 0.09], up: B.body }, { at: [-0.21, 0.5, 0.09], up: B.body },
   { at: [0, 0.42, -0.27], up: B.body }, { at: [0.1, 0.2, 0], up: -1 }, { at: [-0.1, 0.2, 0], up: -1 },
   { at: [0, 0.39, 0], up: B.body }, { at: [0, 0.78, 0.11], up: B.head },
@@ -165,8 +165,8 @@ function buildBody(): THREE.BufferGeometry {
       const k = pow(max(0, sin(PI * pow(min(1, max(0, v)), 0.62))), 0.62), notch = 1 - 0.1 * smooth(0.6, 0.8, v) * (1 - cos(v * 44)) * 0.5, a = u * TAU;
       return [side * (0.034 * k * cos(a) + 0.02 - 0.15 * v * v), -0.075 + 0.06 * v + 0.142 * k * notch * sin(a), 0.06 - 0.5 * v];
     }, { m: wing, skin: L ? B.wingL : B.wingR, uv: (u, v) => [4 + 194 * v, 456 - 50 * sin(u * TAU)] });
-    b.grid(14, 8, ball(0.066), { m: eye.clone().multiply(place(0, 0, 0, PI / 2)), skin: L ? B.eyeL : B.eyeR, uv: (u, v) => { const r = min(32, v * 58); return [368 + side * -r * cos(u * TAU), 432 + r * sin(u * TAU)]; } });
-    b.grid(14, 4, (u, v) => ball(0.071)(u, v * 0.5), { m: eye, skin: L ? B.lidL : B.lidR, uv: swatch("lid") });
+    b.grid(14, 8, ball(0.082), { m: eye.clone().multiply(place(0, 0, 0, PI / 2)), skin: L ? B.eyeL : B.eyeR, uv: (u, v) => { const r = min(32, v * 58); return [368 + side * -r * cos(u * TAU), 432 + r * sin(u * TAU)]; } });
+    b.grid(14, 4, (u, v) => ball(0.088)(u, v * 0.5), { m: eye, skin: L ? B.lidL : B.lidR, uv: swatch("lid") });
     const S = { skin: L ? B.legL : B.legR };
     b.grid(7, 2, lathe([[0.034, 0.02], [0.019, -0.08], [0.021, -0.18]]), { ...S, m: leg, uv: swatch("leg") });
     for (const [yaw, len, z] of [[0, 0.17, 0], [0.62 * side, 0.15, 0], [-0.62 * side, 0.15, 0], [PI, 0.09, 0]]) {
@@ -176,9 +176,9 @@ function buildBody(): THREE.BufferGeometry {
   }
   // Beak: a short hook with the white cere on top.
   const beak = (len: number, r: number, drop: number, up: number): Surface => (u, v) => { const k = r * pow(max(0, 1 - pow(v, 1.7)), 0.7), a = u * TAU; return [k * 1.05 * cos(a), k * sin(a) * (sin(a) > 0 ? up : 0.35) - drop * v * v, len * v]; };
-  b.grid(12, 6, beak(0.15, 0.047, 0.035, 1), { m: place(0, 0.74, 0.274), skin: B.head, uv: (_, v) => swatch(v > 0.7 ? "tip" : "beak")() });
-  b.grid(10, 4, beak(0.115, 0.036, 0.004, 0.3), { m: place(0, 0.724, 0.277), skin: B.jaw, uv: (_, v) => swatch(v < 0.3 ? "mouth" : "tip")() });
-  for (const s of [1, -1]) b.grid(9, 6, ball(0.026, 0.021, 0.036), { m: place(0.019 * s, 0.778, 0.309, 0.45, 0.25 * s), skin: B.head, uv: swatch("cere") });
+  b.grid(12, 6, beak(0.19, 0.058, 0.055, 1), { m: place(0, 0.715, 0.274), skin: B.head, uv: (_, v) => swatch(v > 0.7 ? "tip" : "beak")() });
+  b.grid(10, 4, beak(0.13, 0.044, 0.01, 0.3), { m: place(0, 0.698, 0.277), skin: B.jaw, uv: (_, v) => swatch(v < 0.3 ? "mouth" : "tip")() });
+  for (const s of [1, -1]) b.grid(9, 6, ball(0.025, 0.017, 0.034), { m: place(0.02 * s, 0.762, 0.318, 0.45, 0.25 * s), skin: B.head, uv: swatch("cere") });
   // Tail fan
   b.grid(20, 5, (u, v) => {
     const a = u * TAU, x = cos(a), wide = 0.075 + 0.105 * pow(v, 0.8), end = sqrt(max(0, 1 - pow(max(0, v), 10))), scal = 0.024 * abs(cos(x * PI * 2)) * v;
@@ -285,6 +285,13 @@ function felt(o: { map?: THREE.Texture; spirit: boolean }): THREE.MeshStandardMa
   m.customProgramCacheKey = () => `felt${o.map ? 1 : 0}${o.spirit ? 1 : 0}`;
   return m;
 }
+/** The back faces, a little larger, in ink: a drawn line around the bird. */
+function ink(): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ color: "#1b2036", side: THREE.BackSide });
+  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n transformed += normalize(normal) * 0.014;"); };
+  m.customProgramCacheKey = () => "ink";
+  return m;
+}
 const cache = new Map<string, { dispose(): void }>();
 let users = 0;
 /** One GPU object for each key, for all birds, feather piles and crates. */
@@ -328,6 +335,9 @@ export const createBird: CreateBird = (first) => {
   rig.add(mesh);
   const hat = new THREE.Mesh(hatGeometry("none"), paintedMaterial());
   hat.castShadow = true;
+  const edge = new THREE.SkinnedMesh(body, shared("ink", ink)), hatEdge = new THREE.Mesh(hat.geometry, shared("ink", ink));
+  edge.bind(skeleton, mesh.bindMatrix); edge.boundingSphere = SPHERE;
+  rig.add(edge); hat.add(hatEdge);
   // Spirit only: a depth pass first, so that the inside of the bird does not show.
   const depth = new THREE.SkinnedMesh(body, shared("depth", () => new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true })));
   depth.bind(skeleton, mesh.bindMatrix); depth.boundingSphere = SPHERE; depth.renderOrder = 1; depth.visible = false;
@@ -340,7 +350,7 @@ export const createBird: CreateBird = (first) => {
 
   function dress() {
     mesh.material = skinOf(look.color, spirit);
-    hat.geometry = hatGeometry(look.hat); hat.visible = look.hat !== "none";
+    hat.geometry = hatEdge.geometry = hatGeometry(look.hat); edge.visible = hatEdge.visible = !spirit; hat.visible = look.hat !== "none";
     hat.material = spirit ? halo.material : paintedMaterial();
     const up = look.hat === "scarf" ? B.neck : B.head, at = BONES[up].at;
     bones[up].add(hat); hat.scale.setScalar(look.hat === "scarf" ? 1.04 : 1.08); hat.position.set(HEAD_C[0] - at[0], HEAD_C[1] - at[1], HEAD_C[2] - at[2]);
@@ -409,7 +419,7 @@ export const createBird: CreateBird = (first) => {
       hd.position.y = REST[B.head][1] + headY; hd.position.z = REST[B.head][2] + headZ + bob * 0.055 * go;
       // The head stays level while the body rolls.
       hd.rotation.set(nod - go * 0.04, yaw * 0.75 - s2 * 0.07 * go, tilt + s2 * 0.12 * go);
-      const open = lid < 0 ? -0.72 + lid * 0.6 : -0.72 + lid * 2.29;
+      const open = lid < 0 ? -0.36 + lid * 1.1 : -0.36 + lid * 1.93; // half shut when at rest
       bones[B.lidL].rotation.x = bones[B.lidR].rotation.x = open;
       bones[B.eyeL].scale.setScalar(eye); bones[B.eyeR].scale.setScalar(eye);
       bones[B.jaw].rotation.x = jaw * 0.6;

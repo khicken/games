@@ -63,7 +63,7 @@ export function Menu({ onCreate, onJoin, onPractice, error, backdrop = true }: M
       <div className="sp-menu-in">
         <header>
           <h1><Logo className="sp-logo" /></h1>
-          <p className="sp-pitch">Keep the city running. One of you is a cuckoo.</p>
+          <p className="sp-pitch">You’re all pigeons. One of you is faking it.</p>
         </header>
         <section className="sp-perch" aria-label="Your bird">
           <Portrait look={me.look} big className="sp-perched" />
@@ -91,10 +91,10 @@ export function Menu({ onCreate, onJoin, onPractice, error, backdrop = true }: M
         <section className="sp-how">
           <h2>How to play</h2>
           <ol>
-            <li>Pigeons do jobs around the city.</li>
-            <li>The cuckoo bags pigeons when nobody looks.</li>
-            <li>Found feathers? Report them. Then talk and vote.</li>
-            <li>Finish all jobs or send the cuckoo away.</li>
+            <li>You and your friends are pigeons. Everyone gets a few small jobs to do around the city.</li>
+            <li>One of you is secretly the cuckoo. The cuckoo stuffs pigeons in a bag when no one is watching.</li>
+            <li>A bagged pigeon leaves a pile of feathers behind. If you find one, report it. Everyone stops to talk about who did it, then votes.</li>
+            <li>Pigeons win if they vote out the cuckoo or finish all the jobs.</li>
           </ol>
         </section>
       </div>
