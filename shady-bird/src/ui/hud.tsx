@@ -19,7 +19,8 @@ function TroubleAlert({ trouble, map, now }: { trouble: Trouble; map: MapDef; no
     <section className={`sp-alert ${trouble.kind}`} role="alert">
       {trouble.endAt !== null && <strong>{left}</strong>}
       <div>
-        <b>{def.alert}</b>
+        <b>{trouble.fixed.length ? "One is fixed. Now fix the other one!" : def.alert}</b>
+        {trouble.endAt !== null && <small>At 0, the cuckoo wins.</small>}
         <ul>{def.panels.map((p) => { const ok = trouble.fixed.includes(p.id); const zone = map.zones.find((z) => p.x >= z.x0 && p.x <= z.x1 && p.z >= z.z0 && p.z <= z.z1)?.name; return <li key={p.id} className={ok ? "ok" : ""}><Icon n={ok ? "check" : "fix"} />{p.label}{zone && ` (${zone})`}</li>; })}</ul>
       </div>
     </section>
@@ -38,7 +39,7 @@ function CuckooButton(p: { icon: IconName; label: string; k: string; at: number;
   const off = left > 0 || !!p.blocked;
   return (
     <Press className={`sp-act ${p.cls} ${p.hot && !off ? "hot" : ""}`} aria-disabled={off} aria-label={left ? `${p.label}, ready in ${left} s` : p.label} onPress={p.onPress}>
-      <span className="sp-disc"><Ring at={p.at} total={p.total} now={p.now} />{left > 0 ? <em>{left}</em> : <Icon n={p.icon} />}</span>
+      <span className="sp-disc"><Ring at={p.at} total={p.total} now={p.now} />{left > 0 ? <em>{left}<small>s</small></em> : <Icon n={p.icon} />}</span>
       <span className="sp-act-label">{!p.touch && <Key>{p.k}</Key>}{p.label}</span>
     </Press>
   );
@@ -71,7 +72,7 @@ export const Hud = memo(function Hud(p: HudProps) {
         {jobs.length > 0 && !(spirit && cuckoo) && (
           <section className={`sp-ticket sp-jobs ${open ? "open" : ""}`}>
             <Press className="sp-jobs-top" aria-expanded={open} onPress={() => setList(!open)}>
-              <span>{open || !next || cuckoo ? (cuckoo ? "Pretend to do these" : next ? "Your jobs" : "All your jobs are done") : next.label}</span><b>{done}/{jobs.length}</b><Icon n="down" />
+              <span>{open || !next || cuckoo ? (cuckoo ? "Look busy here" : next ? "Your jobs" : "Jobs done. Now watch the others.") : `Next: ${next.label}`}</span><b>{open || !next || cuckoo ? `${done}/${jobs.length}` : `${jobs.length - done} left`}</b><Icon n="down" />
             </Press>
             {open && <ul>{jobs.map((j) => <li key={j.id} className={j.done ? "done" : ""}><Icon n={j.done ? "check" : "todo"} /><span>{j.label}<small>{j.zone}</small></span></li>)}</ul>}
           </section>
@@ -98,8 +99,8 @@ export const Hud = memo(function Hud(p: HudProps) {
 
       <div className="sp-acts">
         {cuckoo && !spirit && <>
-          <CuckooButton cls="mimic" icon="mimic" label="Mimic" k="F" at={me.mimicAt} total={TIMES.mimicCooldown} now={now} touch={touch} onPress={p.onMimic} />
-          <CuckooButton cls="trouble" icon="trouble" label="Trouble" k="R" at={me.troubleAt} total={TIMES.troubleCooldown} blocked={!!state.trouble} now={now} touch={touch} onPress={p.onTrouble} />
+          <CuckooButton cls="mimic" icon="mimic" label="Disguise" k="F" at={me.mimicAt} total={TIMES.mimicCooldown} now={now} touch={touch} onPress={p.onMimic} />
+          <CuckooButton cls="trouble" icon="trouble" label="Sabotage" k="R" at={me.troubleAt} total={TIMES.troubleCooldown} blocked={!!state.trouble} now={now} touch={touch} onPress={p.onTrouble} />
           <CuckooButton cls="bag" icon="bag" label={target ? `Bag ${target.name}` : "Bag"} k="Q" at={me.bagAt} total={state.settings.bagCooldown} blocked={!target} hot={!!target} now={now} touch={touch} onPress={p.onBag} />
         </>}
       </div>

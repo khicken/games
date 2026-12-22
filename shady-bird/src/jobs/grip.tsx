@@ -35,8 +35,9 @@ export default function Grip({ seed, onSolve }: GameProps) {
         // judged on the needle that was on screen at the press
         const hit = gripHit(s.current.angle, p.zones[s.current.hits]);
         setPress(hit ? "hit" : "miss");
+        // A miss takes one hit back, so blind taps do not finish the job.
+        setHits(s.current.hits = hit ? s.current.hits + 1 : Math.max(0, s.current.hits - 1));
         if (!hit) return;
-        setHits(++s.current.hits);
         if (gripSolved(s.current.hits)) onSolve();
       }}
       onUp={() => setPress("")}

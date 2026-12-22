@@ -21,11 +21,11 @@ export function TroubleMenu({ map, onPick, onClose }: TroubleMenuProps) {
   const touch = useTouch();
   useKey((e) => { const k = KINDS[Number(e.key) - 1]; if (k) onPick(k); });
   return (
-    <Panel title="Start trouble" cls="sp-troubles" onClose={onClose}>
+    <Panel title="Break something" cls="sp-troubles" onClose={onClose}>
       {KINDS.map((k, i) => (
         <Press key={k} className={`sp-trouble ${k}`} onPress={() => onPick(k)}>
           {!touch && <Key>{i + 1}</Key>}
-          <span><b>{map.troubles[k].name}</b>{k === "dim" ? "Pigeons see less until they fix it." : `You win if it is not fixed in ${TIMES.crisis} s.`}</span>
+          <span><b>{map.troubles[k].name}</b>{k === "dim" ? "Pigeons see less until they fix it." : `You win if it is not fixed in ${TIMES.crisis} seconds.`}</span>
         </Press>
       ))}
     </Panel>
@@ -34,7 +34,7 @@ export function TroubleMenu({ map, onPick, onClose }: TroubleMenuProps) {
 
 export function MimicPicker({ state, you, onPick, onClose }: MimicPickerProps) {
   return (
-    <Panel title="Mimic a bird" sub={`You look like it for ${TIMES.mimic} s.`} cls="sp-mimics" onClose={onClose}>
+    <Panel title="Look like another bird" sub={`The others see that bird for ${TIMES.mimic} seconds.`} cls="sp-mimics" onClose={onClose}>
       <ul>{state.players.filter((p) => p.slot !== you).map((p) => <li key={p.slot}><Press onPress={() => onPick(p.slot)}><Portrait look={p.look} /><span>{p.name}</span></Press></li>)}</ul>
     </Panel>
   );

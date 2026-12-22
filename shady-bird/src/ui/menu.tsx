@@ -7,7 +7,7 @@ import { Backdrop, Logo } from "./logo";
 import type { Me, MenuProps } from "./props";
 
 const SAVE = "shady-bird:me";
-const NAMES = ["Biscuit", "Pretzel", "Crumb", "Waffles", "Pickle", "Noodle", "Peanut", "Bagel", "Dumpling", "Mango", "Nugget", "Olive"];
+const NAMES = ["Pretzel", "Noodle", "Peanut", "Bagel", "Nugget", "Olive", "Muffin", "Radish", "Cocoa", "Maple", "Turnip", "Clover"];
 export function loadMe(): Me | null {
   try {
     const m = JSON.parse(localStorage.getItem(SAVE) ?? "") as Me;

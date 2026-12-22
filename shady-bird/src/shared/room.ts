@@ -1,7 +1,7 @@
 import { Bot } from "./bots";
 import {
   COLORS, DEFAULT_SETTINGS, FLAG, HATS, MAX_PLAYERS, MIN_PLAYERS, REACH, TIMES, VISION, decodePos, encodePos, encodeSnap,
-  type Body, type ClientMsg, type GameEvent, type Look, type MapDef, type MapId, type Meeting, type Over, type Phase, type Pose,
+  type Body, type ClientMsg, type GameEvent, type Look, type Lost, type MapDef, type MapId, type Meeting, type Over, type Phase, type Pose,
   type PrivateState, type PublicState, type Result, type Role, type RoomIO, type RoomLike, type ServerMsg, type Settings,
   type Trouble, type TroubleKind, type Vec,
 } from "./contracts";
@@ -84,6 +84,8 @@ export class Room implements RoomLike {
   private host = 0;
   private settings: Settings = { ...DEFAULT_SETTINGS };
   private trouble: Trouble | null = null;
+  private lost: Lost[] = [];
+  private missingAt: number | null = null;
   private meeting: Meeting | null = null;
   private result: Result | null = null;
   private over: Over | null = null;
@@ -285,6 +287,8 @@ export class Room implements RoomLike {
     this.phase = "lobby";
     this.phaseEnd = null;
     this.trouble = this.meeting = this.result = this.over = null;
+    this.lost = [];
+    this.missingAt = null;
     this.bodies = [];
     this.dirty = true;
   }
@@ -552,6 +556,8 @@ export class Room implements RoomLike {
     this.phase = "reveal";
     this.phaseEnd = playAt;
     this.trouble = this.meeting = this.result = this.over = null;
+    this.lost = [];
+    this.missingAt = null;
     this.bodies = [];
     for (const p of all) {
       p.role = cuckoos.has(p) ? "cuckoo" : "flock";
@@ -561,7 +567,8 @@ export class Room implements RoomLike {
       p.hatch = null;
       p.vote = null;
       p.bagAt = playAt + this.settings.bagCooldown * 1000;
-      p.mimicAt = p.troubleAt = playAt + 15_000;
+      p.mimicAt = playAt + 15_000;
+      p.troubleAt = playAt + TIMES.firstTrouble * 1000;
       p.bellLeft = 1;
       p.bellAt = playAt + TIMES.bellCooldown * 1000;
       p.lastSeen.clear();
@@ -610,6 +617,12 @@ export class Room implements RoomLike {
     return dist(p, at) <= REACH + REACH_SLACK;
   }
 
+  // All players see who works at a station. A cuckoo can pretend there, and looks the same.
+  private busy(p: Player, now: number): boolean {
+    const at = p.working && now - p.working.at < 20_000 && !(p.flags & FLAG.moving) && this.map.stations.find((s) => s.id === p.working!.station);
+    return !!at && this.near(p, at);
+  }
+
   private onJobStart(p: Player, station: unknown, now: number): void {
     const job = p.jobs.find((j) => j.station === station && !j.done);
     const at = job && this.map.stations.find((s) => s.id === job.station);
@@ -645,6 +658,8 @@ export class Room implements RoomLike {
     o.fixing = o.working = null;
     const body = { slot: o.slot, x: o.x, z: o.z };
     this.bodies.push(body);
+    this.lost.push({ slot: o.slot, by: p.slot, where: this.placeName(body) });
+    this.missingAt ??= now + TIMES.missing * 1000;
     for (const v of this.list()) {
       if (v.waiting) continue;
       const truth = v === p || v === o || !this.fooled(v);
@@ -667,7 +682,7 @@ export class Room implements RoomLike {
     if (!p.alive || p.hatch !== null) return;
     if (!this.near(p, this.map.bell)) return this.refuse(p, "Get closer to the bell.");
     if (p.bellLeft < 1) return this.refuse(p, "You already used your bell.");
-    if (this.trouble?.kind === "crisis") return this.refuse(p, "Fix the trouble first.");
+    if (this.trouble?.kind === "crisis") return this.refuse(p, "Fix the emergency first.");
     if (now < p.bellAt) return this.refuse(p, "The bell is not ready yet.");
     p.bellLeft--;
     this.startMeeting(p, null, now);
@@ -741,12 +756,17 @@ export class Room implements RoomLike {
   }
 
   // ---------- game flow ----------
-  private startMeeting(by: Player, body: number | null, now: number): void {
+  private placeName(at: Vec): string {
+    return this.map.zones.find((z) => at.x >= z.x0 && at.x <= z.x1 && at.z >= z.z0 && at.z <= z.z1)?.name ?? "the street";
+  }
+
+  private startMeeting(by: Player | null, body: number | null, now: number): void {
     const voteAt = now + this.settings.discuss * 1000;
     const endAt = voteAt + this.settings.vote * 1000;
     this.phase = "meeting";
     this.phaseEnd = endAt;
-    this.meeting = { by: by.slot, body, voteAt, endAt };
+    this.meeting = { by: by?.slot ?? null, body, where: this.lost.find((l) => l.slot === body)?.where ?? "", voteAt, endAt };
+    this.missingAt = null;
     this.result = null;
     this.clearBodies();
     if (this.trouble?.kind === "crisis") {
@@ -786,7 +806,10 @@ export class Room implements RoomLike {
       } else if (v.length === n) tie = true;
     }
     const out = best !== "skip" && !tie ? this.players[Number(best)] : null;
-    if (out) out.alive = out.shownAlive = false;
+    if (out) {
+      out.alive = out.shownAlive = false;
+      this.lost.push({ slot: out.slot, by: null, where: "" });
+    }
     this.result = { out: out?.slot ?? null, role: out?.role ?? null, tally };
     this.phase = "result";
     this.phaseEnd = now + TIMES.result * 1000;
@@ -826,9 +849,11 @@ export class Room implements RoomLike {
   }
 
   private end(winner: Role, why: Over["why"]): void {
+    const t = this.trouble;
+    const unfixed = why === "crisis" && t ? this.map.troubles[t.kind].panels.filter((p) => !t.fixed.includes(p.id)).map((p) => `${p.label} (${this.placeName(p)})`) : [];
     this.phase = "over";
     this.phaseEnd = null;
-    this.over = { winner, why, cuckoos: this.list().filter((p) => p.role === "cuckoo").map((p) => p.slot) };
+    this.over = { winner, why, cuckoos: this.list().filter((p) => p.role === "cuckoo").map((p) => p.slot), lost: this.lost, unfixed };
     this.trouble = this.meeting = null;
     this.clearBodies();
     for (const p of this.list()) {
@@ -874,6 +899,7 @@ export class Room implements RoomLike {
   private tickPlay(now: number): void {
     const t = this.trouble;
     if (t?.endAt != null && now >= t.endAt) return this.end("cuckoo", "crisis");
+    if (this.missingAt !== null && now >= this.missingAt && t?.kind !== "crisis") return this.startMeeting(null, this.bodies[0]?.slot ?? null, now);
     for (const p of this.list()) {
       if (p.disguise && now >= p.disguise.until) p.disguise = null;
       const f = p.fixing;
@@ -957,7 +983,7 @@ export class Room implements RoomLike {
       trouble: this.trouble && { ...this.trouble, fixed: this.trouble.fixed.slice() },
       meeting: this.meeting && { ...this.meeting },
       result: this.result && { ...this.result, tally: Object.fromEntries(Object.entries(this.result.tally).map(([k, v]) => [k, v.slice()])) },
-      over: this.over && { ...this.over, cuckoos: this.over.cuckoos.slice() },
+      over: this.over && { ...this.over, cuckoos: this.over.cuckoos.slice(), lost: this.over.lost.slice() },
     };
   }
 
@@ -1001,7 +1027,7 @@ export class Room implements RoomLike {
         v.lastSeen.delete(p.slot);
         continue;
       }
-      const pose = { slot, x: p.x, z: p.z, yaw: p.yaw, flags: p.flags | (p.alive ? 0 : FLAG.ghost) | (p.hatch !== null ? FLAG.hidden : 0) };
+      const pose = { slot, x: p.x, z: p.z, yaw: p.yaw, flags: p.flags | (p.alive ? 0 : FLAG.ghost) | (p.hatch !== null ? FLAG.hidden : 0) | (this.busy(p, this.io.now()) ? FLAG.busy : 0) };
       if (v.alive) v.lastSeen.set(p.slot, { ...pose, flags: 0 });
       out.push(pose);
     }

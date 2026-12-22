@@ -33,7 +33,7 @@ export type RevealProps = { state: PublicState; you: number; me: PrivateState; n
 export type ContextAction = {
   kind: "report" | "fix" | "job" | "bell" | "hatch";
   label: string; // "Pour the coffee"
-  off?: string; // why it does not work now: "Bell opens in 9 s"
+  off?: string; // why it does not work now: "You can call a meeting in 9 s"
   progress?: number; // 0..1 while a fix is held
 };
 export type HudProps = {

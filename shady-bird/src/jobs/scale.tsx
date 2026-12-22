@@ -1,24 +1,27 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
+import { LOADS } from "./art";
 import { genScale, PAN_MAX, scaleSolved, total } from "./puzzles";
 import { C, Stage, type GameProps } from "./stage";
 
-const WIDTH = [0, 36, 46, 56];
 // spot i on the right pan, relative to the pan
 const spot = (i: number) => ({ x: ((i % 2) * 2 - 1) * 29, y: -16 - Math.floor(i / 2) * 28 });
 const trayX = (w: number) => 90 * w;
 
-function Loaf({ w }: { w: number }) {
+const WIDTH = [0, 36, 46, 56];
+
+function Weight({ w }: { w: number }) {
   const half = WIDTH[w] / 2;
   return (
-    <g>
-      <path d={`M${-half} 13 V-3 Q${-half} -15 0 -15 Q${half} -15 ${half} -3 V13 Z`} fill="#e0a458" stroke="#7a4216" strokeWidth="3" strokeLinejoin="round" />
-      {Array.from({ length: w }, (_, i) => <circle key={i} cx={(i - (w - 1) / 2) * 13} cy="1" r="4.5" fill={C.ink} />)}
+    <g stroke={C.ink} strokeWidth="3" strokeLinejoin="round">
+      <path d="M-7 -8 V-15 H7 V-8" fill="none" />
+      <path d={`M${-half + 5} -8 H${half - 5} L${half} 13 H${-half} Z`} fill="#b9c1d1" />
+      <text y="9" textAnchor="middle" fontSize="18" fontWeight="800" fill={C.ink} stroke="none">{w}</text>
     </g>
   );
 }
 
-export default function Scale({ seed, onSolve }: GameProps) {
+export default function Scale({ seed, prop = "", onSolve }: GameProps) {
   const p = useMemo(() => genScale(seed), [seed]);
   const [pan, setPan] = useState<number[]>(p.start);
   const now = useRef(pan);
@@ -39,7 +42,7 @@ export default function Scale({ seed, onSolve }: GameProps) {
           if (w >= 1 && w <= 3 && now.current.length < PAN_MAX) set([...now.current, w]);
           return;
         }
-        // any press over the right pan takes the nearest loaf back
+        // any press over the right pan takes the nearest weight back
         const base = end(1);
         if (at.x < 215 || !now.current.length) return;
         let best = 0, d = Infinity;
@@ -59,12 +62,12 @@ export default function Scale({ seed, onSolve }: GameProps) {
           <path d="M-66 130 H66 Q52 150 0 150 Q-52 150 -66 130 Z" fill={C.mint} stroke={C.ink} strokeWidth="3.5" />
           {d < 0 ? (
             <g transform="translate(0 130)">
-              <path d="M-34 0 Q-46 -46 -15 -62 L-22 -76 H22 L15 -62 Q46 -46 34 0 Z" fill="#d8c49a" stroke={C.ink} strokeWidth="3.5" strokeLinejoin="round" />
-              <path d="M-16 -62 H16" stroke={C.orange} strokeWidth="6" />
-              <text y="-18" textAnchor="middle" fontSize="34" fontWeight="800" fill={C.ink}>{p.target}</text>
+              {LOADS[prop]}
+              <rect x="-23" y="-3" width="46" height="30" rx="7" fill={C.cream} stroke={C.ink} strokeWidth="3" />
+              <text y="21" textAnchor="middle" fontSize="26" fontWeight="800" fill={C.ink}>{p.target}</text>
             </g>
           ) : (
-            pan.map((w, i) => <g key={i} data-loaf={i} transform={`translate(${spot(i).x} ${130 + spot(i).y})`}><Loaf w={w} /></g>)
+            pan.map((w, i) => <g key={i} data-loaf={i} transform={`translate(${spot(i).x} ${130 + spot(i).y})`}><Weight w={w} /></g>)
           )}
         </g>
       ))}
@@ -72,8 +75,7 @@ export default function Scale({ seed, onSolve }: GameProps) {
       {[1, 2, 3].map((w) => (
         <g key={w} transform={`translate(${trayX(w)} 264)`}>
           <rect x="-40" y="-26" width="80" height="52" rx="10" fill={C.cream} />
-          <g transform="translate(-6 2)"><Loaf w={w} /></g>
-          <text x="31" y="-8" textAnchor="middle" fontSize="18" fontWeight="800" fill={C.ink}>{w}</text>
+          <g transform="translate(0 2)"><Weight w={w} /></g>
         </g>
       ))}
     </Stage>

@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { genMarquee, marqueeSolved, straighten, TILT } from "./puzzles";
 import { C, Stage, type GameProps } from "./stage";
 
-export default function Marquee({ seed, onSolve }: GameProps) {
+export default function Marquee({ seed, prop: word = "OPEN", onSolve }: GameProps) {
   const p = useMemo(() => genMarquee(seed), [seed]);
   const [tilts, setTilts] = useState(p.start);
   const now = useRef(tilts);
@@ -26,7 +26,7 @@ export default function Marquee({ seed, onSolve }: GameProps) {
       {tilts.map((k, i) => (
         <g key={i} data-letter={i} style={{ transform: `translate(${57 + i * 82}px,153px) rotate(${k * TILT}deg)`, transition: "transform .1s ease-out" }}>
           <rect x="-33" y="-44" width="66" height="88" rx="9" fill={k ? C.cream : C.mint} stroke={C.orange} strokeWidth="4" />
-          <text y="19" textAnchor="middle" fontSize="56" fontWeight="800" fill={C.ink}>{p.word[i]}</text>
+          <text y="19" textAnchor="middle" fontSize="56" fontWeight="800" fill={C.ink}>{word[i]}</text>
           <rect x="-22" y="30" width="44" height="6" rx="3" fill={C.ink} />
         </g>
       ))}

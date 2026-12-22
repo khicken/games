@@ -29,7 +29,7 @@ Flock wins: all jobs done, or all cuckoos voted out. Cuckoo wins: cuckoos >= oth
 Text says plainly what happened and what to do next. 10 words or fewer. No lore. No poetic lines.
 
 ## Controls
-- Move: WASD or arrows, or left touch stick. Use/report/fix: E or Space. Bag: Q. Mimic: F. Trouble: R (menu with 2 items). Hatch: E when near. Map: M. Mic: V. Esc closes.
+- Move: WASD or arrows, or left touch stick. Use/report/fix: E or Space. Bag: Q. Disguise: F (`mimic` in code). Sabotage: R (`trouble` in code, menu with 2 items). Hatch: E when near. Map: M. Mic: V. Esc closes.
 - Touch: one big context button, plus cuckoo buttons. Every visible action shows its key.
 - One context button always shows the best action: report > fix > use job > bell > hatch.
 

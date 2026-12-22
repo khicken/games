@@ -19,10 +19,10 @@ export const Toasts = ({ items }: { items: Toast[] }) => <div className="sp-toas
 export const HINTS = {
   move: { id: "move", key: "WASD", touch: "Left thumb", text: "Walk around" },
   map: { id: "map", key: "M", touch: "Map button", text: "Find your jobs" },
-  fix: { id: "fix", key: "Hold E", touch: "Hold button", text: "Fix the panel" },
-  bag: { id: "bag", key: "Q", touch: "Bag button", text: "Bag a pigeon" },
-  mimic: { id: "mimic", key: "F", touch: "Mimic button", text: "Copy a bird" },
-  trouble: { id: "trouble", key: "R", touch: "Trouble button", text: "Start trouble" },
+  fix: { id: "fix", key: "Hold E", touch: "Hold button", text: "Stand here and hold to fix it" },
+  bag: { id: "bag", key: "Q", touch: "Bag button", text: "Bag a pigeon that is alone" },
+  mimic: { id: "mimic", key: "F", touch: "Disguise button", text: "Look like another bird" },
+  trouble: { id: "trouble", key: "R", touch: "Sabotage button", text: "Break something" },
 } satisfies Record<string, Hint>;
 export type HintId = keyof typeof HINTS;
 

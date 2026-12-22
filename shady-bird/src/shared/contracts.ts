@@ -22,7 +22,7 @@ export type Settings = {
   vote: number; // s
   bots: number; // bots that the host added
 };
-export const DEFAULT_SETTINGS: Settings = { map: "sf", cuckoos: 1, speed: 5.2, jobs: 5, bagCooldown: 22, discuss: 12, vote: 40, bots: 0 };
+export const DEFAULT_SETTINGS: Settings = { map: "sf", cuckoos: 1, speed: 5.2, jobs: 6, bagCooldown: 30, discuss: 12, vote: 40, bots: 0 };
 
 export const VISION = { flock: 9, cuckoo: 12, dim: 3.6, cullMargin: 5 } as const;
 export const TIMES = {
@@ -31,7 +31,9 @@ export const TIMES = {
   mimic: 12,
   mimicCooldown: 28,
   troubleCooldown: 30,
-  crisis: 45,
+  crisis: 60,
+  firstTrouble: 30, // after the start
+  missing: 40, // after a bag, the town calls a meeting if nobody found the feathers
   fixHold: 2.5, // s that a player holds a fix panel
   hatchHop: 0.5,
   bellCooldown: 15, // after a meeting, before the bell works again
@@ -62,7 +64,7 @@ export type Box = { x0: number; z0: number; x1: number; z1: number; h: number };
 export type Zone = { id: string; name: string; x0: number; z0: number; x1: number; z1: number; indoor: boolean };
 export const JOB_KINDS = ["clock", "coffee", "crumbs", "grip", "kite", "marquee", "photo", "pipes", "post", "scale"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
-export type Station = Vec & { id: string; kind: JobKind; label: string; zone: string }; // label: "Pour the coffee"
+export type Station = Vec & { id: string; kind: JobKind; label: string; zone: string; prop?: string }; // label: "Pour the coffee", prop: what the job draws or spells
 export type Hatch = Vec & { id: string; links: string[] };
 export type TroubleKind = "dim" | "crisis";
 export type Panel = Vec & { id: string; label: string };
@@ -94,9 +96,12 @@ export type PublicPlayer = {
   voted: boolean;
   voice: boolean; // microphone on
 };
-export type Meeting = { by: number; body: number | null; voteAt: number; endAt: number }; // server ms
+// by is null when the town calls the meeting. where: the place name of the feathers.
+export type Meeting = { by: number | null; body: number | null; where: string; voteAt: number; endAt: number }; // server ms
 export type Result = { out: number | null; role: Role | null; tally: Record<string, number[]> }; // tally: slot or "skip" -> voters
-export type Over = { winner: Team; why: "jobs" | "votes" | "numbers" | "crisis" | "left"; cuckoos: number[] };
+// by is null when the players voted the bird out.
+export type Lost = { slot: number; by: number | null; where: string };
+export type Over = { winner: Team; why: "jobs" | "votes" | "numbers" | "crisis" | "left"; cuckoos: number[]; lost: Lost[]; unfixed: string[] };
 export type Trouble = { kind: TroubleKind; fixed: string[]; endAt: number | null };
 export type PublicState = {
   code: string;
@@ -176,7 +181,7 @@ export type ServerMsg =
 // server -> client: u8 2, f64 server ms, u8 n, then n x (u8 slot, i16 x, i16 z, u8 yaw, u8 flags)
 export const POS = 1;
 export const SNAP = 2;
-export const FLAG = { moving: 1, ghost: 2, hidden: 4 } as const;
+export const FLAG = { moving: 1, ghost: 2, hidden: 4, busy: 8 } as const;
 export type Pose = Vec & { slot: number; yaw: number; flags: number };
 
 const yawByte = (y: number) => Math.round((((y / (Math.PI * 2)) % 1) + 1) * 256) & 255;

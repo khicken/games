@@ -31,7 +31,7 @@ export function Roost({ state, you, now, chat, mic, talking = [], onVote, onChat
       <header>
         <div>
           {body && <Portrait look={body.look} />}
-          <h1>{body ? `${body.name} got bagged! ${by?.name ?? "Someone"} found the feathers.` : `${by?.name ?? "Someone"} rang the bell to talk.`}</h1>
+          <h1>{body ? by ? `${by.name} found ${body.name} bagged at ${m.where}.` : `${body.name} is missing! Last seen at ${m.where}.` : `${by?.name ?? "Someone"} rang the bell to talk.`}</h1>
         </div>
         <p className={`sp-clock ${opens === 0 && ends <= 10 ? "late" : ""}`} role="timer"><b>{opens > 0 ? opens : ends}</b><span>{opens > 0 ? "Talk first" : "Time to vote"}</span></p>
       </header>
@@ -45,8 +45,8 @@ export function Roost({ state, you, now, chat, mic, talking = [], onVote, onChat
                 <button type="button" className={`sp-percher ${p.alive ? "" : "gone"} ${pick === p.slot ? "pick" : ""} ${talking.includes(p.slot) ? "talk" : ""}`}
                   disabled={!p.alive} aria-disabled={!canVote || p.slot === you} aria-pressed={pick === p.slot}
                   aria-label={`${p.name}${p.alive ? "" : ", out"}${p.voted ? ", has voted" : ""}`}
-                  onPointerDown={(e) => { if (e.button === 0 && canVote && p.slot !== you) setPick(pick === p.slot ? null : p.slot); }}
-                  onClick={(e) => { if (e.detail === 0 && canVote && p.slot !== you) setPick(pick === p.slot ? null : p.slot); }}>
+                  onPointerDown={(e) => { if (e.button === 0 && canVote && p.alive && p.slot !== you) setPick(pick === p.slot ? null : p.slot); }}
+                  onClick={(e) => { if (e.detail === 0 && canVote && p.alive && p.slot !== you) setPick(pick === p.slot ? null : p.slot); }}>
                   <Portrait look={p.look} />
                   <span className="sp-tag">{p.voice && p.alive && <Icon n="mic" />}<b>{p.slot === you ? "You" : p.name}</b></span>
                   {p.waiting ? <Stamp tone="mint">Next game</Stamp> : !p.alive ? <Stamp tone="red">{p.slot === m.body ? "Bagged" : "Out"}</Stamp> : p.voted && <Stamp tone="mint">Voted</Stamp>}

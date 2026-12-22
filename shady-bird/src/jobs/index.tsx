@@ -18,14 +18,14 @@ const GAMES: Record<JobKind, ComponentType<GameProps>> = {
 export const HINTS: Record<JobKind, string> = {
   clock: "Drag hands to match the note",
   coffee: "Hold to pour. Stop at line.",
-  crumbs: "Crumbs in bowl. Flick pebbles off.",
-  grip: "Tap when needle is in green",
+  crumbs: "Bread in the bowl. Throw stones away.",
+  grip: "Tap when the needle is on green",
   kite: "Drag knots. No strings crossing.",
   marquee: "Tap letters until they stand straight",
-  photo: "Frame the landmark, then snap",
+  photo: "Frame the matching one, then snap",
   pipes: "Turn pipes to water the plant",
   post: "Drop letters into matching slots",
-  scale: "Add bread until both sides balance",
+  scale: "Add weights until both sides balance",
 };
 
 const CSS = `
@@ -42,9 +42,15 @@ const CSS = `
 @keyframes job-stamp{from{transform:rotate(-12deg) scale(2.4);opacity:0}to{transform:rotate(-12deg) scale(1);opacity:1}}
 @keyframes job-flash{from{opacity:.9}to{opacity:0}}
 @media (max-width:600px){.job-wrap{align-items:flex-end;padding-bottom:calc(12px + env(safe-area-inset-bottom))}}
+/* This style is mounted only while a job is open, so these rules need no other condition. */
+.sp-hud .sp-jobs{display:none}
+@media (max-width:1023px),(max-height:500px){.sp-spirit-chat{display:none}}
+@media (min-width:701px){.sp-hud .sp-hud-top{left:calc(var(--gap) + var(--sl));top:calc(var(--gap) + var(--st) + 62px);transform:none;width:clamp(150px,calc((100vw - 420px) / 2 - 24px),260px)}
+.sp-hud .sp-alert{flex-direction:column;gap:4px;padding:8px 10px;text-align:center}
+.sp-hud .sp-alert ul{justify-content:center}}
 `;
 
-export function JobPanel({ kind, seed, label, onDone, onClose }: JobProps & { kind: JobKind }) {
+export function JobPanel({ kind, seed, label, prop, onDone, onClose }: JobProps & { kind: JobKind; prop?: string }) {
   const Game = GAMES[kind];
   const key = `${kind}:${seed}`;
   const [solved, setSolved] = useState("");
@@ -74,11 +80,11 @@ export function JobPanel({ kind, seed, label, onDone, onClose }: JobProps & { ki
       <style>{CSS}</style>
       <div className="job-card" role="dialog" aria-label={label} data-job={kind} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         <div className="job-head">
-          <div className="job-title"><b>{label}</b><span>{HINTS[kind]}</span></div>
+          <div className="job-title"><b>{label}</b><span>{kind === "photo" && prop ? `Frame the ${prop}, then tap the camera` : HINTS[kind]}</span></div>
           <button type="button" className="job-x" aria-label="Close" onClick={() => calls.current.onClose()}>✕</button>
         </div>
         <div className="job-field">
-          <Suspense fallback={null}><Game key={key} seed={seed} onSolve={onSolve} /></Suspense>
+          <Suspense fallback={null}><Game key={key} seed={seed} prop={prop} onSolve={onSolve} /></Suspense>
           {done && <div className="job-stamp"><b>DONE</b></div>}
         </div>
       </div>

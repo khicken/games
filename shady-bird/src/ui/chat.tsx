@@ -4,7 +4,7 @@ import type { PublicPlayer } from "../shared/contracts";
 import { Field, Portrait, useKey, useTouch } from "./kit";
 import type { ChatLine } from "./props";
 
-const QUICK = ["Where?", "I saw them", "Not me", "Skip"];
+const QUICK = ["Where were you?", "I saw it happen", "Not me", "Let’s skip"];
 export function Chat({ lines, players, you, quick, onChat, note }: { lines: ChatLine[]; players: PublicPlayer[]; you: number; quick?: boolean; onChat(t: string): void; note?: string }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLDivElement>(null);

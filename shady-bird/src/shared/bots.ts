@@ -15,6 +15,8 @@ export type BotIO = {
   see(): Pose[];
 };
 
+const SMALL_ROOM_MS = 11_000;
+
 type Sight = Vec & { t: number };
 type Goal = Vec & { kind: "job" | "body" | "fix" | "hunt" | "walk" | "hatch"; id: string };
 
@@ -41,6 +43,8 @@ export class Bot implements BotBrain {
   private proof: number | null = null; // a bird that this bot saw bag
   private nearFeathers: number | null = null;
   private zone = "";
+  private answered = false;
+  private dimAt = 0;
   private claim = "";
   private says: { at: number; text: string }[] = [];
   private voteAt = 0;
@@ -122,11 +126,29 @@ export class Bot implements BotBrain {
   }
 
   private hear(from: number, text: string): void {
+    const words = (t: string) => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+    const heard = words(text);
+    const human = !this.state.players.find((p) => p.slot === from)?.bot;
+    const denies = / (not|didn|isn|wasn|with) /.test(heard);
     for (const p of this.state.players) {
-      if (p.slot === this.slot || p.slot === from) continue;
-      const weight = text.includes(`I saw ${p.name} bag `) ? 4 : text.includes(`I saw ${p.name} near the feathers`) ? 1.2 : 0;
-      if (weight) this.sus[p.slot] = (this.sus[p.slot] ?? 0) + weight;
+      if (p.slot === from || !p.alive || !heard.includes(words(p.name))) continue;
+      let weight = text.includes(`I saw ${p.name} bag `) ? 4 : text.includes(`I saw ${p.name} near the feathers`) ? 1.2 : 0;
+      if (!weight && human && !denies && / (sus|saw|did|was|vote|cuckoo|bagged|liar|lying) /.test(heard)) weight = 0.9;
+      if (p.slot === this.slot) {
+        if (weight) this.answer(from);
+      } else if (weight) this.sus[p.slot] = (this.sus[p.slot] ?? 0) + weight;
+      else if (heard.includes(` with${words(p.name)}`)) this.sus[p.slot] = (this.sus[p.slot] ?? 0) - 0.4;
     }
+  }
+
+  // An accused bot defends itself one time, and trusts the other bird less.
+  private answer(from: number): void {
+    if (this.answered || this.state.phase !== "meeting" || !this.me?.alive) return;
+    this.answered = true;
+    const at = this.me.role === "cuckoo" ? this.claim : this.zone;
+    this.says.push({ at: this.io.now() + this.rand(1.2, 3) * 1000, text: at ? `Not me! I was at ${at}.` : "Not me!" });
+    if (this.me.role === "flock") this.says.push({ at: this.io.now() + this.rand(3.5, 6) * 1000, text: `Why does ${this.name(from)} blame me?` });
+    this.sus[from] = (this.sus[from] ?? 0) + 0.8;
   }
 
   private onPhase(was: string): void {
@@ -157,6 +179,7 @@ export class Bot implements BotBrain {
     const meeting = this.state.meeting!;
     this.voteAt = meeting.voteAt + this.rand(1, 9) * 1000;
     this.says = [];
+    this.answered = false;
     if (!this.me?.alive) return;
     const talk = Math.max(1, (meeting.voteAt - now) / 1000);
     const say = (text: string) => this.says.push({ at: now + this.rand(0.5, talk) * 1000, text });
@@ -164,7 +187,9 @@ export class Bot implements BotBrain {
     if (this.me.role === "flock") {
       if (this.proof !== null) say(`I saw ${this.name(this.proof)} bag ${this.name(meeting.body ?? -1)}!`);
       else if (this.nearFeathers !== null && this.io.random() < 0.7) say(`I saw ${this.name(this.nearFeathers)} near the feathers.`);
-      if (this.zone && this.io.random() < 0.6) say(`I was at ${this.zone}.`);
+      const near = [...this.seen].filter(([s, at]) => s !== meeting.body && now - at.t < 6000 && dist(this, at) < 6 && living.some((p) => p.slot === s));
+      const friend = this.pick(near)?.[0];
+      if (this.zone && this.io.random() < 0.6) say(friend === undefined || friend === this.proof || friend === this.nearFeathers ? `I was at ${this.zone}.` : `I was at ${this.zone} with ${this.name(friend)}.`);
       return;
     }
     if (this.claim && this.io.random() < 0.7) say(`I was at ${this.claim}.`);
@@ -235,7 +260,10 @@ export class Bot implements BotBrain {
       return;
     }
     const t = this.state.trouble;
-    if (t && (t.kind === "crisis" || this.slot % 3 === 0)) {
+    if (!t) this.dimAt = 0;
+    else if (!this.dimAt) this.dimAt = now;
+    // One bot in three goes first. If they are out, all others go after a time.
+    if (t && (t.kind === "crisis" || this.slot % 3 === 0 || now - this.dimAt > 20_000)) {
       const left = this.map.troubles[t.kind].panels.filter((p) => !t.fixed.includes(p.id));
       const panel = left[this.slot % left.length];
       if (!panel) return;
@@ -298,7 +326,8 @@ export class Bot implements BotBrain {
     if (now >= me.troubleAt && !this.state.trouble && this.io.random() < 0.04) {
       this.io.send({ t: "trouble", kind: this.io.random() < 0.5 ? "crisis" : "dim" });
     }
-    const ready = now >= me.bagAt;
+    // In a small room each bag counts for more, so a bot waits longer there.
+    const ready = now >= me.bagAt + Math.max(0, 8 - this.state.players.length) * SMALL_ROOM_MS;
     if (now >= me.mimicAt && now >= me.bagAt - 3000 && this.io.random() < 0.03) {
       const as = this.pick(this.state.players.filter((p) => p.alive && p.slot !== this.slot));
       if (as) this.io.send({ t: "mimic", slot: as.slot });

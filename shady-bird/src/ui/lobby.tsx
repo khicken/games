@@ -75,7 +75,7 @@ export function Lobby({ state, you, link, conn, maps, onSettings, onStart, onKic
             <h2>Rules</h2>
             <Seg label="Cuckoos" value={s.cuckoos} on={host} set={(cuckoos) => onSettings({ cuckoos })} options={[[1, "1"], [2, "2"]]} />
             <Seg label="Speed" value={s.speed} on={host} set={(speed) => onSettings({ speed })} options={[[4.4, "Slow"], [5.2, "Normal"], [6, "Fast"]]} />
-            <Seg label="Bag cooldown" value={s.bagCooldown} on={host} set={(bagCooldown) => onSettings({ bagCooldown })} options={[[15, "15 s"], [22, "22 s"], [30, "30 s"]]} />
+            <Seg label="Wait between bags" value={s.bagCooldown} on={host} set={(bagCooldown) => onSettings({ bagCooldown })} options={[[20, "20 s"], [30, "30 s"], [45, "45 s"]]} />
             <Seg label="Vote time" value={s.vote} on={host} set={(vote) => onSettings({ vote })} options={[[20, "20 s"], [40, "40 s"], [60, "60 s"]]} />
             <div className="sp-rule" role="group" aria-label="Bots">
               <span>Bots</span>

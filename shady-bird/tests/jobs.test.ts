@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { LOADS, SUBJECTS } from "../src/jobs/art";
 import * as P from "../src/jobs/puzzles";
+import { ny } from "../src/maps/ny";
+import { sf } from "../src/maps/sf";
+import { sr } from "../src/maps/sr";
 import { JOB_KINDS, type JobKind } from "../src/shared/contracts";
 
 // Each check: the start is not a win, and a legal sequence of moves reaches one.
@@ -48,10 +52,10 @@ const CHECKS: Record<JobKind, (seed: number) => void> = {
   },
   marquee(s) {
     const p = P.genMarquee(s);
-    assert.equal(p.word.length, 4);
+    assert.ok(p.start.filter(Boolean).length >= 3, "3 or 4 taps");
     assert.ok(!P.marqueeSolved(p.start));
     let t = p.start;
-    for (let i = 0; i < 3; i++) t = t.map(P.straighten);
+    t = t.map(P.straighten);
     assert.ok(P.marqueeSolved(t));
   },
   photo(s) {
@@ -86,4 +90,13 @@ for (const kind of JOB_KINDS)
 test("same seed, same puzzle", () => {
   for (const g of [P.genClock, P.genCoffee, P.genCrumbs, P.genGrip, P.genKite, P.genMarquee, P.genPhoto, P.genPipes, P.genPost, P.genScale])
     assert.deepEqual(g(7), g(7));
+});
+
+test("every station names what its job draws or spells", () => {
+  for (const k of [sf, ny, sr].flatMap((m) => m.stations)) {
+    assert.ok(k.label.length <= 26, k.label);
+    if (k.kind === "marquee") assert.match(k.prop ?? "", /^[A-Z]{4}$/, k.label);
+    if (k.kind === "photo") assert.ok(SUBJECTS[k.prop ?? ""], k.label);
+    if (k.kind === "scale") assert.ok(LOADS[k.prop ?? ""], k.label);
+  }
 });

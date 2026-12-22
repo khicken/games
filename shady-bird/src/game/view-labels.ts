@@ -1,7 +1,9 @@
 import * as THREE from "three";
 
 // Names and the arrow to the nearest fix, as DOM on top of the canvas.
-type Label = { el: HTMLDivElement; text: string; style: string; at: string; shown: boolean };
+type Label = { el: HTMLDivElement; text: string; style: string; shown: boolean; me: boolean; x: number; y: number; lift: number; atX: number; atY: number };
+const LINE = 15; // px between stacked names
+const CHAR = 7.6; // px per letter, estimated so that no frame reads the DOM
 const v = new THREE.Vector3();
 
 export function createLabels(canvas: HTMLCanvasElement) {
@@ -17,6 +19,33 @@ export function createLabels(canvas: HTMLCanvasElement) {
   let arrowOn = false;
   let w = 1, h = 1;
 
+  // True when l, raised to y, would cover o.
+  const covers = (l: Label, o: Label, y: number) =>
+    Math.abs(l.x - o.x) < ((l.text.length + o.text.length) * CHAR) / 2 + (l.lift > 0.5 ? 10 : 6) && Math.abs(y - (o.y - o.lift)) < LINE - 0.5;
+
+  // Own name first, then slot order: a fixed order keeps two names from swapping places.
+  const order: Label[] = [];
+  function place() {
+    let n = 0;
+    for (let i = 0; i < labels.length; i++) if (labels[i]?.shown && labels[i].me) order[n++] = labels[i];
+    for (let i = 0; i < labels.length; i++) if (labels[i]?.shown && !labels[i].me) order[n++] = labels[i];
+    for (let i = 0; i < n; i++) {
+      const l = order[i];
+      let y = l.y;
+      for (let moved = true; moved;) {
+        moved = false;
+        for (let k = 0; k < i; k++) if (covers(l, order[k], y)) { y = order[k].y - order[k].lift - LINE; moved = true; }
+      }
+      // Ease, so that a name slides up instead of jumping.
+      l.lift += (l.y - y - l.lift) * 0.25;
+      const atX = Math.round(l.x * 10) / 10, atY = Math.round((l.y - l.lift) * 10) / 10;
+      if (atX !== l.atX || atY !== l.atY) {
+        l.atX = atX; l.atY = atY;
+        l.el.style.transform = `translate3d(${atX}px,${atY}px,0) translate(-50%,-100%)`;
+      }
+    }
+  }
+
   return {
     resize() {
       w = canvas.clientWidth; h = canvas.clientHeight;
@@ -31,30 +60,34 @@ export function createLabels(canvas: HTMLCanvasElement) {
       if (!l) {
         const el = document.createElement("div");
         box.appendChild(el);
-        l = labels[i] = { el, text: "", style: "", at: "", shown: true };
+        l = labels[i] = { el, text: "", style: "", shown: true, me, x: 0, y: 0, lift: 0, atX: NaN, atY: NaN };
       }
       if (alpha < 0.05) return this.hide(i);
-      if (!l.shown) { l.el.style.display = "block"; l.shown = true; }
+      if (!l.shown) { l.el.style.display = "block"; l.shown = true; l.lift = 0; }
       if (l.text !== name) l.el.textContent = l.text = name;
       const style = mate ? "mate" : me ? "me" : "bird";
+      l.me = me;
       if (l.style !== style) {
         l.style = style;
+        l.atX = NaN; // cssText drops the transform
         l.el.style.cssText = "position:absolute;left:0;top:0;white-space:nowrap;will-change:transform;letter-spacing:.01em;" +
           "text-shadow:0 0 3px #10131f,0 1px 2px #10131f,0 0 6px #10131f99;" +
-          (mate ? "color:#ff6464" : me ? "color:#ffffffa0;font-size:12px" : "color:#fff");
+          (mate ? "color:#ff6464" : me ? "color:#7fe3b8;font-weight:800" : "color:#fff");
       }
       const o = (Math.round(alpha * 10) / 10).toString();
       if (l.el.style.opacity !== o) l.el.style.opacity = o;
       v.set(x, y, z).project(camera);
-      const at = `translate3d(${((v.x * 0.5 + 0.5) * w).toFixed(1)}px,${((0.5 - v.y * 0.5) * h).toFixed(1)}px,0) translate(-50%,-100%)`;
-      if (at !== l.at) l.el.style.transform = l.at = at;
+      l.x = (v.x * 0.5 + 0.5) * w;
+      l.y = (0.5 - v.y * 0.5) * h;
     },
     hide(i: number) {
       const l = labels[i];
       if (l?.shown) { l.el.style.display = "none"; l.shown = false; }
     },
     // Points from the player to (x, z) when that place is off screen. sin = sine of the camera pitch.
+    // The view calls this once a frame after every set and hide, so names are laid out here.
     arrow(on: boolean, x: number, z: number, mx: number, mz: number, sin: number, t: number, camera: THREE.Camera) {
+      place();
       if (on) {
         v.set(x, 1.5, z).applyMatrix4(camera.matrixWorldInverse);
         const front = v.z < -0.5;

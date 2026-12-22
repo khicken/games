@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
+import { SUBJECTS } from "./art";
 import { genPhoto, LANDMARKS, photoSolved, slotX } from "./puzzles";
 import { C, Stage, type GameProps } from "./stage";
 
@@ -13,8 +14,10 @@ function Landmark({ kind }: { kind: (typeof LANDMARKS)[number] }) {
   return <g {...s}><path d="M-17 0 L-11 -62 H11 L17 0 Z" fill="#fffaf0" /><path d="M-15 -20 H15 L14 -34 H-14 Z" fill="#d9541e" /><path d="M-13 -62 V-78 H13 V-62 Z" fill="#ffd873" /><path d="M-16 -78 L0 -91 L16 -78 Z" fill={C.ink} /></g>;
 }
 
-export default function Photo({ seed, onSolve }: GameProps) {
+export default function Photo({ seed, prop = "", onSolve }: GameProps) {
   const p = useMemo(() => genPhoto(seed), [seed]);
+  // the station's subject takes the target's place; the other four stay as decoys
+  const shots = p.order.map((k, i) => (i === p.target && SUBJECTS[prop]) || <Landmark kind={k} />);
   const [x, setX] = useState(p.startX);
   const [flash, setFlash] = useState(0);
   const [down, setDown] = useState(false);
@@ -41,10 +44,10 @@ export default function Photo({ seed, onSolve }: GameProps) {
       <rect width="360" height="236" fill="#f3b98a" />
       <rect y="228" width="360" height="72" fill={C.wood} />
       <path d="M0 228 V196 H28 V212 H74 V188 H104 V228 M150 228 V200 H190 V228 M240 228 V192 H262 V206 H318 V184 H360 V228 Z" fill="#d99a7a" />
-      {p.order.map((k, i) => <g key={k} transform={`translate(${slotX(i)} 228)`}><Landmark kind={k} /></g>)}
+      {shots.map((shot, i) => <g key={i} transform={`translate(${slotX(i)} 228)`}>{shot}</g>)}
       <g transform="rotate(-4 180 66)">
         <rect x="136" y="10" width="88" height="110" rx="3" fill="#fffaf0" stroke={C.bark} strokeWidth="2" />
-        <g transform="translate(180 112)"><Landmark kind={p.order[p.target]} /></g>
+        <g transform="translate(180 112)">{shots[p.target]}</g>
         <circle cx="180" cy="12" r="7" fill={C.orange} stroke={C.ink} strokeWidth="2" />
       </g>
       <g transform={`translate(${x} 0)`} fill="none" strokeLinecap="round">

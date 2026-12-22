@@ -9,13 +9,13 @@ import { createInterp } from "../net/interp";
 import { connect } from "../net/link";
 import { connectLocal } from "../net/local";
 import { Hud } from "../ui/hud";
-import { Key, Press, useKey } from "../ui/kit";
+import { Key, Press, useKey, useTouch } from "../ui/kit";
 import { Lobby } from "../ui/lobby";
 import { MapOverlay } from "../ui/map";
 import { MimicPicker, TroubleMenu } from "../ui/menus";
 import { OverScreen } from "../ui/over";
 import type { ContextAction } from "../ui/props";
-import { Reveal } from "../ui/reveal";
+import { Bagged, Reveal } from "../ui/reveal";
 import { Result, Roost } from "../ui/roost";
 import { HintChip, Toasts, useHint, type HintId } from "../ui/toasts";
 import type { BuildScene } from "./contracts";
@@ -260,7 +260,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
   if (play && hud!.ctx) {
     const c = hud!.ctx;
     const wait = c.kind === "bell" ? Math.ceil((me!.bellAt - now()) / 1000) : 0;
-    context = { kind: c.kind, label: c.label, off: wait > 0 ? `Bell opens in ${wait} s` : undefined, progress: c.kind === "fix" ? hud!.fixing : undefined };
+    context = { kind: c.kind, label: c.label, off: c.kind !== "bell" ? undefined : me!.bellLeft < 1 ? "You already called your meeting" : state!.trouble?.kind === "crisis" ? "Fix the emergency first" : wait > 0 ? `You can call a meeting in ${wait} s` : undefined, progress: c.kind === "fix" ? hud!.fixing : undefined };
   }
   const seed = useMemo(() => Math.floor(Math.random() * 1e9), [job?.id]);
   const live = talking.filter((s) => s !== you);
@@ -283,11 +283,12 @@ export function Game({ hello, practice, onExit }: GameProps) {
           onUse={() => act("use")} onUseEnd={() => act("use-up")} onBag={() => act("bag")} onMimic={() => act("mimic")} onTrouble={() => act("trouble")}
           onMap={() => act("map")} onMic={() => act("mic")} onChat={(t) => g?.session.say(t)} />
       )}
+      {play && !me!.alive && hud!.out === "bagged" && <Bagged by={state!.players.find((p) => p.slot === hud!.outBy)} />}
       {play && me!.hatch && <Hops hatch={me!.hatch} map={map} onHop={(id) => g?.session.hop(id)} />}
       {play && open === "map" && <MapOverlay map={map} me={me} state={state!} pos={pos} onClose={close} />}
       {cuckoo && open === "mimic" && <MimicPicker state={state!} you={you} onClose={close} onPick={(slot) => { send({ t: "mimic", slot }); g?.sound.play("mimic"); close(); }} />}
       {cuckoo && open === "trouble" && <TroubleMenu map={map} onClose={close} onPick={(kind) => { send({ t: "trouble", kind }); close(); }} />}
-      {job && <JobPanel key={job.id} kind={job.kind} label={job.label} seed={seed} onDone={() => g?.session.finishJob()} onClose={() => g?.session.closeJob()} />}
+      {job && <JobPanel key={job.id} kind={job.kind} label={job.label} prop={job.prop} seed={seed} onDone={() => g?.session.finishJob()} onClose={() => g?.session.closeJob()} />}
       {phase === "meeting" && <Roost state={state!} you={you} now={now} chat={hud!.chat} mic={mic} talking={live} onVote={(slot) => { send({ t: "vote", slot }); g?.sound.play("vote"); }} onChat={(t) => g?.session.say(t)} onMic={() => act("mic")} />}
       {phase === "result" && <Result state={state!} you={you} />}
       {phase === "over" && state!.over && <OverScreen state={state!} over={state!.over} you={you} role={me?.role ?? null} onAgain={() => send({ t: "again" })} onLeave={() => leave()} />}
@@ -299,11 +300,12 @@ export function Game({ hello, practice, onExit }: GameProps) {
 
 // In a hatch: the places that this hatch leads to.
 function Hops({ hatch, map, onHop }: { hatch: string; map: (typeof MAPS)[MapId]; onHop(id: string): void }) {
+  const touch = useTouch();
   const links = map.hatches.find((h) => h.id === hatch)?.links ?? [];
   useKey((e) => { const id = links[Number(e.key) - 1]; if (id) onHop(id); });
   const place = (id: string) => {
     const h = map.hatches.find((q) => q.id === id)!;
     return map.zones.find((z) => h.x >= z.x0 && h.x <= z.x1 && h.z >= z.z0 && h.z <= z.z1)?.name ?? id;
   };
-  return <nav className="sp-hops" aria-label="Hatches">{links.map((id, i) => <Press key={id} className="sp-btn dark" onPress={() => onHop(id)}><Key>{i + 1}</Key>{place(id)}</Press>)}</nav>;
+  return <nav className="sp-hops" aria-label="Hatches">{links.map((id, i) => <Press key={id} className="sp-btn dark" onPress={() => onHop(id)}>{!touch && <Key>{i + 1}</Key>}{place(id)}</Press>)}</nav>;
 }

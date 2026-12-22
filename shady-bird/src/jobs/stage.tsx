@@ -3,7 +3,7 @@ import { useRef, type PointerEvent, type ReactNode } from "react";
 import type { Pt } from "./puzzles";
 
 export const C = { ink: "#1c2033", cream: "#f3e9d2", paper: "#fbf4e2", orange: "#f2813b", mint: "#7fd8be", wood: "#a9744a", bark: "#6e4830", slate: "#4a5578", plum: "#8d6bc4" };
-export type GameProps = { seed: number; onSolve(): void };
+export type GameProps = { seed: number; prop?: string; onSolve(): void };
 
 type Handler = (p: Pt, e: PointerEvent<SVGSVGElement>) => void;
 

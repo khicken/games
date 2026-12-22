@@ -71,7 +71,7 @@ try {
       for (const j of me.jobs) { const s = M.stations.find((q) => q.id === j.station); await walk(p, s, 0.9); await until(p, (h) => h.ctx?.kind === "job", "job offered"); await p.keyboard.press("KeyE"); await p.locator(".job-card").waitFor(); if (i === flock[0]) { await p.waitForTimeout(500); await shot(p, "job"); } await p.evaluate(() => sp.session.finishJob()); await p.waitForTimeout(1400); } }));
     h = await until(host, (h) => h.st.phase === "over", "over", 10000); ok(h.st.over.winner === "flock" && h.st.over.why === "jobs", "flock wins by jobs");
   } else if (end === "crisis") {
-    await until(C, (h) => h.now >= h.me.troubleAt, "trouble ready", 20000);
+    await until(C, (h) => h.now >= h.me.troubleAt, "trouble ready", 40000);
     await C.keyboard.press("KeyR"); await C.waitForTimeout(200); await shot(C, "menu"); await C.keyboard.press("Digit2");
     await until(host, (h) => h.st.trouble?.kind === "crisis", "crisis"); ok(true, "crisis starts"); await host.waitForTimeout(600); await shot(host, "crisis");
     await Promise.all(M.troubles.crisis.panels.map(async (q, k) => { const p = pages[flock[k]]; await walk(p, q, 0.9); await until(p, (h) => h.ctx?.kind === "fix", "fix offered"); await p.keyboard.down("KeyE"); await p.waitForTimeout(1200); if (!k) await shot(p, "fix"); await p.waitForTimeout(1700); await p.keyboard.up("KeyE"); }));

@@ -2,7 +2,7 @@ import type { Hatch, MapDef, Station } from "../shared/contracts";
 import { SOLIDS } from "./ny-layout";
 
 const bell = { x: -3.7, z: 1 };
-const st = (id: string, kind: Station["kind"], label: string, zone: string, x: number, z: number): Station => ({ id, kind, label, zone, x, z });
+const st = (id: string, kind: Station["kind"], label: string, zone: string, x: number, z: number, prop?: string): Station => ({ id, kind, label, zone, x, z, prop });
 const trio = (g: string, pts: [number, number][]): Hatch[] =>
   pts.map(([x, z], i) => ({ id: `${g}${i}`, x, z, links: pts.map((_, j) => `${g}${j}`).filter((l) => l !== `${g}${i}`) }));
 
@@ -29,24 +29,24 @@ export const ny: MapDef = {
   spawns: Array.from({ length: 10 }, (_, i) => ({ x: bell.x + Math.sin((i / 10) * Math.PI * 2) * 2.6, z: bell.z + Math.cos((i / 10) * Math.PI * 2) * 2.6 })),
   bell,
   stations: [
-    st("sign", "marquee", "Fix the show sign", "theater", -23.6, -20.3),
+    st("sign", "marquee", "Fix the show sign", "theater", -23.6, -20.3, "SHOW"),
     st("pretzel", "crumbs", "Sort the pretzel bits", "theater", -19, -17.1),
-    st("lion", "photo", "Photograph the lion", "library", 3.25, -13.6),
-    st("books", "scale", "Balance the late books", "library", -3.5, -14.4),
+    st("lion", "photo", "Photograph the lion", "library", 3.25, -13.6, "lion"),
+    st("books", "scale", "Balance the late books", "library", -3.5, -14.4, "books"),
     st("coffee", "coffee", "Pour the bad coffee", "deli", 12.4, -18.9),
     st("bagel", "crumbs", "Sort the bagel crumbs", "deli", 8.7, -15),
-    st("tower", "photo", "Photograph the big bridge", "bridge", 22.2, -18.6),
+    st("tower", "photo", "Photograph the big bridge", "bridge", 22.2, -18.6, "bridge"),
     st("strap", "grip", "Stop the train needle", "subway", -30.4, 6.6),
-    st("drip", "pipes", "Stop the tunnel drip", "subway", -17.2, -5.8),
+    st("drip", "pipes", "Reroute the tunnel drip", "subway", -17.2, -5.8),
     st("late", "clock", "Fix the late clock", "station", -1.6, -6.3),
     st("lost", "post", "Sort the lost mail", "station", -9.1, 5.6),
     st("tiny", "clock", "Set the corner clock", "wedge", 13, 6.8),
-    st("kite", "kite", "Fish out the kite", "park", 30.7, 2.8),
+    st("kite", "kite", "Untangle the stuck kite", "park", 30.7, 2.8),
     st("stoopmail", "post", "Deliver the stoop mail", "stoops", -16.1, 18.4),
     st("cup", "coffee", "Fill the cat's coffee", "bodega", -6, 17.2),
-    st("open", "marquee", "Fix the OPEN sign", "bodega", 1.9, 18.2),
+    st("open", "marquee", "Fix the OPEN sign", "bodega", 1.9, 18.2, "OPEN"),
     st("spin", "grip", "Stop the spin cycle", "suds", 14.8, 14.3),
-    st("socks", "scale", "Weigh the wet socks", "suds", 10.9, 17.8),
+    st("socks", "scale", "Weigh the wet socks", "suds", 10.9, 17.8, "socks"),
     st("lines", "kite", "Untangle the washing line", "roof", 22.3, 21.4),
     st("tank", "pipes", "Fix the water tank", "roof", 30.8, 13.7),
   ],

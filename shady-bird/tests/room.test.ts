@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  COLORS, JOB_KINDS, MAX_PLAYERS, TIMES, decodeSnap, encodePos,
+  COLORS, FLAG, JOB_KINDS, MAX_PLAYERS, TIMES, decodeSnap, encodePos,
   type ClientMsg, type GameEvent, type MapDef, type MapId, type PrivateState, type PublicState, type ServerMsg, type Pose, type Vec,
 } from "../src/shared/contracts";
 import { Room } from "../src/shared/room";
@@ -498,7 +498,7 @@ test("trouble: crisis needs both panels, blocks the bell, can win, stops at a me
   };
   let g = start();
   g.w.meetByBell(g.flock[0]);
-  assert.match(g.flock[0].evs("refused").at(-1)!.why, /Fix the trouble/);
+  assert.match(g.flock[0].evs("refused").at(-1)!.why, /Fix the emergency/);
   g.w.run(TIMES.crisis);
   assert.deepEqual([g.flock[0].state.over!.winner, g.flock[0].state.over!.why], ["cuckoo", "crisis"]);
 
@@ -841,4 +841,54 @@ test("5,000 hostile messages do not throw", () => {
     w.room.leave("h");
   }
   w.run(1);
+});
+
+test("nobody finds the feathers: the town calls a meeting that names the bird and the place", () => {
+  const { w, cuckoo, flock: [a, b] } = World.game(6);
+  w.put(a, { x: -14, z: 0 });
+  w.time = cuckoo.me.bagAt + 1;
+  w.bag(cuckoo, a);
+  w.run(TIMES.missing - 2);
+  assert.equal(b.state.phase, "play");
+  w.run(2.2);
+  assert.equal(b.state.phase, "meeting");
+  assert.equal(b.state.meeting!.by, null);
+  assert.equal(b.state.meeting!.body, a.slot);
+  assert.ok(b.state.meeting!.where);
+  w.run(b.state.settings.discuss + b.state.settings.vote + TIMES.result + 1);
+  assert.equal(b.state.phase, "play");
+  w.run(TIMES.missing + 1);
+  assert.equal(b.state.phase, "play", "one meeting for one bag");
+});
+
+test("an emergency holds back the missing meeting, and the end screen gets the facts", () => {
+  const { w, cuckoo, flock: [a, b] } = World.game(6);
+  w.time = Math.max(cuckoo.me.bagAt, cuckoo.me.troubleAt) + 1;
+  w.bag(cuckoo, a);
+  w.send(cuckoo, { t: "trouble", kind: "crisis" });
+  w.run(TIMES.crisis - 1);
+  assert.equal(b.state.phase, "play");
+  w.run(1.5);
+  const over = b.state.over!;
+  assert.equal(over.why, "crisis");
+  assert.equal(over.unfixed.length, 2);
+  assert.deepEqual(over.lost.map((l) => [l.slot, l.by]), [[a.slot, cuckoo.slot]]);
+});
+
+test("others see who works at a station, and a cuckoo that pretends looks the same", () => {
+  const { w, cuckoo, flock } = World.game(4);
+  const [a, b] = flock;
+  const busy = (watcher: Client, who: Client) => !!((watcher.snap.find((p) => p.slot === who.slot)?.flags ?? 0) & FLAG.busy);
+  for (const [worker, watcher] of [[a, b], [cuckoo, b]]) {
+    const at = testMap.stations.find((s) => s.id === worker.me.jobs[0].station)!;
+    w.put(worker, at);
+    w.put(watcher, { x: at.x + 1, z: at.z });
+    w.run(0.3);
+    assert.ok(!busy(watcher, worker), "stands still");
+    w.send(worker, { t: "jobStart", station: at.id });
+    w.run(0.3);
+    assert.ok(busy(watcher, worker), "works");
+    w.run(21);
+    assert.ok(!busy(watcher, worker), "stops after a time");
+  }
 });

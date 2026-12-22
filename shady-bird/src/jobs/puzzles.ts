@@ -134,14 +134,13 @@ export function genKite(seed: number) {
 }
 
 // ---------- marquee ----------
-const WORDS = ["CORN", "SEED", "PEEP", "BIRD", "NEST", "ROOF", "BELL", "POST", "TOWN", "LAMP", "PARK", "WING", "BAKE", "MILK"];
 export const TILT = 30;
+// One tap stands a letter up, so a sign takes 3 or 4 taps.
 export function genMarquee(seed: number) {
   const r = rng(seed, "marquee");
-  const word = WORDS[int(r, 0, WORDS.length - 1)];
   const upright = r() < 0.5 ? int(r, 0, 3) : -1;
-  const start = [0, 1, 2, 3].map((i) => (i === upright ? 0 : int(r, 1, 3) * (r() < 0.5 ? -1 : 1))); // tilt steps
-  return { word, start };
+  const start = [0, 1, 2, 3].map((i) => (i === upright ? 0 : r() < 0.5 ? -1 : 1) as number); // tilt steps
+  return { start };
 }
 export const straighten = (k: number) => k - Math.sign(k);
 export const marqueeSolved = (tilts: number[]) => tilts.every((k) => k === 0);

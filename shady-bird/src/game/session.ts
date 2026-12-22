@@ -1,5 +1,5 @@
 import {
-  FLAG, REACH, TICK_HZ, TIMES, VISION,
+  COLORS, FLAG, REACH, TICK_HZ, TIMES, VISION,
   type ClientMsg, type GameEvent, type Hello, type Link, type LinkHandlers, type MapDef, type MapId, type Panel, type Pose, type PrivateState, type PublicState, type ServerMsg, type Station,
 } from "../shared/contracts";
 import { dist, move, sees, solidOf } from "../shared/physics";
@@ -26,6 +26,7 @@ export type Hud = {
   mimic: { as: number; until: number } | null;
   out: "bagged" | "sent" | null; // how this player left the game
   chat: Chat[];
+  outBy: number | null; // who bagged this player
   toast: { id: number; text: string } | null;
   now: number; // server ms, for countdowns
 };
@@ -68,7 +69,7 @@ export function createSession(o: {
   let lastPhase = "";
   let lastTick = -1;
   let toastT: ReturnType<typeof setTimeout> | null = null;
-  const hud: Hud = { status: "connecting", bye: null, you: -1, state: null, me: null, ctx: null, bagTarget: null, fixing: 0, job: null, mimic: null, out: null, chat: [], toast: null, now: Date.now() };
+  const hud: Hud = { status: "connecting", bye: null, you: -1, state: null, me: null, ctx: null, bagTarget: null, fixing: 0, job: null, mimic: null, out: null, outBy: null, chat: [], toast: null, now: Date.now() };
 
   const map = () => o.maps[hud.state?.settings.map ?? "sf"];
   const toast = (text: string) => {
@@ -108,7 +109,7 @@ export function createSession(o: {
       lastPhase = s.phase;
     }
     if (s.trouble && !prev?.trouble) hooks.sound("trouble");
-    if (!s.trouble && prev?.trouble && s.phase === "play") { hooks.sound("fixed"); toast("Trouble fixed."); }
+    if (!s.trouble && prev?.trouble && s.phase === "play") { hooks.sound("fixed"); toast("Emergency fixed."); }
     if (prev && s.players.length > prev.players.length) hooks.sound("join");
   }
 
@@ -121,7 +122,7 @@ export function createSession(o: {
         if (ev.by !== null) hooks.act(ev.by, "bag");
         hooks.puff(ev.x, ev.z, "feathers");
         hooks.sound("bag", ev);
-        if (ev.slot === hud.you) { hooks.shake(0.5); hud.job = null; hud.out = "bagged"; }
+        if (ev.slot === hud.you) { hooks.shake(0.5); hud.job = null; hud.out = "bagged"; hud.outBy = ev.by; }
         break;
       case "disguise":
         if (ev.as === null) disguise.delete(ev.slot);
@@ -147,6 +148,8 @@ export function createSession(o: {
         hud.fixing = 0;
         hud.you = m.you;
         onState(m.state);
+        const mine = m.state.players.find((p) => p.slot === m.you);
+        if (mine && !placed && mine.look.color !== o.hello.look.color) toast(`${COLORS[o.hello.look.color]?.name ?? "That color"} is taken, so you are ${COLORS[mine.look.color].name}.`);
         hooks.welcome();
         if (!placed) { const p = map().spawns[m.you % map().spawns.length]; me.x = p.x; me.z = p.z; } }
       else if (m.t === "state") onState(m.state);
@@ -170,6 +173,14 @@ export function createSession(o: {
     for (const p of list) { const q = dist(me, p); if (q < d) { d = q; best = p; } }
     return best;
   };
+  let faking = false; // the cuckoo pretends to work until it moves
+  const pecks = new Map<number, number>();
+  const peck = (slot: number) => {
+    const t = performance.now();
+    if (t < (pecks.get(slot) ?? 0)) return;
+    pecks.set(slot, t + 1300);
+    hooks.act(slot, "peck");
+  };
   const myJob = (id: string) => hud.me?.jobs.some((j) => j.station === id && !j.done);
 
   function context(): Ctx {
@@ -188,7 +199,9 @@ export function createSession(o: {
     if (spirit()) return null;
     const h = hud.me.role === "cuckoo" ? nearest(map().hatches) : null;
     if (h) return { kind: "hatch", label: "Use hatch", id: h.id };
-    if (dist(me, map().bell) < REACH && hud.me.bellLeft > 0 && s.trouble?.kind !== "crisis") return { kind: "bell", label: "Ring bell" };
+    const fake = hud.me.role === "cuckoo" && !faking ? nearest(map().stations.filter((k) => myJob(k.id))) : null;
+    if (fake) return { kind: "job", label: "Pretend to work", station: fake };
+    if (dist(me, map().bell) < REACH) return { kind: "bell", label: "Call a meeting" };
     return null;
   }
 
@@ -199,6 +212,7 @@ export function createSession(o: {
     if (c.kind === "report") act({ t: "report" });
     else if (c.kind === "bell") act({ t: "bell" });
     else if (c.kind === "hatch") act({ t: "hatch", to: hud.me?.hatch ? null : c.id });
+    else if (c.kind === "job" && hud.me?.role === "cuckoo") { faking = true; act({ t: "jobStart", station: c.station.id }); }
     else if (c.kind === "job") { act({ t: "jobStart", station: c.station.id }); hud.job = c.station; jobAt = performance.now(); hooks.sound("jobOpen"); }
     else if (c.kind === "fix") { fixPanel = c.panel; fixAt = performance.now(); act({ t: "fix", panel: c.panel, on: true }); }
     dirty = true;
@@ -278,7 +292,10 @@ export function createSession(o: {
           q.x = p.x; q.z = p.z;
           speeds.set(p.slot, q);
           add(p.slot, p.x, p.z, p.yaw, q.v, !!(p.flags & FLAG.ghost));
+          if (p.flags & FLAG.busy) peck(p.slot);
         }
+        if (speed > 0 || s.phase !== "play") faking = false;
+        if (faking) peck(hud.you);
         if (hud.you >= 0 && !hud.me?.hatch) add(hud.you, me.x, me.z, me.yaw, speed, spirit());
       }
 
