@@ -1,6 +1,7 @@
 # Sound sample licenses
 
 Every file in this folder is a trimmed, mono, loudness-normalized MP3 cut from a CC0 / public-domain recording.
+The gravel and sand clips also have generated noise grains, made for this game.
 No Minecraft or Mojang audio is used. CC0 needs no attribution; the sources are listed so the license can be checked.
 
 ## Sources
@@ -85,24 +86,24 @@ Freesound clips were taken from the public HQ MP3 preview of each sound; the lic
 | `block/grass_break_3.mp3` | Kenney Impact Sounds `footstep_grass_002.ogg` | whole clip |
 | `block/grass_break_4.mp3` | Kenney Impact Sounds `impactSoft_medium_000.ogg` | whole clip |
 | `block/grass_break_5.mp3` | Kenney Impact Sounds `impactSoft_medium_001.ogg` | whole clip |
-| `block/gravel_step_1.mp3` | Kenney RPG Audio `footstep00.ogg` | whole clip |
-| `block/gravel_step_2.mp3` | Kenney RPG Audio `footstep02.ogg` | whole clip |
-| `block/gravel_step_3.mp3` | Kenney RPG Audio `footstep04.ogg` | whole clip |
-| `block/gravel_step_4.mp3` | Kenney RPG Audio `footstep06.ogg` | whole clip |
-| `block/gravel_step_5.mp3` | Kenney RPG Audio `footstep08.ogg` | whole clip |
-| `block/gravel_break_1.mp3` | Kenney RPG Audio `footstep01.ogg` | whole clip |
-| `block/gravel_break_2.mp3` | Kenney RPG Audio `footstep03.ogg` | whole clip |
-| `block/gravel_break_3.mp3` | Kenney RPG Audio `footstep05.ogg` | whole clip |
-| `block/gravel_break_4.mp3` | Kenney RPG Audio `footstep07.ogg` | whole clip |
-| `block/gravel_break_5.mp3` | Kenney RPG Audio `footstep09.ogg` | whole clip |
-| `block/sand_step_1.mp3` | Kenney Impact Sounds `footstep_snow_000.ogg` | whole clip |
-| `block/sand_step_2.mp3` | Kenney Impact Sounds `footstep_snow_001.ogg` | whole clip |
-| `block/sand_step_3.mp3` | Kenney Impact Sounds `footstep_snow_002.ogg` | whole clip |
-| `block/sand_step_4.mp3` | Kenney Impact Sounds `footstep_snow_003.ogg` | whole clip |
-| `block/sand_step_5.mp3` | Kenney Impact Sounds `footstep_snow_004.ogg` | whole clip |
-| `block/sand_break_1.mp3` | Kenney Impact Sounds `footstep_snow_004.ogg` | whole clip |
-| `block/sand_break_2.mp3` | Kenney Impact Sounds `footstep_snow_003.ogg` | whole clip |
-| `block/sand_break_3.mp3` | Kenney Impact Sounds `footstep_snow_002.ogg` | whole clip |
+| `block/gravel_step_1.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep00.ogg` | whole clip |
+| `block/gravel_step_2.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep02.ogg` | whole clip |
+| `block/gravel_step_3.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep04.ogg` | whole clip |
+| `block/gravel_step_4.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep06.ogg` | whole clip |
+| `block/gravel_step_5.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep08.ogg` | whole clip |
+| `block/gravel_break_1.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep01.ogg` | whole clip |
+| `block/gravel_break_2.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep03.ogg` | whole clip |
+| `block/gravel_break_3.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep05.ogg` | whole clip |
+| `block/gravel_break_4.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep07.ogg` | whole clip |
+| `block/gravel_break_5.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney RPG Audio `footstep09.ogg` | whole clip |
+| `block/sand_step_1.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney Impact Sounds `footstep_snow_000.ogg` | whole clip |
+| `block/sand_step_2.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney Impact Sounds `footstep_snow_001.ogg` | whole clip |
+| `block/sand_step_3.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney Impact Sounds `footstep_snow_002.ogg` | whole clip |
+| `block/sand_step_4.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney Impact Sounds `footstep_snow_003.ogg` | whole clip |
+| `block/sand_step_5.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney Impact Sounds `footstep_snow_004.ogg` | whole clip |
+| `block/sand_break_1.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney Impact Sounds `footstep_snow_004.ogg` | whole clip |
+| `block/sand_break_2.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney Impact Sounds `footstep_snow_003.ogg` | whole clip |
+| `block/sand_break_3.mp3` | Generated grains (`scripts/ground-sounds.py`) over the low end of Kenney Impact Sounds `footstep_snow_002.ogg` | whole clip |
 | `block/snow_step_1.mp3` | Kenney Impact Sounds `footstep_snow_000.ogg` | whole clip |
 | `block/snow_step_2.mp3` | Kenney Impact Sounds `footstep_snow_001.ogg` | whole clip |
 | `block/snow_step_3.mp3` | Kenney Impact Sounds `footstep_snow_002.ogg` | whole clip |
