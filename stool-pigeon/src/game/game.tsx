@@ -223,7 +223,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
     if (!play || locked || !me!.alive) return [];
     const list: HintId[] = ["move"];
     if (hud!.ctx?.kind === "fix") list.unshift("fix");
-    if (me!.role === "cuckoo") { if (hud!.bagTarget !== null && now() >= me!.bagAt) list.unshift("bag"); list.push("trouble", "mimic"); }
+    if (me!.role === "cuckoo") { if (hud!.bagTarget !== null && now() >= me!.bagAt) list.unshift("bag"); if (now() >= me!.troubleAt && !state!.trouble) list.push("trouble"); if (now() >= me!.mimicAt) list.push("mimic"); }
     else list.push("map");
     return list;
   }, [play, locked, me, hud, now]));

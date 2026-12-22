@@ -17,7 +17,8 @@ A 3D social-deduction game for 4 to 10 players in a browser. City pigeons do nig
 
 ## Results on localhost, production build, 2026-12-21
 
-- Create room to lobby and 3D city: 60 to 69 ms on a busy computer, 39 to 43 ms on a quiet one. Joined: 80 to 163 ms.
+- Create room to lobby and 3D city: 36 to 41 ms on a quiet computer, 60 to 69 ms on a busy one. Joined: 80 to 163 ms.
+- 60 fps with 5 browsers on one computer.
 - Full matches with 5 browsers pass on all maps. The endings were votes, jobs and a crisis.
 - Voice in the game passes. Sound arrived 328 to 409 ms after the key.
 - `npm test` passes (67 tests, about 45 s).
@@ -31,7 +32,14 @@ A 3D social-deduction game for 4 to 10 players in a browser. City pigeons do nig
 - `node scripts/click.mjs` measures the click. `scripts/voice-game.mjs` checks voice.
 - The browser scripts share one lock in `/private/tmp`, so they wait for each other.
 
+## Playtest
+
+A first-time playtest found no crash. Fixed: practice had no bots, hints showed for actions that were not ready, alerts did not name the place, and a bot could bag a new player in the first 30 seconds. A bot now waits 40 more seconds before it bags a person.
+
 ## Open
+
+- Draft website change: khicken/website pull request 40. Merge it only when the game is live.
+- From the playtest, not changed: the map is small on phones, name labels can overlap, and bots say little in meetings.
 
 - Deploy: `npx wrangler login`, `npm run deploy:server`, then set `NEXT_PUBLIC_ROOM_HOST` in Vercel, then add the website rewrite and redirect.
 - The Cloudflare free plan covers about 2.8 full room-hours a day. The paid plan starts at $5 a month.

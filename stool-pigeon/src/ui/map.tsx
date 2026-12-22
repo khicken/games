@@ -85,7 +85,7 @@ export function MapOverlay({ map, me, state, pos, onClose }: MapOverlayProps) {
         <div className="sp-map-side">
           {trouble && <ul className="hot">{map.troubles[trouble.kind].panels.filter((p) => !trouble.fixed.includes(p.id)).map((p) => <li key={p.id}><i>!</i><span>Fix: {p.label}</span></li>)}</ul>}
           <ul>{jobs.map((j, i) => <li key={j.id} className={j.done ? "done" : ""}><i>{j.done ? <Icon n="check" /> : i + 1}</i><span>{j.label}<small>{j.zone}</small></span></li>)}</ul>
-          <p className="sp-legend"><span><i className="bell" />Bell</span>{me?.role === "cuckoo" && <span><i className="hatch" />Hatch</span>}</p>
+          <p className="sp-legend"><span><i className="bell" />Bell</span>{me?.role === "cuckoo" && <span><i className="hatch" />Hatch (your shortcut)</span>}</p>
         </div>
       </div>
     </Panel>

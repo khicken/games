@@ -30,6 +30,7 @@ export class Bot implements BotBrain {
   private routeAt = 0;
   private restUntil = 0;
   private strollUntil = 0;
+  private firstBag = 0; // when a cuckoo can bag for the first time in this game
   private work: { station: string; done: number } | null = null;
   private fixing = false;
 
@@ -132,6 +133,7 @@ export class Bot implements BotBrain {
     const now = this.io.now();
     const phase = this.state.phase;
     if (phase === "reveal" || phase === "lobby") {
+      this.firstBag = 0;
       this.sus = [];
       this.seen.clear();
       this.bodies.clear();
@@ -158,15 +160,14 @@ export class Bot implements BotBrain {
     if (!this.me?.alive) return;
     const talk = Math.max(1, (meeting.voteAt - now) / 1000);
     const say = (text: string) => this.says.push({ at: now + this.rand(0.5, talk) * 1000, text });
-    const at = (zone: string) => (zone.startsWith("The ") ? zone : `the ${zone}`);
     const living = this.state.players.filter((p) => p.alive && p.slot !== this.slot);
     if (this.me.role === "flock") {
       if (this.proof !== null) say(`I saw ${this.name(this.proof)} bag ${this.name(meeting.body ?? -1)}!`);
       else if (this.nearFeathers !== null && this.io.random() < 0.7) say(`I saw ${this.name(this.nearFeathers)} near the feathers.`);
-      if (this.zone && this.io.random() < 0.6) say(`I was at ${at(this.zone)}.`);
+      if (this.zone && this.io.random() < 0.6) say(`I was at ${this.zone}.`);
       return;
     }
-    if (this.claim && this.io.random() < 0.7) say(`I was at ${at(this.claim)}.`);
+    if (this.claim && this.io.random() < 0.7) say(`I was at ${this.claim}.`);
     const other = this.pick(living.filter((p) => !this.me!.mates.includes(p.slot) && p.slot !== meeting.by));
     if (other && meeting.body !== null && this.io.random() < 0.3) {
       say(`I saw ${other.name} near the feathers.`);
@@ -303,7 +304,10 @@ export class Bot implements BotBrain {
       if (as) this.io.send({ t: "mimic", slot: as.slot });
     }
     // Alone means that no other pigeon is close enough to watch.
-    const target = this.nearest(prey);
+    // A person who still learns the keys must not lose at once.
+    if (!this.firstBag) this.firstBag = me.bagAt;
+    const start = now < this.firstBag + 40_000;
+    const target = this.nearest(start ? prey.filter((p) => this.state!.players.find((q) => q.slot === p.slot)?.bot) : prey);
     const solid = solidOf(this.map);
     const watches = (p: Pose, at: Vec) => dist(p, at) < 8 && sees(solid, p, at);
     const alone = target && prey.every((p) => p === target || (!watches(p, target) && !watches(p, this)));

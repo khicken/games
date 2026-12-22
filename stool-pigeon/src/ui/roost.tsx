@@ -59,7 +59,7 @@ export function Roost({ state, you, now, chat, mic, talking = [], onVote, onChat
 
       <div className="sp-ballot">
         <p role="status">
-          {mine?.waiting ? "You play in the next game." : !mine?.alive ? "Spirits cannot vote." : voted ? "Your vote is in." : opens > 0 ? `Voting opens in ${opens} s.` : pick === null ? "Tap a bird, or skip." : pick === "skip" ? "Send no bird away?" : `Send ${chosen?.name} away?`}
+          {mine?.waiting ? "You play in the next game." : !mine?.alive ? "You are out, so you cannot vote." : voted ? "Your vote is in." : opens > 0 ? `Voting opens in ${opens} s.` : pick === null ? "Tap a bird, or skip." : pick === "skip" ? "Send no bird away?" : `Send ${chosen?.name} away?`}
           <small>{living.filter((p) => p.voted).length} of {living.length} voted</small>
         </p>
         <Press className="sp-btn small dark" aria-pressed={mic} aria-label={mic ? "Turn mic off" : "Turn mic on"} onPress={onMic}><Icon n={mic ? "mic" : "micOff"} />{!touch && <Key>V</Key>}</Press>
@@ -94,7 +94,8 @@ export function Result({ state, you }: ResultProps) {
   const rows = Object.entries(r.tally).filter(([, v]) => v.length).sort((a, b) => b[1].length - a[1].length);
   const skipped = r.tally.skip?.length ?? 0;
   const most = Math.max(0, ...rows.map(([, v]) => v.length));
-  const why = skipped === most && most > 0 ? "Most birds skipped." : most ? "The vote was a tie." : "Nobody voted.";
+  const tie = rows.filter(([, v]) => v.length === most).length > 1;
+  const why = !most ? "Nobody voted." : tie || skipped < most ? "The vote was a tie." : "Skip got the most votes.";
   return (
     <div className="sp-root sp-result">
       <Backdrop />

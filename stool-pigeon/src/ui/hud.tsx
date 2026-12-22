@@ -20,7 +20,7 @@ function TroubleAlert({ trouble, map, now }: { trouble: Trouble; map: MapDef; no
       {trouble.endAt !== null && <strong>{left}</strong>}
       <div>
         <b>{def.alert}</b>
-        <ul>{def.panels.map((p) => { const ok = trouble.fixed.includes(p.id); return <li key={p.id} className={ok ? "ok" : ""}><Icon n={ok ? "check" : "fix"} />{p.label}</li>; })}</ul>
+        <ul>{def.panels.map((p) => { const ok = trouble.fixed.includes(p.id); const zone = map.zones.find((z) => p.x >= z.x0 && p.x <= z.x1 && p.z >= z.z0 && p.z <= z.z1)?.name; return <li key={p.id} className={ok ? "ok" : ""}><Icon n={ok ? "check" : "fix"} />{p.label}{zone && ` (${zone})`}</li>; })}</ul>
       </div>
     </section>
   );
@@ -71,7 +71,7 @@ export const Hud = memo(function Hud(p: HudProps) {
         {jobs.length > 0 && !(spirit && cuckoo) && (
           <section className={`sp-ticket sp-jobs ${open ? "open" : ""}`}>
             <Press className="sp-jobs-top" aria-expanded={open} onPress={() => setList(!open)}>
-              <span>{open || !next ? (cuckoo ? "Pretend to do these" : next ? "Your jobs" : "All your jobs are done") : next.label}</span><b>{done}/{jobs.length}</b><Icon n="down" />
+              <span>{open || !next || cuckoo ? (cuckoo ? "Pretend to do these" : next ? "Your jobs" : "All your jobs are done") : next.label}</span><b>{done}/{jobs.length}</b><Icon n="down" />
             </Press>
             {open && <ul>{jobs.map((j) => <li key={j.id} className={j.done ? "done" : ""}><Icon n={j.done ? "check" : "todo"} /><span>{j.label}<small>{j.zone}</small></span></li>)}</ul>}
           </section>
@@ -94,7 +94,7 @@ export const Hud = memo(function Hud(p: HudProps) {
         {p.talking && p.talking.length > 0 && <ul className="sp-talk">{state.players.filter((x) => p.talking!.includes(x.slot)).map((x) => <li key={x.slot}><Icon n="mic" />{x.name}</li>)}</ul>}
       </div>
 
-      {spirit && p.onChat && chatOpen && <div className="sp-spirit-chat"><Chat lines={p.chat ?? []} players={state.players} you={p.you} onChat={p.onChat} note="Only spirits read this chat." /></div>}
+      {spirit && p.onChat && chatOpen && <div className="sp-spirit-chat"><Chat lines={p.chat ?? []} players={state.players} you={p.you} onChat={p.onChat} note="Only birds that are out read this chat." /></div>}
 
       <div className="sp-acts">
         {cuckoo && !spirit && <>
