@@ -25,6 +25,7 @@ export function connect(hello: Hello, h: LinkHandlers): NetLink {
   let welcomed = false;
   let create = hello.create;
   let delay = 100;
+  let lostAt = 0; // when the last good connection ended
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let pingTimer: ReturnType<typeof setTimeout> | undefined;
   const waiting: string[] = []; // sent before the first welcome
@@ -69,6 +70,7 @@ export function connect(hello: Hello, h: LinkHandlers): NetLink {
   function retry() {
     detach();
     if (closed) return;
+    lostAt ||= performance.now();
     h.status("retry");
     retryTimer = setTimeout(open, delay);
     delay = Math.min(delay * 2, 3000);
@@ -103,6 +105,7 @@ export function connect(hello: Hello, h: LinkHandlers): NetLink {
         delay = 100;
         if (!samples.length) offset = m.now - performance.now();
         welcomed = true;
+        lostAt = 0;
         for (const w of waiting.splice(0)) ws.send(w);
       }
       if (m.t === "bye") {
@@ -111,6 +114,8 @@ export function connect(hello: Hello, h: LinkHandlers): NetLink {
           create = false;
           return retry();
         }
+        // After a server restart the host makes the room again, so give the host some time.
+        if (welcomed && lostAt && m.why === "No room with that code" && performance.now() - lostAt < 10_000) return retry();
         closed = true;
         detach();
         h.msg(m);
@@ -147,6 +152,8 @@ export function connect(hello: Hello, h: LinkHandlers): NetLink {
       if (closed) return;
       closed = true;
       clearTimeout(retryTimer);
+      if (welcomed && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "leave" } satisfies ClientMsg));
+      try { sessionStorage.removeItem(tokenKey(hello.code)); } catch {}
       detach();
       h.status("closed");
     },

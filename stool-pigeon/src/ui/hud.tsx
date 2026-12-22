@@ -55,7 +55,7 @@ export const Hud = memo(function Hud(p: HudProps) {
   const next = jobs.find((j) => !j.done);
   const cuckoo = me.role === "cuckoo";
   const open = list ?? !small;
-  const chatOpen = chat ?? !small;
+  const chatOpen = !me.waiting && (chat ?? !small);
   const target = state.players.find((x) => x.slot === p.bagTarget);
   const as = p.mimic && state.players.find((x) => x.slot === p.mimic!.as);
   const mimicLeft = useLeft(p.mimic?.until ?? null, now);
@@ -79,7 +79,7 @@ export const Hud = memo(function Hud(p: HudProps) {
       </div>
 
       <div className="sp-hud-top">
-        {spirit && <section className="sp-plate sp-spirit" role="status">{p.out === "sent" ? "You were sent away." : p.out === "bagged" ? "You were bagged." : "You are a spirit."} {cuckoo ? "Watch the game." : next ? "Finish your jobs." : "Your jobs are done."}</section>}
+        {spirit && <section className="sp-plate sp-spirit" role="status">{me.waiting ? "This game already started." : p.out === "sent" ? "You were sent away." : p.out === "bagged" ? "You were bagged." : "You are a spirit."} {me.waiting ? "You play in the next one." : cuckoo ? "Watch the game." : next ? "Finish your jobs." : "Your jobs are done."}</section>}
         {state.trouble && <TroubleAlert trouble={state.trouble} map={map} now={now} />}
         {as && mimicLeft > 0 && <section className="sp-plate sp-as" role="status"><Portrait look={as.look} />You look like {as.name}. <b>{mimicLeft} s</b></section>}
       </div>
@@ -89,7 +89,7 @@ export const Hud = memo(function Hud(p: HudProps) {
         <div>
           <Press className="sp-tool" aria-label="Map" onPress={p.onMap}><Icon n="map" />{!touch && <Key>M</Key>}</Press>
           <Press className={`sp-tool ${p.mic ? "on" : ""}`} aria-pressed={p.mic} aria-label={p.mic ? "Turn mic off" : "Turn mic on"} onPress={p.onMic}><Icon n={p.mic ? "mic" : "micOff"} />{!touch && <Key>V</Key>}</Press>
-          {spirit && small && p.onChat && <Press className={`sp-tool ${chatOpen ? "on" : ""}`} aria-label="Spirit chat" aria-expanded={chatOpen} onPress={() => setChat(!chatOpen)}><Icon n="chat" /></Press>}
+          {spirit && !me.waiting && small && p.onChat && <Press className={`sp-tool ${chatOpen ? "on" : ""}`} aria-label="Spirit chat" aria-expanded={chatOpen} onPress={() => setChat(!chatOpen)}><Icon n="chat" /></Press>}
         </div>
         {p.talking && p.talking.length > 0 && <ul className="sp-talk">{state.players.filter((x) => p.talking!.includes(x.slot)).map((x) => <li key={x.slot}><Icon n="mic" />{x.name}</li>)}</ul>}
       </div>

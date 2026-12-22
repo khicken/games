@@ -4,6 +4,7 @@
 import { FLAG, INTERP_MS, MAX_PLAYERS, TICK_HZ } from "../shared/contracts";
 import type { Pose } from "../shared/contracts";
 
+// The two extra tracks are for a disguised cuckoo, see GameEvent.disguise.
 const KEEP = 16; // snapshots for each bird, 0.8 s
 const WINDOW = 40; // arrivals that the jitter estimate looks at
 const MIN_DELAY = 60;
@@ -19,7 +20,7 @@ type Track = { ring: Sample[]; head: number; n: number; missed: number; out: Pos
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 export function createInterp() {
-  const tracks: Track[] = Array.from({ length: MAX_PLAYERS }, (_, slot) => ({
+  const tracks: Track[] = Array.from({ length: MAX_PLAYERS + 2 }, (_, slot) => ({
     ring: Array.from({ length: KEEP }, () => ({ t: 0, x: 0, z: 0, yaw: 0, flags: 0 })),
     head: 0,
     n: 0,

@@ -245,7 +245,7 @@ test("movement is locked in reveal, speed limited and stopped by walls", () => {
   const w = new World();
   const cs = Array.from({ length: 4 }, (_, i) => w.join(`p${i}`, i === 0));
   w.send(cs[0], { t: "start" });
-  w.run(0.5);
+  w.run(1.1);
   const a = cs[0], start = a.pos, places = () => a.evs("place").length;
   let n = places();
   w.step(a, start.x, start.z + 1);
@@ -570,10 +570,12 @@ test("mimic: told only to birds in range, ends after 12 s, hides the bagger", ()
   w.send(cuckoo, { t: "mimic", slot: cuckoo.slot });
   w.send(cuckoo, { t: "mimic", slot: other.slot });
   w.run(0.2);
-  assert.deepEqual(a.evs("disguise"), [{ e: "disguise", slot: cuckoo.slot, as: other.slot }]);
+  assert.deepEqual(a.evs("disguise"), [{ e: "disguise", slot: MAX_PLAYERS, as: other.slot }]);
+  assert.ok(!JSON.stringify(a.snap).includes(`"slot":${cuckoo.slot},`), "the real slot is not in the data");
+  assert.ok(a.snap.some((p) => p.slot === MAX_PLAYERS));
   assert.equal(far.evs("disguise").length, 0);
   w.bag(cuckoo, v);
-  assert.equal(a.evs("bagged")[0].by, other.slot);
+  assert.equal(a.evs("bagged")[0].by, MAX_PLAYERS);
   assert.equal(v.evs("bagged")[0].by, cuckoo.slot);
   w.run(TIMES.mimic);
   assert.equal(a.evs("disguise").at(-1)!.as, null);
@@ -607,7 +609,10 @@ test("signal: online humans of the room, size limit, spirits apart in play", () 
   w.bag(cuckoo, dead);
   w.send(dead, { t: "signal", to: a.slot, data: 1 });
   w.send(a, { t: "signal", to: dead.slot, data: 1 });
-  assert.equal(got(a) + got(dead), 0);
+  assert.equal(got(a) + got(dead), 2, "a dropped message would tell that the bird was bagged");
+  const late = w.join("late");
+  w.send(dead, { t: "signal", to: late.slot, data: 1 });
+  assert.equal(got(late), 0);
 });
 
 test("reconnect takes the slot back; the token is secret; the host moves", () => {
@@ -631,18 +636,143 @@ test("reconnect takes the slot back; the token is secret; the host moves", () =>
   assert.ok(cuckoo && flock);
 });
 
-test("join mid-game: a spirit until the next lobby", () => {
-  const { w, cs, flock } = World.game(4);
+test("join mid-game: sees no secrets and plays from the next lobby", () => {
+  const { w, cs, cuckoo, flock } = World.game(6);
   const s = w.join("s");
   w.run(0.3);
-  assert.equal(s.state.players[s.slot].alive, false);
-  assert.equal(s.me.alive, false);
+  assert.equal(s.me.waiting, true);
   assert.equal(s.me.jobs.length, 0);
-  assert.equal(s.snap.length, 4);
+  assert.equal(s.snap.length, 0);
   assert.ok(!flock[0].snap.some((p) => p.slot === s.slot));
-  assert.equal(cs[0].state.jobsTotal, 6);
+  assert.equal(cs[0].state.jobsTotal, 10);
+  w.time = Math.max(w.time, cuckoo.me.mimicAt);
+  w.send(cuckoo, { t: "mimic", slot: flock[1].slot });
+  w.bag(cuckoo, flock[0]);
+  w.send(flock[0], { t: "chat", text: "boo" });
+  w.send(s, { t: "chat", text: "hello" });
+  w.run(0.2);
+  assert.equal(s.state.players[flock[0].slot].alive, true);
+  for (const e of ["disguise", "bagged", "body", "hatch"] as const) assert.equal(s.evs(e).length, 0, e);
+  assert.ok(!s.log.some((m) => m.t === "chat") && !flock[0].log.some((m) => m.t === "chat" && m.text === "hello"));
   w.send(s, { t: "vote", slot: 0 });
   w.send(s, { t: "bell" });
+  assert.equal(cs[0].state.phase, "play");
+});
+
+test("a hidden death or hatch does not remove the bird from the data at once", () => {
+  const { w, cuckoo, flock } = World.game(6);
+  const [v, near] = flock;
+  // The tall wall x -10..-9, z -1..8 is between them.
+  w.put(near, { x: -7.5, z: 4 });
+  w.put(v, { x: -12, z: 4 });
+  w.put(cuckoo, { x: -13, z: 4 });
+  w.run(0.2);
+  const has = (c: Client) => near.snap.some((p) => p.slot === c.slot);
+  assert.ok(has(v));
+  w.time = Math.max(w.time, cuckoo.me.bagAt);
+  w.send(cuckoo, { t: "bag", slot: v.slot });
+  w.run(0.5);
+  assert.equal(v.me.alive, false);
+  assert.ok(has(v));
+  assert.equal(near.evs("bagged").length, 0);
+  w.put(near, { x: -12, z: 1 });
+  w.run(0.1);
+  assert.ok(!has(v));
+  assert.equal(near.evs("body").length, 1);
+});
+
+test("bagged: the bagger is not named to a bird that sees only the victim", () => {
+  const { w, cuckoo, flock } = World.game(6);
+  const [v, a] = flock;
+  w.put(cuckoo, { x: -10.4, z: -1.4 });
+  w.put(v, { x: -8.7, z: -1.4 });
+  w.put(a, { x: -8.7, z: 4 });
+  w.time = Math.max(w.time, cuckoo.me.bagAt);
+  w.send(cuckoo, { t: "bag", slot: v.slot });
+  assert.equal(v.me.alive, false);
+  assert.deepEqual(a.evs("bagged").map((e) => e.by), [null]);
+});
+
+test("a bird that ran out of reach a moment ago can still be bagged", () => {
+  for (const [wait, hit] of [[150, true], [600, false]] as const) {
+    const { w, cuckoo, flock } = World.game(5);
+    const v = flock[0];
+    w.put(cuckoo, { x: -15, z: 0 });
+    w.put(v, { x: -13.2, z: 0 });
+    w.run(1.2);
+    w.step(v, -13.2, 0);
+    w.time += wait;
+    w.step(v, -12.3, 0);
+    w.time = Math.max(w.time, w.time);
+    (w.room as any).players[cuckoo.slot].bagAt = 0;
+    w.send(cuckoo, { t: "bag", slot: v.slot });
+    assert.equal(!v.me.alive, hit, `${wait} ms`);
+  }
+});
+
+test("a stall moves the bird back one time at most", () => {
+  const { w, cs } = World.game(4);
+  const a = cs[0];
+  w.put(a, { x: -15, z: -14 });
+  w.run(1.1);
+  w.step(a, -15, -14);
+  let z = -14;
+  const n = a.evs("place").length;
+  // 0.9 s without packets, then all of them at once
+  w.time += 900;
+  for (let i = 0; i < 18; i++) w.step(a, -15, (z += 0.25));
+  assert.equal(a.evs("place").length, n);
+  // 3 s: too long, one correction, and old packets do not cause more
+  w.time += 3000;
+  for (let i = 0; i < 60; i++) w.step(a, -15, (z += 0.25));
+  assert.equal(a.evs("place").length, n + 1);
+  const at = a.evs("place").at(-1)!;
+  w.time += 100;
+  w.step(a, at.x, at.z + 0.2);
+  w.time += 50;
+  w.step(a, at.x, at.z + 0.45);
+  assert.equal(a.evs("place").length, n + 1);
+});
+
+test("start removes players who are not there; leave frees the seat; a kicked player stays out", () => {
+  const w = new World();
+  const cs = Array.from({ length: 6 }, (_, i) => w.join(`p${i}`, i === 0));
+  w.room.leave(cs[5].id);
+  w.send(cs[4], { t: "leave" });
+  w.run(0.1);
+  assert.equal(cs[4].closed, true);
+  assert.equal(cs[0].state.players.length, 5);
+  w.send(cs[0], { t: "start" });
+  w.run(0.1);
+  assert.deepEqual(cs[0].state.players.map((p) => p.slot), [0, 1, 2, 3]);
+  const token = cs[1].token;
+  w.send(cs[0], { t: "kick", slot: cs[1].slot });
+  assert.match(w.join("back", false, { token }).bye!, /removed/);
+});
+
+test("the result of a press arrives before the next tick, state before the move", () => {
+  const { w, cs, flock } = World.game(5);
+  const a = flock[0], o = cs.find((c) => c !== a)!;
+  w.put(a, { x: 0.5, z: 0 });
+  w.time = Math.max(w.time, a.me.bellAt);
+  o.clear();
+  w.send(a, { t: "bell" });
+  const kinds = o.log.map((m) => (m.t === "ev" ? m.ev.e : m.t));
+  assert.equal(o.state.phase, "meeting");
+  assert.ok(kinds.indexOf("state") < kinds.indexOf("place"));
+});
+
+test("chat has its own limit, and voice is off after a reconnect", () => {
+  const w = new World();
+  const [a, b] = [w.join("a", true), w.join("b")];
+  for (let i = 0; i < 12; i++) w.send(a, { t: "chat", text: `${i}` });
+  assert.equal(b.log.filter((m) => m.t === "chat").length, 4);
+  w.send(a, { t: "voice", on: true });
+  w.run(0.1);
+  assert.equal(b.state.players[0].voice, true);
+  w.join("a2", false, { token: a.token });
+  w.run(0.1);
+  assert.equal(b.state.players[0].voice, false);
 });
 
 test("leaving a game for good: the other side can win", () => {

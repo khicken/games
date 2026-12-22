@@ -90,6 +90,7 @@ export type PublicPlayer = {
   bot: boolean;
   online: boolean;
   alive: boolean; // only updated for others when a meeting starts or the game ends
+  waiting: boolean; // joined during a game, plays from the next lobby
   voted: boolean;
   voice: boolean; // microphone on
 };
@@ -114,6 +115,7 @@ export type PublicState = {
 export type PrivateState = {
   role: Role;
   alive: boolean;
+  waiting: boolean;
   mates: number[]; // the other cuckoos, only for a cuckoo
   jobs: { station: string; done: boolean }[]; // a cuckoo gets decoy jobs
   bagAt: number; // server ms when the action is ready
@@ -145,13 +147,15 @@ export type ClientMsg =
   | { t: "chat"; text: string }
   | { t: "voice"; on: boolean }
   | { t: "signal"; to: number; data: unknown } // WebRTC
-  | { t: "ping"; c: number };
+  | { t: "ping"; c: number }
+  | { t: "leave" }; // for good, so the seat is free at once
 
 export type GameEvent =
-  | { e: "bagged"; by: number; slot: number; x: number; z: number } // only to players who can see it
+  | { e: "bagged"; by: number | null; slot: number; x: number; z: number } // only to players who can see it; by is null when the cuckoo is out of sight
   | { e: "body"; body: Body } // a feather pile that this player can see now
   | { e: "clearBodies" }
   | { e: "place"; x: number; z: number } // the server moved you
+  // A pigeon that is fooled gets a slot of MAX_PLAYERS or more here and in the snapshots, not the real one.
   | { e: "disguise"; slot: number; as: number | null }
   | { e: "hatch"; x: number; z: number } // a hatch flap moved near you
   | { e: "jobOk"; station: string }

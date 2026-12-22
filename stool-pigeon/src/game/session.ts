@@ -35,6 +35,7 @@ export type SessionHooks = {
   puff(x: number, z: number, kind: "feathers" | "poof" | "sparkle"): void;
   shake(n: number): void;
   signal(from: number, data: unknown): void;
+  welcome(): void; // connected, or connected again
 };
 export type Interp = { push(now: number, poses: Pose[]): void; sample(t: number): readonly Pose[]; readonly delay?: number };
 type Clock = { serverNow(): number };
@@ -77,6 +78,11 @@ export function createSession(o: {
     toastT = setTimeout(() => { hud.toast = null; dirty = true; }, 2600);
   };
   const send = (m: ClientMsg) => link.send(m);
+  // The room checks the distance, so it must know where this bird is now, not 50 ms ago.
+  const act = (m: ClientMsg) => {
+    if (!hud.me?.hatch) link.pos(me.x, me.z, me.yaw, (speed > 0 ? FLAG.moving : 0) | (spirit() ? FLAG.ghost : 0));
+    send(m);
+  };
   const stopFix = () => {
     if (!fixPanel) return;
     send({ t: "fix", panel: fixPanel, on: false });
@@ -112,7 +118,7 @@ export function createSession(o: {
       case "body": bodies.set(ev.body.slot, ev.body); break;
       case "clearBodies": bodies.clear(); break;
       case "bagged":
-        hooks.act(ev.by, "bag");
+        if (ev.by !== null) hooks.act(ev.by, "bag");
         hooks.puff(ev.x, ev.z, "feathers");
         hooks.sound("bag", ev);
         if (ev.slot === hud.you) { hooks.shake(0.5); hud.job = null; hud.out = "bagged"; }
@@ -134,13 +140,23 @@ export function createSession(o: {
     snap(now, poses) { o.interp.push(now, poses); },
     msg(m: ServerMsg) {
       dirty = true;
-      if (m.t === "welcome") { hud.you = m.you; onState(m.state); if (!placed) { const p = map().spawns[m.you % map().spawns.length]; me.x = p.x; me.z = p.z; } }
+      if (m.t === "welcome") {
+        // Whatever this tab knew before the connection was lost can be out of date. The room sends it again.
+        bodies.clear(); disguise.clear();
+        hud.job = hud.mimic = fixPanel = null;
+        hud.fixing = 0;
+        hud.you = m.you;
+        onState(m.state);
+        hooks.welcome();
+        if (!placed) { const p = map().spawns[m.you % map().spawns.length]; me.x = p.x; me.z = p.z; } }
       else if (m.t === "state") onState(m.state);
       else if (m.t === "me") hud.me = m.me;
       else if (m.t === "ev") onEvent(m.ev);
       else if (m.t === "chat") { hud.chat = [...hud.chat.slice(-59), { id: ++uid, slot: m.slot, text: m.text, ghost: m.ghost }]; hooks.sound("coo"); }
       else if (m.t === "signal") hooks.signal(m.from, m.data);
       else if (m.t === "bye") hud.bye = m.why;
+      // A hidden tab draws no frames, but its microphone must still stop when its bird is bagged.
+      if (document.hidden && (m.t === "state" || m.t === "me" || m.t === "bye")) { hud.now = link.serverNow(); o.onHud({ ...hud }); }
     },
   });
 
@@ -179,11 +195,12 @@ export function createSession(o: {
   function use() {
     const c = context();
     if (!c) return;
-    if (c.kind === "report") send({ t: "report" });
-    else if (c.kind === "bell") send({ t: "bell" });
-    else if (c.kind === "hatch") send({ t: "hatch", to: hud.me?.hatch ? null : c.id });
-    else if (c.kind === "job") { send({ t: "jobStart", station: c.station.id }); hud.job = c.station; jobAt = performance.now(); hooks.sound("jobOpen"); }
-    else if (c.kind === "fix") { fixPanel = c.panel; fixAt = performance.now(); send({ t: "fix", panel: c.panel, on: true }); }
+    if (c.kind === "report" || c.kind === "bell" || c.kind === "hatch") hooks.sound("click");
+    if (c.kind === "report") act({ t: "report" });
+    else if (c.kind === "bell") act({ t: "bell" });
+    else if (c.kind === "hatch") act({ t: "hatch", to: hud.me?.hatch ? null : c.id });
+    else if (c.kind === "job") { act({ t: "jobStart", station: c.station.id }); hud.job = c.station; jobAt = performance.now(); hooks.sound("jobOpen"); }
+    else if (c.kind === "fix") { fixPanel = c.panel; fixAt = performance.now(); act({ t: "fix", panel: c.panel, on: true }); }
     dirty = true;
   }
 
@@ -197,7 +214,7 @@ export function createSession(o: {
     bag() {
       if (hud.bagTarget === null || !hud.me || link.serverNow() < hud.me.bagAt) return hooks.sound("deny");
       hooks.act(hud.you, "bag"); // feedback on the press; the server decides
-      send({ t: "bag", slot: hud.bagTarget });
+      act({ t: "bag", slot: hud.bagTarget });
     },
     hop(to: string) { send({ t: "hatch", to }); },
     finishJob() {

@@ -169,6 +169,54 @@ test("an idle room is dropped and a later join gets a new one", async () => {
   await server.close();
 });
 
+test("a wrong code, a flood and an unused game do not keep a room awake", async () => {
+  const { MAPS } = await import("../src/maps/index");
+  const { Room } = await import("../src/shared/room");
+  const { createHub } = await import("../server/hub");
+  let ended = 0;
+  const make = () => createHub((io) => new Room(io, "ABCD", MAPS), { idleGameMs: 150, onIdle: () => ended++ });
+  const sock = () => ({ got: [] as string[], closed: false, send(d: string | ArrayBuffer) { if (typeof d === "string") this.got.push(d); }, close() { this.closed = true; } });
+  const wrong = sock();
+  make().open(wrong, new URLSearchParams({ create: "0", name: "x" }));
+  assert.equal(ended, 1);
+  assert.ok(wrong.closed && wrong.got[0].includes("No room with that code"));
+
+  const flood = sock();
+  const hub = make();
+  const c = hub.open(flood, new URLSearchParams({ create: "1", name: "x" }));
+  for (let i = 0; i < 250; i++) c.message("{}");
+  assert.equal(flood.closed, true);
+  hub.stop();
+
+  const idle = sock();
+  const d = make().open(idle, new URLSearchParams({ create: "1", name: "x" }));
+  for (let i = 0; i < 8; i++) { d.message(JSON.stringify({ t: "ping", c: 1 })); await wait(40); }
+  assert.equal(idle.closed, true);
+  assert.match(idle.got.at(-1)!, /nobody played/);
+  assert.equal(ended, 2);
+});
+
+test("a guest waits for the host after a server restart", async () => {
+  const { server, rooms } = await serve();
+  const a = client("a");
+  await until(() => a.welcomes());
+  const join = Fake.prototype.join;
+  let refused = 0;
+  Fake.prototype.join = function (conn, hello) {
+    if (refused++ < 2) {
+      (this as any).io.send(conn, { t: "bye", why: "No room with that code" });
+      return (this as any).io.close(conn);
+    }
+    join.call(this, conn, hello);
+  };
+  a.link.send({ t: "chat", text: "drop" });
+  await until(() => a.welcomes() === 2);
+  Fake.prototype.join = join;
+  assert.ok(rooms.length >= 1 && !a.msgs.some((m) => m.t === "bye"));
+  a.link.close();
+  await server.close();
+});
+
 test("simulated lag delays messages and keeps their order", async () => {
   const { server, rooms } = await serve({ lagMs: 40, jitterMs: 40 });
   const started = performance.now();

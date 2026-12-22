@@ -49,7 +49,7 @@ export function Roost({ state, you, now, chat, mic, talking = [], onVote, onChat
                   onClick={(e) => { if (e.detail === 0 && canVote && p.slot !== you) setPick(pick === p.slot ? null : p.slot); }}>
                   <Portrait look={p.look} />
                   <span className="sp-tag">{p.voice && p.alive && <Icon n="mic" />}<b>{p.slot === you ? "You" : p.name}</b></span>
-                  {!p.alive ? <Stamp tone="red">{p.slot === m.body ? "Bagged" : "Out"}</Stamp> : p.voted && <Stamp tone="mint">Voted</Stamp>}
+                  {p.waiting ? <Stamp tone="mint">Next game</Stamp> : !p.alive ? <Stamp tone="red">{p.slot === m.body ? "Bagged" : "Out"}</Stamp> : p.voted && <Stamp tone="mint">Voted</Stamp>}
                 </button>
               </li>
             ))}
@@ -59,7 +59,7 @@ export function Roost({ state, you, now, chat, mic, talking = [], onVote, onChat
 
       <div className="sp-ballot">
         <p role="status">
-          {!mine?.alive ? "Spirits cannot vote." : voted ? "Your vote is in." : opens > 0 ? `Voting opens in ${opens} s.` : pick === null ? "Tap a bird, or skip." : pick === "skip" ? "Send no bird away?" : `Send ${chosen?.name} away?`}
+          {mine?.waiting ? "You play in the next game." : !mine?.alive ? "Spirits cannot vote." : voted ? "Your vote is in." : opens > 0 ? `Voting opens in ${opens} s.` : pick === null ? "Tap a bird, or skip." : pick === "skip" ? "Send no bird away?" : `Send ${chosen?.name} away?`}
           <small>{living.filter((p) => p.voted).length} of {living.length} voted</small>
         </p>
         <Press className="sp-btn small dark" aria-pressed={mic} aria-label={mic ? "Turn mic off" : "Turn mic on"} onPress={onMic}><Icon n={mic ? "mic" : "micOff"} />{!touch && <Key>V</Key>}</Press>

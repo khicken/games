@@ -22,6 +22,7 @@ This repo used to be called `spiderman`, because Spider-Man was the first game i
 | Racing on real roads | [cars](cars) | [kalebkim.com/cars](https://kalebkim.com/cars) |
 | Minecraft-style sandbox | [minecraft](minecraft) | [kalebkim.com/minecraft](https://kalebkim.com/minecraft) |
 | HOOPS basketball | [2k](2k) | [kalebkim.com/2k](https://kalebkim.com/2k) |
+| Stool Pigeon (find the cuckoo, 4 to 10 players, voice) | [stool-pigeon](stool-pigeon) | [kalebkim.com/stool-pigeon](https://kalebkim.com/stool-pigeon) (also `/among-us`) |
 | HOLLOWMERE open-world adventure | [zelda](zelda) | [kalebkim.com/zelda](https://kalebkim.com/zelda) |
 
 ## Run a game

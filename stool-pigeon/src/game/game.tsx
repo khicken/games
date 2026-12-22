@@ -59,7 +59,7 @@ const MAP_CARDS = Object.values(MAPS);
 // The lobby shows before the server answers. The server state replaces this one.
 const firstState = (h: Hello): PublicState => ({
   code: h.code, phase: "lobby", phaseEnd: null, host: 0, settings: DEFAULT_SETTINGS,
-  players: [{ slot: 0, name: h.name, look: h.look, bot: false, online: true, alive: true, voted: false, voice: false }],
+  players: [{ slot: 0, name: h.name, look: h.look, bot: false, online: true, alive: true, waiting: false, voted: false, voice: false }],
   jobsDone: 0, jobsTotal: 0, trouble: null, meeting: null, result: null, over: null,
 });
 
@@ -71,6 +71,8 @@ export function Game({ hello, practice, onExit }: GameProps) {
   const [hud, setHud] = useState<HudState | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [mic, setMic] = useState(false);
+  const micOn = useRef(false);
+  micOn.current = mic;
   const [talking, setTalking] = useState<number[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
@@ -97,6 +99,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
         act: (slot, a) => view?.act(slot, a),
         puff: (x, z, kind) => view?.puff(x, z, kind),
         shake: (n) => view?.shake(n),
+        welcome: () => { if (micOn.current) game.current?.session.send({ t: "voice", on: true }); },
         signal: (from, data) => game.current?.voice?.signal(from, data),
       },
     });
@@ -187,7 +190,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
   const alive = me?.alive ?? true;
   // Connect only the pairs where one microphone is on.
   const peers = state && joined
-    ? state.players.filter((p) => p.slot !== you && !p.bot && p.online && (mic || p.voice) && (phase === "lobby" || phase === "over" || p.alive === alive)).map((p) => p.slot).join()
+    ? state.players.filter((p) => p.slot !== you && !p.bot && p.online && !(play && (p.waiting || me!.waiting)) && (mic || p.voice) && (phase === "lobby" || phase === "over" || p.alive === alive)).map((p) => p.slot).join()
     : "";
   useEffect(() => {
     const g = game.current;

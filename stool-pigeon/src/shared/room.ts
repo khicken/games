@@ -10,7 +10,10 @@ import { blocked, dist, sees, solidOf } from "./physics";
 
 const RECONNECT_MS = 60_000;
 const HOST_GRACE_MS = 5_000;
-const JITTER_S = 0.4;
+const JITTER_S = 1; // a network stall this long does not pull the bird back
+const PLACE_RETRY_MS = 1000;
+const TRAIL_MS = 300; // how far in the past another player can see a bird
+const ALIASES = 2; // one for each cuckoo
 const REACH_SLACK = 0.25; // the client draws other birds 100 ms in the past
 const IDLE_SNAP_MS = 250;
 const BOT_THINK_MS = 200;
@@ -35,6 +38,7 @@ type Player = {
   conn: string | null;
   token: string;
   offlineAt: number;
+  waiting: boolean; // joined during a game
   gone: boolean; // left a running game for good; the slot stays until the next lobby
   x: number;
   z: number;
@@ -42,6 +46,8 @@ type Player = {
   flags: number;
   budget: number; // m that the bird may still move
   posAt: number;
+  placedAt: number | null; // the server moved the bird and the client has not confirmed it
+  trail: { x: number; z: number; at: number }[];
   role: Role;
   alive: boolean;
   shownAlive: boolean;
@@ -55,7 +61,7 @@ type Player = {
   bellAt: number;
   hatch: string | null;
   hopAt: number;
-  disguise: { as: number; until: number } | null;
+  disguise: { as: number; until: number; alias: number } | null;
   vote: number | "skip" | null;
   voice: boolean;
   // what this connection was last told
@@ -63,9 +69,10 @@ type Player = {
   sentMe: string;
   sentBodies: Set<number>;
   sentDisguise: (number | null)[];
+  lastSeen: Map<number, Pose>; // by real slot
   sentSnap: string;
   snapAt: number;
-  rate: { msg: Bucket; pos: Bucket; signal: Bucket };
+  rate: { msg: Bucket; pos: Bucket; signal: Bucket; chat: Bucket };
   thinkAt: number;
 };
 
@@ -81,6 +88,7 @@ export class Room implements RoomLike {
   private result: Result | null = null;
   private over: Over | null = null;
   private bodies: Body[] = [];
+  private banned = new Set<string>();
   private dirty = true;
   private lastTick = -1;
   private paths = new Map<string, Vec[] | null>();
@@ -109,6 +117,7 @@ export class Room implements RoomLike {
     const now = this.io.now();
     this.expire(now);
     const token = typeof hello?.token === "string" ? hello.token : "";
+    if (token && this.banned.has(token)) return this.reject(conn, "The host removed you");
     const back = token ? this.list().find((p) => !p.brain && !p.gone && p.token === token) : undefined;
     if (back) {
       if (back.conn !== null) this.drop(back.conn, "You joined from another window.");
@@ -131,7 +140,9 @@ export class Room implements RoomLike {
     if (slot < 0) return this.reject(conn, "Room is full");
     const p = this.newPlayer(slot, hello.name, hello.look);
     p.token = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(24)), (b) => (b % 36).toString(36)).join("");
+    // Not a spirit. A spirit sees every bird, so a second tab could help a living player.
     if (this.phase !== "lobby") {
+      p.waiting = true;
       p.alive = p.shownAlive = false;
     }
     this.players[slot] = p;
@@ -146,7 +157,9 @@ export class Room implements RoomLike {
     p.sentState = p.sentMe = p.sentSnap = "";
     p.sentBodies.clear();
     p.sentDisguise.fill(null);
-    p.posAt = now;
+    p.lastSeen.clear();
+    p.voice = false; // a new page has its microphone off, and an old one tells the room again
+    p.posAt = p.placedAt = now;
     const state = this.stateFor(p);
     p.sentState = JSON.stringify(state);
     this.send(p, { t: "welcome", you: p.slot, token: p.token, now, state });
@@ -182,12 +195,12 @@ export class Room implements RoomLike {
   private newPlayer(slot: number, name: unknown, look: Partial<Look> | undefined): Player {
     const s = this.map.spawns[slot];
     return {
-      slot, name: cleanName(name, slot), look: this.freeLook(look, slot), brain: null, conn: null, token: "", offlineAt: 0, gone: false,
-      x: s.x, z: s.z, yaw: 0, flags: 0, budget: 0, posAt: this.io.now(), role: "flock", alive: true, shownAlive: true,
+      slot, name: cleanName(name, slot), look: this.freeLook(look, slot), brain: null, conn: null, token: "", offlineAt: 0, waiting: false, gone: false,
+      x: s.x, z: s.z, yaw: 0, flags: 0, budget: 0, posAt: this.io.now(), placedAt: null, trail: [], role: "flock", alive: true, shownAlive: true,
       jobs: [], working: null, fixing: null, bagAt: 0, mimicAt: 0, troubleAt: 0, bellLeft: 0, bellAt: 0, hatch: null, hopAt: 0,
       disguise: null, vote: null, voice: false, sentState: "", sentMe: "", sentBodies: new Set(),
-      sentDisguise: new Array(MAX_PLAYERS).fill(null), sentSnap: "", snapAt: 0,
-      rate: { msg: bucket(30), pos: bucket(40), signal: bucket(200) }, thinkAt: 0,
+      sentDisguise: new Array(MAX_PLAYERS + ALIASES).fill(null), lastSeen: new Map(), sentSnap: "", snapAt: 0,
+      rate: { msg: bucket(30), pos: bucket(40), signal: bucket(200), chat: bucket(4) }, thinkAt: 0,
     } as Player;
   }
 
@@ -264,6 +277,7 @@ export class Room implements RoomLike {
     this.players.fill(null);
     this.conns.clear();
     this.settings = { ...DEFAULT_SETTINGS };
+    this.banned.clear();
     this.toLobbyFields();
   }
 
@@ -324,8 +338,20 @@ export class Room implements RoomLike {
     }
     if (typeof msg !== "object" || msg === null) return;
     const m = msg as Record<string, unknown>;
+    if (m.t === "leave") {
+      if (p.brain) return;
+      this.forget(p);
+      this.io.close(conn);
+      return;
+    }
     const signal = m.t === "signal";
     if (!take(signal ? p.rate.signal : p.rate.msg, now, signal ? 200 : 30, signal ? 50 : 15)) return;
+    this.handle(p, m, now);
+    // Tell the result of a press now. Without this it waits for the next tick.
+    if (m.t !== "ping" && m.t !== "signal" && !p.brain) this.tell(p);
+  }
+
+  private handle(p: Player, m: Record<string, unknown>, now: number): void {
     switch (m.t) {
       case "ping":
         if (Number.isFinite(m.c)) this.send(p, { t: "pong", c: m.c as number, now });
@@ -337,7 +363,7 @@ export class Room implements RoomLike {
         }
         return;
       case "chat":
-        return this.onChat(p, m.text);
+        return this.onChat(p, m.text, now);
       case "signal":
         return this.onSignal(p, m.to, m.data);
       case "look":
@@ -359,7 +385,7 @@ export class Room implements RoomLike {
       case "vote":
         return this.onVote(p, m.slot, now);
     }
-    if (this.phase !== "play" || p.gone) return;
+    if (this.phase !== "play" || p.gone || p.waiting) return;
     switch (m.t) {
       case "jobStart":
         return this.onJobStart(p, m.station, now);
@@ -385,6 +411,8 @@ export class Room implements RoomLike {
   private onPos(p: Player, buf: ArrayBuffer, now: number): void {
     const d = decodePos(buf);
     if (!d || p.gone) return;
+    // Positions from before the client got the last "place" are out of date.
+    if (p.placedAt !== null && Math.hypot(d.x - p.x, d.z - p.z) > 0.6) return this.correct(p, now);
     const speed = this.settings.speed;
     p.budget = Math.min(speed * JITTER_S, p.budget + (speed * 1.1 * Math.max(0, now - p.posAt)) / 1000);
     p.posAt = now;
@@ -392,19 +420,29 @@ export class Room implements RoomLike {
     const locked = p.hatch !== null || this.phase === "reveal" || this.phase === "meeting" || this.phase === "result";
     if (locked) {
       p.flags = 0;
-      if (far > 0.2) this.ev(p, { e: "place", x: p.x, z: p.z });
-      else p.yaw = d.yaw;
+      if (far > 0.2) this.correct(p, now);
+      else {
+        p.yaw = d.yaw;
+        p.placedAt = null;
+      }
       return;
     }
-    if (far > p.budget + 0.03 || !this.clear(p, d, p.alive)) {
-      this.ev(p, { e: "place", x: p.x, z: p.z });
-      return;
-    }
+    if (far > p.budget + 0.03 || !this.clear(p, d, p.alive)) return this.correct(p, now);
+    p.placedAt = null;
     p.budget = Math.max(0, p.budget - far);
     p.x = d.x;
     p.z = d.z;
     p.yaw = d.yaw;
     p.flags = d.flags & FLAG.moving;
+    p.trail.push({ x: p.x, z: p.z, at: now });
+    while (now - p.trail[0].at > TRAIL_MS) p.trail.shift();
+  }
+
+  // One "place" for each stall. More of them would pull the bird back again and again.
+  private correct(p: Player, now: number): void {
+    if (p.placedAt !== null && now - p.placedAt < PLACE_RETRY_MS) return;
+    p.placedAt = now;
+    this.ev(p, { e: "place", x: p.x, z: p.z });
   }
 
   // Spirits pass walls but stay inside the map.
@@ -420,21 +458,24 @@ export class Room implements RoomLike {
     return true;
   }
 
-  private onChat(p: Player, text: unknown): void {
+  private onChat(p: Player, text: unknown, now: number): void {
     if (typeof text !== "string") return;
     const clean = [...text.slice(0, 500).replace(/\p{C}/gu, "").trim()].slice(0, 120).join("");
     if (!clean || this.phase === "reveal") return;
     const open = this.phase === "lobby" || this.phase === "over";
     const ghost = !open && !p.alive;
+    if (p.waiting && !open) return this.refuse(p, "You play in the next game.");
     if (this.phase === "play" && !ghost) return this.refuse(p, "Talk at the next roost.");
-    for (const o of this.list()) if (!ghost || !o.alive) this.send(o, { t: "chat", slot: p.slot, text: clean, ghost });
+    if (!p.brain && !take(p.rate.chat, now, 4, 1)) return this.refuse(p, "Wait a moment.");
+    for (const o of this.list()) if (!ghost || this.spirit(o)) this.send(o, { t: "chat", slot: p.slot, text: clean, ghost });
   }
 
   private onSignal(p: Player, to: unknown, data: unknown): void {
     if (!Number.isInteger(to) || p.brain) return;
     const o = this.players[to as number];
     if (!o || o === p || o.brain || o.conn === null) return;
-    if (this.phase === "play" && p.alive !== o.alive) return;
+    // The living and the dead stay connected: a lost connection would tell that a bird was bagged. Voice sends no sound there.
+    if (this.phase === "play" && (p.waiting || o.waiting)) return;
     let text: string | undefined;
     try {
       text = JSON.stringify(data);
@@ -463,7 +504,10 @@ export class Room implements RoomLike {
     const moved = typeof i.map === "string" && Object.prototype.hasOwnProperty.call(this.maps, i.map) && i.map !== s.map;
     if (moved) s.map = i.map as MapId;
     this.syncBots();
-    if (moved) this.placeAll();
+    if (moved) {
+      this.tell();
+      this.placeAll();
+    }
   }
 
   private place(p: Player, at: Vec): void {
@@ -471,6 +515,8 @@ export class Room implements RoomLike {
     p.z = at.z;
     p.flags = 0;
     p.budget = 0;
+    p.trail = [];
+    p.placedAt = this.io.now();
     this.ev(p, { e: "place", x: at.x, z: at.z });
   }
   private placeAll(): void {
@@ -488,12 +534,16 @@ export class Room implements RoomLike {
       this.syncBots();
       return;
     }
+    this.banned.add(o.token);
     if (o.conn !== null) this.drop(o.conn, "The host removed you");
     this.forget(o);
   }
 
   private onStart(host: Player, now: number): void {
     if (this.phase !== "lobby") return;
+    // A bird with no player could become the cuckoo.
+    for (const p of this.list()) if (p.conn === null) this.remove(p);
+    this.syncBots();
     const all = this.list();
     if (all.length < MIN_PLAYERS) return this.refuse(host, `You need ${MIN_PLAYERS} players. Add bots.`);
     if (this.settings.cuckoos === 2 && all.length < 7) return this.refuse(host, "Two cuckoos need 7 or more players.");
@@ -514,9 +564,11 @@ export class Room implements RoomLike {
       p.mimicAt = p.troubleAt = playAt + 15_000;
       p.bellLeft = 1;
       p.bellAt = playAt + TIMES.bellCooldown * 1000;
+      p.lastSeen.clear();
     }
-    this.placeAll();
     this.dirty = true;
+    this.tell();
+    this.placeAll();
   }
 
   // One station of each kind first, so that a list has variety.
@@ -544,11 +596,13 @@ export class Room implements RoomLike {
         continue;
       }
       p.alive = p.shownAlive = true;
+      p.waiting = false;
       p.role = "flock";
       p.jobs = [];
       p.sentMe = "";
     }
     this.syncBots();
+    this.tell();
     this.placeAll();
   }
 
@@ -582,16 +636,20 @@ export class Room implements RoomLike {
     if (p.role !== "cuckoo" || !p.alive || p.hatch !== null || now < p.bagAt || !Number.isInteger(slot)) return;
     const o = this.players[slot as number];
     if (!o || !o.alive || o.role === "cuckoo") return;
-    if (!this.near(p, o) || !sees(solidOf(this.map), p, o)) return this.refuse(p, "Get closer.");
+    // The cuckoo sees the pigeon where it was a moment ago.
+    const s = solidOf(this.map);
+    const spots = [o, ...o.trail.filter((q) => now - q.at <= TRAIL_MS)];
+    if (!spots.some((q) => this.near(p, q) && sees(s, p, q))) return this.refuse(p, "Get closer.");
     p.bagAt = now + this.settings.bagCooldown * 1000;
     o.alive = false;
     o.fixing = o.working = null;
     const body = { slot: o.slot, x: o.x, z: o.z };
     this.bodies.push(body);
     for (const v of this.list()) {
-      const truth = v === p || v === o || !v.alive || v.role === "cuckoo";
+      if (v.waiting) continue;
+      const truth = v === p || v === o || !this.fooled(v);
       if (truth || this.canSee(v, body))
-        this.ev(v, { e: "bagged", by: truth ? p.slot : (p.disguise?.as ?? p.slot), slot: o.slot, x: body.x, z: body.z });
+        this.ev(v, { e: "bagged", by: truth || this.canSee(v, p) ? (v === o ? p.slot : this.shownSlot(v, p)) : null, slot: o.slot, x: body.x, z: body.z });
     }
     this.dirty = true;
     this.checkWin();
@@ -619,7 +677,9 @@ export class Room implements RoomLike {
     if (p.role !== "cuckoo" || !p.alive || p.hatch !== null || now < p.mimicAt || !Number.isInteger(slot)) return;
     const o = this.players[slot as number];
     if (!o || o === p || !o.shownAlive || o.gone) return;
-    p.disguise = { as: o.slot, until: now + TIMES.mimic * 1000 };
+    const used = new Set(this.list().map((q) => q.disguise?.alias));
+    const alias = Array.from({ length: ALIASES }, (_, i) => MAX_PLAYERS + i).find((a) => !used.has(a))!;
+    p.disguise = { as: o.slot, until: now + TIMES.mimic * 1000, alias };
     p.mimicAt = p.disguise.until + TIMES.mimicCooldown * 1000;
   }
 
@@ -661,6 +721,7 @@ export class Room implements RoomLike {
       if (!h || (from ? !from.links.includes(h.id) : !this.near(p, h))) return;
       p.hatch = h.id;
       p.working = p.fixing = null;
+      this.sendMe(p); // before the move, so that the camera knows it is a hatch
       this.place(p, h);
       if (from) this.flap(p, from);
       this.flap(p, h);
@@ -669,7 +730,7 @@ export class Room implements RoomLike {
   }
 
   private flap(by: Player, at: Vec): void {
-    for (const v of this.list()) if (v === by || !v.alive || this.canSee(v, at)) this.ev(v, { e: "hatch", x: at.x, z: at.z });
+    for (const v of this.list()) if (v === by || this.spirit(v) || (!v.waiting && this.canSee(v, at))) this.ev(v, { e: "hatch", x: at.x, z: at.z });
   }
 
   private onVote(p: Player, slot: unknown, now: number): void {
@@ -697,9 +758,11 @@ export class Room implements RoomLike {
       p.vote = null;
       p.working = p.fixing = p.disguise = null;
       p.hatch = null;
+      p.lastSeen.clear();
     }
-    this.placeAll();
     this.dirty = true;
+    this.tell();
+    this.placeAll();
   }
 
   private clearBodies(): void {
@@ -841,6 +904,26 @@ export class Room implements RoomLike {
     this.ev(p, { e: "refused", why });
   }
 
+  // State first, then events, so that a client never moves its bird under old state. Bots wait for the tick.
+  private tell(only?: Player): void {
+    for (const v of this.list()) {
+      if (v.brain || v.conn === null) continue;
+      if (this.dirty) this.sendState(v);
+      if (this.dirty || v === only) this.sendMe(v);
+    }
+  }
+
+  // Dead birds of this game see all. A player who waits for the next game sees nothing.
+  private spirit(p: Player): boolean {
+    return !p.alive && !p.waiting;
+  }
+  private fooled(v: Player): boolean {
+    return v.alive && v.role !== "cuckoo";
+  }
+  private shownSlot(v: Player, p: Player): number {
+    return p.disguise && v !== p && this.fooled(v) ? p.disguise.alias : p.slot;
+  }
+
   private vision(p: Player): number {
     if (p.role === "cuckoo" && this.inGame) return VISION.cuckoo;
     return this.trouble?.kind === "dim" ? VISION.dim : VISION.flock;
@@ -851,7 +934,7 @@ export class Room implements RoomLike {
 
   private stateFor(v: Player): PublicState {
     const [done, total] = this.jobCounts();
-    const spirit = !v.alive;
+    const spirit = this.spirit(v);
     return {
       code: this.code,
       phase: this.phase,
@@ -865,6 +948,7 @@ export class Room implements RoomLike {
         bot: !!p.brain,
         online: p.conn !== null,
         alive: spirit || p === v ? p.alive : p.shownAlive,
+        waiting: p.waiting,
         voted: p.vote !== null,
         voice: p.voice,
       })),
@@ -882,6 +966,7 @@ export class Room implements RoomLike {
     const me: PrivateState = {
       role: p.role,
       alive: p.alive,
+      waiting: p.waiting,
       mates: p.role === "cuckoo" ? this.list().filter((o) => o !== p && o.role === "cuckoo").map((o) => o.slot) : [],
       jobs: p.jobs.map((j) => ({ ...j })),
       bagAt: p.bagAt,
@@ -899,13 +984,36 @@ export class Room implements RoomLike {
 
   private visibleTo(v: Player): Pose[] {
     const out: Pose[] = [];
+    if (v.waiting) return out;
     const range = this.vision(v) + VISION.cullMargin;
     for (const p of this.players) {
-      if (!p || p === v || p.gone) continue;
-      if (v.alive && (!p.alive || p.hatch !== null || dist(v, p) > range)) continue;
-      out.push({ slot: p.slot, x: p.x, z: p.z, yaw: p.yaw, flags: p.flags | (p.alive ? 0 : FLAG.ghost) | (p.hatch !== null ? FLAG.hidden : 0) });
+      if (!p || p === v || p.gone || p.waiting) continue;
+      const slot = this.shownSlot(v, p);
+      if (v.alive && (!p.alive || p.hatch !== null)) {
+        // A bird that is gone behind a wall must not vanish from the data, because that tells where it happened.
+        // Keep its last pose until this player looks at that spot or goes away.
+        const old = v.lastSeen.get(p.slot);
+        if (old && old.slot === slot && dist(v, old) <= range && !this.canSee(v, old)) out.push(old);
+        else v.lastSeen.delete(p.slot);
+        continue;
+      }
+      if (v.alive && dist(v, p) > range) {
+        v.lastSeen.delete(p.slot);
+        continue;
+      }
+      const pose = { slot, x: p.x, z: p.z, yaw: p.yaw, flags: p.flags | (p.alive ? 0 : FLAG.ghost) | (p.hatch !== null ? FLAG.hidden : 0) };
+      if (v.alive) v.lastSeen.set(p.slot, { ...pose, flags: 0 });
+      out.push(pose);
     }
     return out;
+  }
+
+  private sendState(v: Player): void {
+    const state = this.stateFor(v);
+    const key = JSON.stringify(state);
+    if (key === v.sentState) return;
+    v.sentState = key;
+    this.send(v, { t: "state", state });
   }
 
   private flush(now: number): void {
@@ -913,33 +1021,28 @@ export class Room implements RoomLike {
     this.dirty = false;
     for (const v of this.players) {
       if (!v || v.conn === null) continue;
-      if (dirty) {
-        const state = this.stateFor(v);
-        const key = JSON.stringify(state);
-        if (key !== v.sentState) {
-          v.sentState = key;
-          this.send(v, { t: "state", state });
-        }
-      }
+      if (dirty) this.sendState(v);
       this.sendMe(v);
       if (this.phase === "play")
         for (const b of this.bodies)
-          if (!v.sentBodies.has(b.slot) && (!v.alive || this.canSee(v, b))) {
+          if (!v.sentBodies.has(b.slot) && !v.waiting && (this.spirit(v) || this.canSee(v, b))) {
             v.sentBodies.add(b.slot);
             this.ev(v, { e: "body", body: { ...b } });
           }
       // A disguise is told only to those who have the bird in range.
-      for (const p of this.players) {
-        if (!p) continue;
-        const shown = p.disguise && (p === v || !v.alive || (p.hatch === null && dist(v, p) <= this.vision(v) + VISION.cullMargin));
-        const as = shown ? p.disguise!.as : null;
-        if (as !== v.sentDisguise[p.slot]) {
-          v.sentDisguise[p.slot] = as;
-          this.ev(v, { e: "disguise", slot: p.slot, as });
-        }
-      }
-      if (v.brain) continue; // bots look when they think
       const poses = this.visibleTo(v);
+      const looks: (number | null)[] = new Array(MAX_PLAYERS + ALIASES).fill(null);
+      for (const p of this.players) {
+        if (!p?.disguise) continue;
+        const slot = this.shownSlot(v, p);
+        if (p === v || poses.some((q) => q.slot === slot)) looks[slot] = p.disguise.as;
+      }
+      looks.forEach((as, slot) => {
+        if (as === v.sentDisguise[slot]) return;
+        v.sentDisguise[slot] = as;
+        this.ev(v, { e: "disguise", slot, as });
+      });
+      if (v.brain) continue; // bots look when they think
       let key = "";
       for (const q of poses) key += `${q.slot},${q.x},${q.z},${q.yaw},${q.flags};`;
       if (key === v.sentSnap && now - v.snapAt < IDLE_SNAP_MS) continue;
