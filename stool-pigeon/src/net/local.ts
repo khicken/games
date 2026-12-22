@@ -42,6 +42,7 @@ export function connectLocal(hello: Hello, h: LinkHandlers): NetLink {
   h.status("connecting");
   later(() => h.status("open"));
   room.join(me, { name: hello.name, look: hello.look, create: true });
+  room.message(me, { t: "settings", settings: { bots: 5 } });
 
   return {
     send(msg) { if (!closed) room.message(me, JSON.parse(JSON.stringify(msg))); },

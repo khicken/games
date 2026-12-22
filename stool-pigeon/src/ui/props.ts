@@ -17,7 +17,7 @@ export type MenuProps = {
 export type LobbyProps = {
   state: PublicState;
   you: number;
-  link: string; // full link with ?room=
+  link?: string; // full link with ?room=. Practice has none.
   conn: Conn;
   maps: Pick<MapDef, "id" | "name" | "tagline">[];
   onSettings(s: Partial<Settings>): void;

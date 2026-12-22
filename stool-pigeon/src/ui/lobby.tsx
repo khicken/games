@@ -46,12 +46,12 @@ export function Lobby({ state, you, link, conn, maps, onSettings, onStart, onKic
   const bots = (n: number) => onSettings({ bots: Math.max(0, Math.min(MAX_PLAYERS - humans, n)) });
   return (
     <div className="sp-root sp-lobby">
-      <section className="sp-plate sp-code">
+      {link && <section className="sp-plate sp-code">
         <span className="sp-label">Room code</span>
         <strong style={{ "--n": state.code.length } as CSSProperties}>{state.code}</strong>
         <div><Copy text={state.code} icon="copy">Copy code</Copy><Copy text={link} icon="link">Copy link</Copy></div>
         <ConnMark conn={conn} />
-      </section>
+      </section>}
 
       <section className="sp-ticket sp-players">
         <h2>Birds <b>{state.players.length} of {MAX_PLAYERS}</b></h2>

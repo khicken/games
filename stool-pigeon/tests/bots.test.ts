@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { JOB_KINDS, type MapDef, type MapId } from "../src/shared/contracts";
 import { Bot } from "../src/shared/bots";
 import { Room } from "../src/shared/room";
+import { MAPS } from "../src/maps";
 
 // ---------- a small map: four rooms around a square, with one tall wall ----------
 const ring = Array.from({ length: 10 }, (_, i) => ({ x: Math.sin((i / 10) * Math.PI * 2) * 2.6, z: Math.cos((i / 10) * Math.PI * 2) * 2.6 }));
@@ -36,12 +37,6 @@ function seeded(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-// The balance is measured at the size of a real map, so the small map is stretched.
-const stretch = <T,>(v: T): T =>
-  JSON.parse(JSON.stringify(v), (k, n) => (["x", "z", "x0", "z0", "x1", "z1"].includes(k) ? n * 1.5 : n));
-const big: MapDef = { ...testMap, bounds: stretch(testMap.bounds), zones: stretch(testMap.zones), boxes: stretch(testMap.boxes), stations: stretch(testMap.stations), hatches: stretch(testMap.hatches), troubles: stretch(testMap.troubles) };
-maps.sf = big;
 
 // Bots need no transport, only a clock and seeded random.
 class World {
@@ -88,8 +83,10 @@ function play(seed: number, players = 8, cuckoos = 1, map?: MapDef) {
 test("40 bot games all end, and both sides win", () => {
   const split: Record<string, number> = {};
   let cuckoo = 0, meetings = 0, seconds = 0;
+  // The balance is for the maps that players get, not for the small map.
+  const real = [MAPS.sf, MAPS.ny, MAPS.sr];
   for (let seed = 1; seed <= 40; seed++) {
-    const g = play(seed);
+    const g = play(seed, 8, 1, real[seed % 3]);
     assert.ok(g.over, `game ${seed} ends`);
     const k = `${g.over.winner} ${g.over.why}`;
     split[k] = (split[k] ?? 0) + 1;
@@ -132,10 +129,10 @@ test("a bot uses only what it was told", () => {
   const sent: any[] = [];
   let now = 0;
   const bot = new Bot({ now: () => now, random: () => 0.01, send: (m) => sent.push(m), pos: () => {}, path: () => [], see: () => [] }, 0, maps);
-  const players = [0, 1, 2, 3].map((slot) => ({ slot, name: `B${slot}`, look: { color: slot, hat: "none" as const }, bot: true, online: true, alive: true, voted: false, voice: false }));
+  const players = [0, 1, 2, 3].map((slot) => ({ slot, name: `B${slot}`, look: { color: slot, hat: "none" as const }, bot: true, online: true, alive: true, waiting: false, voted: false, voice: false }));
   const state: any = { phase: "reveal", players, settings: { map: "sf", speed: 5 }, trouble: null, meeting: null };
   bot.receive({ t: "welcome", you: 0, token: "", now, state });
-  bot.receive({ t: "me", me: { role: "flock", alive: true, mates: [], jobs: [], bagAt: 0, mimicAt: 0, troubleAt: 0, bellLeft: 1, bellAt: 0, hatch: null } });
+  bot.receive({ t: "me", me: { role: "flock", alive: true, waiting: false, mates: [], jobs: [], bagAt: 0, mimicAt: 0, troubleAt: 0, bellLeft: 1, bellAt: 0, hatch: null } });
   bot.receive({ t: "state", state: { ...state, phase: "play" } });
   bot.receive({ t: "ev", ev: { e: "bagged", by: 2, slot: 1, x: 0, z: 0 } });
   bot.receive({ t: "state", state: { ...state, phase: "meeting", meeting: { by: 0, body: 1, voteAt: 1000, endAt: 9000 } } });

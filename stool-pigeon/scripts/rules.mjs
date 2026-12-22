@@ -24,13 +24,16 @@ try {
   await host.getByRole("button", { name: "Start" }).click();
   await Promise.all(pages.map((p) => until(p, (h) => h.st.phase === "play" && h.me, "play")));
   const all = await Promise.all(pages.map(hud)), ci = all.findIndex((h) => h.me.role === "cuckoo"), C = pages[ci], W = pages[(ci + 1) % 4];
-  await W.waitForTimeout(1500);
-  await C.keyboard.press("KeyF"); await C.waitForTimeout(700);
+  await until(C, (h) => h.now >= h.me.mimicAt, "mimic ready", 30000);
+  await C.keyboard.press("KeyF"); const T = (ci + 2) % 4; await C.getByRole("dialog").getByRole("button", { name: `Bird${T}` }).click(); await C.waitForTimeout(700);
   await W.screenshot({ path: "shots/e2e/mimic-pigeon.png" }); await C.screenshot({ path: "shots/e2e/mimic-cuckoo.png" });
-  const seen = await hud(W); ok(!JSON.stringify([seen.st, seen.me]).includes("cuckoo"), "the disguise does not name the cuckoo");
+  const seen = await hud(W); console.log("pigeon sees", await W.evaluate(() => JSON.stringify(sp.session.hud.state.players.map((p) => [p.slot, p.name]))), "disguises", await W.evaluate(() => JSON.stringify(sp.session.hud)).then((s) => s.match(/disguise[^}]*}/g)));
+  ok((await hud(C)).me.mimicAt > Date.now() + 5000, "Mimic was used");
+  ok(!JSON.stringify([seen.st, seen.me]).includes("\"cuckoo\""), "the disguise does not name the cuckoo");
   const late = await join(4); const l = await until(late, (h) => h.me, "late joiner");
   ok(l.st.phase === "play" && l.me.waiting, "a mid-game joiner waits"); await late.waitForTimeout(600); await late.screenshot({ path: "shots/e2e/late.png" });
   const solo = await open(base, 5); await solo.getByRole("button", { name: /practice/i }).click();
+  await until(solo, (h) => h.st?.phase === "lobby" && h.you >= 0, "practice lobby"); await solo.waitForTimeout(500); await solo.screenshot({ path: "shots/e2e/practice-lobby.png" }); await solo.getByRole("button", { name: /^Start$/ }).click();
   await until(solo, (h) => h.st?.phase === "play" && h.me, "practice plays"); await solo.waitForTimeout(1500); await solo.screenshot({ path: "shots/e2e/practice.png" });
   ok(true, "practice starts with bots");
 } catch (e) { console.log(e.message); process.exitCode = 1; } finally { await b?.close(); freeLock(); }

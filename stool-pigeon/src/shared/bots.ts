@@ -29,7 +29,7 @@ export class Bot implements BotBrain {
   private route: Vec[] | null = null;
   private routeAt = 0;
   private restUntil = 0;
-  private strolls = 0;
+  private strollUntil = 0;
   private work: { station: string; done: number } | null = null;
   private fixing = false;
 
@@ -90,8 +90,10 @@ export class Bot implements BotBrain {
         return;
       case "bagged":
         if (this.me?.alive && this.me.role === "flock" && ev.slot !== this.slot) {
-          this.proof = ev.by;
-          this.sus[ev.by] = 100;
+          if (ev.by === null) return;
+          const by = this.disguises.get(ev.by) ?? ev.by;
+          this.proof = by;
+          this.sus[by] = 100;
         }
         return;
       case "body": {
@@ -182,8 +184,8 @@ export class Bot implements BotBrain {
       if (score >= 1) return best!;
       return this.io.random() < 0.6 ? (this.pick(living)?.slot ?? "skip") : "skip";
     }
-    if (score >= 1.8) return best!;
-    if (score >= 0.8 && this.io.random() < 0.5) return best!;
+    if (score >= 2.6) return best!;
+    if (score >= 0.8 && this.io.random() < 0.3) return best!;
     return this.io.random() < 0.15 ? (this.pick(living)?.slot ?? "skip") : "skip";
   }
 
@@ -254,17 +256,14 @@ export class Bot implements BotBrain {
       if (now >= this.work.done) {
         this.io.send({ t: "jobDone", station: this.work.station });
         this.drop(this.rand(1, 6));
-        this.strolls = Math.floor(this.rand(2, 6));
+        this.strollUntil = now + this.rand(20, 40) * 1000;
       }
       return;
     }
     if (now < this.restUntil) return;
     // Between jobs a bot strolls about, so that it works at the pace of a person.
-    if (this.strolls > 0) {
-      if (!this.goal) {
-        this.strolls--;
-        this.go("walk", this.pick(this.map.stations)!, "");
-      }
+    if (now < this.strollUntil && this.goal?.kind !== "job") {
+      if (!this.goal) this.go("walk", this.pick(this.map.stations)!, "");
       return;
     }
     if (this.goal?.kind !== "job") {
@@ -306,7 +305,7 @@ export class Bot implements BotBrain {
     // Alone means that no other pigeon is close enough to watch.
     const target = this.nearest(prey);
     const solid = solidOf(this.map);
-    const watches = (p: Pose, at: Vec) => dist(p, at) < VISION.flock - 1 && sees(solid, p, at);
+    const watches = (p: Pose, at: Vec) => dist(p, at) < 8 && sees(solid, p, at);
     const alone = target && prey.every((p) => p === target || (!watches(p, target) && !watches(p, this)));
     if (ready && target && alone) {
       if (dist(this, target) <= REACH - 0.1 && sees(solidOf(this.map), this, target)) {
@@ -336,11 +335,11 @@ export class Bot implements BotBrain {
       this.io.send({ t: "report" });
       return;
     }
-    // Once ready, go where a pigeon was last seen.
-    if (ready && !target && !this.work && this.goal?.kind !== "walk" && this.io.random() < 0.1) {
-      const last = [...this.seen].filter(([slot, s]) => !me.mates.includes(slot) && now - s.t < 15_000 && dist(this, s) > 3);
-      const to = this.pick(last)?.[1] ?? this.pick(this.map.stations)!;
-      this.go("walk", to, "");
+    // Once ready, go where a pigeon was last seen, and drop the decoy jobs until then.
+    if (ready && !target) {
+      if (this.goal?.kind === "walk") return;
+      const last = [...this.seen].filter(([slot, s]) => !me.mates.includes(slot) && now - s.t < 8_000 && dist(this, s) > 4);
+      this.go("walk", this.pick(last)?.[1] ?? this.pick(this.map.stations)!, "");
       return;
     }
     if (this.goal?.kind !== "walk") this.doJobs(now);
@@ -362,6 +361,11 @@ export class Bot implements BotBrain {
   }
 
   private go(kind: Goal["kind"], at: Vec, id: string): void {
+    // A held panel must be let go, or the bot stands still for good.
+    if (this.fixing) {
+      this.fixing = false;
+      this.io.send({ t: "fix", panel: "", on: false });
+    }
     const moved = this.goal?.kind !== kind || this.goal.id !== id || dist(this.goal, at) > 1.5;
     this.goal = { x: at.x, z: at.z, kind, id };
     this.work = null;

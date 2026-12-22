@@ -272,7 +272,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
       {!lobby && <p className="sp-plate sp-joining" role="status">Joining {hello.code}</p>}
       {lobby?.phase === "lobby" && (
         <Lobby state={lobby} you={hud && hud.you >= 0 ? hud.you : 0} conn={hud?.status ?? "connecting"} maps={MAP_CARDS}
-          link={practice ? location.href : `${location.origin}${location.pathname}?room=${lobby.code}`}
+          link={practice ? undefined : `${location.origin}${location.pathname}?room=${lobby.code}`}
           onSettings={(settings) => send({ t: "settings", settings })} onStart={() => send({ t: "start" })} onKick={(slot) => send({ t: "kick", slot })}
           onLook={(m) => send({ t: "look", ...m })} onLeave={() => leave()} />
       )}

@@ -31,7 +31,7 @@ const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]
 export function findPath(map: MapDef, a: Vec, b: Vec): Vec[] | null {
   const g = gridOf(map), from = cell(g, a), to = cell(g, b);
   if (from < 0 || to < 0) return null;
-  const cost = new Float32Array(g.w * g.h).fill(Infinity), prev = new Int32Array(g.w * g.h).fill(-1);
+  const cost = new Float64Array(g.w * g.h).fill(Infinity), prev = new Int32Array(g.w * g.h).fill(-1);
   const heap: [number, number][] = [[0, from]];
   const ti = to % g.w, tj = (to / g.w) | 0;
   cost[from] = 0;
