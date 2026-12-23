@@ -742,7 +742,8 @@ export function createPlayer(scene: THREE.Scene, world: World, look: Look, quali
               nxp = p.x + (rx * cvx + ux * cvy) * dt;
               nyp = p.y + uy * cvy * dt;
               nzp = p.z + (rz * cvx + uz * cvy) * dt;
-              onWall = probeWall(nxp, nyp + 0.95, nzp, nx, nz, reach) && climbable();
+              // a climber keeps hold on rock too flat to grab but too steep to stand on, or W freezes there
+              onWall = probeWall(nxp, nyp + 0.95, nzp, nx, nz, reach) && (climbable() || (hit.kind === "terrain" && hit.normal.y < PLAYER.slopeWalk));
               if (onWall && k > 0) {
                 climbVX = cvx;
                 climbVY = cvy;
