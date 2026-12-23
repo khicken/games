@@ -212,6 +212,9 @@ function fromLink(s: string): string {
 export function cleanRoomCode(s: string): string {
   const raw = fromLink(s);
   const flat = raw.replace(/[\s_-]+/g, "");
+  // Keep the word breaks already given: "gear-bee-chant" also splits as gear-beech-ant.
+  const given = raw.toLowerCase().split(/[\s_-]+/).filter(Boolean);
+  if ((given.length === 3 || given.length === 4) && given.every((w) => WORD_SET.has(w))) return given.join("-");
   if (/^[a-z]+$/i.test(flat)) {
     const w = segment(flat.toLowerCase(), 3) ?? segment(flat.toLowerCase(), 4);
     if (w) return w.join("-");

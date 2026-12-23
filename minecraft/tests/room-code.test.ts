@@ -50,3 +50,10 @@ test("old-format codes still join and unknown text passes through", async () => 
   assert.ok(!validCode("amber-river"));
   assert.equal((await roomKeys("7KQX-M3ZP-A9TD")).topic, (await roomKeys(cleanRoomCode("7kqxm3zpa9td"))).topic);
 });
+
+test("a dashed code keeps its own word breaks, and every way of typing it reaches the same room", async () => {
+  // "gearbeechant" also splits as gear-beech-ant
+  for (const v of ["gear-bee-chant", "Gear Bee Chant", "https://x.test/minecraft?code=gear-bee-chant"]) assert.equal(cleanRoomCode(v), "gear-bee-chant", v);
+  assert.ok(validCode(cleanRoomCode("gearbeechant")));
+  assert.equal((await roomKeys(cleanRoomCode("gearbeechant"))).topic, (await roomKeys("gear-bee-chant")).topic);
+});
