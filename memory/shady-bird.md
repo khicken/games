@@ -40,7 +40,7 @@ A first-time playtest found no crash. Fixed: practice had no bots, hints showed 
 
 ## Open
 
-- Draft website change: khicken/website pull request 40. Merge it only when the game is live.
+- Website addresses: khicken/website pull request 40 adds `/shady-bird` and the `/among-us` redirect.
 - From the playtest, not changed: the map is small on phones, name labels can overlap, and bots say little in meetings.
 
 - **Deployed on 2026-12-22.** `npm run deploy` in `shady-bird/` deploys a new version. The room server is the Worker `shady-bird-rooms` on Cloudflare, and the page is the Vercel project `kalebkim-shady-bird`. A merge alone does not deploy the room server.
@@ -49,6 +49,6 @@ A first-time playtest found no crash. Fixed: practice had no bots, hints showed 
 - The Cloudflare free plan covers about 2.8 full room-hours a day. The paid plan starts at $5 a month.
 - Without TURN, some pairs of players cannot hear each other. Voice also shows a player's IP address to the others in the room.
 - If a player leaves, the job total changes, and this can show the role of that player.
-- Not tested: Safari, Firefox, a real phone, a gamepad, a real Durable Object with real distance.
+- Not tested: Safari, Firefox, a real phone, a gamepad, and players far from each other.
 - Rust and Mustard look alike to some color-blind players. Birds are small on portrait phones.
 - `allowedOrigin` accepts each `shady-bird*.vercel.app` host, also from other people.
