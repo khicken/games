@@ -244,9 +244,9 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   let saveT = 0;
   let last = performance.now();
   let raf = 0;
+  let broken = false;
 
-  const frame = (now: number) => {
-    raf = requestAnimationFrame(frame);
+  const step = (now: number) => {
     const raw = (now - last) / 1000;
     const real = Math.min(raw, 1 / 15);
     last = now;
@@ -376,6 +376,18 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     audio?.update(dt, playing && !interiors.inside ? speed : 0, shownMusic as Parameters<Audio["update"]>[2]);
 
     view.render();
+  };
+  // An error in one module must not freeze the picture or leave a key press stuck.
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    try {
+      step(now);
+    } catch (e) {
+      if (!broken) console.error(e);
+      broken = true;
+      input.endFrame();
+      view.render();
+    }
   };
   raf = requestAnimationFrame(frame);
 
