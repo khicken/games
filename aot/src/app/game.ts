@@ -154,9 +154,10 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   let lagN = 0;
   let lowRes = false;
   let undo: { q: Quality; res: boolean; fps: number } | null = null;
+  let slowSpells = 0;
   const adapt = (f: number) => {
     lagN = 0;
-    lagT = -1; // leave out the second after a change, when shaders rebuild
+    lagT = -1; // leave out a second: a quality change rebuilds shaders
     if (undo) {
       const u = undo;
       undo = null;
@@ -168,8 +169,10 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
         return;
       }
     }
-    if (f >= 55) return;
+    if (f >= 55) return void (slowSpells = 0);
     if (cur.quality === "low" && lowRes) return void (autoQ = false);
+    if (++slowSpells < 2) return; // a few stalls can spoil one spell, a slow machine stays slow
+    slowSpells = 0;
     undo = { q: cur.quality, res: lowRes, fps: f };
     if (cur.quality !== "low") applySettings({ quality: cur.quality === "high" ? "medium" : "low" });
     else {
@@ -232,7 +235,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   const step = (now: number) => {
     const real = Math.min((now - last) / 1000, 1 / 30);
     // Frame rate is timed apart from the sim step, which stops at 1/30 and would hide anything under 30 fps.
-    const wall = Math.min((now - last) / 1000, 0.25);
+    const wall = Math.min((now - last) / 1000, 0.2); // one long stall must not read as a slow machine
     last = now;
     frames++;
     fpsT += wall;
@@ -244,7 +247,10 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     if (autoQ && playing && introT < 0) {
       if ((lagT += wall) > 0) lagN++;
       if (lagT >= 3) adapt(lagN / lagT);
-    } else lagT = lagN = 0;
+    } else {
+      lagN = 0;
+      lagT = -1; // the first second of play still has start-up stalls
+    }
     slowT -= real;
     if (slowT <= 0) timeScale = 1;
     stopT -= real;
