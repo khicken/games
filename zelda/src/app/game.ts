@@ -528,6 +528,9 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
     return false;
   }
 
+  // the same query as .rotate-prompt: nothing may happen behind that screen
+  const covered = window.matchMedia("(orientation: portrait) and (pointer: coarse)");
+
   function frame(now: number) {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
@@ -547,7 +550,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
       if (btn.pause.pressed) cb.pause();
       else if (btn.map.pressed) cb.map();
     }
-    if (paused || !running) {
+    if (paused || !running || covered.matches) {
       ctx.dt = 0;
       if (menuCam && !running) {
         run("flyover", () => flyover(realDt));
