@@ -1,6 +1,6 @@
 # Shady Bird: summary
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 A 3D social-deduction game for 4 to 10 players in a browser. City pigeons do night jobs. One or two birds are cuckoos and put pigeons in bags. The app is in `shady-bird/`. The rules and the art direction are in `shady-bird/DESIGN.md`. The network research is in [shady-bird-netcode.md](shady-bird-netcode.md).
 
@@ -43,7 +43,9 @@ A first-time playtest found no crash. Fixed: practice had no bots, hints showed 
 - Draft website change: khicken/website pull request 40. Merge it only when the game is live.
 - From the playtest, not changed: the map is small on phones, name labels can overlap, and bots say little in meetings.
 
-- Deploy: `npm run deploy` in `shady-bird/`. It signs in to Cloudflare if necessary, deploys the room server, checks it, then deploys the Vercel project `kalebkim-shady-bird`. Then merge khicken/website pull request 40.
+- **Deployed on 2026-12-22.** `npm run deploy` in `shady-bird/` deploys a new version. The room server is the Worker `shady-bird-rooms` on Cloudflare, and the page is the Vercel project `kalebkim-shady-bird`. A merge alone does not deploy the room server.
+- Measured from this computer over the internet: 72 ms ping, and 97 ms until one player sees the other move (median, 5 clients). A join takes about 1 s.
+- Run only one five-browser match at a time. Two together overload the computer and fail with timeouts.
 - The Cloudflare free plan covers about 2.8 full room-hours a day. The paid plan starts at $5 a month.
 - Without TURN, some pairs of players cannot hear each other. Voice also shows a player's IP address to the others in the room.
 - If a player leaves, the job total changes, and this can show the role of that player.

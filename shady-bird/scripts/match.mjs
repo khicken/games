@@ -28,6 +28,7 @@ try {
   };
   const host = await open(base, 0);
   await host.getByRole("button", { name: "Create room" }).click();
+  await host.waitForFunction(() => window.sp, null, { timeout: 20000 }); // the 3D code loads after the click
   const code = (await until(host, (h) => h.you >= 0, "host joined")).st.code;
   await Promise.all(Array.from({ length: N - 1 }, async (_, k) => { const p = await open(`${base}?room=${code}`, k + 1); await p.getByRole("button", { name: `Join ${code}` }).click(); await p.waitForFunction(() => window.sp?.session.hud.you >= 0); }));
   let h = await until(host, (h) => h.st.players.length === N, "all joined"); ok(true, `${N} browsers in room ${code}`);
