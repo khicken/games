@@ -63,7 +63,7 @@ const BINDS: Bind[] = [
   { icon: <Pause />, label: "Pause", keys: <Key wide>Esc</Key>, pad: <Pad b="≡" /> },
 ];
 
-export function TouchDiagram({ steer, manual }: { steer: SteerMode; manual?: boolean }) {
+export function TouchDiagram({ steer, manual, online }: { steer: SteerMode; manual?: boolean; online?: boolean }) {
   return (
     <div className="relative aspect-[2.2/1] w-full max-w-[30rem] self-center rounded-[10px] border-2 border-line-hi bg-black/30">
       <div className="absolute left-[8%] top-[60%] flex w-[30%] items-center text-mute">
@@ -81,7 +81,7 @@ export function TouchDiagram({ steer, manual }: { steer: SteerMode; manual?: boo
       </div>
       <div className="absolute left-1/2 top-[8%] flex -translate-x-1/2 gap-1.5 text-sm text-mute">
         <Camera />
-        <Rewind />
+        {!online && <Rewind />}
         <Pause />
       </div>
       {manual && (
@@ -277,12 +277,12 @@ const HINT: { icon: ReactNode; keys: ReactNode; pad: ReactNode }[] = [
   { icon: <Handbrake />, keys: <Key wide>Space</Key>, pad: <Pad b="A" c={PAD_A} /> },
 ];
 
-export function ControlHint({ device, manual, steer = "slider" }: { device: Device; manual?: boolean; steer?: SteerMode }) {
+export function ControlHint({ device, manual, online, steer = "slider" }: { device: Device; manual?: boolean; online?: boolean; steer?: SteerMode }) {
   return (
     <div className={cx("pointer-events-none absolute inset-x-0 flex justify-center [animation:pop_7.5s_var(--ease-out)_both]", device === "touch" ? "top-[16%]" : "bottom-[max(1.5rem,env(safe-area-inset-bottom))]")}>
       {device === "touch" ? (
         <div className="w-[min(16rem,36vw)] opacity-95">
-          <TouchDiagram steer={steer} manual={manual} />
+          <TouchDiagram steer={steer} manual={manual} online={online} />
         </div>
       ) : (
         <div className="glass flex gap-6 rounded-[4px] px-5 py-3">

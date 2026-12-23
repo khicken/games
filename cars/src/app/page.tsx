@@ -450,7 +450,7 @@ export default function Page() {
         <Hud ref={hudRef} h={hud} units={settings.units} outline={outline} closed={current.closed} touch={touch} manual={manual} shiftHint={gearHint && screen === "race" ? device : null} />
       )}
 
-      {screen === "race" && hint && hud && <ControlHint device={device} manual={manual} steer={settings.steer} />}
+      {screen === "race" && hint && hud && <ControlHint online={!!netRef.current} device={device} manual={manual} steer={settings.steer} />}
 
       {screen === "menu" && busy && (
         <span className="pointer-events-none absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 [animation:fade_0.2s_0.3s_both]" aria-hidden>
