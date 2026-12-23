@@ -375,6 +375,19 @@ async function main() {
   const vm = JSON.parse(fs.readFileSync(path.join(PUBLIC, "voice", "manifest.json"), "utf8"));
   const voiceSeconds = Object.fromEntries(Object.entries(vm.clips).map(([k, v]) => [k, v.seconds]));
   const banks = { sfx: sfxBank, music: null };
+  // a take with no sound in it plays as a missing hit: every sfx file must peak above SILENT_DB
+  const SILENT_DB = -50;
+  const man = JSON.parse(fs.readFileSync(path.join(PUBLIC, "sfx", "manifest.json"), "utf8"));
+  let silent = 0;
+  for (const [id, c] of Object.entries(man.clips)) {
+    for (const file of typeof c === "string" ? [c] : Array.isArray(c) ? c : c.files ?? [c.file]) {
+      const b = fs.readFileSync(path.join(PUBLIC, "sfx", file));
+      const a = await sfxCtx.decodeAudioData(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+      const db = sampleDb(Array.from({ length: a.numberOfChannels }, (_, i) => a.getChannelData(i)));
+      if (db < SILENT_DB) { silent++; console.log(`silent take: ${id} ${file} peaks at ${db.toFixed(1)} dBFS  FAIL`); }
+    }
+  }
+  console.log("silent takes: " + (silent ? `${silent}  FAIL` : "none  PASS"));
   const only = opt("--only")?.split(",");
   let table = stateTable(MIX, voiceSeconds);
   if (only) table = table.filter((s) => only.includes(s.id));
@@ -387,7 +400,7 @@ async function main() {
   }
   const outDir = opt("--out");
   if (outDir) fs.mkdirSync(outDir, { recursive: true });
-  let fail = 0;
+  let fail = silent;
   const rows = [];
   for (const st of table) {
     const { chs, osc } = await renderState(env, st, banks);

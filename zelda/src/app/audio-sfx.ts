@@ -32,7 +32,7 @@ const penta = (i: number) => D[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5);
 export const LEVEL = {
   step: 0.57, stepWalk: 0.7, cloth: 0.12, jump: 0.1, land: 0.5, fall: 0.8,
   swing: 1.55, swing3: 1.95, whoosh: 0.2, dodge: 0.08,
-  hit: 20, hitBlocked: 0.6, hurt: 0.9, arrowHit: 0.4, prop: 0.4,
+  hit: 1, thud: 10, hitBlocked: 0.6, hurt: 0.9, arrowHit: 0.4, prop: 0.4,
   clash: 0.5, bow: 0.34, splash: 0.4, swim: 0.2,
   growl: 0.36, roar: 0.55, stone: 0.5, fire: 0.3, creak: 0.22, enemyStep: 0.3,
   magic: 0.09, ui: 0.14, thread: 0.14,
@@ -235,7 +235,7 @@ export function createSfx(r: Rig): Sfx {
             play("fire-whoosh", { g: LEVEL.fire * 0.7, rate: 1.4, pos: e.pos, ref: 8, dur: 0.5 });
           } else {
             play("hit-flesh", { g: LEVEL.hit * clamp(0.65 + e.damage / 10, 0, 1.2), pos: e.pos, ref: 8, prio: 3, duck: e.damage >= 3 ? 0.3 : 0.15 });
-            play("rock-hit", { g: LEVEL.hit * 0.5, rate: 0.5, lp: 700, pos: e.pos, ref: 8, prio: 3 });
+            play("rock-hit", { g: LEVEL.thud, rate: 0.5, lp: 700, pos: e.pos, ref: 8, prio: 3 });
             if (e.kind === "sword") play("clash", { g: LEVEL.clash * 0.35, rate: 1.4, pos: e.pos, ref: 8, lp: 6000 });
           }
           break;
