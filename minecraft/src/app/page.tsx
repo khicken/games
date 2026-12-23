@@ -26,12 +26,15 @@ import { ConnectingScreen, DirectConnectScreen, DisconnectedScreen, MultiplayerS
 import { forgetServer, playerName, rememberServer, servers as savedServers, setPlayerNameStored, type ServerEntry } from "../game/net/profile";
 import type { ClientLink } from "../game/net/client";
 import { cleanRoomCode, type PlayerListEntry } from "../game/net/protocol";
+import { isTouchDevice } from "../game/player/touch";
 import { useCloud } from "../game/cloud/use-cloud";
 
 type Screen = "title" | "select" | "create" | "options" | "game" | "multiplayer" | "direct" | "connecting" | "disconnected";
 type Overlay = null | "pause" | "options" | "chat" | "bed" | "advancements" | "statistics" | "lan";
 
 const SETTINGS_KEY = "mc-settings";
+// Looks like the touch pause button, in the same corner.
+const TOUCH_CLOSE = { position: "fixed", right: 12, top: 12, zIndex: 6, width: 48, height: 40, padding: 0, background: "rgba(40,40,40,0.45)", border: "2px solid rgba(255,255,255,0.35)", borderRadius: 6, color: "rgba(255,255,255,0.85)", font: "bold 22px monospace", touchAction: "manipulation" } as const;
 
 function readSettings(): Settings {
   try {
@@ -431,6 +434,11 @@ export default function Page() {
     [inv, isCreative],
   );
 
+  const closeScreen = () => {
+    gameRef.current?.closeContainer();
+    gameRef.current?.lock();
+  };
+
   if (!mounted) return <main />;
   if (screen !== "game") {
     return (
@@ -567,10 +575,7 @@ export default function Page() {
             <ContainerScreen
               view={view}
               onClick={(i, c) => inv.clickSlot(i, c)}
-              onClose={() => {
-                gameRef.current?.closeContainer();
-                gameRef.current?.lock();
-              }}
+              onClose={closeScreen}
               onOption={(id) => inv.chooseOption(id)}
               advanced={settings.advancedTooltips}
               inventory={inv}
@@ -661,6 +666,8 @@ export default function Page() {
         )}
         {playing && !hideGui && <Toasts toasts={toasts} />}
       </GuiRoot>
+      {/* Touch has no Escape or E key, so an open container needs a button to close it. */}
+      {playing && view && isTouchDevice() && <button data-ctl="close" aria-label="Close" onClick={closeScreen} style={TOUCH_CLOSE}>X</button>}
     </>
   );
 }
