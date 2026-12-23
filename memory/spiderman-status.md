@@ -45,8 +45,10 @@ Camera-only boxes for the stair huts (`city.camBoxes`). Beside a hut the hero wa
 
 ## Decided changes, 23 Dec
 - Phones: touch-only devices get the controller screen (see Phone).
-- Camera against walls, corners, alleys and stair huts: the view turns toward the hero and the crosshair follows the aim.
-  Body lost in sampled angles, before to after: 37% to 0, 62% to 0.3, 34% to 0, 38% to 4 (huts).
+- Camera with the back to a building: tried and dropped. The view tilted toward the hero and the crosshair followed,
+  but the crosshair left the screen at about half of walls, the view turned by itself (up to 5.6 degrees a frame), and
+  the checker found the hero no better than live on flat walls, corners and alleys (only stair huts: 36% to 8%).
+  Do not bring it back as it was.
 - The giant rink tree fades while it is between the camera and the hero.
 - Going down in a boss fight: the boss returns to the health it had at the start of its phase. Rooftop AC units and plant
   rooms still have no collider; they are listed in `city.clutter` so the respawn avoids them.
@@ -66,6 +68,9 @@ Desktop only (README). A touch-only device with no gamepad gets a "keyboard and 
 it goes away on a pad button, a key or a mouse move. Not tried on a real phone, pad or touch laptop.
 
 ## Ideas (not done)
+- Standing with the back to a building can still push the hero off screen.
+- Turning the camera so a stair hut is behind the hero can still hide them.
+- Going down more than 60 m from where a boss fight began leaves the boss as it was.
 - Touch controls.
 - After going down in a boss fight the camera does not turn toward the boss.
 - Other drawn roof parts with no collider (office plant boxes, AC units) may hide the hero or be walked through. Not reproduced.

@@ -43,13 +43,15 @@ Left:
 4. Not tested: a real Mac, phone, gamepad, network or weak computer, or more than two players.
 
 ## Spider-Man
-Done: a blind playtest beat all four bosses with real inputs; its safe faults, the design review fixes and the seven
-decided changes are live (`spiderman-review.md`, `spiderman-status.md`).
+Done: a blind playtest beat all four bosses with real inputs; its safe faults, the design review fixes and the decided
+changes are live (`spiderman-review.md`, `spiderman-status.md`). Touch-only phones get a clear notice, the Kingpin
+tree fades and going down costs the boss phase.
 Left:
-1. Four decisions on branch `factory/spiderman-decisions`: a notice on touch-only phones, the camera near walls,
-   the tree in the Kingpin fight, and bosses that can be lost. Each needs a fresh check.
+1. Standing with the back to a building can push the hero off screen. A camera fix was tried and dropped.
 2. Not tested: a real phone, a real gamepad, real slow hardware, sound by ear.
-3. A redesign prototype on branch `factory/spiderman-wow`. Do not merge it before Kaleb says yes.
+3. A blackout prototype on branch `factory/spiderman-wow` (`memory/spiderman-wow.md` there). Do not merge it before
+   Kaleb has played it and said yes.
+4. Phones have no touch controls.
 
 ## 2K (HOOPS)
 **On `main`, not live.** The 2K Vercel project (behind `2k-two.vercel.app`) does not deploy from GitHub; Zelda is the same. Kaleb must set Root Directory to `2k`, connect `khicken/games` (branch `main`) and deploy that same project. Do not deploy another way. Then check that kalebkim.com/2k serves the new code (`clamp(vHand` in the crowd shader).
