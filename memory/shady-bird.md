@@ -67,6 +67,7 @@ Seventeen faults from a code review, fixed in the browser code only. Each was re
 - `src/game/walk.ts` steps a bird around posts and cones. It must never lead into a gap narrower than the bird: the room pulls the bird back.
 - The edge arrow also points to the next job in the list. A button sets the game's sound (on, low, off).
 - Each coo uses the voice of the look that is shown. Startle and flap follow the emergency, for all birds alike.
+- Turbopack bug: `a += IMPORTED / 2` keeps the bare name in the built code and the browser throws. `tsc` and tests pass. Copy the import to a local first.
 - Still open: `move()` in `src/shared/physics.ts` can squeeze a bird into a gap under 0.7 m (crate and map edge), and the room then pulls it back.
 
 ## Playtest

@@ -40,7 +40,9 @@ export function walk(s: Solid, p: Vec, dx: number, dz: number): void {
 // What the way forward from here meets first: nothing, the thing still, a wall straight ahead, or a corner.
 // A wall straight ahead is "free": the bird just stops there.
 function ahead(s: Solid, x: number, z: number, ux: number, uz: number, len: number): "free" | "thing" | "clip" {
-  for (let a = PLAYER_R / 2; a < len + PLAYER_R / 2; a += PLAYER_R / 2) {
+  // A local copy: Turbopack leaves an imported name after "+=" as it is, and the browser then throws.
+  const half = PLAYER_R / 2;
+  for (let a = half; a < len + half; a += half) {
     const qx = x + ux * Math.min(a, len), qz = z + uz * Math.min(a, len);
     if (!blocked(s, qx, qz)) continue;
     for (const k of s.near(qx, qz)) {
