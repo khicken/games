@@ -35,7 +35,7 @@ export function TroubleMenu({ map, badge, onPick, onClose }: TroubleMenuProps) {
 export function MimicPicker({ state, you, badge, onPick, onClose }: MimicPickerProps) {
   return (
     <Panel title="Look like another bird" sub={`The others see that bird for ${TIMES.mimic} seconds.`} badge={badge} cls="sp-mimics" onClose={onClose}>
-      <ul>{state.players.filter((p) => p.slot !== you).map((p) => <li key={p.slot}><Press onPress={() => onPick(p.slot)}><Portrait look={p.look} /><span>{p.name}</span></Press></li>)}</ul>
+      <ul>{state.players.filter((p) => p.slot !== you && p.alive).map((p) => <li key={p.slot}><Press onPress={() => onPick(p.slot)}><Portrait look={p.look} /><span>{p.name}</span></Press></li>)}</ul>
     </Panel>
   );
 }
