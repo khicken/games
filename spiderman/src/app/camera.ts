@@ -31,8 +31,8 @@ export type CameraTarget = {
   boost: number;
 };
 
-export function createCameraRig(camera: THREE.PerspectiveCamera, city: City) {
-  let yaw = Math.PI;
+export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, startYaw: number) {
+  let yaw = startYaw;
   let pitch = -0.15;
   let roll = 0;
   let fovRest = FOV_BASE;

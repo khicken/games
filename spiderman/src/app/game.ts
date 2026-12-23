@@ -146,7 +146,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
 
 
   const player = createPlayer(view.scene, city, hero, spawn, spawnDir, hooks);
-  const rig = createCameraRig(view.camera, city);
+  const rig = createCameraRig(view.camera, city, Math.atan2(spawnDir.x, spawnDir.z)); // behind the hero, facing the open side
 
   // --- Water and interiors ---
   const fade = createFade(view.scene);
