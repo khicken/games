@@ -27,6 +27,7 @@ export type Hud = {
   out: "bagged" | "sent" | null; // how this player left the game
   chat: Chat[];
   outBy: number | null; // who bagged this player
+  outAt: number; // performance.now() at that moment
   toast: { id: number; text: string } | null;
   now: number; // server ms, for countdowns
 };
@@ -69,7 +70,7 @@ export function createSession(o: {
   let lastPhase = "";
   let lastTick = -1;
   let toastT: ReturnType<typeof setTimeout> | null = null;
-  const hud: Hud = { status: "connecting", bye: null, you: -1, state: null, me: null, ctx: null, bagTarget: null, fixing: 0, job: null, mimic: null, out: null, outBy: null, chat: [], toast: null, now: Date.now() };
+  const hud: Hud = { status: "connecting", bye: null, you: -1, state: null, me: null, ctx: null, bagTarget: null, fixing: 0, job: null, mimic: null, out: null, outBy: null, outAt: 0, chat: [], toast: null, now: Date.now() };
 
   const map = () => o.maps[hud.state?.settings.map ?? "sf"];
   const toast = (text: string) => {
@@ -122,7 +123,7 @@ export function createSession(o: {
         if (ev.by !== null) hooks.act(ev.by, "bag");
         hooks.puff(ev.x, ev.z, "feathers");
         hooks.sound("bag", ev);
-        if (ev.slot === hud.you) { hooks.shake(0.5); hud.job = null; hud.out = "bagged"; hud.outBy = ev.by; }
+        if (ev.slot === hud.you) { hooks.shake(0.5); hud.job = null; hud.out = "bagged"; hud.outBy = ev.by; hud.outAt = performance.now(); }
         break;
       case "disguise":
         if (ev.as === null) disguise.delete(ev.slot);

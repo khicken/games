@@ -291,7 +291,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
           onUse={() => act("use")} onUseEnd={() => act("use-up")} onBag={() => act("bag")} onMimic={() => act("mimic")} onTrouble={() => act("trouble")}
           onMap={() => act("map")} onMic={() => act("mic")} onChat={(t) => g?.session.say(t)} />
       )}
-      {play && !me!.alive && hud!.out === "bagged" && <Bagged by={state!.players.find((p) => p.slot === hud!.outBy)} badge={chip()} />}
+      {play && !me!.alive && hud!.out === "bagged" && performance.now() - hud!.outAt < 3000 && <Bagged by={state!.players.find((p) => p.slot === hud!.outBy)} badge={chip()} />}
       {play && me!.hatch && <Hops hatch={me!.hatch} map={map} onHop={(id) => g?.session.hop(id)} />}
       {play && open === "map" && <MapOverlay map={map} me={me} state={state!} badge={chip()} pos={pos} onClose={close} onLeave={() => leave()} />}
       {cuckoo && open === "mimic" && <MimicPicker state={state!} you={you} badge={chip()} onClose={close} onPick={(slot) => { send({ t: "mimic", slot }); g?.sound.play("mimic"); close(); }} />}
