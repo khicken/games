@@ -57,3 +57,15 @@ test("walk: walls and large things still stop a bird", () => {
       }
   }
 });
+
+// A crate 0.6 m from the end of a thin wall in San Ramon. The bird is 0.7 m wide.
+test("walk: no slide into a gap narrower than the bird", () => {
+  const s = solidOf(MAPS.sr);
+  for (const [z, dz] of [[10.149, 1], [11.851, -1]]) {
+    const p = { x: 31.25, z };
+    for (let i = 0; i < 60; i++) {
+      walk(s, p, 0, (dz * 5.2) / 60);
+      assert.ok(!blocked(s, p.x, p.z), `inside a box at ${p.x.toFixed(2)} ${p.z.toFixed(2)}`);
+    }
+  }
+});

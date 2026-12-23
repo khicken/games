@@ -11,12 +11,13 @@ export function walk(s: Solid, p: Vec, dx: number, dz: number): void {
   const ux = dx / len, uz = dz / len;
   // How far to the side the bird may have to go. Nothing large in the way may be passed like this.
   const ax = x + ux * 0.1, az = z + uz * 0.1;
-  let most = 0;
+  let most = 0, past = 0;
   for (const k of s.near(ax, az)) {
     if (!touches(k, ax, az)) continue;
     const w = k.x1 - k.x0, d = k.z1 - k.z0;
     if (w > SMALL || d > SMALL) return;
     most = Math.max(most, (Math.abs(uz) * w + Math.abs(ux) * d) / 2 + PLAYER_R + 0.05);
+    past = Math.max(past, Math.abs(ux) * w + Math.abs(uz) * d + PLAYER_R + 0.1);
   }
   let left = true, right = true;
   for (let o = 0.05; o <= most && (left || right); o += 0.05)
@@ -24,12 +25,32 @@ export function walk(s: Solid, p: Vec, dx: number, dz: number): void {
       if (side > 0 ? !left : !right) continue;
       const qx = x - uz * o * side, qz = z + ux * o * side;
       if (blocked(s, qx, qz)) { if (side > 0) left = false; else right = false; continue; }
-      if (blocked(s, qx + ux * PLAYER_R / 2, qz + uz * PLAYER_R / 2) || blocked(s, qx + ux * PLAYER_R, qz + uz * PLAYER_R)) continue;
+      const way = ahead(s, qx, qz, ux, uz, past);
+      if (way === "thing") continue;
+      // The first spot past the thing decides this side: the bird walks on from there.
+      // A gap narrower than the bird would squeeze it through, and the room would pull it back.
+      if (way === "clip") { if (side > 0) left = false; else right = false; continue; }
       // Free from here on: go that way, no faster than a normal step.
       const go = Math.min(len, o) * side, nx = x - uz * go, nz = z + ux * go;
       if (!blocked(s, nx, nz)) { p.x = nx; p.z = nz; }
       return;
     }
+}
+
+// What the way forward from here meets first: nothing, the thing still, a wall straight ahead, or a corner.
+// A wall straight ahead is "free": the bird just stops there.
+function ahead(s: Solid, x: number, z: number, ux: number, uz: number, len: number): "free" | "thing" | "clip" {
+  for (let a = PLAYER_R / 2; a < len + PLAYER_R / 2; a += PLAYER_R / 2) {
+    const qx = x + ux * Math.min(a, len), qz = z + uz * Math.min(a, len);
+    if (!blocked(s, qx, qz)) continue;
+    for (const k of s.near(qx, qz)) {
+      if (!touches(k, qx, qz)) continue;
+      if (k.x1 - k.x0 <= SMALL && k.z1 - k.z0 <= SMALL) return "thing";
+      if (!(Math.abs(ux) > Math.abs(uz) ? qz >= k.z0 && qz <= k.z1 : qx >= k.x0 && qx <= k.x1)) return "clip";
+    }
+    return "free";
+  }
+  return "free";
 }
 
 function touches(k: Box, x: number, z: number) {
