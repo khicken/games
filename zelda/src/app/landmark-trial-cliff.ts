@@ -59,7 +59,7 @@ export interface CliffPlan {
 }
 
 export const CLIFF_RULES = {
-  teach: "Jump off the ledge. Jump again in the air to glide.",
+  teach: "Jump off the ledge. Jump again to glide.",
   test: "Ride two knots up the cliff. Reach the beacon.",
   bonus: `Glide through all ${CLIFF_TRIAL_TOTAL} rings to the beach.`,
 } as const;
