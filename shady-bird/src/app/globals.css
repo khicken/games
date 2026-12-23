@@ -227,7 +227,7 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
   .sp-map-body { grid-template-columns: 1fr; gap: 10px; } .sp-panel { padding: 14px 14px 16px; }
   .sp-roost { grid-template: "role" auto "head" auto "wires" auto "ballot" auto "chat" 1fr / minmax(0, 1fr); gap: 12px; padding: calc(12px + var(--st)) 10px calc(10px + var(--sb)); } .sp-roost h1 { font-size: 24px; } .sp-roost > header .sp-bird { width: 40px; } .sp-clock { min-width: 84px; padding: 5px 8px; } .sp-clock b { font-size: 28px; }
   .sp-wires { --perch: min(70px, 9vh); gap: 18px; } .sp-tag { padding: 6px 5px 4px; gap: 2px; } .sp-tag b { font-size: 14px; } .sp-percher .sp-stamp { font-size: 11px; padding: 1px 4px; } .sp-ballot { padding-top: 8px; gap: 7px; } .sp-ballot p { font-size: 18px; } .sp-ballot .sp-btn { padding: 4px 12px; font-size: 18px; min-height: 46px; }
-  .sp-roost .sp-chat { min-height: 0; padding: 10px 12px; gap: 8px; } .sp-quick { grid-template-columns: repeat(4, auto); } .sp-quick button { padding: 0 4px; font-size: 13px; }
+  .sp-roost .sp-chat { min-height: 0; padding: 10px 12px; gap: 8px; } .sp-quick { display: flex; flex-wrap: wrap; } .sp-quick button { flex: 1 0 auto; padding: 0 4px; font-size: 13px; }
   .sp-result > .in-result { position: static; } .sp-out { flex-direction: column; text-align: center; gap: 8px; } .sp-crate { width: 130px; } .sp-out p { font-size: 23px; margin-top: 6px; } .sp-tally { grid-template-columns: minmax(0, 1fr); gap: 8px; } .sp-result { gap: 18px; padding-inline: 12px; }
   .sp-over-in { gap: 18px; } .sp-hint { bottom: calc(min(232px, 28vh) + var(--sb)); } .sp-toasts { bottom: calc(286px + var(--sb)); }
 }

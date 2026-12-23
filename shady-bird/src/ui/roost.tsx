@@ -67,7 +67,7 @@ export function Roost({ state, you, now, chat, mic, talking = [], badge, onVote,
 
       <div className="sp-ballot">
         <p role="status">
-          {mine?.waiting ? "You play in the next game." : !mine?.alive ? "You are out, so you cannot vote." : voted ? "Your vote is in." : opens > 0 ? `Voting opens in ${opens} s.` : pick === null ? `${touch ? "Tap" : "Click"} a bird, or skip.` : pick === "skip" ? "Vote for nobody?" : `Vote out ${chosen?.name}?`}
+          {mine?.waiting ? "You play in the next game." : !mine?.alive ? "You are out, so you cannot vote." : voted ? "Your vote is in." : opens > 0 ? `Voting opens in ${opens}\u00a0s.` : pick === null ? `${touch ? "Tap" : "Click"} a bird, or skip.` : pick === "skip" ? "Vote for nobody?" : `Vote out ${chosen?.name}?`}
           <small>{living.filter((p) => p.voted).length} of {living.length} voted</small>
         </p>
         <Press className="sp-btn small dark" aria-pressed={mic} aria-label={mic ? "Turn mic off" : "Turn mic on"} onPress={onMic}><Icon n={mic ? "mic" : "micOff"} />{!touch && <Key>V</Key>}</Press>
