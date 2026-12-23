@@ -1,9 +1,10 @@
 // Run: npx tsx --test tests/lan-guest-claims.test.ts
-// Explosions a guest claims.
+// Explosions and respawns a guest claims.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stateOf } from "../src/game/contracts";
 import { blockId } from "../src/game/blocks/registry";
+import { F } from "../src/game/net/protocol";
 import { hostRig } from "./host-rig";
 
 type Rig = Awaited<ReturnType<typeof hostRig>>;
@@ -56,4 +57,34 @@ test("a cheating guest may still explode anywhere", () =>
   rig({ cheats: true }, (r) => {
     boom(r);
     assert.equal(r.exploded.length, 1);
+  }));
+
+test("respawn does nothing for a living guest", () =>
+  rig({}, (r) => {
+    r.guest.damage(6, "mob");
+    const hurt = r.health();
+    assert.ok(hurt < 20);
+    for (const ask of [false, true]) r.send({ t: "respawn", ask });
+    assert.equal(r.health(), hurt);
+    r.send({ t: "move", x: 0.5, y: 64, z: 0.5, yaw: 0, pitch: 0, f: F.dead, sw: 0, dim: "overworld", tp: 0 });
+    r.send({ t: "respawn", ask: false });
+    assert.equal(r.health(), hurt, "claiming to be dead first changes nothing");
+  }));
+
+test("a dead guest respawns with full health and gets a spot when it asks", () =>
+  rig({}, (r) => {
+    r.guest.damage(100, "void");
+    assert.equal(r.got("die").length, 1);
+    r.send({ t: "respawn", ask: true });
+    assert.equal(r.health(), 20);
+    assert.equal(r.got("respawned").length, 1);
+    r.guest.damage(3, "void");
+    r.send({ t: "respawn", ask: true }); // a late retry of the same respawn
+    assert.equal(r.health(), 17);
+  }));
+
+test("a guest who left dead respawns after rejoining", () =>
+  rig({ player: { dead: true, health: 0 } }, (r) => {
+    r.send({ t: "respawn", ask: false });
+    assert.equal(r.health(), 20);
   }));

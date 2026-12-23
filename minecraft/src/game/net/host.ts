@@ -1124,11 +1124,14 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         return;
       }
       case "respawn": {
-        const wasDead = r.hp.dead || r.hp.health <= 0 || (r.f & F.dead) !== 0;
-        if (wasDead) r.respawnTick = tick;
-        resetHealth(r.hp);
-        r.guard.respawned();
-        r.joinedAt = performance.now();
+        const wasDead = r.hp.dead || r.hp.health <= 0;
+        // Only a player the host saw die is healed, and excused from the move checks for a moment.
+        if (wasDead) {
+          r.respawnTick = tick;
+          resetHealth(r.hp);
+          r.guard.respawned();
+          r.joinedAt = performance.now();
+        }
         if (respawnWanted(m.ask, wasDead, r.want)) {
           r.want = { since: r.want?.since ?? tick, join: false };
           answer(r, settle(r));
