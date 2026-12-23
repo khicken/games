@@ -436,7 +436,8 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       hud.time = race.phase === "racing" || race.phase === "done" ? race.clock - race.lapStart(me.e.id) : 0;
       hud.last = race.lastLap(me.e.id);
       if (mine?.finished) hud.time = hud.last;
-      hud.best = mine?.best ?? 0;
+      // a saved ghost lap is the best to beat (the delta is against it), until this session does better
+      hud.best = ghost?.best && !(mine?.best && mine.best < ghost.best) ? ghost.best : mine?.best ?? 0;
       hud.countdown = race.countdown;
       hud.wrongWay = race.wrongWay(me.e.id);
       hud.phase = race.phase;
