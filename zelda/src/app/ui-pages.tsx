@@ -175,7 +175,7 @@ function JournalLore({ c }: { c: PageCtx }) {
       <div className="hm-label" style={{ color: "var(--color-ember-lo)", margin: "0.9rem 0 0.5rem" }}>Lore stones · {c.lore.length}</div>
       {c.lore.length === 0 ? (
         <p className="font-display" style={{ fontSize: "1.05rem", color: "var(--color-ink-soft)" }}>
-          No lore stones read yet. Lore stones glow blue. Press E next to one to read it.
+          No lore stones read yet. Lore stones glow blue. Use one to read it.
         </p>
       ) : (
         <ul className="flex flex-col gap-[0.35rem]">
