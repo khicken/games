@@ -38,7 +38,7 @@ type Car = {
 export function createRace(track: Track, mode: Mode, laps: number, ids: readonly string[], me?: string): RacePlus {
   const L = track.length;
   const closed = track.closed;
-  const totalLaps = !closed ? 1 : mode === "free" ? Infinity : Math.max(1, laps);
+  const totalLaps = mode === "free" ? Infinity : !closed ? 1 : Math.max(1, laps);
   const gates = closed ? [...track.checkpoints] : [...track.checkpoints, finishGate(L)];
   const start = track.checkpoints[0] ?? 0;
   const ng = gates.length;

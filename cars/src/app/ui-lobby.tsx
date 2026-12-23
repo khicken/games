@@ -174,7 +174,7 @@ export function Lobby({
           {host ? (
             <>
               <div className="flex gap-2 [&>*]:flex-1">
-                <Stepper small label="Laps" icon={<Laps />} value={lobby.laps} min={1} max={MAX_LAPS} onChange={(v) => set({ laps: v })} />
+                {map?.closed !== false && <Stepper small label="Laps" icon={<Laps />} value={lobby.laps} min={1} max={MAX_LAPS} onChange={(v) => set({ laps: v })} />}
                 <Stepper small label="AI" icon={<Bot />} value={ai} min={0} max={MAX - humans} onChange={(v) => set({ ai: v })} />
               </div>
               <div className="flex gap-2 [&>*]:flex-1">
@@ -210,10 +210,12 @@ export function Lobby({
           ) : (
             <>
               <div className="glass flex h-10 items-center justify-center gap-4 rounded-[3px] text-mute">
-                <span className="flex items-center gap-1.5">
-                  <Laps className="text-lg" />
-                  <span className="num text-2xl text-white">{lobby.laps}</span>
-                </span>
+                {map?.closed !== false && (
+                  <span className="flex items-center gap-1.5">
+                    <Laps className="text-lg" />
+                    <span className="num text-2xl text-white">{lobby.laps}</span>
+                  </span>
+                )}
                 <span className="flex items-center gap-1.5">
                   <Bot className="text-lg" />
                   <span className="num text-2xl text-white">{ai}</span>

@@ -446,7 +446,7 @@ export default function Page() {
       )}
 
       {(screen === "race" || screen === "pause") && hud && (
-        <Hud ref={hudRef} h={hud} units={settings.units} outline={outline} touch={touch} manual={manual} shiftHint={gearHint && screen === "race" ? device : null} />
+        <Hud ref={hudRef} h={hud} units={settings.units} outline={outline} closed={current.closed} touch={touch} manual={manual} shiftHint={gearHint && screen === "race" ? device : null} />
       )}
 
       {screen === "race" && hint && hud && <ControlHint device={device} manual={manual} steer={settings.steer} />}

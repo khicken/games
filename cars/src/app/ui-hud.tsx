@@ -27,7 +27,7 @@ const TAGS = 8;
 
 type Pop = { id: number; kind: "split" | "lap" | "toast"; text: string; sub?: string; good?: boolean | null };
 
-export function Hud({ h, units = "kmh", outline, touch, manual, shiftHint, ref }: { h: HudState; units?: "kmh" | "mph"; outline?: ArrayLike<number>; touch?: boolean; manual?: boolean; shiftHint?: Device | null; ref?: Ref<HudHandle> }) {
+export function Hud({ h, units = "kmh", outline, closed = true, touch, manual, shiftHint, ref }: { h: HudState; units?: "kmh" | "mph"; outline?: ArrayLike<number>; closed?: boolean; touch?: boolean; manual?: boolean; shiftHint?: Device | null; ref?: Ref<HudHandle> }) {
   const tach = useRef<TachHandle>(null);
   const mini = useRef<MiniHandle>(null);
   const tagPos = useRef<[number, number][]>(Array.from({ length: TAGS }, () => [NaN, NaN]));
@@ -96,7 +96,7 @@ export function Hud({ h, units = "kmh", outline, touch, manual, shiftHint, ref }
               <span className="num text-[clamp(1.5rem,4.5vh,2.25rem)] leading-none text-mute">/{h.total}</span>
             </div>
           )}
-          <div className={cx("flex flex-col justify-end gap-1", h.mode === "race" && "border-l border-line-hi pl-3")}>
+          {closed && <div className={cx("flex flex-col justify-end gap-1", h.mode === "race" && "border-l border-line-hi pl-3")}>
             <span className="flex items-center gap-1.5 text-mute">
               <Laps className="text-lg" />
               <span className="num text-[clamp(1.5rem,4.4vh,2.25rem)] leading-none text-white">
@@ -104,7 +104,7 @@ export function Hud({ h, units = "kmh", outline, touch, manual, shiftHint, ref }
                 <span className="text-mute">/{h.laps}</span>
               </span>
             </span>
-          </div>
+          </div>}
         </div>
       )}
 
@@ -165,7 +165,7 @@ export function Hud({ h, units = "kmh", outline, touch, manual, shiftHint, ref }
       <Countdown n={h.countdown} />
 
       <div className={cx("absolute left-[max(1.5rem,env(safe-area-inset-left))]", touch ? "top-[calc(max(1.25rem,env(safe-area-inset-top))+clamp(4.5rem,14vh,7rem))] [&>*]:w-[clamp(6rem,24vh,9rem)]" : "bottom-[max(1.25rem,env(safe-area-inset-bottom))]")}>
-        <Minimap ref={mini} outline={outline} />
+        <Minimap ref={mini} outline={outline} closed={closed} />
       </div>
       <div className={cx("absolute bottom-[max(1rem,env(safe-area-inset-bottom))]", touch ? "left-1/2 -translate-x-1/2 [&>*]:w-[clamp(8rem,30vh,12rem)]" : "right-[max(1.25rem,env(safe-area-inset-right))]")}>
         <span ref={driftEl} data-on="0" title="Drift" className="glass absolute -left-3 top-[8%] grid h-11 w-11 -translate-x-full place-items-center rounded-full text-2xl text-volt opacity-0 transition-opacity duration-200 data-[on=1]:opacity-100">
@@ -324,7 +324,7 @@ type MiniHandle = { draw(cars: readonly MiniCar[]): void };
 
 const VIEW = 520;
 
-export function Minimap({ outline, ref }: { outline?: ArrayLike<number>; ref?: Ref<MiniHandle> }) {
+export function Minimap({ outline, closed = true, ref }: { outline?: ArrayLike<number>; closed?: boolean; ref?: Ref<MiniHandle> }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const path = useRef<Path2D | null>(null);
 
@@ -333,9 +333,9 @@ export function Minimap({ outline, ref }: { outline?: ArrayLike<number>; ref?: R
     const p = new Path2D();
     p.moveTo(outline[0], outline[1]);
     for (let i = 2; i < outline.length; i += 2) p.lineTo(outline[i], outline[i + 1]);
-    p.closePath();
+    if (closed) p.closePath();
     path.current = p;
-  }, [outline]);
+  }, [outline, closed]);
 
   useImperativeHandle(ref, () => ({
     draw(cars) {
