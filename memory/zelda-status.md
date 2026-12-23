@@ -27,6 +27,11 @@ Items 1-17 of the FIX NOW table in `zelda-review.md`, the "rings" counter, and a
 - Not fixed, not tested: trial music may stay after quitting in a trial.
 - Do not copy level-check.mjs with a hook that starts the runner again: it forked without end once.
 
+## Fix batch 2 (branch factory/zelda-fix2, not seen in a browser)
+- Credits stay until they have run; the two endings differ; Cliffwatch knot rides go up and a fall into the sea returns to the ledge; Windward range is clear of trees and rocks; beam needs a normal jump; checkpoint at the Spire; no standing inside the Warden; trial counters; bonus rule card expires.
+- New headless checks: `scripts/check/ending-check.ts`, `cliff-ride-check.ts`, `spire-gate-check.ts`, and `windward-range-check.ts` (needs `--experimental-transform-types`).
+- Watch in the game: whether a player can catch the Cliffwatch line easily and climb on from the top of the ride.
+
 ## Not tested
 - No trial was played to the end by hand. No beacon was lit by hand.
 - The Warden was finished with injected hits, not fought through phases 2 and 3.
