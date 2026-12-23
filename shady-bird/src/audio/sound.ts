@@ -177,7 +177,7 @@ export function createSound(): Sound {
     },
     play(name, opts) {
       safe(() => {
-        if (!ctx || muted || hidden() || ctx.state === "closed") return;
+        if (!ctx || muted || hidden() || ctx.state !== "running") return; // a suspended context would queue it
         let gain = 1, pan = 0;
         if (opts?.x !== undefined && opts.z !== undefined) {
           const dx = opts.x - lx, d = Math.hypot(dx, opts.z - lz);
