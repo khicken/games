@@ -271,6 +271,8 @@ export class Warden {
     this.phase = 1;
     this.atk = A.Roar;
     this.atkT = 0;
+    this.step = 0; // a death mid-attack leaves these set, and the roar would not play
+    this.hitN = 0;
     this.nextPhase = 1;
     this.crownHits = 0;
     this.summoned = false;

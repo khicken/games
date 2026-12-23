@@ -35,7 +35,8 @@ export function pickLock(ctx: FrameCtx, cx: number, cy: number, cz: number, fx: 
     const tx = e.aimPoint.x - cx, ty = e.aimPoint.y - cy, tz = e.aimPoint.z - cz;
     const tl = Math.hypot(tx, ty, tz) || 1;
     const ang = Math.acos(Math.max(-1, Math.min(1, (tx * fx + ty * fy + tz * fz) / tl)));
-    const score = ang + d * 0.01 + (ang > 1.2 ? 2 : 0);
+    if (ang > 1.2) continue; // never swing the view round to something behind it
+    const score = ang + d * 0.01;
     if (score < bestScore) {
       bestScore = score;
       best = e.id;
