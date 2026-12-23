@@ -114,8 +114,17 @@ const ok = (c: boolean, msg: string) => { console.log((c ? "PASS " : "FAIL ") + 
 {
   // Plays `secs` of frames, each `ms` long with `work` ms of main thread, and returns the levels passed through.
   const play = (a: ReturnType<typeof createAutoQuality>, secs: number, ms: number, work: number, seen: number[] = []) => {
-    for (let t = 0; t < secs; t += ms / 1000) if (a.frame(ms / 1000, work / 1000)) seen.push(a.level);
+    for (let t = 0; t < secs; t += ms / 1000) {
+      a.screen(ms / 1000);
+      if (a.frame(ms / 1000, work / 1000)) seen.push(a.level);
+    }
     return seen.join();
+  };
+  // A controller whose screen has shown fast frames, as it does while a map loads.
+  const fresh = () => {
+    const a = createAutoQuality();
+    for (let i = 0; i < 5; i++) a.screen(1 / 60);
+    return a;
   };
   const good = createAutoQuality();
   ok(play(good, 120, 1000 / 60, 6) === "" && play(good, 120, 20, 6) === "", "60 and 50 fps never lower the quality");
@@ -123,18 +132,19 @@ const ok = (c: boolean, msg: string) => { console.log((c ? "PASS " : "FAIL ") + 
   let seen: number[] = [];
   for (let i = 0; i < 10; i++) { play(stall, 8, 1000 / 60, 6, seen); stall.frame(0.9, 0.9); stall.frame(7, 7); }
   ok(seen.length === 0, "stalls and a hidden tab do not count as slow");
-  const slow = createAutoQuality();
+  const slow = fresh();
   seen = [];
   play(slow, 60, 50, 20, seen);
   play(slow, 120, 1000 / 60, 6, seen);
   play(slow, 60, 50, 20, seen);
   ok(seen.join() === "1,2" && slow.level === 2, `a slow computer steps down once per level and stays (${seen})`);
-  ok(play(createAutoQuality(), 90, 50, 45) === "1" && play(createAutoQuality(), 90, 1000 / 30, 20) === "1,2", "a slow processor keeps full resolution, a slow GPU also loses some");
+  ok(play(fresh(), 90, 50, 45) === "1" && play(fresh(), 90, 1000 / 30, 20) === "1,2", "a slow processor keeps full resolution, a slow GPU also loses some");
   const crawl: number[] = [];
-  const c = createAutoQuality();
+  const c = fresh();
   for (let t = 0; t < 20; t += 0.28) if (c.frame(0.28, 0.005)) crawl.push(c.level);
   ok(crawl.join() === "1,2", `a 4 fps computer takes both steps within 20 s (${crawl})`);
-  const cap = createAutoQuality();
-  ok(play(cap, 120, 1000 / 30, 5) === "1,2,0", "a 30 Hz cap gets its quality back, once");
+  ok(play(createAutoQuality(), 120, 1000 / 30, 5) === "" && play(createAutoQuality(), 120, 25, 5) === "", "a screen capped at 30 or 40 fps is never lowered");
+  ok(play(fresh(), 120, 1000 / 30, 5) === "1,2,0", "a 30 Hz cap that starts later gets its quality back, once");
 }
 console.log(fails ? `${fails} FAILED` : "all passed");
+if (fails) process.exitCode = 1;
