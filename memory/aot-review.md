@@ -11,7 +11,7 @@ Notice = how much a player notices. Status: fixed, needs Kaleb (changes difficul
 | Camera faces the sky after a respawn | camera.ts:114-120 | medium | Level the view on respawn | fixed |
 | Pause keeps a charged strike or spear; resume fires it | game.ts:105 | low | Disarm on pause | fixed |
 | Wind plays through pause; audio runs in a hidden tab | game.ts:328, audio.ts | medium | Speed 0 when not playing; suspend | fixed |
-| Prompt box covers the locked nape | ui-hud.tsx:442 | medium | Move the prompt | fixed on desktop 900 px and wider (ring covered 50 px before, 0 to 15 px after); open on phone and narrow windows |
+| Prompt box covers the locked nape | ui-hud.tsx:442 | medium | Move the prompt | fixed on wide desktop windows (from 1000, 1300 or 1700 px by height) (ring covered 50 px before, 0 to 15 px after); open on phone and narrow windows |
 | M mute not saved; Settings disagrees | game.ts:132 | low | Save through the page | fixed |
 | Blade icons sit under "Spears" | ui-hud.tsx:760 | medium | Move the Spears row | fixed |
 | Titans never attack or grab squad guests; rocks cannot hurt them | game.ts:285, titans.ts:1916 | high | Host runs titan hit checks for every scout | needs Kaleb |

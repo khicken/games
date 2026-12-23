@@ -54,4 +54,4 @@ Fixed, each seen before and after in the running game (full list of faults and b
 - The camera is level after a respawn.
 - A pause drops a charged strike or spear; wind stops when paused; sound stops in a hidden tab.
 - M mute is saved. Blade icons sit under "Spares".
-- On desktop the prompt sits low while a target is locked, off the mid-screen nape. Phone is unchanged (open).
+- On wide desktop windows the prompt sits low while a target is locked, off the mid-screen nape. Phone is unchanged (open).
