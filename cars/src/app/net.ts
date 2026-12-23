@@ -72,7 +72,6 @@ export interface NetPlus extends Net {
   onGrid(): boolean;
   tick(racers: readonly NetRacer[], track: Track, now: number, dt: number): void;
   sendAi(racers: readonly NetRacer[]): void;
-  dnf(left: number): number; // seconds left before DNF on the frames that should show it, else -1
   finish(time: number, id?: string): void; // id: an AI car, host only
   applyFinishes(all: readonly { id: string; finished: boolean; time: number; dnf?: boolean }[]): void; // call each frame in a race
   hostNow(): number;
@@ -131,7 +130,6 @@ export function createNet(room: string, me: Entrant): NetPlus {
   const frame = newCarFrame();
   const entrants: Entrant[] = [];
   const finished = new Map<string, number>();
-  let dnfShown = -1;
   let timer: ReturnType<typeof setInterval> | null = null;
   let relay: Relay | null = null;
   const own = new Float32Array(64);
@@ -539,14 +537,7 @@ export function createNet(room: string, me: Entrant): NetPlus {
       for (const b of aiBufs) b.clear();
       aiLag.at = 0;
       finished.clear();
-      dnfShown = -1;
       return out;
-    },
-    dnf(left: number) {
-      const k = Math.ceil(left);
-      if (k <= 0 || k === dnfShown || !(k === 30 || k === 10 || k <= 5)) return -1;
-      dnfShown = k;
-      return k;
     },
     on(cb) {
       subs.add(cb);

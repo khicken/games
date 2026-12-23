@@ -112,6 +112,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
   let t = 0;
   let wasNight = -1;
   let finishedSent = false;
+  let dnfShown = -1;
   const snapScratch = new Float32Array(64);
   const mini: MiniCar[] = [];
   const tags: NameTag[] = Array.from({ length: 8 }, () => ({ x: 0, y: 0, name: "", color: "", on: false }));
@@ -328,6 +329,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     const startAt = s.startAt != null && net ? s.startAt - net.clockOffset : rclock + (s.mode === "free" ? 0 : 3500);
     race.start(startAt);
     finishedSent = false;
+    dnfShown = -1;
     rig?.cut();
     state = "race";
     audio?.music("race", s.map);
@@ -578,12 +580,11 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
           state = "results";
           audio?.music("results", map?.id);
           cb.finished();
-        } else if (race.dnfAt !== null) {
-          const k = net.dnf(race.dnfAt - race.clock);
-          if (k > 0) cb.hudRef()?.event({ type: "toast", text: `0:${String(k).padStart(2, "0")}` });
         }
       }
     }
+
+    if (state === "race" && !finishedSent) dnfWarn();
 
     if (race && state !== "menu") {
       states.clear();
@@ -688,6 +689,15 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     // Only driving counts: not loading, shader builds, the menus, pause or a hidden tab.
     if (cur.picked || state !== "race" || race?.phase !== "racing" || compiling || document.hidden) auto.pause();
     else if (auto.frame(wall, (performance.now() - now) / 1000)) relevel = true;
+  }
+
+  // Someone finished: say how long is left before did-not-finish, at 30 s, 10 s and each of the last 5.
+  function dnfWarn() {
+    if (race?.dnfAt == null) return;
+    const k = Math.ceil(race.dnfAt - race.clock);
+    if (k <= 0 || k === dnfShown || !(k === 30 || k === 10 || k <= 5)) return;
+    dnfShown = k;
+    cb.hudRef()?.event({ type: "toast", text: `Finish in 0:${String(k).padStart(2, "0")}` });
   }
 
   // Labels over the other players' cars, so a friend in the same car and paint is easy to find.
