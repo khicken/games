@@ -73,6 +73,7 @@ export function nav(dir: NavDir) {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (e.metaKey) return; // Cmd shortcuts belong to the browser
   byKey = true;
   const t = e.target as HTMLElement | null;
   const text = t instanceof HTMLInputElement && t.type === "text";

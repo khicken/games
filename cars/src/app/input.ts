@@ -67,7 +67,7 @@ export function createInput(canvas: HTMLCanvasElement): Input {
   };
   const onDown = (e: KeyboardEvent) => {
     const a = KEYS[e.code];
-    if (!a || typing(e)) return;
+    if (!a || e.metaKey || typing(e)) return; // Cmd shortcuts belong to the browser
     e.preventDefault();
     device = "keys";
     if (e.repeat) return;
