@@ -155,7 +155,8 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   let lowRes = false;
   let undo: { q: Quality; res: boolean; fps: number } | null = null;
   const adapt = (f: number) => {
-    lagT = lagN = 0;
+    lagN = 0;
+    lagT = -1; // leave out the second after a change, when shaders rebuild
     if (undo) {
       const u = undo;
       undo = null;
@@ -230,17 +231,19 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   };
   const step = (now: number) => {
     const real = Math.min((now - last) / 1000, 1 / 30);
+    // Frame rate is timed apart from the sim step, which stops at 1/30 and would hide anything under 30 fps.
+    const wall = Math.min((now - last) / 1000, 0.25);
     last = now;
     frames++;
-    fpsT += real;
+    fpsT += wall;
     if (fpsT > 0.5) {
       fps = Math.round(frames / fpsT);
       frames = 0;
       fpsT = 0;
     }
     if (autoQ && playing && introT < 0) {
-      lagN++;
-      if ((lagT += real) >= 3) adapt(lagN / lagT);
+      if ((lagT += wall) > 0) lagN++;
+      if (lagT >= 3) adapt(lagN / lagT);
     } else lagT = lagN = 0;
     slowT -= real;
     if (slowT <= 0) timeScale = 1;
