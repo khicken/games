@@ -353,6 +353,8 @@ export default function TitanPage() {
             onSelect: () => toggle("controls"),
           },
         ];
+  // With others in the room the fight cannot stop. A paused player is left alone by the titans.
+  const squadLive = !!squad && !squad.ended && squad.names.length > 1;
   const closeResults = () => {
     setResults(null);
     setSquad(null);
@@ -450,11 +452,16 @@ export default function TitanPage() {
               ) : (
                 <div className="panel-in mb-8">
                   <div className="font-jp text-lg font-black tracking-[0.4em] text-blood">
-                    一時停止
+                    {squadLive ? "戦闘中" : "一時停止"}
                   </div>
                   <div className="logo-text font-display text-7xl uppercase leading-none">
-                    Paused
+                    {squadLive ? "Not paused" : "Paused"}
                   </div>
+                  {squadLive && (
+                    <p className="mt-2 text-sm uppercase tracking-[0.15em] text-bone/85">
+                      Your squad fights on. You take no damage here.
+                    </p>
+                  )}
                 </div>
               )}
               <Menu key={screen} items={items} active={panel} />
