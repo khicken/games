@@ -31,10 +31,15 @@ Leave out: downloads, guesses that need Street View or a measurement, a passenge
 Some test scripts have a fixed Windows path to Chrome. On a Mac, they fail until you change the path.
 
 ## Cars
-Seen to work: the menus, a race start, pause, resume and resize. Memory stayed level over 7 races (71 geometries, 34 MB).
+Done: Mac Cmd shortcuts, computer cars keep moving when the host hides the tab, no first-tunnel freeze, one host
+again after a stall, no ghost gap on the grid. A full race, time trial, free drive and a two-player online race
+were seen to work (`cars-status.md`).
 Left:
-1. Fault, not fixed: the game blocks browser shortcuts on a Mac. `onDown` in `cars/src/app/input.ts` calls `preventDefault()` when Cmd is down. A script showed that Cmd+R, Cmd+C and others are blocked. Ignore keys with Cmd. Ctrl is the shift-down key, so do not ignore Ctrl.
-2. Not tested: a full race to the finish, time trial, free drive, online with two windows, a phone, a gamepad.
+1. Lower graphics on slow computers only, move shift down off Ctrl, mark Stelvio's finish line.
+2. The faults from the design review.
+3. Seen in the check: after a 20 s host stall, guests see computer cars jump back 200-310 m, and the host can
+   count a guest a lap down. A direct link that goes silent moves to the relay only when WebRTC closes it.
+4. Not tested: a real Mac, phone, gamepad or network, or more than two players.
 
 ## Spider-Man
 Done: the first view now shows the whole hero, and a timed-out race shows "RACE FAILED". Missions, pause and a
