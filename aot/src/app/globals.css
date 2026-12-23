@@ -339,7 +339,7 @@ body {
 @media (min-width: 900px) {
   .hud-z.prompt.locked {
     top: auto;
-    bottom: 9%;
+    bottom: 32px; /* under the radio line at bottom 84px */
   }
 }
 .touch-hud .hud-z.radio {
