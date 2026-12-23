@@ -74,6 +74,7 @@ The open lists are in `minecraft-sounds.md`, `minecraft-lan-audit.md`, `minecraf
 
 ## Shady Bird
 Live on main. The role badge and the sideways-phone layout fixes shipped on 2026-12-23.
-Left: the blind playtest and the small fixes from the review; the three extras the coordinator chose (arrow to the next job, mute and volume, each bird’s own coo with startle and flap). Larger ideas wait for Kaleb.
+The small client fixes from the review shipped on 2026-12-23. One limit: a bird that closes a job, walks and stops by the station within 20 s shows the hammer again, and a player who left can still look votable; both need a room server change and its deploy.
+Left: the blind playtest faults; the three extras the coordinator chose (arrow to the next job, mute and volume, each bird’s own coo with startle and flap). Larger ideas wait for Kaleb.
 Not tested: real phones, Safari, Firefox, internet distance.
 The old branch `stool-pigeon` belongs to a different session. Do not touch it.
