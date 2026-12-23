@@ -525,7 +525,7 @@ export function createBowl(home: TeamData, away: TeamData, density: number, anim
       .replace("#include <common>", `#include <common>\n${CROWD_FRAG_PARS}`)
       .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vNear < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vNear) discard;")
       .replace("#include <color_fragment>", "diffuseColor.rgb *= vFanCol * vAo;")
-      .replace("#include <opaque_fragment>", "outgoingLight = outgoingLight * vSpill + vec3(1.6, 1.6, 1.8) * vFlash * 9.0 * pow(vHand, 14.0);\n#include <opaque_fragment>");
+      .replace("#include <opaque_fragment>", "outgoingLight = outgoingLight * vSpill + vec3(1.6, 1.6, 1.8) * vFlash * 9.0 * pow(max(vHand, 0.0), 14.0);\n#include <opaque_fragment>");
   };
   fanMat.customProgramCacheKey = () => "hoops-crowd";
   mats.push(fanMat);
