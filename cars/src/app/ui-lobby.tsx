@@ -69,6 +69,7 @@ export function Lobby({
   onLeave,
   onKit,
   ready,
+  spectating,
   onReady,
 }: {
   room: string;
@@ -83,6 +84,7 @@ export function Lobby({
   onLeave: () => void;
   onKit: () => void;
   ready: boolean;
+  spectating: boolean; // this player waits out the race that runs, or the room is full
   onReady: (r: boolean) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -221,19 +223,25 @@ export function Lobby({
               </div>
               <div className="flex gap-2">
                 <KitBtn onClick={onKit} />
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={ready}
-                  aria-label="Ready"
-                  data-autofocus
-                  onClick={() => onReady(!ready)}
-                  className={cx("nav skew flex h-14 flex-1 items-center justify-center rounded-[3px] border", ready ? "glass border-good text-good" : "border-hot bg-hot hover:bg-[#ff4d6d]")}
-                >
-                  <span className="unskew ttl flex items-center gap-2 text-3xl">
-                    {ready ? <Spinner className="text-2xl" /> : <Check className="text-2xl" />} READY
-                  </span>
-                </button>
+                {spectating ? (
+                  <p role="status" className="glass flex min-h-14 flex-1 items-center justify-center rounded-[3px] px-3 text-center font-semibold leading-tight">
+                    {lobby.startAt != null ? "Race running. You join the next." : "Room full. You join when a seat is free."}
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={ready}
+                    aria-label="Ready"
+                    data-autofocus
+                    onClick={() => onReady(!ready)}
+                    className={cx("nav skew flex h-14 flex-1 items-center justify-center rounded-[3px] border", ready ? "glass border-good text-good" : "border-hot bg-hot hover:bg-[#ff4d6d]")}
+                  >
+                    <span className="unskew ttl flex items-center gap-2 text-3xl">
+                      {ready ? <Spinner className="text-2xl" /> : <Check className="text-2xl" />} READY
+                    </span>
+                  </button>
+                )}
               </div>
             </>
           )}

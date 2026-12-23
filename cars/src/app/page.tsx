@@ -102,6 +102,7 @@ export default function Page() {
   const [players, setPlayers] = useState<LobbyPlayer[]>([]);
   const [lobby, setLobby] = useState<LobbyState>({ map: "monaco", mode: "race", laps: 3, weather: "map", hour: "map", startAt: null, ai: 0 });
   const [host, setHost] = useState(false);
+  const [spectating, setSpectating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [hint, setHint] = useState(false);
@@ -306,6 +307,7 @@ export default function Page() {
         return { ...e, host: e.id === net.hostId, ping: l?.ping ?? null, relay: l?.relay ?? false, ready };
       }));
       setHost(net.host);
+      setSpectating(net.spectating);
       // A new room has no lobby yet: its creator sends one, so guests see the real map and laps.
       if (created && net.host && !net.lobby && net.id) net.setLobby({ ...lobbyRef.current, startAt: null });
       if (net.lobby) setLobby(net.lobby);
@@ -415,6 +417,7 @@ export default function Page() {
           onLeave={toMenu}
           onKit={() => setScreen("lobbyKit")}
           ready={ready}
+          spectating={spectating}
           onReady={setReady}
         />
       )}
