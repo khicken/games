@@ -21,6 +21,7 @@ export type Ctx = {
   bulbs: Bulbs;
   bigTree: { solid: Bucket; glow: Bucket; bulbs: Bulbs; x: number; z: number }; // the rink's giant tree, built apart so it can fade
   boxes: Box[];
+  clutter: Box[]; // rooftop plant boxes: drawn, no collider
   huts: Box[]; // rooftop stair huts: drawn, no collider; only the title camera avoids them
   roofSpots: THREE.Vector3[];
   streetSpots: THREE.Vector3[];
@@ -198,11 +199,17 @@ function offCenter(x0: number, x1: number, z0: number, z1: number, x: number, z:
   return Math.abs(x - cx) > Math.abs(z - cz) ? [cx + Math.sign(x - cx || 1) * 3.4, z] : [x, cz + Math.sign(z - cz || 1) * 3.4];
 }
 
+// A rooftop box with no collider, noted so that nobody is put beside or inside it.
+function plant(c: Ctx, x: number, y: number, z: number, w: number, h: number, d: number, col: Col) {
+  c.clutter.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, minY: y - h / 2, maxY: y + h / 2 });
+  box(c.solid, x, y, z, w, h, d, col);
+}
+
 function acUnits(c: Ctx, x0: number, x1: number, z0: number, z1: number, y: number, n: number) {
   for (let i = 0; i < n; i++) {
     const w = 1.6 + c.r() * 2.4;
     const [x, z] = offCenter(x0, x1, z0, z1, x0 + 2 + c.r() * (x1 - x0 - 4), z0 + 2 + c.r() * (z1 - z0 - 4));
-    box(c.solid, x, y + 0.7, z, w, 1.4, w * 0.7, 0x8d9096);
+    plant(c, x, y + 0.7, z, w, 1.4, w * 0.7, 0x8d9096);
     c.solid.quad(x - w / 2, y + 1.42, z + w * 0.35, x + w / 2, y + 1.42, z + w * 0.35, x + w / 2, y + 1.42, z - w * 0.35, x - w / 2, y + 1.42, z - w * 0.35, [0, 0, 1, 1], SNOW);
     if (c.r() < 0.5) cyl(c.solid, UNIT.cyl8, x, y + 1.45, z, w * 0.22, 0.25, 0x5d6066);
   }
@@ -214,7 +221,7 @@ function acUnits(c: Ctx, x0: number, x1: number, z0: number, z1: number, y: numb
   }
   if (c.r() < 0.4 && x1 - x0 > 10 && z1 - z0 > 10) {
     const [x, z] = offCenter(x0, x1, z0, z1, x0 + 3 + c.r() * (x1 - x0 - 6), z0 + 3 + c.r() * (z1 - z0 - 6));
-    box(c.solid, x, y + 0.35, z, 2.4, 0.7, 1.6, 0x4a4d52);
+    plant(c, x, y + 0.35, z, 2.4, 0.7, 1.6, 0x4a4d52);
     c.solid.add(UNIT.prism, mat(x, y + 0.95, z, 1.0, 2.4, 0.9, 0, 0, Math.PI / 2), 0x9fb3c4);
   }
 }
@@ -283,7 +290,7 @@ export function roofKit(c: Ctx, x0: number, x1: number, z0: number, z1: number, 
     if (r() < 0.12 && w > 12 && d > 12) garden(c, x0 + 1, x1 - 1, z0 + 1, z1 - 1, y);
   } else if (kind === "office") {
     acUnits(c, x0, x1, z0, z1, y, 2 + Math.floor(r() * 3));
-    if (r() < 0.5) box(c.solid, x0 + w * 0.27, y + 2, z0 + d * 0.27, w * 0.36, 4, d * 0.36, 0x5d6168);
+    if (r() < 0.5) plant(c, x0 + w * 0.27, y + 2, z0 + d * 0.27, w * 0.36, 4, d * 0.36, 0x5d6168);
     if (r() < 0.3 && w > 14) {
       for (let f = 0; f < 4; f++) {
         if (facesStreet & (1 << f)) {
@@ -294,7 +301,7 @@ export function roofKit(c: Ctx, x0: number, x1: number, z0: number, z1: number, 
       }
     }
   } else if (kind === "tower") {
-    if (r() < 0.55) box(c.solid, x1 - w * 0.25, y + 2.5, z1 - d * 0.25, w * 0.36, 5, d * 0.36, 0x4d5157);
+    if (r() < 0.55) plant(c, x1 - w * 0.25, y + 2.5, z1 - d * 0.25, w * 0.36, 5, d * 0.36, 0x4d5157);
     if (r() < 0.5) antenna(c, cx + w * 0.2, cz - d * 0.2, y, 8 + r() * 16);
   } else {
     if (r() < 0.7 && w > 10) waterTower(c, ...offCenter(x0, x1, z0, z1, x0 + 3 + r() * (w - 6), z0 + 3 + r() * (d - 6)), y);

@@ -5,6 +5,7 @@ import type { HudState, Input, Marker } from "./contracts";
 import type { Bounds, CombatCtx, Hit, HitResult, Hittable, Threat } from "./combat";
 import * as BM from "./boss-models";
 import { grabCue } from "./combat-fx";
+import { insideAny } from "./player";
 
 export type BossName = "kingpin" | "shocker" | "vulture" | "rhino";
 
@@ -121,6 +122,7 @@ export function createBosses(ctx: CombatCtx) {
     active: false,
     hp: 100,
     phase: 1,
+    phaseHp: 100, // health when the phase began: what the boss gets back if the player goes down
     st: "intro",
     t: 0,
     pos: new THREE.Vector3(),
@@ -292,6 +294,7 @@ export function createBosses(ctx: CombatCtx) {
     const ph = B.hp > 66.6 ? 1 : B.hp > 33.3 ? 2 : 3;
     if (ph > B.phase) {
       B.phase = ph;
+      B.phaseHp = B.hp;
       const def = BOSSES[B.name!];
       ctx.events.push({ type: "sfx", name: "bossPhase" }, { type: "toast", title: `PHASE ${ph}`, text: ph === 2 ? def.phase2 : def.phase3 }, { type: "shake", strength: 0.5 }, { type: "music", state: "boss", duration: 900 });
       ctx.ring(_v.copy(B.pos).setY(B.floorY), 14, 10, 0, 3, 1.5, 0.5);
@@ -427,7 +430,7 @@ export function createBosses(ctx: CombatCtx) {
     B.name = name;
     B.id = ++seqId;
     B.active = true;
-    B.hp = 100;
+    B.hp = B.phaseHp = 100;
     B.phase = 1;
     B.hits = 0;
     B.webs = 0;
@@ -437,13 +440,27 @@ export function createBosses(ctx: CombatCtx) {
     B.goons.length = 0;
     B.home.copy(pos);
     B.floorY = pos.y;
+    place();
+    for (const [k, m] of Object.entries(models)) m.root.visible = k === name;
+    set("intro");
+    const def = BOSSES[name];
+    ctx.events.push({ type: "sfx", name: "bossIntro" }, { type: "toast", title: def.name, text: def.intro }, { type: "music", state: "boss", duration: 900 }, { type: "shake", strength: 0.4 });
+    return B.id;
+  };
+
+  // The boss at its start spot, and the arena as it was.
+  const place = () => {
+    const name = B.name!;
+    const pos = B.home;
     B.pos.copy(pos);
     B.vel.set(0, 0, 0);
     B.yaw = 0;
     if (name === "kingpin") {
       B.bounds = { minX: pos.x - 11.4, maxX: pos.x + 11.4, minZ: pos.z - 7.4, maxZ: pos.z + 7.4 };
       B.pos.z -= 3;
-      turrets.forEach((tu, i) => {
+      // Turrets belong to phase 1.
+      if (B.phase === 1) turrets.forEach((tu, i) => {
+        ctx.unwarn(tu.threat);
         tu.st = "on";
         tu.webs = 0;
         tu.cd = 2.5 + i * 2.2;
@@ -477,11 +494,21 @@ export function createBosses(ctx: CombatCtx) {
       B.bounds = { minX: r.minX + 2, maxX: r.maxX - 2, minZ: r.minZ + 2, maxZ: r.maxZ - 2 };
       B.pos.y = B.floorY + 9;
     }
-    for (const [k, m] of Object.entries(models)) m.root.visible = k === name;
-    set("intro");
-    const def = BOSSES[name];
-    ctx.events.push({ type: "sfx", name: "bossIntro" }, { type: "toast", title: def.name, text: def.intro }, { type: "music", state: "boss", duration: 900 }, { type: "shake", strength: 0.4 });
-    return B.id;
+  };
+
+  // Where the player gets up: on the arena floor, clear of the boss, of walls and of roof boxes.
+  const SPOTS = [[0, 10], [10, 0], [-10, 0], [0, -10], [7, 7], [-7, 7], [7, -7], [-7, -7], [0, 6], [6, 0], [-6, 0], [0, -6]];
+  const upSpot = new THREE.Vector3();
+  const findSpot = () => {
+    const b = B.bounds;
+    const near = (list: readonly Box[], gap: number) => list.some((h) => upSpot.x > h.minX - gap && upSpot.x < h.maxX + gap && upSpot.z > h.minZ - gap && upSpot.z < h.maxZ + gap && Math.abs((h.minY ?? 0) - B.floorY) < 1);
+    // First try for room around it, so that no roof box stands between the camera and the hero.
+    for (const gap of [2.5, 0.6])
+      for (const [x, z] of SPOTS) {
+        upSpot.set(clamp(B.pos.x + x, b.minX + 1, b.maxX - 1), B.floorY + 0.95, clamp(B.pos.z + z, b.minZ + 1, b.maxZ - 1));
+        if (!near(ctx.city.huts, 0.6) && !near(ctx.city.clutter, gap) && !insideAny(ctx.city, upSpot.x, upSpot.y, upSpot.z, 0.6) && Math.hypot(upSpot.x - B.pos.x, upSpot.z - B.pos.z) > 4) return upSpot;
+      }
+    return upSpot;
   };
 
   const updateTurrets = (dt: number) => {
@@ -1373,11 +1400,22 @@ export function createBosses(ctx: CombatCtx) {
         else if (loads.some((l) => l.st === "hang")) out.push({ key: "RMB", label: "Web the girders down" });
       }
     },
+    // Going down costs the current phase: the boss gets back the health it had when the phase began.
+    // Returns where the player gets up and what to say, or null when the player was not in this fight.
     onPlayerDown: () => {
-      if (!B.active || B.st === "defeat" || B.st === "beaten") return;
-      B.takedown = false;
-      B.hits = 0;
-      set(B.name === "kingpin" ? (B.phase === 1 ? "idle" : "stalk") : B.name === "shocker" ? "move" : B.name === "rhino" ? "stalk" : "recover");
+      if (!B.active || B.st === "defeat" || Math.hypot(P().pos.x - B.home.x, P().pos.z - B.home.z) > 60) return null;
+      for (const g of B.goons) ctx.clearGroup(g);
+      B.goons.length = 0;
+      B.hp = B.phaseHp;
+      B.hits = B.webs = B.seq = B.waves = 0;
+      B.takedown = B.armor = false;
+      B.nextMove = "dive";
+      place();
+      if (B.phase > 1) onPhase(B.phase); // its goons come back
+      set("intro"); // a moment to breathe
+      const n = BOSSES[B.name!].name;
+      const who = n[0] + n.slice(1).toLowerCase();
+      return { spot: findSpot(), note: B.phase === 1 ? `${who} recovered too. The fight starts over` : `${who} recovered to the start of phase ${B.phase}` };
     },
     setDetail: (level: number) => {
       detail = level;

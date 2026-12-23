@@ -1653,17 +1653,22 @@ export function createCombat(scene: THREE.Scene, city: City, civilians?: Civilia
         break;
       }
     }
-    p.teleport(best);
+    const fight = bosses.onPlayerDown();
+    p.teleport(fight ? fight.spot : best);
     health = 1;
     invuln = 2.5;
     for (const e of enemies) if (e.active) e.cd = Math.max(e.cd, 2);
-    bosses.onPlayerDown();
+    if (fight)
+      for (const x of rings) {
+        x.active = false;
+        unwarn(x.threat);
+      }
     for (const pr of projs)
       if (pr.active && pr.hostile) {
         pr.active = false;
         unwarn(pr.threat);
       }
-    events.push({ type: "toast", title: "BACK ON YOUR FEET", text: "Health restored" }, { type: "sfx", name: "heal" });
+    events.push({ type: "toast", title: "BACK ON YOUR FEET", text: fight ? fight.note : "Health restored" }, { type: "sfx", name: "heal" });
   };
 
   const inCombat = () => {
