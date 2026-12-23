@@ -183,6 +183,7 @@ export function createSession(o: {
     return best;
   };
   let faking = false; // the cuckoo pretends to work until it moves
+  let fakeAt = 0; // the room shows that work for 20 s
   const pecks = new Map<number, number>();
   const peck = (slot: number) => {
     const t = performance.now();
@@ -221,7 +222,7 @@ export function createSession(o: {
     if (c.kind === "report") act({ t: "report" });
     else if (c.kind === "bell") act({ t: "bell" });
     else if (c.kind === "hatch") act({ t: "hatch", to: hud.me?.hatch ? null : c.id });
-    else if (c.kind === "job" && hud.me?.role === "cuckoo") { faking = true; act({ t: "jobStart", station: c.station.id }); toast("The others see you work for 20 s, or until you move."); }
+    else if (c.kind === "job" && hud.me?.role === "cuckoo") { faking = true; fakeAt = performance.now(); act({ t: "jobStart", station: c.station.id }); toast("The others see you work for 20 s, or until you move."); }
     else if (c.kind === "job") { shut = null; act({ t: "jobStart", station: c.station.id }); hud.job = c.station; jobAt = performance.now(); hooks.sound("jobOpen"); }
     else if (c.kind === "fix") { fixPanel = c.panel; fixAt = performance.now(); fixStill = false; act({ t: "fix", panel: c.panel, on: true }); }
     dirty = true;
@@ -309,7 +310,7 @@ export function createSession(o: {
           add(p.slot, p.x, p.z, p.yaw, q.v, !!(p.flags & FLAG.ghost), !!(p.flags & FLAG.busy));
           if (p.flags & FLAG.busy) peck(p.slot);
         }
-        if (speed > 0 || s.phase !== "play") faking = false;
+        if (speed > 0 || s.phase !== "play" || performance.now() - fakeAt > 20_000) faking = false;
         if (faking) peck(hud.you);
         if (hud.you >= 0 && !hud.me?.hatch) add(hud.you, me.x, me.z, me.yaw, speed, spirit(), faking);
       }
