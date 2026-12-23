@@ -101,6 +101,7 @@ export function createNet(room: string, me: Entrant): NetPlus {
   let mine: Entrant = { ...me, me: true };
   const peers = new Map<string, PeerInfo>();
   const rtc = new Set<string>();
+  const firstSeen = new Map<string, number>(); // kept when a silent peer is dropped, so it returns with its old rank
   const subs = new Set<(e: NetEvent) => void>();
   let lobby: LobbyPlus | null = null;
   let hostId = "";
@@ -180,8 +181,8 @@ export function createNet(room: string, me: Entrant): NetPlus {
   function drop(pid: string) {
     const p = peers.get(pid);
     if (!p) return;
+    // rtc keeps the id: after a stall the channel is still open, and only trystero knows when it closes
     peers.delete(pid);
-    rtc.delete(pid);
     rebuild();
     emit({ type: "leave", who: p.e });
     elect();
@@ -215,7 +216,8 @@ export function createNet(room: string, me: Entrant): NetPlus {
     if (!h) return;
     let joined = now - h.ago;
     // a late arrival cannot claim it joined first, or a stranger could make itself host
-    const first = p?.first ?? now;
+    const first = p?.first ?? firstSeen.get(pid) ?? now;
+    firstSeen.set(pid, first);
     if (first - t0 > ARRIVE_MS) joined = Math.max(joined, first - ARRIVE_MS);
     if (!p) {
       p = { e: { id: pid, name: h.name, color: h.color, car: h.car, me: false, ai: false }, joined, spec: h.spec, ready: h.ready, seen: now, first: now, buf: createInterp(), rtts: [], rtt: 0, delay: INTERP_DELAY, at: 0 };
@@ -343,9 +345,13 @@ export function createNet(room: string, me: Entrant): NetPlus {
       }
 
       let tick = 0;
+      let ticked = performance.now();
       timer = setInterval(safe(() => {
         tick++;
         const now = performance.now();
+        // this page stalled, so the silence is ours: give the others time to be heard again
+        if (now - ticked > 2000) for (const p of peers.values()) p.seen = now;
+        ticked = now;
         if (stats.relayMs === null && relay?.up) stats.relayMs = now - t0;
         if (hostId !== id && (tick % 2 === 0 || offsets.length < 8)) out(K.clk, [0, now], hostId);
         if (tick % 2 === 0) for (const pid of peers.keys()) if (pid !== hostId) out(K.clk, [0, now], pid);

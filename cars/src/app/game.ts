@@ -523,6 +523,10 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
         if (r.remote && r.e.ai && net.host) {
           r.remote = false;
           r.ai = createDriver(track, r.v, 0.9);
+        } else if (!r.remote && r.e.ai && !net.host) {
+          // and hands it back when the old host returns
+          r.remote = true;
+          r.ai = null;
         }
       }
       net.tick(racers, track, now, dt);
