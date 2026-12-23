@@ -233,6 +233,8 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   const onUnload = () => everPlayed && save.write();
   window.addEventListener("resize", onResize);
   window.addEventListener("beforeunload", onUnload);
+  const onVisibility = () => (document.hidden ? audio?.suspend() : audio?.resume());
+  document.addEventListener("visibilitychange", onVisibility);
   document.addEventListener("pointerlockchange", onLock);
 
   const mouse = { x: 0, y: 0 };
@@ -428,6 +430,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
       window.removeEventListener("resize", onResize);
       document.removeEventListener("pointerlockchange", onLock);
       window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("visibilitychange", onVisibility);
       onUnload();
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       input.dispose();
