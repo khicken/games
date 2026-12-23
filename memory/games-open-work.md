@@ -37,10 +37,13 @@ Left:
 2. Not tested: a full race to the finish, time trial, free drive, online with two windows, a phone, a gamepad.
 
 ## Spider-Man
-Seen to work: play, walk and swing, with no fault found in them.
+Done: the first view now shows the whole hero, and a timed-out race shows "RACE FAILED". Missions, pause and a
+5-minute session were seen to work with the hero moved by script (`spiderman-status.md`).
 Left:
-1. Possible fault at the first spawn (61.2, 67.2, 75.4). The first picture shows a large flat dark roof across the lower half of the screen, and the player is not visible. The camera is at 62.2, 68.6, 79.3. A roof box with its top at 68.55 starts near z = 79, so the camera is directly above that box. Reproduce it before you change it.
-2. Not tested: missions, pause and restart, a long session, a phone.
+1. A blind playtest with real inputs, boss fights first. Photos, pigeons, requests, challenges and a gamepad are not tested.
+2. The safe fixes from the design review and the Spider-Man changes the coordinator chose, listed in `spiderman-status.md`.
+3. Phones have no touch controls.
+4. A redesign prototype on branch `factory/spiderman-wow`. Do not merge it before Kaleb says yes.
 
 ## 2K (HOOPS)
 Done (23 Dec): the black blocks and white glare over the stands are fixed. Overtime, the tutorial, practice, out of bounds and a fake gamepad showed no fault. Details in `2k-status.md`.
