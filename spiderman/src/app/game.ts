@@ -330,6 +330,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     if (sim) route(water.update(dt, input.state, player, fade));
     photo.update(real);
     rig.update(real, player, playing, input.mouseIdle, input.strafing, title);
+    city.fadeTree(real, view.camera.position, photo.active ? null : player.pos);
     interiors.fixCamera(view.camera, player.pos);
     view.frame(t, player.pos);
 

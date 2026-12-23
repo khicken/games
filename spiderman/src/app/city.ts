@@ -382,6 +382,7 @@ export function createCity(seed = 7) {
     ice: new Bucket(),
     ticker: new Bucket(),
     bulbs: new Bulbs(),
+    bigTree: { solid: new Bucket(), glow: new Bucket(wu, true), bulbs: new Bulbs(), x: 0, z: 0 },
     boxes: [],
     huts: [],
     roofSpots: [],
@@ -485,6 +486,12 @@ export function createCity(seed = 7) {
   group.add(st.points);
   const bulbs = c.bulbs.build(time, dot);
   group.add(bulbs);
+  // The rink's giant tree. alphaHash fades it without sorting, and its shadow stays.
+  const bigTree = c.bigTree;
+  const treeMat = solidPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.05, alphaHash: true }), noise, "solid");
+  const treeLights = new THREE.Group();
+  treeLights.add(new THREE.Mesh(bigTree.glow.build(), glowMat), bigTree.bulbs.build(time, dot));
+  group.add(shadowed(new THREE.Mesh(bigTree.solid.build(), treeMat)), treeLights);
 
   const roads: (Road & { name: string })[] = G.ROADS.map((rd) => ({ ...rd }));
   const traffic = createTraffic({ r, max: MAX_CARS, time });
@@ -576,8 +583,25 @@ export function createCity(seed = 7) {
     });
   };
 
+  // A cone around the branches, from just under the lowest tier to the top.
+  const inTree = (x: number, y: number, z: number) => y > 1 && y < 24.5 && Math.hypot(x - bigTree.x, z - bigTree.z) < 9.2 - Math.max(0, y - 1.5) * 0.33;
+  const HERO_UP = [0.8, 0, -0.8];
+  // Fades the giant tree only while it stands between the camera and the hero (null: never).
+  const fadeTree = (dt: number, from: THREE.Vector3, hero: THREE.Vector3 | null) => {
+    let between = false;
+    if (hero && Math.hypot(hero.x - bigTree.x, hero.z - bigTree.z) < 30)
+      for (const up of HERO_UP)
+        for (let k = 0; k <= 16 && !between; k++) {
+          const t = k / 16;
+          between = inTree(from.x + (hero.x - from.x) * t, from.y + (hero.y + up - from.y) * t, from.z + (hero.z - from.z) * t);
+        }
+    treeMat.opacity = THREE.MathUtils.clamp(treeMat.opacity + (between ? -5 : 5) * dt, 0, 1);
+    treeLights.visible = treeMat.opacity > 0.5;
+  };
+
   return {
     group,
+    fadeTree,
     boxes: c.boxes,
     huts: c.huts,
     near,

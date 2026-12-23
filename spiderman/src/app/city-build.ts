@@ -19,6 +19,7 @@ export type Ctx = {
   ice: Bucket;
   ticker: Bucket;
   bulbs: Bulbs;
+  bigTree: { solid: Bucket; glow: Bucket; bulbs: Bulbs; x: number; z: number }; // the rink's giant tree, built apart so it can fade
   boxes: Box[];
   huts: Box[]; // rooftop stair huts: drawn, no collider; only the title camera avoids them
   roofSpots: THREE.Vector3[];
@@ -587,20 +588,23 @@ export function genPlaza(c: Ctx, b: Block) {
   const tz = cz - rd / 2 - 7;
   const T = 26;
   const tiers = 9;
+  const tree = c.bigTree;
+  tree.x = cx;
+  tree.z = tz;
   for (let k = 0; k < tiers; k++) {
     const y0 = 1.5 + (k * (T - 3)) / tiers;
     const rad = 7.5 * (1 - k / tiers) + 1.2;
-    c.solid.add(UNIT.cone8, mat(cx, y0 + 2.6, tz, rad, 5.2, rad, k * 0.4), 0x1d3d24);
-    c.solid.add(UNIT.cone8, mat(cx, y0 + 4.3, tz, rad * 0.55, 1.8, rad * 0.55, k * 0.4 + 0.2), 0xdfe8ec);
+    tree.solid.add(UNIT.cone8, mat(cx, y0 + 2.6, tz, rad, 5.2, rad, k * 0.4), 0x1d3d24);
+    tree.solid.add(UNIT.cone8, mat(cx, y0 + 4.3, tz, rad * 0.55, 1.8, rad * 0.55, k * 0.4 + 0.2), 0xdfe8ec);
   }
-  cyl(c.solid, UNIT.cyl8, cx, 0, tz, 0.8, 2, 0x3a2a1e);
+  cyl(tree.solid, UNIT.cyl8, cx, 0, tz, 0.8, 2, 0x3a2a1e);
   const cols = [0xff3030, 0x30ff60, 0x3080ff, 0xffd030, 0xff60e0, 0xffffff];
   for (let i = 0; i < 260; i++) {
     const t = r();
     const y = 2 + t * (T - 4);
     const rad = (7.5 * (1 - (y - 1.5) / (T - 3)) + 1.0) * (0.85 + r() * 0.15);
     const a = r() * Math.PI * 2;
-    c.bulbs.add(cx + Math.cos(a) * rad, y, tz + Math.sin(a) * rad, cols[i % cols.length], 4, 0.45, [-0.6 - r() * 0.6, r()]);
+    tree.bulbs.add(cx + Math.cos(a) * rad, y, tz + Math.sin(a) * rad, cols[i % cols.length], 4, 0.45, [-0.6 - r() * 0.6, r()]);
   }
   const star = new THREE.Shape();
   for (let k = 0; k < 10; k++) {
@@ -610,8 +614,8 @@ export function genPlaza(c: Ctx, b: Block) {
     else star.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
   }
   const sg = new THREE.ExtrudeGeometry(star, { depth: 0.4, bevelEnabled: false });
-  c.glow.add(sg, mat(cx, T + 1.2, tz - 0.2, 1, 1, 1), 0xffd84a, 8, [-0.4, 0]);
-  c.glow.add(sg, mat(cx, T + 1.2, tz - 0.2, 1, 1, 1, Math.PI / 2), 0xffd84a, 8, [-0.4, 0]);
+  tree.glow.add(sg, mat(cx, T + 1.2, tz - 0.2, 1, 1, 1), 0xffd84a, 8, [-0.4, 0]);
+  tree.glow.add(sg, mat(cx, T + 1.2, tz - 0.2, 1, 1, 1, Math.PI / 2), 0xffd84a, 8, [-0.4, 0]);
   c.landmarks.push({ name: "Holiday Plaza", pos: new THREE.Vector3(cx, 0, cz + rd / 2 + 3) });
   c.anchors.push(new THREE.Vector3(cx, T + 1.2, tz));
   for (let x = b.x0 + 3; x < tx0 - 2; x += 5) for (const z of [b.z0 + 3, b.z1 - 3]) c.streetSpots.push(new THREE.Vector3(x, 0, z));
