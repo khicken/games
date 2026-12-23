@@ -120,24 +120,33 @@ export function Game({ hello, practice, onExit }: GameProps) {
     const stick = { x: 0, z: 0 };
     let last = performance.now();
     let visible = false;
+    let f: ReturnType<Session["update"]> | null = null;
+    let warned = false;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
       last = t;
-      input.read(stick);
-      const f = session.update(dt, stick);
-      sound.setListener(session.pos.x, session.pos.z);
-      const s = session.hud.state;
-      if (g.voice && s) {
-        const far = s.phase === "play" && !!session.hud.me?.alive;
-        at.clear();
-        for (const b of f.birds) at.set(b.slot, b);
-        for (const p of s.players) {
-          const b = at.get(p.slot);
-          const d = b ? Math.hypot(b.x - session.pos.x, b.z - session.pos.z) : Infinity;
-          g.voice.setGain(p.slot, far ? Math.max(0, Math.min(1, (TALK_FAR - d) / (TALK_FAR - TALK_NEAR))) : 1);
+      try {
+        input.read(stick);
+        f = session.update(dt, stick);
+        sound.setListener(session.pos.x, session.pos.z);
+        const s = session.hud.state;
+        if (g.voice && s) {
+          const far = s.phase === "play" && !!session.hud.me?.alive;
+          at.clear();
+          for (const b of f.birds) at.set(b.slot, b);
+          for (const p of s.players) {
+            const b = at.get(p.slot);
+            const d = b ? Math.hypot(b.x - session.pos.x, b.z - session.pos.z) : Infinity;
+            g.voice.setGain(p.slot, far ? Math.max(0, Math.min(1, (TALK_FAR - d) / (TALK_FAR - TALK_NEAR))) : 1);
+          }
         }
+      } catch (e) {
+        // Draw anyway, so that the picture does not freeze.
+        if (!warned) console.warn("[game] frame", e);
+        warned = true;
       }
+      const s = session.hud.state;
       if (!view) return;
       // A guest waits for the real map. The host starts with the default map at once.
       const want = s?.settings.map ?? (hello.create ? DEFAULT_SETTINGS.map : null);
@@ -146,7 +155,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
         sound.setAmbience(want);
         showMap(want).catch(() => setNote("The map did not load. Reload the page."));
       }
-      if (map && s?.phase !== "meeting" && s?.phase !== "result" && s?.phase !== "over") view.render(dt, t / 1000, f);
+      if (f && map && s?.phase !== "meeting" && s?.phase !== "result" && s?.phase !== "over") view.render(dt, t / 1000, f);
       if (!visible && view.stats.ready) { visible = true; setShown(true); }
     };
     raf = requestAnimationFrame(loop);
