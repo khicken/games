@@ -54,6 +54,9 @@ const saveStep = (n: number) => {
   } catch {}
 };
 
+// True during the last step, "walk to a yellow shop door"; the HUD then points at the nearest one.
+export const onShopStep = () => loadStep() === STEPS.length - 1;
+
 // First-run steps. Each one ends when the player does it. K skips the rest.
 function useTutorial(h: HudState) {
   const [step, setStep] = useState(-1);

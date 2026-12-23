@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, type ReactNode } from "react";
 import type { HudState, Marker } from "./contracts";
 import { HIT_MARKS, hitMarks, type HitMark } from "./combat-fx";
+import { onShopStep } from "./ui-tips";
 import { BOUNDS, BRIDGES, CENTRAL_PARK, LAND, ROADS, ROAD_W, type Pt } from "./city-geo";
 import { Key } from "./ui-menu";
 
@@ -57,6 +58,16 @@ export function nextUp(h: HudState): (Labeled & { d: number }) | null {
   }
   return best;
 }
+
+const nearestDoor = (h: HudState): (Labeled & { d: number; y: number }) | null => {
+  let best: (Labeled & { d: number; y: number }) | null = null;
+  for (const m of h.markers as Labeled[]) {
+    if (m.kind !== "door") continue;
+    const d = Math.hypot(m.x - h.x, m.z - h.z);
+    if (!best || d < best.d) best = { ...m, d, y: 2 };
+  }
+  return best;
+};
 
 // Angle of a world point from the camera forward, positive to the right. Forward is (sin h, cos h).
 const relAngle = (h: HudState, t: Target) => {
@@ -509,7 +520,7 @@ export function Hud({ h, pops, showVitals, tip }: { h: HudState; pops: Pop[]; sh
   const hurt = [...pops].reverse().find((p) => p.type === "hurt");
   const xps = pops.filter((p) => p.type === "xp");
   const token = [...pops].reverse().find((p): p is Extract<Pop, { type: "token" }> => p.type === "token");
-  const next = h.objective ? null : nextUp(h);
+  const next = h.objective ? null : ((onShopStep() ? nearestDoor(h) : null) ?? nextUp(h));
   const goal: Target | null = h.objective?.target ?? next;
   const goalColor = h.objective ? "#e2231a" : next ? MARKER[next.kind].color : "#fff";
   const dist = goal ? Math.hypot(goal.x - h.x, goal.z - h.z) : 0;
