@@ -136,6 +136,7 @@ export function writeUiProgress(p: UiProgress): void {
 export function clearUiProgress(): void {
   try {
     localStorage.removeItem(PROG_KEY);
+    localStorage.removeItem("hollowmere.chipsSeen"); // a new journey teaches the controls again
   } catch {}
 }
 
