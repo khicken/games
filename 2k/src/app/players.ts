@@ -19,6 +19,8 @@ import { newBallState, newPlayerState } from "./state";
 export type PlayersPlus = PlayerRig & {
   /** World position of a slot's palm center. hand: -1 left, 1 right (contract side convention). */
   handPos(slot: number, hand: -1 | 1, out: THREE.Vector3): THREE.Vector3;
+  /** World position of a bone (B.*) as last posed. */
+  jointPos(slot: number, bone: number, out: THREE.Vector3): THREE.Vector3;
   /** Referee world positions (3), e.g. for the camera or fx. */
   refPos(i: number, out: THREE.Vector3): THREE.Vector3;
 };
@@ -38,7 +40,7 @@ interface Char {
   used: number; // frame stamp
 }
 
-const RIM = { value: new THREE.Color(0.16, 0.18, 0.22) };
+const RIM = { value: new THREE.Color() };
 const IDENT = new THREE.Matrix4();
 
 function patchRim(mat: THREE.MeshStandardMaterial) {
@@ -55,8 +57,11 @@ function patchRim(mat: THREE.MeshStandardMaterial) {
   mat.customProgramCacheKey = () => "hoops-player-rim";
 }
 
-export function createPlayers(scene: THREE.Scene, quality: Quality): PlayersPlus {
+/** solo (the climb): no referees, a dunk may go as high as the sim says, and a stronger rim light. */
+export function createPlayers(scene: THREE.Scene, quality: Quality, solo = false): PlayersPlus {
   let q = quality;
+  if (solo) RIM.value.setRGB(0.55, 0.7, 1);
+  else RIM.value.setRGB(0.16, 0.18, 0.22);
   const root = new THREE.Group();
   root.name = "players";
   scene.add(root);
@@ -307,7 +312,7 @@ export function createPlayers(scene: THREE.Scene, quality: Quality): PlayersPlus
         ctx.rimX = nearestRim(p.pos.x);
         animate(c.anim, p, ctx);
         // dunks: the head stays under the rim (and out of the net) however high the sim jump goes
-        if (p.action === "dunk") {
+        if (p.action === "dunk" && !solo) {
           const maxY = COURT.rimHeight - 0.1 - c.body.H;
           const tot = p.pos.y + c.anim.rootY;
           if (tot > maxY) c.anim.rootY -= tot - maxY;
@@ -324,7 +329,7 @@ export function createPlayers(scene: THREE.Scene, quality: Quality): PlayersPlus
       ctx.ball = refBall;
       ctx.simJumps = false;
       ctx.passTo = null;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < (solo ? 0 : 3); i++) {
         const p = refs.states[i];
         if (!refChars[i]) refChars[i] = build(`ref-${i}`, p.data, refLook(i), true);
         const c = refChars[i]!;
@@ -448,6 +453,12 @@ export function createPlayers(scene: THREE.Scene, quality: Quality): PlayersPlus
       if (!c || !p) return out.set(0, 1, 0);
       palmModel(c.anim, hand === -1 ? 0 : 1, _w2);
       return toWorld(c.anim, p, _w2, out);
+    },
+    jointPos(slot, bone, out) {
+      const c = slots[slot];
+      const p = lastView?.players[slot];
+      if (!c || !p) return out.set(0, 0, 0);
+      return toWorld(c.anim, p, c.anim.mp[bone], out);
     },
     refPos(i, out) {
       return out.copy(refs.states[i % 3].pos);

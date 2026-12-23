@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ClimbScreen } from "./climb-screen";
 import type { Device, Difficulty, FinalReport, Game, GameEvent, HintMode, HudHandle, HudSnapshot, MatchSetup, PlayerData, Quality, Settings, TeamData, TeamSide } from "./contracts";
 import { DEFAULT_SETTINGS } from "./contracts";
 import { ALL_TEAMS, topPlayers } from "./data";
@@ -76,12 +77,18 @@ function drillTeams(m: Matchup): { team: TeamData; other: TeamData } {
   return { team, other: team === m.home ? m.away : m.home };
 }
 
+/** Prototype branch: the game opens straight into the climb; Esc / Start leaves for the usual menu. */
 export default function Page() {
+  const [climb, setClimb] = useState(true);
+  return climb ? <ClimbScreen onExit={() => setClimb(false)} /> : <Hoops />;
+}
+
+function Hoops() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
   const hudRef = useRef<HudHandle>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
-  const [screen, setScreen] = useState<Screen>("title");
+  const [screen, setScreen] = useState<Screen>("menu");
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [match, setMatch] = useState<Matchup>(defaultMatchup);

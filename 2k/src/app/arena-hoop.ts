@@ -52,7 +52,8 @@ export interface Hoops {
   dispose(): void;
 }
 
-export function createHoops(home: TeamData, _away: TeamData): Hoops {
+/** street: no shot clock on top of the board (the climb's court). */
+export function createHoops(home: TeamData, _away: TeamData, street = false): Hoops {
   const group = new THREE.Group();
   group.name = "hoops";
   const geos: THREE.BufferGeometry[] = [];
@@ -137,15 +138,14 @@ export function createHoops(home: TeamData, _away: TeamData): Hoops {
     const unit = new THREE.Mesh(g(new THREE.BoxGeometry(0.26, 0.5, 1.0)), darkSteel);
     unit.position.set(s * (COURT.boardX + 0.1), unitY, 0);
     unit.castShadow = true;
-    hg.add(unit);
+    if (!street) hg.add(unit);
     for (const face of [-1, 1]) {
       const scr = new THREE.Mesh(g(new THREE.PlaneGeometry(0.92, 0.44)), clockMat);
       scr.position.set(s * (COURT.boardX + 0.1) + face * 0.131, unitY, 0);
       scr.rotation.y = face > 0 ? Math.PI / 2 : -Math.PI / 2;
-      hg.add(scr);
+      if (!street) hg.add(scr);
     }
-    box(0.08, 0.2, 0.08, darkSteel, s * (COURT.boardX + 0.1), unitY - 0.33, 0.3, hg);
-    box(0.08, 0.2, 0.08, darkSteel, s * (COURT.boardX + 0.1), unitY - 0.33, -0.3, hg);
+    if (!street) for (const z of [-0.3, 0.3]) box(0.08, 0.2, 0.08, darkSteel, s * (COURT.boardX + 0.1), unitY - 0.33, z, hg);
 
     const rim = new THREE.Group();
     rim.position.set(s * COURT.boardX, COURT.rimHeight, 0);
