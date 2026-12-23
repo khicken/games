@@ -1,0 +1,62 @@
+# Open work for all games
+
+Last updated: 2026-12-22
+
+The work moved to a different PC on this date. Six agents (one for each game except Minecraft) were stopped before they finished. This file tells you what they did and what is left.
+
+## Rules for this work
+- Fix only faults that you can reproduce. Use the smallest fix, and prove it in the running game.
+- Do not add features, redesign, change the feel, or refactor. Write ideas in the notes instead.
+- Ask Kaleb before you download a file. Tell him the name, the source and the size.
+- Player text says exactly what happened, in plain words.
+- Use only a local PartyKit server for multiplayer tests. Do not use production.
+- When a game is done, write `memory/<game>-status.md`, or update its note.
+
+## AoT
+Done: the two-player squad test and three squad fixes (`aot-difficulty.md`).
+Left:
+1. Phone test in emulation: touch controls, the 0.9 s spear charge, portrait and landscape.
+2. Squad with three or four players, and a host that leaves during a boss fight.
+Do not tune the difficulty. Kaleb must play it first.
+
+## CWRU
+Done: zebra bars now reach the kerb. The street and placement data tests pass.
+Left, in this order:
+1. The ashlar wall w1045544470 at -487,-757 stands on a footway. Also the two terrain steps in `cwru-streets.md`.
+2. Walks do not follow a street that the build bends in by more than 8 m.
+3. Camera spot cm1 (CMA) has rare frames with 400 to 416 draw calls. The usual count is 271 to 275.
+4. Make sure that stairs block the car, and add this to `scripts/car-test.mjs`.
+5. 709 room walls go past the building footprint. Check them with a script.
+Leave out: downloads, guesses that need Street View or a measurement, a passenger seat, new floors, synthesized sounds.
+Some test scripts have a fixed Windows path to Chrome. On a Mac, they fail until you change the path.
+
+## Cars
+Seen to work: the menus, a race start, pause, resume and resize. Memory stayed level over 7 races (71 geometries, 34 MB).
+Left:
+1. Fault, not fixed: the game blocks browser shortcuts on a Mac. `onDown` in `cars/src/app/input.ts` calls `preventDefault()` when Cmd is down. A script showed that Cmd+R, Cmd+C and others are blocked. Ignore keys with Cmd. Ctrl is the shift-down key, so do not ignore Ctrl.
+2. Not tested: a full race to the finish, time trial, free drive, online with two windows, a phone, a gamepad.
+
+## Spider-Man
+Seen to work: play, walk and swing, with no fault found in them.
+Left:
+1. Possible fault at the first spawn (61.2, 67.2, 75.4). The first picture shows a large flat dark roof across the lower half of the screen, and the player is not visible. The camera is at 62.2, 68.6, 79.3. A roof box with its top at 68.55 starts near z = 79, so the camera is directly above that box. Reproduce it before you change it.
+2. Not tested: missions, pause and restart, a long session, a phone.
+
+## 2K (HOOPS)
+Seen to work: the menus, team select, pause, resize, and a full game to the final box score, with no console errors. 24 simulated games ended correctly, and one of them went to overtime.
+Left:
+1. Possible fault, not confirmed: in 20 simulated games, a check for a ball or player out of bounds gave a few finds, most of them on loose balls after a miss.
+2. Not tested: overtime on the screen, the tutorial, season, practice, a gamepad, a phone.
+
+## Zelda (HOLLOWMERE)
+Seen to work: the title, new journey, map, settings, credits, save and Continue, and the start up to the first climb. No console errors. All 41 secrets have different ids.
+Left:
+1. Not confirmed: the test player did not climb the first rock at -81,290. This is probably the script and not the game. Do it by hand.
+2. Not tested: the beacons, bosses, death, the ending, a phone.
+3. `zelda/v2` contains only documents (design, audits, decisions). Do not delete it. Old saves must continue to load.
+
+## Minecraft
+The open lists are in `minecraft-sounds.md`, `minecraft-lan-audit.md`, `minecraft-lan-movement.md` and `minecraft-memory-leaks.md`. Kaleb has not yet said if the new gravel sounds are good.
+
+## Other sessions
+The bird game (branch `stool-pigeon`, PR 80) belongs to a different session. Do not merge or change it here.
