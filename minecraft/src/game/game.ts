@@ -681,24 +681,35 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
         return;
       }
       const p0 = performance.now();
-      if ((!paused || net) && runTicks(dt)) return;
-      const pt = paused && !net ? 1 : acc / TICK;
-      touch?.update(input.enabled);
-      const p1 = performance.now();
-      player.frame(dt, pt);
-      entities.frame(dt, pt);
-      systems.frame(dt);
-      net?.frame(dt);
-      const p2 = performance.now();
-      // Vanilla spectatorsGenerateChunks off: a spectator is no chunk ticket source, so the loaded area stays put.
-      if (player.gameMode !== "spectator" || ctx.rules.spectatorsGenerateChunks !== false) {
-        chunkCenter.x = player.body.pos.x;
-        chunkCenter.z = player.body.pos.z;
+      let p1 = p0, p2 = p0, p3 = p0;
+      // Ticks, the frame update and the drawing fail apart, so an error that repeats does not freeze the picture.
+      try {
+        if ((!paused || net) && runTicks(dt)) return;
+      } catch (err) {
+        acc = Math.min(acc, TICK); // the failed tick was never taken off
+        console.error(err);
       }
-      world.update(chunkCenter.x, chunkCenter.z, viewDistance());
-      const p3 = performance.now();
-      renderer.setTime(time.day * DAY_TICKS + time.dayTime);
-      renderer.setWeather(time.rain, time.thunder);
+      try {
+        const pt = paused && !net ? 1 : acc / TICK;
+        touch?.update(input.enabled);
+        p1 = performance.now();
+        player.frame(dt, pt);
+        entities.frame(dt, pt);
+        systems.frame(dt);
+        net?.frame(dt);
+        p2 = performance.now();
+        // Vanilla spectatorsGenerateChunks off: a spectator is no chunk ticket source, so the loaded area stays put.
+        if (player.gameMode !== "spectator" || ctx.rules.spectatorsGenerateChunks !== false) {
+          chunkCenter.x = player.body.pos.x;
+          chunkCenter.z = player.body.pos.z;
+        }
+        world.update(chunkCenter.x, chunkCenter.z, viewDistance());
+        p3 = performance.now();
+        renderer.setTime(time.day * DAY_TICKS + time.dayTime);
+        renderer.setWeather(time.rain, time.thunder);
+      } catch (err) {
+        console.error(err);
+      }
       renderer.render(dt);
       const p4 = performance.now();
       prof.tick = ema(prof.tick, p1 - p0);
