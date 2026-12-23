@@ -413,7 +413,9 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
         const T = track!;
         const s0 = T.checkpoints[0] ?? 0;
         const ratio = T.closed ? T.wrap(me.v.state.s - s0) / T.length : Math.max(0, me.v.state.s - s0) / Math.max(1, T.length - s0);
-        hud.delta = ratio > 0.02 ? hud.time - ghost.best * ratio : null;
+        // The grid is behind the line, where the car reads as almost a whole lap in: no gap until it has crossed.
+        const behind = ratio > 0.5 && hud.time < ghost.best * 0.25;
+        hud.delta = ratio > 0.02 && !behind ? hud.time - ghost.best * ratio : null;
       } else hud.delta = null;
     } else {
       hud.phase = "grid";
