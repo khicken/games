@@ -27,13 +27,15 @@ const PAD_SRC = PAD.map((_, i) => `p${i}`);
 const PAD_X = 2;
 const PAD_VIEW = 8;
 const PAD_START = 9;
+const PAD_LEFT = 14;
 const MOVE_DEAD = 0.22;
 const LOOK_DEAD = 0.12;
 const LOOK_YAW = 3.4;
 const LOOK_PITCH = 2.2;
 const BASE_SENS = 0.0022;
 
-export const padMenu = { map: false };
+// used: the last input was a gamepad. skipAt: when d-pad left went down in play, for the tutorial hold to skip.
+export const padMenu = { map: false, used: false, skipAt: 0 };
 
 const stick = (v: number, dead: number) => {
   const a = Math.abs(v);
@@ -96,6 +98,7 @@ export function createInput(canvas: HTMLCanvasElement, onSystem: (code: string) 
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    padMenu.used = false;
     if (!enabled) return;
     const a = KEYS[e.code];
     if (a || MOVE.has(e.code) || e.code === "Space") e.preventDefault();
@@ -111,6 +114,7 @@ export function createInput(canvas: HTMLCanvasElement, onSystem: (code: string) 
     codes.delete(e.code);
   };
   const onMouseDown = (e: MouseEvent) => {
+    padMenu.used = false;
     if (e.button === 0) leftAction = fight ? "attack" : "swing";
     const a = e.button === 0 ? leftAction : BUTTONS[e.button];
     if (!enabled || !a) return;
@@ -122,6 +126,7 @@ export function createInput(canvas: HTMLCanvasElement, onSystem: (code: string) 
     if (a) up(a, `m${e.button}`);
   };
   const onMouseMove = (e: MouseEvent) => {
+    padMenu.used = false;
     if (!enabled) return;
     dx += e.movementX;
     dy += e.movementY;
@@ -141,6 +146,8 @@ export function createInput(canvas: HTMLCanvasElement, onSystem: (code: string) 
       const on = b.pressed || b.value > 0.35 ? 1 : 0;
       if (on === padPrev[i]) continue;
       padPrev[i] = on;
+      if (on) padMenu.used = true;
+      if (i === PAD_LEFT) padMenu.skipAt = on && enabled ? performance.now() : 0;
       if (!on) {
         const a = i === PAD_X ? padX : PAD[i];
         if (a) up(a, PAD_SRC[i]);
@@ -163,6 +170,7 @@ export function createInput(canvas: HTMLCanvasElement, onSystem: (code: string) 
     const rx = stick(ax[2] ?? 0, LOOK_DEAD);
     const ry = stick(ax[3] ?? 0, LOOK_DEAD);
     if (rx || ry) {
+      padMenu.used = true;
       dx += (rx * LOOK_YAW * dt) / BASE_SENS;
       dy += (ry * LOOK_PITCH * dt) / BASE_SENS;
       lastMouse = performance.now();
@@ -171,6 +179,7 @@ export function createInput(canvas: HTMLCanvasElement, onSystem: (code: string) 
     const ly = ax[1] ?? 0;
     const m = Math.hypot(lx, ly);
     if (m < MOVE_DEAD) return 0;
+    padMenu.used = true;
     padF = -ly / m;
     padR = lx / m;
     return 1;

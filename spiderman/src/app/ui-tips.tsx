@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { HudState } from "./contracts";
 import { Key } from "./ui-menu";
+import { padMenu } from "./input";
 
 const STORE = "spiderman-tips";
 const TUTORIAL = "spiderman-tutorial";
@@ -41,6 +42,10 @@ const STEPS: Step[] = [
   { keys: () => [["E", "Walk to a yellow shop door and enter"]], done: (h) => h.inside },
 ];
 
+// The same steps and tips, with gamepad button names.
+const PAD_NAME: Record<string, string> = { LMB: "RT", RMB: "LB", F: "Y", Q: "B", W: "LS", A: "LS", Space: "A", C: "L3", E: "RB", Esc: "Start" };
+const forPad = ([k, label]: [string, string]): [string, string] => [label === "Punch" ? "X" : (PAD_NAME[k] ?? k), label.replace(" with A and D", "")];
+
 const loadStep = () => {
   try {
     return Number(localStorage.getItem(TUTORIAL) ?? 0) || 0;
@@ -76,6 +81,11 @@ function useTutorial(h: HudState) {
   }, []);
   useEffect(() => {
     if (step < 0 || step >= STEPS.length) return;
+    if (padMenu.skipAt && performance.now() - padMenu.skipAt > 1000) {
+      setStep(STEPS.length);
+      saveStep(STEPS.length);
+      return;
+    }
     if (!base.current) {
       base.current = true;
       crimes.current = h.progress.completed.crimes ?? 0;
@@ -135,9 +145,11 @@ export function Tips({ h }: { h: HudState }) {
     setTip(next);
   }, [h, tip, step]);
 
-  if (step !== null) return <Card title={`Tutorial ${step + 1}/${STEPS.length}`} keys={[...STEPS[step].keys(h), ["K", "Skip tutorial"]]} />;
+  const named = (keys: [string, string][]) => (padMenu.used ? keys.map(forPad) : keys);
+  const skip: [string, string] = padMenu.used ? ["D-Left", "Hold to skip tutorial"] : ["K", "Skip tutorial"];
+  if (step !== null) return <Card title={`Tutorial ${step + 1}/${STEPS.length}`} keys={[...named(STEPS[step].keys(h)), skip]} />;
   if (!tip) return null;
-  return <Card title="Tip" keys={tip.keys} />;
+  return <Card title="Tip" keys={named(tip.keys)} />;
 }
 
 function Card({ title, keys }: { title: string; keys: [string, string][] }) {
