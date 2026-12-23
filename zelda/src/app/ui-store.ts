@@ -137,6 +137,7 @@ export function readEndings(): EndingChoice[] {
 export function markEnding(c: EndingChoice): EndingChoice[] {
   const all = readEndings();
   if (!all.includes(c)) all.push(c);
+  all.sort(); // same order as readEndings
   try {
     localStorage.setItem(ENDINGS_KEY, JSON.stringify(all));
   } catch {}
