@@ -172,6 +172,7 @@ export default function SpidermanPage() {
             onSelect: () => {
               setPanel(null);
               setScreen("title");
+              gameRef.current?.toTitle();
             },
           },
         ]

@@ -56,6 +56,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
 
   let playing = false;
   let everPlayed = false;
+  let title = true; // the title screen, as opposed to the pause menu
   let audio: Audio | null = null;
   let cur: Settings = { ...settings };
   let shownMusic: MusicState = "menu";
@@ -301,7 +302,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     if (sim || !everPlayed) route(player.update(dt, input.state, t));
     if (sim) route(water.update(dt, input.state, player, fade));
     photo.update(real);
-    rig.update(real, player, playing, input.mouseIdle, input.strafing);
+    rig.update(real, player, playing, input.mouseIdle, input.strafing, title);
     interiors.fixCamera(view.camera, player.pos);
     view.frame(t, player.pos);
 
@@ -381,10 +382,14 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
       audio.resume();
       playing = true;
       everPlayed = true;
+      title = false;
       input.enabled = true;
       canvas.requestPointerLock()?.catch?.(() => {});
     },
     pause,
+    toTitle() {
+      title = true;
+    },
     photo,
     unlocks: {
       get tokens() {

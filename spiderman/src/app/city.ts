@@ -383,6 +383,7 @@ export function createCity(seed = 7) {
     ticker: new Bucket(),
     bulbs: new Bulbs(),
     boxes: [],
+    huts: [],
     roofSpots: [],
     streetSpots: [],
     landmarks: [],
@@ -578,6 +579,7 @@ export function createCity(seed = 7) {
   return {
     group,
     boxes: c.boxes,
+    huts: c.huts,
     near,
     roofSpots,
     streetSpots: c.streetSpots,

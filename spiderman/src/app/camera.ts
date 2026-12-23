@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import type { City } from "./city";
+import type { Box, City } from "./city";
 import type { PlayerMode } from "./contracts";
-import { raycast } from "./player";
+import { raycast, rayBox } from "./player";
 
 const UP = new THREE.Vector3(0, 1, 0);
 export const FOV_BASE = 60;
@@ -21,6 +21,9 @@ const COL_MIN = 1.5;
 const KICK_FOV = 6;
 const KICK_RISE = 0.06;
 const KICK_FALL = 0.4;
+const TITLE_SPIN = 0.07;
+// Points on the hero, as [up, sideways]: middle, head, feet, both sides.
+const BODY = [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.4], [0, -0.4]];
 
 export type CameraTarget = {
   pos: THREE.Vector3;
@@ -70,6 +73,65 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
   const right = new THREE.Vector3();
   const dir = new THREE.Vector3();
   const tmp = new THREE.Vector3();
+  let spin = 1;
+  const eye = new THREE.Vector3();
+  const body = new THREE.Vector3();
+  const ray = new THREE.Vector3();
+  const hut: Box = { minX: 0, maxX: 0, minZ: 0, maxZ: 0, minY: 0, maxY: 0 };
+
+  // Would a stair hut hide the hero from a camera at `eye`, or contain it?
+  const blocked = (p: THREE.Vector3) => {
+    for (const h of city.huts) {
+      if (Math.abs(h.minX - p.x) > 12 || Math.abs(h.minZ - p.z) > 12) continue;
+      hut.minX = h.minX - 0.3;
+      hut.maxX = h.maxX + 0.3;
+      hut.minZ = h.minZ - 0.3;
+      hut.maxZ = h.maxZ + 0.3;
+      hut.minY = h.minY;
+      hut.maxY = h.maxY + 0.3;
+      for (const [up, side] of BODY) {
+        body.set(p.x - Math.cos(yaw) * side, p.y + up, p.z + Math.sin(yaw) * side);
+        ray.copy(eye).sub(body);
+        const len = ray.length();
+        ray.divideScalar(len);
+        const out = rayBox(body, ray, hut);
+        // The second cast catches a hero who stands within the margin of a hut.
+        const back = rayBox(eye, ray.negate(), hut);
+        if ((out >= 0 && out <= len) || (back >= 0 && back <= len)) return true;
+      }
+    }
+    return false;
+  };
+  // True if the hero would be hidden at yaw `a`, on the title screen or after Play.
+  const hidden = (p: THREE.Vector3, a: number) => {
+    const keep = yaw;
+    yaw = a;
+    eye.set(p.x - Math.sin(a) * 4.5, p.y + 1.12, p.z - Math.cos(a) * 4.5);
+    let hit = blocked(p);
+    if (!hit) {
+      // Play: 4 m back along the pitch, over the right shoulder.
+      eye.set(p.x - Math.sin(a) * Math.cos(pitch) * 4 - Math.cos(a) * 0.55, p.y + 0.9 - Math.sin(pitch) * 4, p.z - Math.cos(a) * Math.cos(pitch) * 4 + Math.sin(a) * 0.55);
+      hit = blocked(p);
+    }
+    yaw = keep;
+    return hit;
+  };
+  // The title orbit turns back before a hut would hide the hero.
+  const titleOrbit = (p: THREE.Vector3, dt: number) => {
+    // Quit to title can leave the camera at a hidden angle: cut to the nearest clear one.
+    if (hidden(p, yaw)) {
+      for (let k = 1; k <= 32; k++) {
+        const a = yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.2;
+        if (hidden(p, a)) continue;
+        yaw = a;
+        ready = colReady = false;
+        break;
+      }
+    }
+    const next = yaw + dt * TITLE_SPIN * spin;
+    if (hidden(p, next)) spin = -spin;
+    else yaw = next;
+  };
 
   const rig = {
     get yaw() {
@@ -118,14 +180,15 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
       joltZ = z * k;
       joltT = 0;
     },
-    update(dt: number, p: CameraTarget, playing: boolean, mouseIdle: number, strafing = false) {
+    update(dt: number, p: CameraTarget, playing: boolean, mouseIdle: number, strafing = false, title = false) {
       if (free) {
         updateFree(p);
         return;
       }
       const speed = p.vel.length();
       const flatSpeed = Math.hypot(p.vel.x, p.vel.z);
-      if (!playing) yaw += dt * 0.07;
+      if (!playing && title) titleOrbit(p.pos, dt);
+      else if (!playing) yaw += dt * TITLE_SPIN;
       // Auto-follow only while the mouse rests, so it never fights the player. It never turns while the player moves sideways.
       else if (mouseIdle > FOLLOW_IDLE && flatSpeed > (p.mode === "ground" ? 15 : 12) && p.mode !== "wall" && p.mode !== "perch") {
         const k = Math.min(1, 1.2 * dt) * Math.min(1, (mouseIdle - FOLLOW_IDLE) / 1);
