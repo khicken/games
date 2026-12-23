@@ -540,7 +540,7 @@ export function createCamera(camera: THREE.PerspectiveCamera): CameraRig {
     if (shotT === 0) snap3(cueAim3, v);
     spring3To(cueAim3, v, 6, dt, wantAim);
     wantFov = 50;
-    ctrlF.set(slamSide, 0, 0);
+    // ctrlF stays as it was: this cuts in during live play, and held movement keys must not turn
     subject = wantPos.distanceTo(wantAim);
   }
 
