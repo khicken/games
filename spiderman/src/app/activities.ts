@@ -654,6 +654,9 @@ export function createActivities(scene: THREE.Scene, city: City) {
       stillT = 0;
     }
 
+    // Only one banner shows at a time: let a mission result be read before a new signal.
+    if (taskBoard.busy) signalAt = Math.max(signalAt, t - SIGNAL_GAP + 3);
+
     if (free) {
       for (let i = 0; i < caches.length && !act && !taskBoard.busy && t - signalAt > SIGNAL_GAP; i++) {
         const c = caches[i];

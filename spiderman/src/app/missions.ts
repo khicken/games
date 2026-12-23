@@ -525,6 +525,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
   const events: GameEvent[] = [];
   const busy = () => race.state !== "idle" || combat.bossActive() || hideouts.some((h) => h.state === "active") || taskBoard.activity;
 
+  let quietUntil = 0; // holds the crime banner, so it does not replace RACE FAILED
   const updateRace = (p: Player, dt: number) => {
     if (race.latch >= 0 && Math.hypot(p.pos.x - races[race.latch].start.x, p.pos.z - races[race.latch].start.z) > 8) race.latch = -1;
     if (race.state === "idle") {
@@ -590,6 +591,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
     if (race.t > q.limit) {
       race.state = "idle";
       events.push({ type: "sfx", name: "fail" }, { type: "toast", title: "RACE FAILED", text: "Out of time" });
+      quietUntil = now + 3;
     }
   };
 
@@ -602,7 +604,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
         continue;
       }
       const d = c.center.distanceTo(p.pos);
-      if (!c.noticed && d < 250 && !busy()) {
+      if (!c.noticed && d < 250 && !busy() && now >= quietUntil) {
         c.noticed = true;
         events.push({ type: "sfx", name: "start" }, { type: "toast", title: "CRIME IN PROGRESS", text: CRIMES[c.kind].text });
       }
