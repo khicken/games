@@ -69,7 +69,7 @@ export function Hud({
       <KillPanel h={h} />
       {!h.dead && <Crosshair h={h} />}
       {free && msgs.callout?.type === "callout" && <Callout key={msgs.callout.id} text={msgs.callout.text} low={!!b || (touch && !!h.run.choice)} />}
-      {free && <Prompt h={h} touch={touch} />}
+      {!h.dead && <Prompt h={h} touch={touch} />}
       <Toasts pops={pops} touch={touch} low={!!h.run.drill} />
       <ScorePops pops={pops} shift={!touch && !!h.run.choice} />
       {h.combo > 1 && <Combo n={h.combo} t={h.comboT} bonus={h.comboBonus} />}

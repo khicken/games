@@ -104,7 +104,9 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
   let shown: (Hint & { acts: Action[]; rel?: boolean }) | null = null;
   const tip = (acts: Action[], key: string, text: string, touch: string, rel = false) => ((used.get(text) ?? 0) >= 3 ? null : { acts, key, text, touch, rel });
   const hint = () => {
-    if (mode === "dead" || mode === "held") return null;
+    if (mode === "dead") return null;
+    // The only way out of a grab, so it shows every time.
+    if (mode === "held") return { acts: [], key: "E", text: "Hold, release when the blades glow", touch: "Hold Cut, release when the blades glow" };
     if (spearT >= 0) return tip(["spear"], "T", "Release when the ring glows", "Release Spear when the ring glows", true);
     if (charging) return tip(["attack"], "E", "Release when the blades glow", "Release Slash when the blades glow", true);
     const near = (lock && titans.partPos(lock.titan, lock.part, hv) && hv.distanceTo(pos) < 32) || ((ti) => ti && titans.partPos(ti, "nape", hv))(titans.nearest(pos, lastLook, 22));
