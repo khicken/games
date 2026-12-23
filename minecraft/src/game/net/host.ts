@@ -43,6 +43,7 @@ import { createHostPvp, maxHitDamage, remoteHeld } from "./pvp";
 import { fireAspectHit, remoteFire } from "./host-fire";
 import { setPvpHook } from "./pvp-hook";
 import { SHOT_TYPES, checkShot, newShotState, type ShotState } from "./shot-guard";
+import { checkSpawn } from "./spawn-guard";
 
 export interface LanOptions {
   gameMode: GameMode;
@@ -918,7 +919,8 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         const e = entsOf(r.dim);
         if (!e || !nearPos(r, m, 16) || typeof m.type !== "string" || limited(r, "spawn")) return;
         const def = mobDef(m.type);
-        if (def && def.category !== "misc" && !exempt(r) && (!SURVIVAL_MOBS.has(m.type) || limited(r, "mob"))) return r.guard.strike(performance.now(), 5);
+        const mob = !!def && def.category !== "misc";
+        if (mob && !exempt(r) && (!SURVIVAL_MOBS.has(m.type) || limited(r, "mob"))) return r.guard.strike(performance.now(), 5);
         if (SHOT_TYPES.has(m.type)) {
           const shooter = { pos: r.pos, f: r.f, speed: r.speed, eq: r.eq, invs: [r.record.inventory, r.inv.save()], creative: exempt(r), shot: r.shot };
           const v = checkShot(shooter, m, performance.now());
@@ -926,7 +928,14 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
           withPlayer(r, () => e.spawn(m.type, m.x, m.y, m.z, { ...v.data, vel: v.vel, yaw: num(m.yaw) ?? 0, pitch: num(m.pitch) ?? 0, _net: r.num }));
           return;
         }
-        withPlayer(r, () => e.spawn(String(m.type), m.x, m.y, m.z, { ...(m.data ?? {}), vel: m.vel, yaw: m.yaw, pitch: m.pitch, _net: r.num }));
+        let data = m.data ?? {};
+        if (!exempt(r)) {
+          const spawner = { guard: r.guard, holds: (i: string) => r.eq.held === i || r.eq.off === i, inventory: r.record.inventory, tick };
+          const made = mob ? {} : checkSpawn(spawner, m);
+          if (!made) return r.guard.strike(performance.now(), 2);
+          data = made;
+        }
+        withPlayer(r, () => e.spawn(String(m.type), m.x, m.y, m.z, { ...data, vel: m.vel, yaw: m.yaw, pitch: m.pitch, _net: r.num }));
         return;
       }
       case "drop": {

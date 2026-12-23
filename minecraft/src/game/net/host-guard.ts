@@ -1,5 +1,6 @@
 // Per remote player: message rate limits and the item ledger the host checks client inventories against.
-import type { BlockState, ItemStack } from "../contracts";
+import { idOf, type BlockState, type ItemStack } from "../contracts";
+import { BLOCKS } from "../blocks/registry";
 import { addCounts, beCounts, beStacks, breakDrops, clampSave, excessOf, guarded, invCounts, stackKey, useKey, usedOf, type Counts } from "./inv-guard";
 
 export const RATES = {
@@ -23,6 +24,7 @@ const SCORE_DECAY = 2; // per second
 const BREAK_TICKS = 40;
 
 interface Break {
+  block: string; // what stood there; "" once an explosion or spawn claimed it
   x: number;
   y: number;
   z: number;
@@ -147,6 +149,8 @@ export function createGuard(save: unknown, xpTotal: number) {
       return spend(item, n);
     },
     has: (item: string) => (pending().get(item) ?? 0) > 0,
+    // has() for gear, which may carry enchantments.
+    owns: (item: string) => [...pending()].some(([k, n]) => n > 0 && (k === item || k.startsWith(`${item}#`))),
     // A placed block uses up its item; cheap ones may come from the budget. Planted food was not eaten.
     place(item: string, now = performance.now()): boolean {
       if (!spend(item, 1) && (guarded(item) || !cheap(1, now))) return false;
@@ -156,7 +160,16 @@ export function createGuard(save: unknown, xpTotal: number) {
 
     broke(state: BlockState, held: string | null, x: number, y: number, z: number, tick: number, xp: number) {
       while (breaks.length && (breaks.length > 32 || tick - breaks[0].tick > BREAK_TICKS)) breaks.shift();
-      breaks.push({ x, y, z, tick, items: breakDrops(state, held), xp });
+      breaks.push({ block: BLOCKS[idOf(state)]?.name ?? "", x, y, z, tick, items: breakDrops(state, held), xp });
+    },
+    // A client that used a block up (lit TNT, woken statue) may make its entity, not also drop the block.
+    takeBreak(block: string, x: number, y: number, z: number, tick: number): boolean {
+      const b = breaks.find((b) => b.block === block && tick - b.tick <= BREAK_TICKS && b.x === Math.floor(x) && b.y === Math.floor(y) && b.z === Math.floor(z));
+      if (!b) return false;
+      b.block = "";
+      b.items.clear();
+      b.xp = 0;
+      return true;
     },
     // A drop comes from a block the client just broke, else from its inventory.
     drop(stack: ItemStack, x: number, y: number, z: number, tick: number, exempt: boolean, now = performance.now()): boolean {
