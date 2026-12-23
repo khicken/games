@@ -91,9 +91,14 @@ class FakeSocket {
 }
 (globalThis as { WebSocket: unknown }).WebSocket = FakeSocket;
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Waits for the condition, not a fixed time: a busy machine is slow. The assert after it reports a miss.
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 500 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+}
+// A relay left open keeps its timers, and the test process then never exits, so each one closes even when a test fails.
+const limit = { timeout: 30000 };
 
-test("relay delivers a max size skin through brokers that cap message size, and fails over", async () => {
+test("relay delivers a max size skin through brokers that cap message size, and fails over", limit, async (t) => {
   down.clear();
   down.add("wss://broker.hivemq.com:8884/mqtt");
   down.add("wss://broker.emqx.io:8084/mqtt");
@@ -102,22 +107,21 @@ test("relay delivers a max size skin through brokers that cap message size, and 
   const got: { from: string; kind: number; body: Uint8Array }[] = [];
   const ra = createRelay(topic, a, key, () => {});
   const rb = createRelay(topic, b, key, (from, kind, body) => got.push({ from, kind, body }));
-  await wait(100);
+  t.after(() => { ra.close(); rb.close(); });
+  await until(() => ra.up === 4 && rb.up === 4);
   assert.equal(ra.up, 4, "the two dead brokers are skipped");
   assert.equal(ra.down, false);
   const body = maxSkinMsg();
   ra.publish(1, body, false);
   ra.publish(1, enc.encode('{"t":"chat"}'), false);
-  for (let i = 0; i < 100 && got.length < 2; i++) await wait(20);
+  await until(() => got.length >= 2);
   assert.equal(got.length, 2, "one whole message each, repeats from other brokers dropped");
   assert.equal(got[0].from, a.id);
   assert.equal(dec.decode(got[0].body), dec.decode(body));
   assert.equal(dec.decode(got[1].body), '{"t":"chat"}');
-  ra.close();
-  rb.close();
 });
 
-test("a peer that reaches only the last live broker still hears the sender", async () => {
+test("a peer that reaches only the last live broker still hears the sender", limit, async (t) => {
   down.clear();
   const { key, topic } = await roomKeys(newRoomCode());
   const [a, b] = await Promise.all([newIdentity(), newIdentity()]);
@@ -126,16 +130,15 @@ test("a peer that reaches only the last live broker still hears the sender", asy
   reach = new Set(["wss://test.mosquitto.org:8081/mqtt"]);
   const rb = createRelay(topic, b, key, (_from, _kind, body) => got.push(dec.decode(body)));
   reach = null;
-  await wait(100);
+  t.after(() => { ra.close(); rb.close(); });
+  await until(() => ra.up === 6 && rb.up === 1);
   assert.equal(rb.up, 1);
   ra.publish(1, enc.encode('{"t":"hello"}'), false);
-  for (let i = 0; i < 50 && !got.length; i++) await wait(20);
+  await until(() => got.length > 0);
   assert.deepEqual(got, ['{"t":"hello"}']);
-  ra.close();
-  rb.close();
 });
 
-test("relay reports down when no broker answers", async () => {
+test("relay reports down when no broker answers", limit, async (t) => {
   const { key, topic } = await roomKeys(newRoomCode());
   const me = await newIdentity();
   (globalThis as { WebSocket: unknown }).WebSocket = class extends FakeSocket {
@@ -145,10 +148,12 @@ test("relay reports down when no broker answers", async () => {
     }
   };
   const r = createRelay(topic, me, key, () => {});
+  t.after(() => {
+    r.close();
+    (globalThis as { WebSocket: unknown }).WebSocket = FakeSocket;
+  });
   assert.equal(r.down, false, "not down before any try");
-  await wait(100);
+  await until(() => r.down);
   assert.equal(r.up, 0);
   assert.equal(r.down, true);
-  r.close();
-  (globalThis as { WebSocket: unknown }).WebSocket = FakeSocket;
 });
