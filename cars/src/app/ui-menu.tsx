@@ -439,11 +439,11 @@ export function Kit({ cars, pick, onPick, settings, onSettings, touch, onBack, o
             </Row>
           )}
           {!online && (
-            <Row icon={<Clock />} label="Time">
+            <Row icon={<Clock />} label="Time of day">
               <Segmented
                 small
                 className="flex-1"
-                label="Time"
+                label="Time of day"
                 value={hourIdx < 0 ? "map" : String(hourIdx)}
                 onChange={(v) => onPick({ ...pick, hour: v === "map" ? "map" : HOURS[+v] })}
                 options={[{ v: "map", node: <Pin />, title: "Map time" }, ...HOURS.map((_, i) => ({ v: String(i), node: HOUR_ICON[i], title: HOUR_LABEL[i] }))]}

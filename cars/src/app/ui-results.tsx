@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import type { Entrant, Standing } from "./contracts";
-import { Bot, Home, Next, Restart, Trophy } from "./ui-icons";
+import { Bot, Home, Next, Restart, Trophy, Users } from "./ui-icons";
 import { IconBtn, cx, fmtTime } from "./ui-kit";
 import { useNavRoot } from "./ui-nav";
 
@@ -14,12 +14,14 @@ export function Results({
   onRestart,
   onNext,
   onMenu,
+  toLobby,
 }: {
   standings: readonly Standing[];
   entrants: readonly Entrant[];
   onRestart?: () => void;
   onNext?: () => void;
   onMenu: () => void;
+  toLobby?: boolean; // online: the button goes back to the room, not the menu
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useNavRoot(ref, onMenu);
@@ -86,8 +88,8 @@ export function Results({
             <Next />
           </IconBtn>
         )}
-        <IconBtn label="Menu" big onClick={onMenu} data-autofocus={(!onNext && !onRestart) || undefined}>
-          <Home />
+        <IconBtn label={toLobby ? "Lobby" : "Menu"} big onClick={onMenu} data-autofocus={(!onNext && !onRestart) || undefined}>
+          {toLobby ? <Users /> : <Home />}
         </IconBtn>
       </div>
     </div>

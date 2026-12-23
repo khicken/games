@@ -181,7 +181,7 @@ export function Lobby({
                 <button type="button" aria-label="Weather" title="Weather" onClick={() => set({ weather: next(WEATHER, lobby.weather) })} className="nav glass flex h-10 items-center justify-center gap-2 rounded-[3px] text-xl">
                   <Cloud className="text-base text-mute" /> {WEATHER_ICON[lobby.weather]}
                 </button>
-                <button type="button" aria-label="Time" title="Time" onClick={() => set({ hour: next(HOURS, lobby.hour) })} className="nav glass flex h-10 items-center justify-center gap-2 rounded-[3px] text-xl">
+                <button type="button" aria-label="Time of day" title="Time of day" onClick={() => set({ hour: next(HOURS, lobby.hour) })} className="nav glass flex h-10 items-center justify-center gap-2 rounded-[3px] text-xl">
                   <Sun className="text-base text-mute" /> {hourIcon(lobby.hour)}
                 </button>
               </div>

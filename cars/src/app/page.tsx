@@ -401,7 +401,7 @@ export default function Page() {
         />
       )}
 
-      {screen === "loading" && <Loading map={current} progress={progress} mph={settings.units === "mph"} />}
+      {screen === "loading" && <Loading map={current} progress={progress} mph={settings.units === "mph"} online={!!netRef.current} />}
 
       {screen === "lobby" && room && !overlay && (
         <Lobby
@@ -511,6 +511,7 @@ export default function Page() {
                 }
           }
           onMenu={() => (netRef.current ? backToLobby() : toMenu())}
+          toLobby={!!netRef.current}
         />
       )}
 

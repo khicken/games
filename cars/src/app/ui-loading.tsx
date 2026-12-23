@@ -5,23 +5,24 @@ import { Assist, Camera, Gears, Handbrake, Link, Pin, Rewind, Ruler, WeatherIcon
 import { TrackLine, fmtLength, type MapCard } from "./ui-kit";
 import { Logo } from "./ui-menu";
 
-const TIPS: { icon: ReactNode; text: string }[] = [
+const TIPS: { icon: ReactNode; text: string; online?: boolean }[] = [
   { icon: <Rewind />, text: "Rewind any mistake" },
   { icon: <Camera />, text: "Try the hood camera" },
   { icon: <Handbrake />, text: "Handbrake for hairpins" },
   { icon: <Assist />, text: "Fewer assists, faster laps" },
   { icon: <Gears />, text: "Manual shifts gain time" },
-  { icon: <Link />, text: "Share the room link" },
+  { icon: <Link />, text: "Share the room link", online: true },
 ];
 
-export function Loading({ map, progress, mph }: { map: MapCard; progress: number; mph?: boolean }) {
-  const [tip, setTip] = useState(() => Math.floor(Math.random() * TIPS.length));
+export function Loading({ map, progress, mph, online }: { map: MapCard; progress: number; mph?: boolean; online?: boolean }) {
+  const tips = online ? TIPS : TIPS.filter((t) => !t.online);
+  const [tip, setTip] = useState(() => Math.floor(Math.random() * tips.length));
   useEffect(() => {
-    const t = setInterval(() => setTip((i) => (i + 1) % TIPS.length), 3500);
+    const t = setInterval(() => setTip((i) => (i + 1) % tips.length), 3500);
     return () => clearInterval(t);
-  }, []);
+  }, [tips.length]);
   const p = Math.max(0, Math.min(1, progress));
-  const t = TIPS[tip];
+  const t = tips[tip];
 
   return (
     <div className="safe fade absolute inset-0 flex flex-col bg-[radial-gradient(ellipse_at_70%_40%,#1a1f28_0%,var(--color-night)_70%)]">
