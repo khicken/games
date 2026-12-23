@@ -765,7 +765,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
   window.addEventListener("resize", onResize);
   document.addEventListener("visibilitychange", onHide);
   view.resize();
-  frame();
+  raf = requestAnimationFrame(frame);
 
   const api = {
     showroom,
