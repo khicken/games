@@ -1,10 +1,14 @@
 import * as THREE from "three";
 
-// Names and the arrow to the nearest fix, as DOM on top of the canvas.
+// Names, and the arrow to the nearest fix or to the next job, as DOM on top of the canvas.
 type Label = { el: HTMLDivElement; text: string; style: string; shown: boolean; me: boolean; x: number; y: number; lift: number; atX: number; atY: number };
 const LINE = 15; // px between stacked names
 const CHAR = 7.6; // px per letter, estimated so that no frame reads the DOM
 const v = new THREE.Vector3();
+const FILL = { fix: "#ff4d4d", job: "#ffcc5c" }; // the colors of the markers in the world
+// Controls and plates that the arrow stays clear of.
+const HUD = ".sp-role, .sp-flock, .sp-jobs, .sp-alert, .sp-conn, .sp-tool, .sp-talk li, .sp-spirit-chat, .sp-act, .sp-act-label, .sp-use, .sp-use-label, .sp-hint, .sp-toasts p, .sp-hops button";
+const HALF = 26; // px, half of the arrow at its largest
 
 export function createLabels(canvas: HTMLCanvasElement) {
   const box = document.createElement("div");
@@ -16,7 +20,9 @@ export function createLabels(canvas: HTMLCanvasElement) {
   arrow.style.cssText = "position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px;display:none;will-change:transform";
   arrow.innerHTML = '<svg viewBox="-22 -22 44 44" width="44" height="44"><path d="M-9 -14 L15 0 L-9 14 L-3 0Z" fill="#ff4d4d" stroke="#1c2033" stroke-width="3" stroke-linejoin="round"/></svg>';
   box.appendChild(arrow);
-  let arrowOn = false;
+  const tip = arrow.querySelector("path")!;
+  let arrowKind: keyof typeof FILL | null = null;
+  let keep: DOMRect[] = [], keptAt = -1e9;
   let w = 1, h = 1;
 
   // True when l, raised to y, would cover o.
@@ -86,20 +92,36 @@ export function createLabels(canvas: HTMLCanvasElement) {
     },
     // Points from the player to (x, z) when that place is off screen. sin = sine of the camera pitch.
     // The view calls this once a frame after every set and hide, so names are laid out here.
-    arrow(on: boolean, x: number, z: number, mx: number, mz: number, sin: number, t: number, camera: THREE.Camera) {
+    arrow(kind: keyof typeof FILL | null, x: number, z: number, mx: number, mz: number, sin: number, t: number, camera: THREE.Camera) {
       place();
+      let on = !!kind;
       if (on) {
         v.set(x, 1.5, z).applyMatrix4(camera.matrixWorldInverse);
         const front = v.z < -0.5;
         v.set(x, 1.5, z).project(camera);
         on = !front || Math.abs(v.x) > 0.96 || Math.abs(v.y) > 0.94;
       }
-      if (on !== arrowOn) { arrow.style.display = on ? "block" : "none"; arrowOn = on; }
+      if (!on) kind = null;
+      if (kind !== arrowKind) {
+        arrow.style.display = kind ? "block" : "none";
+        if (kind) tip.setAttribute("fill", FILL[kind]);
+        arrowKind = kind;
+      }
       if (!on) return;
+      // The HUD moves seldom, so read it now and then, not on each frame.
+      if (t - keptAt > 0.4 || t < keptAt) { keptAt = t; keep = Array.from(document.querySelectorAll(HUD), (e) => e.getBoundingClientRect()); }
       const dx = x - mx, dy = (z - mz) * sin;
       const k = Math.min((w / 2 - 38) / Math.max(1e-3, Math.abs(dx)), (h / 2 - 38) / Math.max(1e-3, Math.abs(dy)));
+      // Start at the screen edge and come in until no control or plate is under the arrow.
+      let px = w / 2, py = h / 2;
+      for (let f = 1; f > 0.2; f -= 0.03) {
+        px = w / 2 + dx * k * f; py = h / 2 + dy * k * f;
+        let free = true;
+        for (const r of keep) if (px > r.left - HALF && px < r.right + HALF && py > r.top - HALF && py < r.bottom + HALF) { free = false; break; }
+        if (free) break;
+      }
       const s = 1.05 + 0.15 * Math.sin(t * 7);
-      arrow.style.transform = `translate3d(${(w / 2 + dx * k).toFixed(1)}px,${(h / 2 + dy * k).toFixed(1)}px,0) rotate(${Math.atan2(dy, dx).toFixed(3)}rad) scale(${s.toFixed(3)})`;
+      arrow.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) rotate(${Math.atan2(dy, dx).toFixed(3)}rad) scale(${s.toFixed(3)})`;
     },
     dispose() { box.remove(); },
   };

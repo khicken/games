@@ -327,7 +327,9 @@ export function createViewWith(canvas: HTMLCanvasElement, q: Quality, createBird
       const d = Math.hypot(m.x - f.me.x, m.z - f.me.z);
       if (d < best) { best = d; ax = m.x; az = m.z; }
     }
-    labels.arrow(best < 1e9, ax, az, f.me.x, f.me.z, SIN, t, camera);
+    // An emergency comes before the next job.
+    const job = best < 1e9 ? null : f.next;
+    labels.arrow(job ? "job" : best < 1e9 ? "fix" : null, job?.x ?? ax, job?.z ?? az, f.me.x, f.me.z, SIN, t, camera);
 
     renderer.info.reset();
     renderer.shadowMap.needsUpdate = !sun.shadow.map || level < 3 || (frame & 1) === 0;

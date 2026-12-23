@@ -27,7 +27,7 @@ export type CreateFeathers = (look: Look) => { root: THREE.Group; update(dt: num
 // What the page gives the 3D view each frame, and what the view tells the page.
 export type ViewBird = { slot: number; name: string; look: Look; x: number; z: number; yaw: number; speed: number; spirit: boolean; me: boolean; mate: boolean; busy: boolean };
 export type ViewMarker = { id: string; x: number; z: number; kind: "job" | "fix" | "bell" | "hatch"; near: boolean };
-export type ViewFrame = { birds: ViewBird[]; bodies: { slot: number; look: Look; x: number; z: number }[]; markers: ViewMarker[]; me: Vec; vision: number; unlimited: boolean; trouble: "dim" | "crisis" | null };
+export type ViewFrame = { birds: ViewBird[]; bodies: { slot: number; look: Look; x: number; z: number }[]; markers: ViewMarker[]; me: Vec; vision: number; unlimited: boolean; trouble: "dim" | "crisis" | null; next: Vec | null /* the next job of this player */ };
 export interface View {
   loadMap(map: MapDef, build: BuildScene): void;
   render(dt: number, t: number, f: ViewFrame): void;

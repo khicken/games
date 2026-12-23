@@ -230,7 +230,7 @@ export function createSession(o: {
     dirty = true;
   }
 
-  const frame: ViewFrame = { birds: [], bodies: [], markers: [], me, vision: VISION.flock, unlimited: true, trouble: null };
+  const frame: ViewFrame = { birds: [], bodies: [], markers: [], me, vision: VISION.flock, unlimited: true, trouble: null, next: null };
 
   return {
     send,
@@ -332,6 +332,9 @@ export function createSession(o: {
       const markers: ViewMarker[] = frame.markers;
       markers.length = 0;
       frame.bodies.length = 0;
+      // The first job that is left, the same one as "Next:" on the job list. A cuckoo has no real jobs.
+      const todo = s?.phase === "play" && hud.me?.role === "flock" ? hud.me.jobs.find((j) => !j.done) : undefined;
+      frame.next = (todo && map().stations.find((k) => k.id === todo.station)) || null;
       if (s?.phase === "play" && hud.me) {
         if (!spirit()) for (const p of panels()) markers.push({ id: p.id, x: p.x, z: p.z, kind: "fix", near: dist(me, p) < REACH });
         if (hud.me.role === "flock") for (const k of map().stations) if (myJob(k.id)) markers.push({ id: k.id, x: k.x, z: k.z, kind: "job", near: dist(me, k) < REACH });
