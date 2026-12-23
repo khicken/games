@@ -91,7 +91,11 @@ export function createSession(o: {
   };
   const stopFix = () => {
     if (!fixPanel) return;
-    send({ t: "fix", panel: fixPanel, on: false });
+    const panel = fixPanel;
+    const off = () => send({ t: "fix", panel, on: false });
+    // The room finishes on its next tick, so a release on a full ring waits for that.
+    if (hud.fixing >= 1) setTimeout(() => { if (!fixPanel) off(); }, 150);
+    else off();
     fixPanel = null;
     hud.fixing = 0;
     dirty = true;
