@@ -15,6 +15,18 @@
 - Phone held upright: the game ran on behind the rotate screen and enemies killed the player (12 hp to 0 in about 12 s). Now it pauses.
 - Phone and gamepad were told "Press G", "Press R", "Right mouse or K", "Hold F", "Press M", "Press E", or to tap a Glide button that is hidden.
 
+## Fix batch 1 (branch factory/zelda-fix, not yet checked in the game)
+Items 1-17 of the FIX NOW table in `zelda-review.md`, the "rings" counter, and a climb freeze.
+- Seen on the unfixed build in a browser, then fixed: 3, 4, 5, 6, 10, 12, 13, 14, 15, 16, 17. Item 7: 500 m from Cliffwatch the trial stays on.
+- Shown by scripts before and after: 2, 8, 9, 11, and the climb. Item 1: six of the seven flesh-hit files are silent.
+- The climb froze on terrain too flat to climb and too steep to stand on. A climber now holds on there.
+- On an old save, two secrets that gave glimmers now give shards and show as not yet found.
+- `level-check.mjs` fails "hit": -19 LUFS, target -17 +-2. It measured the same before the fix.
+- Silent files stay on disk. Only one flesh-hit take is left: listen to it.
+- Checker steps: ask the session that made the batch.
+- Not fixed, not tested: trial music may stay after quitting in a trial.
+- Do not copy level-check.mjs with a hook that starts the runner again: it forked without end once.
+
 ## Not tested
 - No trial was played to the end by hand. No beacon was lit by hand.
 - The Warden was finished with injected hits, not fought through phases 2 and 3.
@@ -24,7 +36,6 @@
 
 ## Ideas (not done)
 - Touchscreen laptop, not confirmed: in emulated Chrome, if a touch tap locks the mouse pointer, the stick stops working. Try on real hardware.
-- The Cliffwatch glide lesson counter says "rings".
 - Controls text in toasts could be picked per device, like the glider toast.
 
 ## Repeat the checks (in zelda/)
