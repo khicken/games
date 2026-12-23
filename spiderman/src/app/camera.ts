@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { City } from "./city";
 import type { PlayerMode } from "./contracts";
-import { raycast } from "./player";
+import { raycast, rayBox } from "./player";
 
 const UP = new THREE.Vector3(0, 1, 0);
 export const FOV_BASE = 60;
@@ -70,6 +70,16 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City) {
   const right = new THREE.Vector3();
   const dir = new THREE.Vector3();
   const tmp = new THREE.Vector3();
+
+  // Like raycast, and also stops at drawn solids the player passes through.
+  const cast = (o: THREE.Vector3, d: THREE.Vector3, maxT: number) => {
+    let best = raycast(city, o, d, maxT);
+    for (const b of city.camBoxes) {
+      const t = rayBox(o, d, b);
+      if (t >= 0 && t <= maxT && (best < 0 || t < best)) best = t;
+    }
+    return best;
+  };
 
   const rig = {
     get yaw() {
@@ -186,13 +196,13 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City) {
       let len = dir.length();
       if (len > 1e-3) {
         dir.divideScalar(len);
-        let hit = raycast(city, focus, dir, len + 0.4);
+        let hit = cast(focus, dir, len + 0.4);
         if (hit >= 0 && hit < COL_MIN + 0.4) {
           want.addScaledVector(UP, COL_MIN + 0.4 - hit);
           dir.copy(want).sub(focus);
           len = dir.length();
           dir.divideScalar(len);
-          hit = raycast(city, focus, dir, len + 0.4);
+          hit = cast(focus, dir, len + 0.4);
         }
         const goal = hit >= 0 ? Math.max(COL_MIN, hit - 0.4) : len;
         const hard = hit >= 0 ? Math.max(0.3, hit - 0.2) : len;
@@ -258,7 +268,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City) {
     const len = dir.length();
     if (len > 1e-3) {
       dir.divideScalar(len);
-      const hit = raycast(city, focus, dir, len + 0.4);
+      const hit = cast(focus, dir, len + 0.4);
       freePos.copy(focus).addScaledVector(dir, hit >= 0 ? Math.max(0.3, Math.min(len, hit - 0.4)) : len);
     }
     if (freePos.y < 0.4) freePos.y = 0.4;
