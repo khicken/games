@@ -317,11 +317,12 @@ export function createSession(o: {
       // The nearest pigeon that the cuckoo can bag now
       let target: number | null = null;
       if (hud.me?.role === "cuckoo" && hud.me.alive && s?.phase === "play" && !hud.me.hatch) {
-        let d: number = REACH;
+        let d = Infinity;
         for (const b of birds) {
           if (b.me || b.mate || b.spirit) continue;
-          const q = dist(me, b);
-          if (q < d && sees(solidOf(map()), me, b)) { d = q; target = b.slot; }
+          const r = dist(me, b);
+          const q = b.slot === hud.bagTarget ? r - 0.2 : r; // another bird must be clearly closer to take over
+          if (r < REACH && q < d && sees(solidOf(map()), me, b)) { d = q; target = b.slot; }
         }
       }
 
