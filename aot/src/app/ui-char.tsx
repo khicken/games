@@ -118,7 +118,7 @@ function Gear({ career, fresh }: { career: Career; fresh?: boolean }) {
   );
 }
 
-export type Results = { run: RunStats; before: Career; after: Career; reason: "retreat" | "fallen"; unlocks: string[] };
+export type Results = { run: RunStats; before: Career; after: Career; reason: "retreat" | "fallen" | "closed"; unlocks: string[] };
 
 export function ResultsCard({ r, onClose }: { r: Results; onClose: () => void }) {
   const p = rankProgress(r.after);
@@ -135,7 +135,7 @@ export function ResultsCard({ r, onClose }: { r: Results; onClose: () => void })
   ];
   return (
     <div className="max-w-[560px]">
-      <Frame title={r.reason === "fallen" ? "Fallen" : "Retreat"} jp="戦果報告">
+      <Frame title={r.reason === "fallen" ? "Fallen" : r.reason === "closed" ? "Room closed" : "Retreat"} jp="戦果報告">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {rows.map(([k, v]) => (
             <div key={k} className="border border-bone/15 bg-ink/50 px-2 py-1.5">

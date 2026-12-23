@@ -275,7 +275,7 @@ export default function TitanPage() {
   useEffect(() => {
     if (!squad?.ended) return;
     if (!started) return void gameRef.current?.squad(null);
-    const h = setTimeout(() => endRun("retreat"), 2500);
+    const h = setTimeout(() => endRun("closed"), 2500);
     return () => clearTimeout(h);
   }, [squad?.ended, started, endRun]);
 
