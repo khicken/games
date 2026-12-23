@@ -1,0 +1,8 @@
+node_modules
+.next*
+.wrangler
+.vercel
+.env*
+shots
+next-env.d.ts
+*.tsbuildinfo
