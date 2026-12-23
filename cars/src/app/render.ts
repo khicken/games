@@ -138,7 +138,7 @@ export function createRender(canvas: HTMLCanvasElement) {
     dt: 0, time: 0, sunDir, sunUp: 1, wet: 0, speed: 0, drops: 0, focusDist: 5, showroom: false,
     key: KEY, minE: 0.3, maxE: 3, bloom: 0, threshold: 1.5, lite: false,
   };
-  const lite = { post: false, fx: false, shadow: false, scale: 1 };
+  const lite = { post: false, fx: false, scale: 1 };
 
   const resize = () => {
     const w = canvas.clientWidth || window.innerWidth;
@@ -305,7 +305,7 @@ export function createRender(canvas: HTMLCanvasElement) {
       const l = cascades[i];
       // Outer cascades hold far casters only, so they redraw every other frame, staggered.
       l.shadow.autoUpdate = i === 0 || (Q.cascades > 3 ? i === 1 : false);
-      l.shadow.needsUpdate = l.shadow.autoUpdate || frames % (lite.shadow ? 4 : 2) === i % 2 || l.shadow.map === null;
+      l.shadow.needsUpdate = l.shadow.autoUpdate || frames % 2 === i % 2 || l.shadow.map === null;
       if (!l.shadow.needsUpdate) continue;
       const r = radii[i];
       center.copy(focus).addScaledVector(fwd, r * (i === 0 ? 0.3 : 0.6));

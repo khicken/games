@@ -9,11 +9,15 @@ const SETTLE = 2; // s left out after play starts, resumes or a level changes
 const STALL = 0.25; // a longer frame counts as this, so one stall does not read as a slow computer
 const GAP = 1; // s, a longer frame is a suspended page
 const CPU_BOUND = 0.7; // share of the frame spent on the main thread
+const FAST = 0.019; // s, a screen capped at 30 or 40 Hz never delivers frames this close together
+const FAST_RUN = 5; // fast frames in a row
 
 export function createAutoQuality() {
   let level = 0;
   let t = -SETTLE, frames = 0, busy = 0, slow = 0, locked = 0;
   let capped = false; // every step left a steady 30 fps and an idle main thread: a 30 Hz cap, not a slow computer
+  // Until the screen has shown fast frames (the empty ones while a map loads are enough), a low rate may be its cap.
+  let run = 0, uncapped = false;
   const pause = () => {
     t = -SETTLE;
     frames = busy = slow = locked = 0;
@@ -23,9 +27,14 @@ export function createAutoQuality() {
       return level;
     },
     pause,
+    // dt: seconds since the last frame, for every frame, also in loading and menus.
+    screen(dt: number) {
+      run = dt > 0.002 && dt < FAST ? run + 1 : 0;
+      if (run >= FAST_RUN) uncapped = true;
+    },
     // dt: seconds since the last frame. work: seconds of main thread the frame took. True when the level changed.
     frame(dt: number, work: number) {
-      if (capped) return false;
+      if (capped || !uncapped) return false;
       if (dt > GAP) return pause(), false;
       t += Math.min(dt, STALL);
       if (t <= 0) return false;

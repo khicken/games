@@ -72,6 +72,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
   view.setQuality(cur.quality);
   // Slow computers draw less during play (render-auto.ts). The settings stay, and a picked quality is left alone.
   const auto = createAutoQuality();
+  let relevel = false; // applied just before a draw: a resize after it would show one black frame
   function applyAuto() {
     const level = cur.picked ? 0 : auto.level;
     view.lite.post = view.lite.fx = level >= 1;
@@ -446,6 +447,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     const dt = Math.min(1 / 30, wall);
     last = now;
     t += dt;
+    auto.screen(wall);
     if (!track || !rig) {
       view.render();
       return;
@@ -635,7 +637,13 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     }
     scenery?.update(dt, view.camera);
     fx.update(dt, view.camera);
-    if (!compiling && !document.hidden) view.render();
+    if (!compiling && !document.hidden) {
+      if (relevel) {
+        relevel = false;
+        applyAuto();
+      }
+      view.render();
+    }
 
     if (state === "race" && me) {
       const h = cb.hudRef();
@@ -664,7 +672,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     }
     // Only driving counts: not loading, shader builds, the menus, pause or a hidden tab.
     if (cur.picked || state !== "race" || race?.phase !== "racing" || compiling || document.hidden) auto.pause();
-    else if (auto.frame(wall, (performance.now() - now) / 1000)) applyAuto();
+    else if (auto.frame(wall, (performance.now() - now) / 1000)) relevel = true;
   }
 
   // Labels over the other players' cars, so a friend in the same car and paint is easy to find.
