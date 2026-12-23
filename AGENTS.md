@@ -47,6 +47,11 @@ For design and feel rules (onboarding, text, controls, combat, audio levels, gra
 - Pointer lock fails in headless browsers. The game must keep running without it.
 - An `AudioScheduledSourceNode.stop()` before `start()` throws, and the throw stops the game loop. Catch errors inside the audio module.
 - A dev-only `window.__aot` handle lets test scripts read state and move the player. Keep it behind `NODE_ENV !== "production"`.
+- A production build can keep the bare name of an imported constant after `+=`, and then throws `ReferenceError`. Type
+  check, tests and `next dev` pass. Seen with Next 16.1.5 (Turbopack): `for (...; a += IMPORTED / 2)` in a helper that the
+  build folded into its only caller, while the same loop's `a = IMPORTED / 2` was correct. Small test copies of that shape
+  compiled correctly, so the exact trigger is not known. Safe: `const half = IMPORTED / 2;`, then `a += half`. Before you
+  push, play the changed code in `npm run build` and `npm start`.
 
 ## Check a change
 
