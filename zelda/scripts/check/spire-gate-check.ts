@@ -23,7 +23,7 @@ const world = createWorld(1337);
 const look = { uniforms: { uTime: { value: 0 }, uFogNear: { value: 50 }, uFogFar: { value: 400 } }, glsl: "", toon: () => new THREE.MeshLambertMaterial(), patch: (m: unknown) => m } as never;
 const lm = createLandmarks(new THREE.Scene(), world, look, "high") as unknown as import("../../src/app/contracts").LandmarksV2;
 const centre = new THREE.Vector3(), gate = new THREE.Vector3();
-lm.targetPos({ kind: "landmark", id: "spire" } as never, centre);
+ok(lm.targetPos({ kind: "spire" }, centre), "the arena centre is known");
 
 lm.load(newQuest(), []);
 ok(!lm.spireGate(centre, 38, gate), "no Spire checkpoint while the barrier stands");
