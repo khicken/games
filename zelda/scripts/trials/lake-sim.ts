@@ -44,7 +44,7 @@ const bonusPath = solve(LAKE_MODEL.bonus, true).path;
   linkId = 1;
   const m = createLakeMachine(plan);
   const s = m.start();
-  ok(m.snapshot().phase === "teach" && types(s).join() === "trialStart,trialRule", "start enters teach with the rule card");
+  ok(m.snapshot().phase === "teach" && types(s).join() === "trialStart,trialRule,trialProgress", "start enters teach with the rule card and its counter");
   const t = run(m, teachPath);
   ok(m.snapshot().phase === "test" && m.snapshot().pulls === 0, "teach solves with 1 pull and moves to test");
   ok(teachPath.length === 1 && t.some((e) => e.type === "trialRule" && e.text === plan.test.rule), "test rule card shown after teach");
