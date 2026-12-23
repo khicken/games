@@ -430,6 +430,14 @@ export function createRender(canvas: HTMLCanvasElement) {
     resize,
     frame,
     render,
+    // A shader depends on the target it draws into, so compile against the one the scene uses.
+    compile() {
+      const old = renderer.getRenderTarget();
+      if (post) renderer.setRenderTarget(post.scene);
+      const done = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(old);
+      return done;
+    },
     stats() {
       const i = renderer.info.render;
       return { fps: Math.round(fps), ms: Math.round(ms * 10) / 10, calls: i.calls, tris: i.triangles };

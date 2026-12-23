@@ -177,6 +177,14 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     if (disposed) return;
     compiling++;
     try {
+      // Headlights add two spot lights, and every lit shader needs a second version for them. Build it while loading:
+      // built at the first tunnel, it froze the game for seconds.
+      if (me) {
+        me.m.setLights(true);
+        const lit = view.compile();
+        me.m.setLights(false);
+        await lit;
+      }
       await view.renderer.compileAsync(view.scene, view.camera);
     } catch (e) {
       console.warn("shader warm:", e);
