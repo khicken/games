@@ -316,7 +316,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     const replayV = rig.replayView ?? null;
     const ts = rig.timeScale ?? 1;
     if (replayV && mode === "match" && !paused && f.any) rig.skip?.();
-    if (rig.introActive && mode === "match" && !paused && f.any) rig.skip?.();
+    if (rig.introActive && mode === "match" && !paused && (f.any || f.skipKey)) rig.skip?.();
     if (beginPending && sim && !rig.introActive) {
       beginPending = false;
       sim.begin();

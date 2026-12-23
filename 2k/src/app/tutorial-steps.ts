@@ -46,6 +46,7 @@ export type Step = {
 };
 
 let blockPressAt = -1e9;
+let stealPressAt = -1e9;
 
 const LAYUPS = new Set(["layup", "reverseLayup", "dunk", "floater", "alleyOopDunk", "alleyOopLayup", "hook", "putback", "tip"]);
 
@@ -204,12 +205,14 @@ export const STEPS: Step[] = [
     unit: "count",
     wait: (c) => (c.defense ? null : ["Next time they have it: ", { a: "steal" }, " steals"]),
     event(e, c) {
-      if ((e.type === "steal" || e.type === "deflection") && e.by === c.userSlot) return { add: 1, say: e.type === "steal" ? "Picked clean!" : "Deflected!", tone: "good" };
+      // only just after his reach: a ball can also hit an idle defender
+      if ((e.type === "steal" || e.type === "deflection") && e.by === c.userSlot && performance.now() - stealPressAt < 1500) return { add: 1, say: e.type === "steal" ? "Picked clean!" : "Deflected!", tone: "good" };
       if (e.type === "foul" && e.by === c.userSlot && e.kind === "reach") return { say: "Reach-in foul. Time it when he's in front of you.", tone: "bad" };
       return null;
     },
     press(_b, def, c) {
       if (def !== "steal" || !c.defense) return null;
+      stealPressAt = performance.now();
       if (c.attempts >= 3) return { add: 1, say: "That's the move. Steals are about timing, not spamming.", tone: "good", attempt: true };
       const far = c.coach && c.coach.ballDist > 1.8;
       return { say: far ? "Too far. Get closer to the ball first." : "Missed the reach. Try again.", tone: "info", attempt: true };

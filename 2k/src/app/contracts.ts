@@ -588,6 +588,7 @@ export interface InputFrame {
   handsUp: boolean;
   iconPick: number; // -1 none, else 0..3 picked this frame
   any: boolean; // any button pressed this frame (skip cutscenes)
+  skipKey: boolean; // Enter, Space, WASD or Shift pressed: skips the pregame, period break and timeout only
   buffer?: InputBuffer; // added by input-camera: 120 ms press buffer (see InputBuffer). Same object every frame.
 }
 

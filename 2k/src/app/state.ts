@@ -88,7 +88,7 @@ export function newInputFrame(): InputFrame {
     moveWorld: new THREE.Vector3(), flickWorld: new THREE.Vector3(), sprint: 0,
     shoot: btn(), pass: btn(), bounce: btn(), lob: btn(), screen: btn(), icon: btn(), post: btn(),
     steal: btn(), block: btn(), switchP: btn(), charge: btn(), intense: btn(), pause: btn(), camera: btn(),
-    handsUp: false, iconPick: -1, any: false,
+    handsUp: false, iconPick: -1, any: false, skipKey: false,
   };
 }
 

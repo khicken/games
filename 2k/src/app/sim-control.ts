@@ -88,7 +88,7 @@ export function control(ctx: Ctx, f: InputFrame): void {
   const ball = ctx.ball;
   const fdt = clamp(ctx.time - ctx.ctlT, 0, 0.1);
   ctx.ctlT = ctx.time;
-  if (f.any && (st.phase === "timeout" || st.phase === "periodBreak")) st.deadTimer = Math.min(st.deadTimer, 0.3);
+  if ((f.any || f.skipKey) && (st.phase === "timeout" || st.phase === "periodBreak")) st.deadTimer = Math.min(st.deadTimer, 0.3);
   // dead ball before free throws: any button skips the walk to the line (like the pregame intro)
   if (f.any && st.phase === "dead" && ctx.restart && (ctx.restart.k === "ft" || ctx.restart.k === "ftResume")) {
     st.deadTimer = Math.min(st.deadTimer, 0.05);

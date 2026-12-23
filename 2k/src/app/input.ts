@@ -208,7 +208,7 @@ export function createInput(target: HTMLElement): Input {
       if (ar !== undefined || !nativeActivates(active)) e.preventDefault();
     } else if (arrowWidget(active) && (code === "Home" || code === "End")) e.preventDefault();
     if (e.repeat) return;
-    // keys with no physical button slot still count for "any button to skip"
+    // keys with no physical button slot still skip the pregame, period break and timeout (not replays or free throws)
     if (code === "Enter" || code === "NumpadEnter" || code === "Space" || MOVE_KEYS[code] !== undefined || SHIFT.has(code)) keyAny = true;
     const at = e.timeStamp || performance.now();
     const k = K[code];
@@ -550,7 +550,8 @@ export function createInput(target: HTMLElement): Input {
 
     const rt = padVal[7];
     f.sprint = Math.max(shift ? 1 : 0, rt > 0.06 ? clamp((rt - 0.06) / 0.8, 0, 1) : 0);
-    f.any = anyPress || f.flick || keyAny;
+    f.any = anyPress || f.flick;
+    f.skipKey = keyAny;
     keyAny = false;
     f.device = device;
 
