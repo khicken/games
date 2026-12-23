@@ -443,7 +443,7 @@ function Prompt({ h, touch }: { h: HudState; touch: boolean }) {
   const hint = h.hint;
   if (!hint) return null;
   return (
-    <div className={`${h.lock ? "locked " : ""}hud-z prompt plate absolute left-1/2 top-[calc(50%+120px)] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap border-l-4 border-brass bg-ink/80 py-1.5 pl-3 pr-4 text-sm uppercase tracking-[0.15em]`}>
+    <div className={`${h.lock && !touch ? "locked " : ""}hud-z prompt plate absolute left-1/2 top-[calc(50%+120px)] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap border-l-4 border-brass bg-ink/80 py-1.5 pl-3 pr-4 text-sm uppercase tracking-[0.15em]`}>
       {!touch && hint.key && <Key>{hint.key}</Key>}
       {touch ? (hint.touch ?? hint.text) : hint.text}
     </div>

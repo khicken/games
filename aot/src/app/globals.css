@@ -335,10 +335,12 @@ body {
   zoom: 1;
   top: calc(50% + 64px);
 }
-/* With a target locked, the middle belongs to the ring. */
-.hud-z.prompt.locked {
-  top: auto;
-  bottom: 9%;
+/* With a target locked, the middle belongs to the ring. Narrower windows have no room down there. */
+@media (min-width: 900px) {
+  .hud-z.prompt.locked {
+    top: auto;
+    bottom: 9%;
+  }
 }
 .touch-hud .hud-z.radio {
   zoom: 0.85;
