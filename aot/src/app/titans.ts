@@ -1913,6 +1913,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
         for (const [id, left] of netOwn) if (left - dt <= 0) netOwn.delete(id); else netOwn.set(id, left - dt);
         for (const e of netJunk) if (e.type === "sfx") out.push(e);
         tickDrops(dt);
+        for (const e of rocks.update(dt, null, hurt)) out.push(e);
         return out;
       },
       hit(id, part, dmg) {
@@ -1940,6 +1941,11 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
           } else if (part !== "nape" && t.hp[part] <= 0 && t.sev[LIMB_IDX[part]] <= 0) sever(t, LIMB_IDX[part], _b, ev);
         }
         return ev.filter((e) => e.type === "sfx");
+      },
+      takeRocks: () => rocks.take(),
+      showRocks({ thrown, held }) {
+        for (const k of thrown) rocks.throw(_b.set(k[0], k[1], k[2]), _d.set(k[3], k[4], k[5]), k[6], k[7]);
+        rocks.hold(held && _b.set(held[0], held[1], held[2]), held?.[3] ?? 0);
       },
       own(id) {
         netOwn.set(id, 0.6);

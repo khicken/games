@@ -17,6 +17,7 @@ export function createRocks(scene: THREE.Scene, world: World, fx: Fx) {
   const rocks: Rock[] = [];
   const free: THREE.Mesh[] = [];
   let hurtT = 0;
+  let thrown: number[][] = [];
   const ev: GameEvent[] = [];
   let hurtFn: (amount: number, from: THREE.Vector3, knock: number, up: number) => void = () => {};
   const hit = (amount: number, at: THREE.Vector3, knock: number, up: number) => {
@@ -38,6 +39,12 @@ export function createRocks(scene: THREE.Scene, world: World, fx: Fx) {
   };
 
   return {
+    // For a squad host to send to its guests.
+    take() {
+      const out = { thrown, held: held.visible ? [...held.position.toArray(), held.scale.x] : null };
+      thrown = [];
+      return out;
+    },
     hold(pos: THREE.Vector3 | null, r: number) {
       held.visible = !!pos;
       if (!pos) return;
@@ -47,6 +54,7 @@ export function createRocks(scene: THREE.Scene, world: World, fx: Fx) {
     },
     throw(from: THREE.Vector3, to: THREE.Vector3, time: number, r: number) {
       if (rocks.length >= MAX) return;
+      if (thrown.length < MAX) thrown.push([from.x, from.y, from.z, to.x, to.y, to.z, time, r]);
       const m = mesh();
       m.position.copy(from);
       m.scale.set(r * (0.8 + Math.random() * 0.5), r * (0.7 + Math.random() * 0.4), r * (0.8 + Math.random() * 0.5));

@@ -1,6 +1,6 @@
 import PartySocket from "partysocket";
 import * as THREE from "three";
-import type { GameEvent, Player, PlayerMode, TitanPart, Titans } from "./contracts";
+import type { GameEvent, Player, PlayerMode, RockSync, TitanPart, Titans } from "./contracts";
 import { createMirror, NET_PARTS } from "./net-titans";
 import { getCharacter } from "./progression-chars";
 import { createScout, SCOUT_HALF, type Scout, type ScoutAnim, type ScoutFrame } from "./scout";
@@ -102,7 +102,10 @@ export function createSquad(scene: THREE.Scene, titans: Titans, o: SquadOpts, on
         r.tb = clock;
       }
       return;
-    } else if (m[0] === "s") return mirror.push(m[1] as number[]);
+    } else if (m[0] === "s") {
+      if (m[2]) titans.net?.showRocks(m[2] as RockSync); // a host on an older build sends no rocks
+      return mirror.push(m[1] as number[]);
+    }
     else if (m[0] === "h") return void hits.push(m.slice(2) as number[]);
     else if (m[0] === "e") {
       ended = m[1] as string;
@@ -115,6 +118,9 @@ export function createSquad(scene: THREE.Scene, titans: Titans, o: SquadOpts, on
   const out: GameEvent[] = [];
   return {
     guest: !o.create,
+    get others() {
+      return remotes.size;
+    },
     hit(id: number, part: TitanPart, dmg: number) {
       send(["h", id, NET_PARTS.indexOf(part), Math.round(dmg * 1000) / 1000]);
     },
@@ -132,9 +138,10 @@ export function createSquad(scene: THREE.Scene, titans: Titans, o: SquadOpts, on
         for (let i = 0; i < ev.length; i++) out.push(ev[i]);
       } else if (titans.net) {
         snapT += real;
-        if (snapT >= SNAP_S && remotes.size) {
+        if (snapT >= SNAP_S) {
           snapT = 0;
-          send(["s", titans.net.snap()]);
+          const rocks = titans.net.takeRocks();
+          if (remotes.size) send(["s", titans.net.snap(), rocks]);
         }
         for (let i = 0; i < hits.length; i++) {
           const part = NET_PARTS[hits[i][1]];

@@ -138,7 +138,16 @@ export type Weapon = "blades" | "spears";
 export type StrikeResult = { events: GameEvent[]; zone: HitZone | null; titan: TitanView | null; killed: boolean };
 export type PlayerView = { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean; grounded: boolean; sinceDash?: number }; // seconds since the last dash
 // Squad play: the host sends snap() to guests, guests draw it with show(). Guests own hp of a titan they just hit for a moment.
-export type TitanNet = { snap(): number[]; show(snap: number[], dt: number): GameEvent[]; hit(id: number, part: TitanPart, dmg: number): GameEvent[]; own(id: number): void };
+// takeRocks() returns the rocks thrown since the last call and the one in hand. Guests draw them with showRocks().
+export type RockSync = { thrown: number[][]; held: number[] | null };
+export type TitanNet = {
+  snap(): number[];
+  show(snap: number[], dt: number): GameEvent[];
+  takeRocks(): RockSync;
+  showRocks(rocks: RockSync): void;
+  hit(id: number, part: TitanPart, dmg: number): GameEvent[];
+  own(id: number): void;
+};
 export interface Titans {
   update(dt: number, t: number, player: PlayerView): GameEvent[];
   start(): void; // starts wave 1

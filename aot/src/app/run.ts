@@ -154,7 +154,8 @@ export function createRun(o: { world: World; titans: Titans; player: Player; all
     ended = true;
     for (const ob of objs) {
       if (ob.state !== "on") continue;
-      if ((ob.spec.until === "noDeath" && deaths === 0) || (ob.spec.until === "depot" && depotHp > 0)) complete(ob, true);
+      // A cleared boss wave means the boss fell, even when a squadmate made the last cut.
+      if (ob.spec.count === "boss" || (ob.spec.until === "noDeath" && deaths === 0) || (ob.spec.until === "depot" && depotHp > 0)) complete(ob, true);
       else fail(ob);
     }
     titans.lure(null);

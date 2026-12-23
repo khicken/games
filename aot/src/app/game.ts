@@ -50,6 +50,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     setBoost(opening ? { ...b, damage: b.damage * 2 } : b);
   };
   const rig = createCameraRig(view.camera, world);
+  const away = Object.create(player, { alive: { value: false } }) as typeof player;
   const run = createRun({ world, titans: tv, player, allies, fx, tier: gearTier(loadCareer()) });
 
   let playing = false;
@@ -265,8 +266,12 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
       opening = !opening;
       if (baseBoost) player.setBoost(baseBoost);
     }
-    if (playing && !squad?.guest) route(titans.update(dt, t, player));
-    if (playing && squad) route(squad.update(real, dt, player, rig.yaw));
+    // A paused host still runs the titans, or the whole squad freezes.
+    const hosting = everPlayed && !!squad && !squad.guest && squad.others > 0;
+    if (playing) {
+      if (!squad?.guest) route(titans.update(dt, t, player));
+    } else if (hosting) route(titans.update(dt, t, away));
+    if (squad && (playing || hosting)) route(squad.update(real, dt, player, rig.yaw));
     if (playing) route(allies.update(dt, t, player, rig.yaw));
     if (playing) route(run.update(dt, real, control));
     if (control || !everPlayed) route(player.update(dt, inp, control));
