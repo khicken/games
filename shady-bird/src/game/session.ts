@@ -67,6 +67,7 @@ export function createSession(o: {
   let fixAt = 0;
   let fixStill = false; // the stick was let go after the fix began, so a new push cancels
   let jobAt = 0;
+  let shut: Station | null = null; // a job closed unsolved
   let dirty = true;
   let lastPhase = "";
   let lastTick = -1;
@@ -81,9 +82,11 @@ export function createSession(o: {
     toastT = setTimeout(() => { hud.toast = null; dirty = true; }, 2600);
   };
   const send = (m: ClientMsg) => link.send(m);
+  // The room keeps the hammer up at a closed job until this bird moves, so report movement while it could show.
+  const flags = () => (speed > 0 || (shut && performance.now() - jobAt < 20_000 && dist(me, shut) < 2 * REACH) ? FLAG.moving : 0) | (spirit() ? FLAG.ghost : 0);
   // The room checks the distance, so it must know where this bird is now, not 50 ms ago.
   const act = (m: ClientMsg) => {
-    if (!hud.me?.hatch) link.pos(me.x, me.z, me.yaw, (speed > 0 ? FLAG.moving : 0) | (spirit() ? FLAG.ghost : 0));
+    if (!hud.me?.hatch) link.pos(me.x, me.z, me.yaw, flags());
     send(m);
   };
   const stopFix = () => {
@@ -215,7 +218,7 @@ export function createSession(o: {
     else if (c.kind === "bell") act({ t: "bell" });
     else if (c.kind === "hatch") act({ t: "hatch", to: hud.me?.hatch ? null : c.id });
     else if (c.kind === "job" && hud.me?.role === "cuckoo") { faking = true; act({ t: "jobStart", station: c.station.id }); toast("The others see you work for 20 s, or until you move."); }
-    else if (c.kind === "job") { act({ t: "jobStart", station: c.station.id }); hud.job = c.station; jobAt = performance.now(); hooks.sound("jobOpen"); }
+    else if (c.kind === "job") { shut = null; act({ t: "jobStart", station: c.station.id }); hud.job = c.station; jobAt = performance.now(); hooks.sound("jobOpen"); }
     else if (c.kind === "fix") { fixPanel = c.panel; fixAt = performance.now(); fixStill = false; act({ t: "fix", panel: c.panel, on: true }); }
     dirty = true;
   }
@@ -241,7 +244,7 @@ export function createSession(o: {
       hud.job = null;
       dirty = true;
     },
-    closeJob() { hud.job = null; dirty = true; },
+    closeJob() { if (hud.job) shut = hud.job; hud.job = null; dirty = true; },
     say(text: string) { if (text.trim()) send({ t: "chat", text: text.trim().slice(0, 120) }); },
     pos: me,
     now: () => link.serverNow(),
@@ -274,7 +277,7 @@ export function createSession(o: {
       }
       if ((sendT += dt) >= 1 / TICK_HZ) {
         sendT = Math.min(sendT - 1 / TICK_HZ, 1 / TICK_HZ);
-        if (s && roams()) link.pos(me.x, me.z, me.yaw, (speed > 0 ? FLAG.moving : 0) | (spirit() ? FLAG.ghost : 0));
+        if (s && roams()) link.pos(me.x, me.z, me.yaw, flags());
       }
       if (fixPanel) {
         hud.fixing = Math.min(1, (performance.now() - fixAt) / (TIMES.fixHold * 1000));
