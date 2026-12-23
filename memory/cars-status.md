@@ -37,8 +37,12 @@ The guest is not slower than the host. Snapshot handling is under 13 ms per seco
 Code: render-auto.ts. Only while driving, and only until the player presses a preset. Settings are not written.
 - Step 1 (under 48 fps for two 3 s spells): no soft particle pass, AO, reflections, blur, bloom or lens effects.
 - Step 2 (still slow, main thread under 70% busy): 75% of the pixels in each direction.
-- It never steps back up, so it cannot swing. A reload restores full quality. One exception: if both steps leave
-  a steady 30 fps and an idle main thread (30 Hz cap), the quality comes back and stays.
+- It steps down only on a screen seen to go faster than 52 fps: nothing is drawn for a moment while a map loads,
+  and those frames' refresh times are counted. A 30 or 40 Hz screen is never touched.
+- It never steps back up, so it cannot swing. A reload restores full quality. One exception: if both steps gain
+  nothing with an idle main thread (a frame limiter), the quality comes back once, after about 16 s.
+  Once a lowered measurement has gained 1.5 fps or more, it stays lowered.
+- Last check, CPU 4x: solo 26 -> 43 fps, guest 18 -> 33. Unthrottled stayed untouched.
 - Switched at run time: nothing is rebuilt. Changing the preset mid-race froze the picture for 0.9 s, so it does not.
 - A saved quality that differs from the detected one counts as picked. An old save equal to the detected one
   does not (it cannot be told apart).

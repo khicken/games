@@ -33,14 +33,14 @@ Some test scripts have a fixed Windows path to Chrome. On a Mac, they fail until
 
 ## Cars
 Done: Mac Cmd shortcuts, computer cars keep moving when the host hides the tab, no first-tunnel freeze, one host
-again after a stall, no ghost gap on the grid. A full race, time trial, free drive and a two-player online race
-were seen to work (`cars-status.md`).
+again after a stall, no ghost gap on the grid. Slow computers draw less, shift down is on Q or Z, and Stelvio has
+a finish line. A full race, time trial, free drive and a two-player online race were seen to work (`cars-status.md`).
 Left:
-1. Lower graphics on slow computers only, move shift down off Ctrl, mark Stelvio's finish line.
-2. The faults from the design review.
+1. The faults from the design review (`cars-review.md`).
+2. A blind playtest as a new player.
 3. Seen in the check: after a 20 s host stall, guests see computer cars jump back 200-310 m, and the host can
    count a guest a lap down. A direct link that goes silent moves to the relay only when WebRTC closes it.
-4. Not tested: a real Mac, phone, gamepad or network, or more than two players.
+4. Not tested: a real Mac, phone, gamepad, network or weak computer, or more than two players.
 
 ## Spider-Man
 Done: a blind playtest beat all four bosses with real inputs; its safe faults, the design review fixes and the seven
