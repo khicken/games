@@ -473,7 +473,8 @@ const GrabBar = memo(function GrabBar() {
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const c = grabCue;
-      box.current!.style.visibility = c.on ? "visible" : "hidden";
+      if (!box.current) return; // unmounting: React drops the refs before the cleanup runs
+      box.current.style.visibility = c.on ? "visible" : "hidden";
       if (!c.on) return;
       const live = !c.missed && c.t >= c.from && c.t <= c.to;
       text.current!.textContent = c.missed ? "MISSED" : live ? "PRESS NOW" : "PRESS LMB IN THE GREEN";
