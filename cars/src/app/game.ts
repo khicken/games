@@ -486,11 +486,13 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     // Online races do not stop for one player's pause menu.
     const live = state !== "paused" || !!net;
     const racing = race?.phase === "racing" || race?.phase === "done";
-    if (me && c && state === "paused") me.c = { ...IDLE, handbrake: 0, brake: 1 };
+    // A brake held at a standstill picks reverse, so a car left to stop takes the handbrake once it has slowed.
+    const stop = (brake: number): Controls => (me!.v.state.speed > 1.5 ? { ...IDLE, handbrake: 0, brake } : IDLE);
+    if (me && c && state === "paused") me.c = stop(1);
     else if (me && c) {
       if (state === "race" && racing && race?.phase !== "done") me.c = c;
       else if (state === "race") me.c = { ...c, handbrake: 1, brake: 0, shiftUp: false, shiftDown: false };
-      else me.c = state === "results" ? { ...IDLE, handbrake: 0, brake: 0.6 } : IDLE;
+      else me.c = state === "results" ? stop(0.6) : IDLE;
     }
 
     if (live) {
