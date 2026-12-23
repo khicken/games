@@ -6,13 +6,15 @@ const FOV = 68;
 const SENS = 0.0022;
 const MARGIN = 0.35;
 const MIN_REACH = 0.25;
+const REST_PITCH = -0.12; // looking slightly down
 
 const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): CameraRig {
   let yaw = world.spawnYaw;
-  let pitch = -0.12;
+  let pitch = REST_PITCH;
+  let dead = false;
   let fov = FOV;
   let punch = 0;
   let roll = 0;
@@ -100,6 +102,9 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, world: World): 
     },
     update(dt, v: CameraView, playing, mouseIdle) {
       if (dt <= 0) dt = 1e-4;
+      // A grab tips the view up at the titan. Do not keep that tilt past a respawn.
+      if (dead && v.mode !== "dead") pitch = REST_PITCH;
+      dead = v.mode === "dead";
       const speed = v.vel.length();
       acc.copy(v.vel).sub(prevVel).divideScalar(Math.max(dt, 1 / 240));
       prevVel.copy(v.vel);
