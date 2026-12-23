@@ -70,6 +70,8 @@ export function buildStreets(map: MapData, track: Track, roads: RoadIndex, style
   };
   const asphalt = [1, 1, 1], paint = [3.2, 3.2, 3.0];
   let longest: [number, number, number][] = [];
+  // A street's centerline can miss the track while its width or sidewalk lies on it, so test every corner.
+  const clear = (...v: number[][]) => v.every((q) => roads.edge(q[0], q[2]) >= 0);
   eachRecord(map.roads, 1, (o, n, head) => {
     const w = map.roads[head + 1];
     let total = 0;
@@ -92,9 +94,12 @@ export function buildStreets(map: MapData, track: Track, roads: RoadIndex, style
         const A = P(x0, z0, -half, -half / 4, 0.1), B = P(x0, z0, half, half / 4, 0.1), C = P(x1, z1, half, half / 4, 0.1), D = P(x1, z1, -half, -half / 4, 0.1);
         A[4] = B[4] = t0 / 4;
         C[4] = D[4] = t1 / 4;
-        tri(A, B, C, asphalt);
-        tri(A, C, D, asphalt);
-        if (w >= 7 && Math.floor(t0 / 6) % 2 === 0) {
+        const open = clear(A, B, C, D);
+        if (open) {
+          tri(A, B, C, asphalt);
+          tri(A, C, D, asphalt);
+        }
+        if (open && w >= 7 && Math.floor(t0 / 6) % 2 === 0) {
           const a = P(x0, z0, -0.08, 0, 0.11), b = P(x0, z0, 0.08, 0, 0.11), cc = P(x1, z1, 0.08, 0, 0.11), d = P(x1, z1, -0.08, 0, 0.11);
           tri(a, b, cc, paint);
           tri(a, cc, d, paint);
@@ -103,6 +108,7 @@ export function buildStreets(map: MapData, track: Track, roads: RoadIndex, style
           for (const sgn of [-1, 1]) {
             const i0 = sgn * half, i1 = sgn * (half + walk);
             const E = P(x0, z0, i0, 0, 0.25), F = P(x0, z0, i1, 0, 0.25), G = P(x1, z1, i1, 0, 0.25), H = P(x1, z1, i0, 0, 0.25);
+            if (!clear(E, F, G, H)) continue;
             const Eb = P(x0, z0, i0, 0, 0.0), Hb = P(x1, z1, i0, 0, 0.0);
             side.col.set(sgn > 0 ? "#b9b4aa" : "#b3aea4");
             const up = (V: number[], W: number[], X: number[], Y: number[]) => {

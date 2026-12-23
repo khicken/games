@@ -95,6 +95,7 @@ export function buildGround(map: MapData, track: Track, roads: RoadIndex) {
       if (Math.max(blur[k], blur[k + 1], blur[k + nx + 1], blur[k + nx + 2]) < 0.25) continue;
       const cx = x0 + (i + 0.5) * C, cz = z0 + (j + 0.5) * C;
       if (roads.edge(cx, cz) < 3 || roads.edge(cx - C / 2, cz - C / 2) < 1 || roads.edge(cx + C / 2, cz + C / 2) < 1) continue;
+      if (roads.edge(cx - C / 2, cz + C / 2) < 1 || roads.edge(cx + C / 2, cz - C / 2) < 1) continue;
       if (track.heightAt(cx, cz) < map.waterY + 1.2) continue;
       const a = vtx(i, j), b = vtx(i, j + 1), c = vtx(i + 1, j + 1), d = vtx(i + 1, j);
       idx.push(a, b, c, a, c, d);
