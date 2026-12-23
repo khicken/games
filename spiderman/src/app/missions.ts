@@ -757,7 +757,8 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
     if (chase.farT > 10) {
       chase.state = "none";
       chase.nextAt = now + 60;
-      events.push({ type: "sfx", name: "fail" }, { type: "toast", title: "CAR ESCAPED", text: "The getaway car got away" });
+      // A chase the player never joined ends without a word.
+      if (chase.touched || chase.hits) events.push({ type: "sfx", name: "fail" }, { type: "toast", title: "CAR ESCAPED", text: "The getaway car got away" });
     }
   };
 
