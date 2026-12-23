@@ -292,7 +292,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
           onMap={() => act("map")} onMic={() => act("mic")} onChat={(t) => g?.session.say(t)} />
       )}
       {play && !me!.alive && hud!.out === "bagged" && performance.now() - hud!.outAt < 3000 && <Bagged by={state!.players.find((p) => p.slot === hud!.outBy)} badge={chip()} />}
-      {play && me!.hatch && <Hops hatch={me!.hatch} map={map} onHop={(id) => g?.session.hop(id)} />}
+      {play && me!.hatch && <Hops off={!!open} hatch={me!.hatch} map={map} onHop={(id) => g?.session.hop(id)} />}
       {play && open === "map" && <MapOverlay map={map} me={me} state={state!} badge={chip()} pos={pos} onClose={close} onLeave={() => leave()} />}
       {cuckoo && open === "mimic" && <MimicPicker state={state!} you={you} badge={chip()} onClose={close} onPick={(slot) => { send({ t: "mimic", slot }); g?.sound.play("mimic"); close(); }} />}
       {cuckoo && open === "trouble" && <TroubleMenu map={map} badge={chip()} onClose={close} onPick={(kind) => { send({ t: "trouble", kind }); close(); }} />}
@@ -307,10 +307,10 @@ export function Game({ hello, practice, onExit }: GameProps) {
 }
 
 // In a hatch: the places that this hatch leads to.
-function Hops({ hatch, map, onHop }: { hatch: string; map: (typeof MAPS)[MapId]; onHop(id: string): void }) {
+function Hops({ off, hatch, map, onHop }: { off: boolean; hatch: string; map: (typeof MAPS)[MapId]; onHop(id: string): void }) {
   const touch = useTouch();
   const links = map.hatches.find((h) => h.id === hatch)?.links ?? [];
-  useKey((e) => { const id = links[Number(e.key) - 1]; if (id) onHop(id); });
+  useKey((e) => { const id = links[Number(e.key) - 1]; if (id && !off) onHop(id); });
   const place = (id: string) => {
     const h = map.hatches.find((q) => q.id === id)!;
     return map.zones.find((z) => h.x >= z.x0 && h.x <= z.x1 && h.z >= z.z0 && h.z <= z.z1)?.name ?? id;
