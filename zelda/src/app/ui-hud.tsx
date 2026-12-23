@@ -345,7 +345,7 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
               if (now - lastBeacon.current > 1500) pushToast({ text: `Heart shard (${Math.min(4, (s?.shards ?? 0) + 1)}/4)`, sub: "4 shards = +1 heart", icon: "shard" });
             } else if (e.kind === "heart") pushToast({ text: "+1 heart", sub: "Hearts refilled", icon: "heart" });
             else if (e.kind === "bow") pushToast({ text: "Bow", sub: `Hold ${btnLabel(d, "F", "RT", "Bow")} to aim, release to shoot`, icon: "bow" });
-            else if (e.kind === "glider") pushToast({ text: "Glider", sub: `${btnLabel(d, "Press G", "Press A in the air", "Tap Glide")} in the air to glide`, icon: "none" });
+            else if (e.kind === "glider") pushToast({ text: "Glider", sub: `${btnLabel(d, "Press G", "Press A", "Tap Jump")} in the air to glide`, icon: "none" });
             else if (e.kind === "wick") pushToast({ text: "Wick Oil", sub: "+1 wick", icon: "wick" });
             else if (e.kind === "seed") pushToast({ text: "Ember Seed", sub: "+1 stamina ring", icon: "seed" });
             else if (e.kind === "arrows") {
