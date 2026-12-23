@@ -53,12 +53,11 @@ Left:
 
 ## 2K (HOOPS)
 **On `main`, not live.** The 2K Vercel project (behind `2k-two.vercel.app`) does not deploy from GitHub; Zelda is the same. Kaleb must set Root Directory to `2k`, connect `khicken/games` (branch `main`) and deploy that same project. Do not deploy another way. Then check that kalebkim.com/2k serves the new code (`clamp(vHand` in the crowd shader).
-Done (23 Dec): the black blocks over the stands, the playtest faults and automatic lower graphics on slow computers. Details in `2k-status.md`, design review in `2k-review.md`.
+Done (23 Dec): the black blocks over the stands, the playtest faults, automatic lower graphics on slow computers, and the question old saves on `high` get before anything is lowered (coordinator's decision on saved settings). Details in `2k-status.md`, design review in `2k-review.md`.
 Left:
-1. Coordinator's decision on saved settings: save whether the player picked the quality, and lower automatically whenever he did not. For an old save on `high`, never lower silently: after a while of slow play, ask once at a calm moment ("Running slowly. Lower graphics?" Yes / Keep) and remember the answer. An old save on `low` or `medium` counts as picked. In the same batch: the pregame intro counts as live play, one long first frame skips the 4 s settle, and a 24 Hz screen would fall to Low.
-2. A flying-dunk prototype on branch `factory/2k-wow`. It stays off `main` until Kaleb has played it and said yes.
-3. Waiting for Kaleb: touch controls. A phone cannot play a match.
-4. Not tested: a real gamepad, a real phone, a weak graphics chip. About 4 fps on software graphics is accepted.
+1. A flying-dunk prototype on branch `factory/2k-wow`. It stays off `main` until Kaleb has played it and said yes.
+2. Waiting for Kaleb: touch controls. A phone cannot play a match.
+3. Not tested: a real gamepad, a real phone, a weak graphics chip. About 4 fps on software graphics is accepted.
 
 ## Zelda (HOLLOWMERE)
 Pushed on 2026-12-23, **not live**: the Vercel project is not connected to GitHub. Only Kaleb can connect it (Root Directory `zelda`, branch `main`). After that, check that kalebkim.com/zelda serves the new code.
