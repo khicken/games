@@ -13,10 +13,11 @@ The work moved to a different PC on this date. Six agents (one for each game exc
 - When a game is done, write `memory/<game>-status.md`, or update its note.
 
 ## AoT
-Done: the two-player squad test and three squad fixes (`aot-difficulty.md`).
+Shipped 2026-12-23 (`aot-status.md`): smooth titans for squad guests, automatic quality that works on slow computers, "Room closed" when the host leaves. The phone emulation test and the four-player test passed.
 Left:
-1. Phone test in emulation: touch controls, the 0.9 s spear charge, portrait and landscape.
-2. Squad with three or four players, and a host that leaves during a boss fight.
+1. A first-time player test on desktop and phone, then the small faults it and the design review find.
+2. Not tested: a real phone, two real machines, a small graphics chip.
+Waiting for Kaleb: titans never attack squad guests, the design suggestions, the names from the anime.
 Do not tune the difficulty. Kaleb must play it first.
 
 ## CWRU

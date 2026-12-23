@@ -22,6 +22,7 @@ A test build (`window.__aot` switched on by hand, not committed) drove the game.
 - Auto quality: the frame timer stopped at 1/30 s, so a slow PC read 30 fps. Before (CPU 10x, two runs): drop to low, no gain seen, back to medium, auto quality off. After (CPU 4x): medium to low at 8 s, then 58-60 fps. No change in three unthrottled runs.
   - It now needs two slow spells in a row before it drops, and skips the first second. Without that, one stall dropped a 60 fps run to low.
   - Under 27 fps the lower step is kept even with no gain (a 30 Hz cap reads about 30 and is still undone). Before: CPU 10x and software graphics went back to medium with auto quality off. After: both end on low at 0.75 resolution (10x, two runs: 14 and 19-23 fps; software graphics: 3 to 10-11 fps). CPU 4x drops to low and runs at 60; unthrottled high stays high.
+- After the host computer slept, guests saw titans stutter from then on (the sender clock fell behind and the offset rose only 2 ms a snapshot). Now an offset more than 1 s out is reset. Still titan frames after a 5 s freeze of the host clock: 80% before, 1.3% after. Real sleep not tested.
 - The results card said "Retreat" when the host left. It now says "Room closed".
 
 ## Tested, no fault
