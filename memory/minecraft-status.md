@@ -63,7 +63,7 @@ In the running game: message shown, steps down while slow, back to level 0 in ab
 A real slow computer, a phone, two computers, Firefox or Safari. CPU throttle does not slow the workers or the GPU.
 
 ## Known risk
-A screen or battery saver that holds the browser at 30 or 50 fps reads as slow, and a good computer would then be lowered. Picking any graphics setting turns this off.
+The screen refresh is read from the first 12 frames, so a slow screen, a battery saver or the Max Framerate cap does not count as slow. A battery saver that starts in the middle of play is not re-read: the quality drops after about 4 s. Picking any graphics setting turns this off.
 
 ## Ideas
 - Upload the section draw-order textures only when they change (about 1 ms a frame at CPU 4x).
