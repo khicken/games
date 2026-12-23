@@ -128,6 +128,7 @@ export function Hud({ h, units = "kmh", outline, closed = true, touch, manual, s
       {h.wrongWay && (
         <div className="absolute left-1/2 top-[18%] flex -translate-x-1/2 items-center gap-3 rounded-[3px] bg-bad/90 px-5 py-2 text-[clamp(2rem,7vh,3.5rem)] text-white blink">
           <Turn />
+          <span className="ttl whitespace-nowrap">Wrong way</span>
         </div>
       )}
 
