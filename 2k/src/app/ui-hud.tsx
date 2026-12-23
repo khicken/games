@@ -10,7 +10,7 @@ import { Face, type PadFamily } from "./ui-glyphs";
 import { alpha, cx, fmtClock, fmtShot, inkOn, mix, vivid } from "./ui-kit";
 import { ActionBar, AttackFlash, CoachChip, ControlsCard, EdgeArrow, IntroCard, PossessionChip, attackSide } from "./ui-coach";
 import { acquireProbe, defenseOf, type DefBtn } from "./tutorial-input";
-import { FOUL_TITLE, FOUL_WHY, TOV_TITLE, TOV_WHY, newPromptMemo, pickPrompt, type Prompt } from "./tutorial-prompts";
+import { FOUL_TITLE, FOUL_WHY, OUT_WHY, TOV_TITLE, TOV_WHY, newPromptMemo, pickPrompt, type Prompt } from "./tutorial-prompts";
 import { readOnboarding, writeOnboarding } from "./tutorial-store";
 
 // In-game HUD. React renders at HUD_HZ from the snapshot; the meter and floating tags are written per frame via refs.
@@ -433,7 +433,7 @@ export function Hud({ h, home, away, family, shotMeter = true, coach = false, qu
             sub: e.slot >= 0 ? `${slotName(e.slot)} · ${teamsRef.current[e.team].abbr}` : teamsRef.current[e.team].abbr,
             color: "var(--color-warn)",
             tag: ut === -1 ? "Turnover" : mine ? "Your turnover" : `${teamsRef.current[e.team].abbr} turnover`,
-            why: why[0],
+            why: e.out ? OUT_WHY[e.out] : why[0],
             fix: mine && teach ? why[1] : undefined,
             ms: mine && teach ? 3400 : 2400,
           });

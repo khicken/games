@@ -91,7 +91,7 @@ export const TOV_TITLE: Record<TurnoverKind, string> = {
 export const TOV_WHY: Record<TurnoverKind, [string, string]> = {
   steal: ["The defense took it.", "Protect the ball: pass when a defender closes in."],
   badPass: ["The pass never got there.", "Pass to the man the open chevron points at."],
-  outOfBounds: ["The ball carrier stepped out.", "Watch the sidelines and the baseline."],
+  outOfBounds: ["The ball went out of bounds.", "Watch the sidelines and the baseline."],
   travel: ["Too many steps without a dribble.", "Keep moving with the dribble, or pass."],
   shotClock: ["No shot hit the rim in 24 seconds.", "Get a shot up before the shot clock turns red."],
   backcourt: ["The ball went back over half court.", "Once you cross the line, stay on your attacking side."],
@@ -99,6 +99,13 @@ export const TOV_WHY: Record<TurnoverKind, [string, string]> = {
   threeSeconds: ["A player stood in the painted lane over 3 seconds.", "Cut through the lane, don't park in it."],
   offensiveFoul: ["The offense ran into a set defender.", "Drive around defenders, not through them."],
   fiveSeconds: ["The inbound took over 5 seconds.", "Pass it in quickly."],
+};
+
+/** What happened, when the turnover event says how the ball went out. */
+export const OUT_WHY = {
+  carrier: "The ball carrier stepped out.",
+  pass: "The pass went out of bounds.",
+  loose: "The loose ball went out of bounds.",
 };
 
 export const FOUL_TITLE: Record<FoulKind, string> = {

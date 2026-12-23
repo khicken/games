@@ -430,9 +430,9 @@ export function bestReceiver(ctx: Ctx, from: number): number {
 // ---------------------------------------------------------------------------------------------------------------------
 // Turnovers, violations, out of bounds, fouls
 // ---------------------------------------------------------------------------------------------------------------------
-export function turnover(ctx: Ctx, slot: number, team: TeamSide, kind: TurnoverKind): void {
+export function turnover(ctx: Ctx, slot: number, team: TeamSide, kind: TurnoverKind, out?: "carrier" | "pass" | "loose"): void {
   if (slot >= 0) stat(ctx, slot, "tov");
-  emit(ctx, { type: "turnover", slot, team, kind });
+  emit(ctx, { type: "turnover", slot, team, kind, out });
   emit(ctx, { type: "crowd", reaction: team === 0 ? "groan" : "cheer", strength: 0.45 });
 }
 
@@ -465,12 +465,14 @@ export function outOfBounds(ctx: Ctx, x: number, z: number): void {
   const gets = other(team);
   emit(ctx, { type: "whistle", reason: "outOfBounds" });
   let shotClock = -1;
+  const ball = ctx.ball;
+  const how = ball.holder >= 0 && (ball.mode === "held" || ball.mode === "dribble") ? "carrier" : ctx.passLoose || ball.mode === "pass" ? "pass" : "loose";
   if (gets === st.possession) {
     shotClock = ctx.reboundPending && ctx.shotObj.touchedRim ? 14 : Math.max(st.shotClock, 0.5);
   } else if (st.possession === team && !ctx.reboundPending) {
-    turnover(ctx, lt, team, "outOfBounds");
+    turnover(ctx, lt, team, "outOfBounds", how);
   } else if (ctx.passLoose && ctx.passLoose.team === team) {
-    turnover(ctx, ctx.passLoose.passer, team, "outOfBounds");
+    turnover(ctx, ctx.passLoose.passer, team, "outOfBounds", how);
   }
   if (ctx.periodEndPending) {
     ctx.periodEndPending = false;

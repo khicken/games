@@ -631,7 +631,7 @@ export type GameEvent =
   | { type: "steal"; by: number; from: number; at: V3 }
   | { type: "deflection"; by: number; at: V3 }
   | { type: "foul"; by: number; on: number; kind: FoulKind; shots: 0 | 1 | 2 | 3; teamFouls: number; bonus: boolean; personal: number; fouledOut: boolean; at: V3 }
-  | { type: "turnover"; slot: number; team: TeamSide; kind: TurnoverKind }
+  | { type: "turnover"; slot: number; team: TeamSide; kind: TurnoverKind; out?: "carrier" | "pass" | "loose" } // out: how it went out of bounds
   | { type: "rebound"; slot: number; team: TeamSide; offensive: boolean; at: V3 }
   | { type: "pass"; from: number; to: number; kind: PassKind }
   | { type: "catch"; slot: number; at: V3 }
