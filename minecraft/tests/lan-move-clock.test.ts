@@ -57,3 +57,13 @@ test("a position the host set itself keeps no guest time", () => {
   mover.teleport(100, 64, 0, "overworld", 2);
   assert.equal(mover.at(), undefined);
 });
+
+test("two poses stamped almost together cannot throw a player far past the newest one", () => {
+  // sentAt comes from the sender, so a modified client can make the gap tiny and the speed huge
+  const interp = createInterp();
+  const out: Pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  interp.push(1000, 1000, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
+  interp.push(1001, 1001, { x: 0.3, y: 0, z: 0, yaw: 0, pitch: 0 });
+  assert.ok(interp.sample(1400, out));
+  assert.ok(out.x <= 0.3 * 3 + 1e-9, `drawn at ${out.x}`);
+});

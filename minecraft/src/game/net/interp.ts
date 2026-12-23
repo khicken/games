@@ -66,8 +66,9 @@ export function createInterp(delay = INTERP_DELAY_MS, extrapolate = EXTRAPOLATE_
       }
       const b = buf[1];
       const span = b.t - a.t;
-      // Past the newest snapshot: keep its velocity for a short while, then hold.
-      const k = span > 0 ? Math.min(rt, b.t + extrapolate) - a.t : 0;
+      // Past the newest snapshot: keep its velocity for a short while, then hold. Never more than twice the last
+      // gap, so two poses stamped almost together (a modified client) cannot fling the player far ahead.
+      const k = span > 0 ? Math.min(rt, b.t + Math.min(extrapolate, 2 * span)) - a.t : 0;
       const f = span > 0 ? k / span : 1;
       out.x = a.x + (b.x - a.x) * f;
       out.y = a.y + (b.y - a.y) * f;

@@ -114,3 +114,27 @@ test("settings saved before this: a changed graphics setting counts as picked", 
   assert.equal(mergeSettings({ renderDistance: 12, graphics: "fancy" }).autoQuality, true);
   assert.equal(mergeSettings({ graphics: "fabulous" }).autoQuality, false);
 });
+
+test("a screen or browser that caps the frame rate is not a slow computer", () => {
+  // 30 Hz and 50 Hz screens, or a battery saver
+  for (const hz of [30, 50]) {
+    const g = createGovernor();
+    for (let t = 0; t < 120000; t += 1000 / hz) g.frame(1000 / hz, 4, 120, 1000 / hz);
+    assert.equal(g.level, 0, `${hz} Hz`);
+  }
+});
+
+test("Max Framerate 60 on a 72, 75 or 144 Hz screen is not slow", () => {
+  // the cap skips whole refreshes: 2 of them at 72 and 75 Hz, 3 at 144 Hz
+  for (const [hz, every] of [[72, 2], [75, 2], [144, 3]]) {
+    const g = createGovernor();
+    for (let t = 0; t < 120000; t += (every * 1000) / hz) g.frame((every * 1000) / hz, 4, 60, 1000 / hz);
+    assert.equal(g.level, 0, `${hz} Hz`);
+  }
+});
+
+test("a slow computer is still caught on a fast screen", () => {
+  const g = createGovernor();
+  for (let t = 0; t < 30000; t += 33) g.frame(33, 4, 120, 1000 / 144);
+  assert.ok(g.level >= 1);
+});

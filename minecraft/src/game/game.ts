@@ -613,9 +613,22 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   const pulse = startPulse(() => hiddenStep(performance.now()));
 
   let drawnAt = 0;
+  // The screen's refresh, read before anything heavy runs: a 30 Hz screen or battery saver is not a slow computer.
+  const PROBES = 12;
+  let probes = 0, probeAt = 0, probeMin = Infinity, refreshMs = 1000 / 60;
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
     if (contextLost) return;
+    if (probes < PROBES) {
+      if (probeAt) {
+        probeMin = Math.min(probeMin, now - probeAt);
+        probes++;
+      }
+      probeAt = now;
+      // Slower than 30 Hz is not a screen limit.
+      if (probes === PROBES && probeMin > 0 && probeMin < 1000 / 30 + 1) refreshMs = probeMin;
+      if (probes < PROBES) return;
+    }
     const cap = settings.maxFps ?? 260;
     if (cap < 260 && now - drawnAt < 1000 / cap - 2) return;
     drawnAt = now;
@@ -699,7 +712,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       if (!settings.autoQuality || paused || !input.enabled || document.hidden) governor.pause();
       else {
         const before = governor.level, view = viewDistance();
-        if (governor.frame(frameMs, performance.now() - p0, cap) !== before) {
+        if (governor.frame(frameMs, performance.now() - p0, cap, refreshMs) !== before) {
           applyLevel();
           // Some levels change nothing for a player already below them, so say it only when something did.
           const lowered = viewDistance() < view || LEVELS[governor.level].pixelScale < LEVELS[before].pixelScale;

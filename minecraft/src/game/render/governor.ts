@@ -63,7 +63,8 @@ export function createGovernor() {
       sinceRaise = Infinity;
     },
     // frameMs: time since the last drawn frame. workMs: main thread time it took. cap: the Max Framerate setting.
-    frame(frameMs: number, workMs: number, cap: number): number {
+    // refreshMs: how often the browser offers a frame.
+    frame(frameMs: number, workMs: number, cap: number, refreshMs = 1000 / 60): number {
       if (!(frameMs > 0) || frameMs > GAP_MS) return level;
       sinceRaise += frameMs;
       if (hold > 0) {
@@ -83,9 +84,11 @@ export function createGovernor() {
       const helps = !!next && !(cpuBound && next.pixelScale < LEVELS[level].pixelScale);
       const span = sum;
       clear();
-      // The cap skips whole screen refreshes, so a low cap can give as little as half of itself.
-      const floor = cap >= 60 ? SLOW_FPS : cap * 0.45;
-      const good = cap >= 60 ? SLOW_FPS + 3 : floor;
+      // A slow screen, a battery saver or the cap (which skips whole refreshes) limits the best possible rate.
+      const every = cap < 260 ? Math.max(1, Math.ceil((1000 / cap - 2) / refreshMs)) : 1;
+      const best = 1000 / (refreshMs * every);
+      const floor = Math.min(SLOW_FPS, best * 0.92);
+      const good = Math.min(SLOW_FPS + 3, best * 0.97);
       slow = fps < floor ? slow + 1 : 0;
       fast = fps >= good && spare ? fast + span : 0;
       if (slow >= SLOW_WINDOWS && helps) {
