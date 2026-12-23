@@ -55,7 +55,7 @@ Left:
 **On `main`, not live.** The 2K Vercel project (behind `2k-two.vercel.app`) does not deploy from GitHub; Zelda is the same. Kaleb must set Root Directory to `2k`, connect `khicken/games` (branch `main`) and deploy that same project. Do not deploy another way. Then check that kalebkim.com/2k serves the new code (`clamp(vHand` in the crowd shader).
 Done (23 Dec): the black blocks over the stands, the playtest faults, automatic lower graphics on slow computers, and the question old saves on `high` get before anything is lowered (coordinator's decision on saved settings). Details in `2k-status.md`, design review in `2k-review.md`.
 Left:
-1. A flying-dunk prototype on branch `factory/2k-wow`. It stays off `main` until Kaleb has played it and said yes.
+1. The flying-dunk prototype is on branch `factory/2k-wow` (the climb only: no rival yet), built to step 1 of the design. Kaleb has not played it. It stays off `main` until they have and said yes. To play it: check out that branch, `npm run build`, `npm start -- -p 4320` in `2k/`, open `http://localhost:4320/2k`. Not tested: sound by ear, a real gamepad, whether the 0.37 s let-go window is long enough.
 2. Waiting for Kaleb: touch controls. A phone cannot play a match.
 3. Not tested: a real gamepad, a real phone, a weak graphics chip. About 4 fps on software graphics is accepted.
 
