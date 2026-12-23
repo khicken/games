@@ -13,7 +13,9 @@
 - Tutorial step 4: compass, waypoint and Next up point at the nearest shop door.
 - Rhino grab: one LMB press while the cursor is in the green (1.7-2.4 s of 3.2 s). Presses in the first 0.35 s are ignored.
 - Auto graphics: only if no quality was ever picked. Median frame over 1/55 s for 3 s: low preset, then pixel ratio 0.6.
-  Never saved, never raised again in the same visit. A screen capped at 30 Hz also counts as slow.
+  Never saved. If neither step makes frames faster (a 30 or 50 Hz screen, a battery saver), both are put back and it
+  stops watching: such a screen sees about 13 s of lower graphics once a visit. Checked with a capped
+  requestAnimationFrame (canvas 1280, then 960, 768, back to 1280) and a simulated slow computer (stays at 768).
 - First game (no save): late-afternoon start, then runs on. A visit without Play now leaves no save.
 - Night rim light on the hero suit (`hero-suit.ts`); zero in daylight.
 - Title orbit turns back before a rooftop stair hut (`city.huts`, title view only). The pause view still orbits fully.

@@ -205,14 +205,16 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   };
   applySettings(cur, true);
 
-  // Slow computers only, and only until the player picks a quality: first the low preset, then fewer pixels.
+  // Slow computers only, and only until the player picks a quality.
   const watch = createFrameWatch();
-  let lowered = 0;
-  const lowerQuality = () => {
-    if (++lowered === 1) {
-      applySettings({ quality: "low" });
-      onEvent({ type: "autoQuality", quality: "low" });
-    } else view.setPixelRatio(0.6);
+  const startQuality = cur.quality;
+  const autoQuality = (step: ReturnType<typeof watch.update>) => {
+    if (step === "pixels") view.setPixelRatio(0.6);
+    else if (step) {
+      const quality = step === "low" ? "low" : startQuality;
+      applySettings({ quality });
+      onEvent({ type: "autoQuality", quality });
+    }
   };
 
   const photo = createPhoto(view, rig, canvas, (n) => route([{ type: "sfx", name: n }]));
@@ -260,7 +262,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     if (musicT <= 0) forcedMusic = null;
     const sim = playing && !photo.active;
     const dt = sim ? real * timeScale : 0;
-    if (sim && !cur.qualityPicked && lowered < 2 && watch.update(raw)) lowerQuality();
+    if (sim && !cur.qualityPicked) autoQuality(watch.update(raw));
     if (!photo.active) clockT += real;
     if (clockT > 1) {
       clockT = 0;
