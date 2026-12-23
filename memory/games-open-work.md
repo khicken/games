@@ -13,11 +13,11 @@ The work moved to a different PC on this date. Six agents (one for each game exc
 - When a game is done, write `memory/<game>-status.md`, or update its note.
 
 ## AoT
-Shipped 2026-12-23 (`aot-status.md`): smooth titans for squad guests, automatic quality that works on slow computers, "Room closed" when the host leaves. The phone emulation test and the four-player test passed.
+Shipped 2026-12-23 (`aot-status.md`): smooth titans for squad guests, automatic quality that works on slow computers, "Room closed" when the host leaves. Then the small faults from the playtest and the design review (`aot-review.md`): a grab shows how to get free, squad Esc says the fight goes on, level camera after a respawn, no charged strike after a pause, saved mute, phone menu layout.
 Left:
-1. A first-time player test on desktop and phone, then the small faults it and the design review find.
-2. Not tested: a real phone, two real machines, a small graphics chip.
-Waiting for Kaleb: titans never attack squad guests, the design suggestions, the names from the anime.
+1. The rows marked open in `aot-review.md`. The locked prompt still covers the nape on phones and narrow windows. At 900x600 the longest prompt overlaps the gear panel.
+2. Not tested: a real phone, two real machines, a small graphics chip, sound by ear.
+Waiting for Kaleb: E pressed many times while looking up flies over the wall, titans never attack squad guests, a respawn can land among titans, the kill goal counts only your own kills, phone upgrade cards cover the fight, the design suggestions, the names from the anime.
 Do not tune the difficulty. Kaleb must play it first.
 
 ## CWRU
