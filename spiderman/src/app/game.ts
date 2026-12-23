@@ -226,7 +226,22 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   });
 
   const onResize = () => view.resize();
+  // A refused pointer lock: say so, and let a click retry without also attacking. After two refused retries the
+  // clicks go to the game again, so it stays playable where the lock never works.
+  let refused = 0;
+  const onLockError = () => {
+    if (!playing || photo.active) return;
+    if (++refused <= 2) onEvent({ type: "toast", title: "CLICK TO LOOK AROUND" });
+  };
+  const onRelock = (e: MouseEvent) => {
+    if (!playing || photo.active || !refused || refused > 2 || document.pointerLockElement === canvas) return;
+    e.stopPropagation();
+    canvas.requestPointerLock()?.catch?.(() => {});
+  };
+  canvas.addEventListener("mousedown", onRelock);
+  document.addEventListener("pointerlockerror", onLockError);
   const onLock = () => {
+    if (document.pointerLockElement === canvas) refused = 0;
     if (document.pointerLockElement !== canvas && playing && !photo.active) pause();
   };
   // A visit that never pressed Play leaves no save, so the next one still counts as the first game.
@@ -431,6 +446,8 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
       document.removeEventListener("pointerlockchange", onLock);
       window.removeEventListener("beforeunload", onUnload);
       document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("pointerlockerror", onLockError);
+      canvas.removeEventListener("mousedown", onRelock);
       onUnload();
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       input.dispose();
