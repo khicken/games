@@ -251,6 +251,7 @@ export interface Player {
   cameraView(): CameraView;
   setVisible(on: boolean): void;
   unhook(): void; // drops both hooks
+  disarm(): void; // drops a charging strike or spear without firing it
   setCharacter(id: string): void; // swaps the model and stats
   setBoost(b: Boost): void; // run upgrades and gear tier
   dispose(): void;

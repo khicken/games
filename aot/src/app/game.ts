@@ -104,6 +104,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   const pause = () => {
     playing = false;
     input.enabled = false;
+    player.disarm(); // the keys are cleared here, which must not count as letting go
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   };
   const kickGate = () => {

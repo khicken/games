@@ -1116,6 +1116,10 @@ export function createPlayer(scene: THREE.Scene, world: World, titans: Titans, f
       return ev;
     },
     respawn,
+    disarm() {
+      charging = false;
+      spearT = -1;
+    },
     hud() {
       hud.health = Math.max(0, health);
       hud.gas = gas;
