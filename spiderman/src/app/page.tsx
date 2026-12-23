@@ -70,11 +70,12 @@ export default function SpidermanPage() {
     const waiting = new Map<string, Extract<UiEvent, { type: "toast" }>>(); // banners behind "<boss> DEFEATED", by title
     const onEvent = (e: UiEvent) => {
       if (e.type === "autoQuality") return setAutoQuality(e.quality);
-      // One banner shows at a time, so the ones that come with a boss defeat take turns.
-      if (e.type === "toast" && !TOKEN_TOAST.test(e.title)) {
+      // One banner shows at a time, so the ones a boss defeat earns take turns. All others show at once:
+      // a race countdown or a crime alert must not be late.
+      if (e.type === "toast") {
         const now = performance.now();
         if (e.title.endsWith(" DEFEATED")) bannerFree = now + POP_MS.toast;
-        else if (now < bannerFree) {
+        else if (now < bannerFree && (e.title === "LEVEL UP" || e.title === "NEW BOSS")) {
           const { title } = e;
           if (!waiting.has(title)) {
             const turn = () => {
