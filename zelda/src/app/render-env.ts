@@ -59,6 +59,8 @@ export interface EnvSim {
   readonly pal: Palette;
   setTime(h: number): void;
   setWeather(w: Weather, snap: boolean): void;
+  /** Stop the clock at this hour under a clear sky (the "return to the sky" ending); null lets it run again. */
+  hold(hours: number | null): void;
   /** Advance by dt game seconds (realDt drives the rain timers). Pushes env events into `out`. */
   update(dt: number, realDt: number, px: number, pz: number, out: GameEvent[]): void;
 }
@@ -75,6 +77,7 @@ export function createEnvSim(env: EnvState): EnvSim {
     stars: 0, sat: 1, cloud: 0.3, sunPos: new THREE.Vector3(), moonPos: new THREE.Vector3(), fogScale: 1, lantern: 0, flash: 0,
   };
   let rollT = 3; // game hours until the next weather roll
+  let held: number | null = null;
   let rainLeft = 0; // real seconds of rain/storm left
   let thunderT = 8;
   let rainTarget = 0;
@@ -161,10 +164,18 @@ export function createEnvSim(env: EnvState): EnvSim {
       rollT = 3;
       palette();
     },
+    hold(hours) {
+      held = hours;
+      if (hours === null) return;
+      env.timeOfDay = hours;
+      setWeather("clear", true);
+      rollT = 3;
+      palette();
+    },
     update(dt, realDt, px, pz, out) {
-      const before = env.timeOfDay;
-      const dh = (dt * 24) / DAY_SECONDS;
-      env.timeOfDay = (env.timeOfDay + dh) % 24;
+      const before = held ?? env.timeOfDay;
+      const dh = held === null ? (dt * 24) / DAY_SECONDS : 0; // no clock, no weather rolls while held
+      env.timeOfDay = (before + dh) % 24;
       const after = env.timeOfDay;
       const crossed = (mark: number) => (before < mark && after >= mark) || (before > after && (mark > before || mark <= after));
       if (dh > 0) {

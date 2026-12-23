@@ -1063,6 +1063,8 @@ export interface Render {
   /** Hours 0..24. Used by load, rest (skip to morning) and the lab pages. */
   setTime(hours: number): void;
   setWeather(w: Weather): void;
+  /** Stop the clock at this hour under a clear sky; null lets it run again. */
+  holdTime(hours: number | null): void;
   resize(): void; // reads canvas.clientWidth / clientHeight
   /** Advance env (clock, weather, wind), write shared uniforms, move sun/shadow camera (texel-snapped), particles. */
   update(ctx: FrameCtx): readonly GameEvent[];

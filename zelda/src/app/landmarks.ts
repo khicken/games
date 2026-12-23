@@ -362,6 +362,7 @@ class LandmarksImpl implements LandmarksDev {
     this.spire.lightPath(quest.barrierDown);
     this.spire.bossAwake(quest.stage === "boss");
     this.spire.defeated(quest.wardenDefeated);
+    this.spire.ending(quest.endingChoice ?? null);
     this.items.load(collected);
     this.paid = new Set(collected);
   }
@@ -451,6 +452,7 @@ class LandmarksImpl implements LandmarksDev {
       const e = events[i];
       if (e.type === "bossDefeated") { this.spire.defeated(true); this.spire.flare(); }
       else if (e.type === "bossPhase") this.spire.flare();
+      else if (e.type === "endingChoice") this.spire.ending(e.choice);
       else if (e.type === "died" && this.wakeSent && this.ctxRef?.quest.stage === "spire") {
         // enemies despawn the Warden on death; arm the arena again so it wakes when the player returns
         this.wakeSent = false;

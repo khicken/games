@@ -20,6 +20,8 @@ export interface SpireHandle {
   bossAwake(on: boolean): void;
   flare(): void;
   defeated(on: boolean): void;
+  /** After the choice: "keeper" leaves the tower cold and dark, "sky" sets a fifth beacon over it. */
+  ending(choice: "keeper" | "sky" | null): void;
 }
 
 const TAU = Math.PI * 2;
@@ -365,8 +367,21 @@ export function buildSpire(env: SiteEnv): SpireHandle {
   env.own(flameMesh.geometry);
   group.add(flameMesh);
 
+  // the fifth beacon: a gold column over the tower, seen from the whole island
+  const beamGeo = env.own(new THREE.CylinderGeometry(1.2, 3.2, 320, 10, 1, true));
+  const beamMat = env.own(new THREE.MeshBasicMaterial({
+    color: "#ffd98a", transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  }));
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.name = "spire-fifth-beacon";
+  beam.position.set(cx, crystalY + 160, tz);
+  beam.frustumCulled = false;
+  beam.visible = false;
+  group.add(beam);
+
   // ---- state and animation -----------------------------------------------------------------------------------------------
   let pathLit = false, awake = false, isDefeated = false, flareT = 0, dropT = -1;
+  let choice: "keeper" | "sky" | null = null;
   const finishDrop = () => {
     dropT = -1;
     domeGroup.visible = false;
@@ -390,7 +405,7 @@ export function buildSpire(env: SiteEnv): SpireHandle {
     crystalMesh.position.y = crystalY + Math.sin(time * 0.9) * 0.55;
     crystalMesh.rotation.y = time * 0.25;
     halo.position.y = crystalMesh.position.y;
-    const hs = 22 * (1 + Math.sin(time * 1.7) * 0.07);
+    const hs = (choice === "sky" ? 70 : 22) * (1 + Math.sin(time * 1.7) * 0.07);
     halo.scale.set(hs, hs, 1);
     flameMat.emissiveIntensity = (pathLit ? 1.8 : 0.7) * (0.9 + Math.sin(time * 9.3) * 0.06 + Math.sin(time * 5.1) * 0.04);
 
@@ -486,6 +501,17 @@ export function buildSpire(env: SiteEnv): SpireHandle {
     bossAwake(on: boolean) { awake = on; if (!isDefeated) rimMat.emissiveIntensity = on ? 1.2 : 0.1; },
     flare() { flareT = 1; },
     defeated(on: boolean) { isDefeated = on; paintGold(on); rimMesh.visible = !on; },
+    ending(c) {
+      choice = c;
+      paintGold(isDefeated);
+      beam.visible = c === "sky";
+      halo.visible = c !== "keeper";
+      crystalMat.emissiveIntensity = c === "keeper" ? 0.08 : c === "sky" ? 2.6 : 1.5;
+      violetMat.emissiveIntensity = c === "keeper" ? 0.15 : 1.0;
+      if (c === "keeper") {
+        crystalMat.color.set("#4b4668"); crystalMat.emissive.set("#4b4668");
+      }
+    },
   };
   paintPath();
   return handle;

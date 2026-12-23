@@ -106,6 +106,7 @@ export const createCompanion: CreateCompanion = (_seen: Progress) => {
   let gladeLitAt = -99;
   let idleIx = 0;
   const pending: { id: string; at: number; force: boolean }[] = [];
+  let gone = false; // Tallow was returned to the sky: only Oriel still speaks
 
   /** Queue a line to play `delay` s from now. `force` lines skip cooldowns (scripted beats). */
   function want(id: string, delay = 0, force = false, once = true) {
@@ -141,6 +142,7 @@ export const createCompanion: CreateCompanion = (_seen: Progress) => {
       if (time - lastAny < COOL.gap) continue;
       if (!p.force && l.kind !== "idle" && time - lastGuide < COOL.guide) continue;
       pending.splice(i, 1);
+      if (gone && l.who !== "oriel") { i--; continue; }
       speak(l);
       return;
     }
@@ -150,6 +152,7 @@ export const createCompanion: CreateCompanion = (_seen: Progress) => {
     update(ctx: FrameCtx): readonly GameEvent[] {
       const dt = ctx.realDt;
       time += dt;
+      gone = ctx.quest?.endingChoice === "sky";
       const p = ctx.player;
       const moving = Math.hypot(ctx.input.move.x, ctx.input.move.y) > 0.2;
 

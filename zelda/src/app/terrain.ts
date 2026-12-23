@@ -15,6 +15,12 @@ export { createWorld } from "./world";
 
 const LOD_QUADS = [64, 32, 16, 8] as const;
 const LOD_SKIRT = [6, 12, 26, 48] as const;
+// water colours [shallow, deep, foam] before and after each ending
+const SEA_COLORS = {
+  none: ["#6fc2b4", "#1c4f5c", "#f8f0dd"],
+  keeper: ["#3f6f9a", "#0b1d3a", "#c7d6f2"],
+  sky: ["#dcbc6e", "#34606a", "#ffe8b0"],
+} as const;
 const DEEP_CULL = -14; // chunks entirely below this are hidden by opaque deep water
 
 function chunkGeometry(quads: number, skirt: number, capacity: number): THREE.InstancedBufferGeometry {
@@ -122,9 +128,9 @@ export function createTerrain(scene: THREE.Scene, world: World, look: Look, qual
       ...look.uniforms,
       uTHeightLo: { value: tex.heightLo },
       uTNoise: { value: tex.water },
-      uWShallow: C("#6fc2b4"),
-      uWDeep: C("#1c4f5c"),
-      uWFoam: C("#f8f0dd"),
+      uWShallow: C(SEA_COLORS.none[0]),
+      uWDeep: C(SEA_COLORS.none[1]),
+      uWFoam: C(SEA_COLORS.none[2]),
       uFade: fade,
     },
   });
@@ -155,6 +161,7 @@ export function createTerrain(scene: THREE.Scene, world: World, look: Look, qual
   const frustum = new THREE.Frustum();
   const projView = new THREE.Matrix4();
   const region = [0, 0, 0, 0];
+  let seaFor: "keeper" | "sky" | null = null;
 
   return {
     group,
@@ -200,6 +207,14 @@ export function createTerrain(scene: THREE.Scene, world: World, look: Look, qual
         }
       }
       sea.position.set(Math.round(px / 32) * 32, 0, Math.round(pz / 32) * 32);
+      const ending = ctx.quest?.endingChoice ?? null;
+      if (ending !== seaFor) {
+        seaFor = ending;
+        const c = SEA_COLORS[ending ?? "none"];
+        (waterMat.uniforms.uWShallow.value as THREE.Color).set(c[0]);
+        (waterMat.uniforms.uWDeep.value as THREE.Color).set(c[1]);
+        (waterMat.uniforms.uWFoam.value as THREE.Color).set(c[2]);
+      }
     },
     setQuality(q: Quality) {
       const prev = preset;

@@ -48,6 +48,8 @@ const F = {
 
 const AUTOSAVE_S = 90;
 const ENDING_DELAY = 5;
+const KEPT_HOUR = 21; // "Keep Tallow" walks out into the night (the clock runs on)
+const GOLD_HOUR = 17; // "Return Tallow to the sky": this golden evening stays
 const HITSTOP_SCALE = 0.08; // Wren's time rate while a hitstop holds her
 const SPIRE = LANDMARKS.find((l) => l.id === "spire")!;
 const GLADE = LANDMARKS.find((l) => l.id === "beacon-glade")!;
@@ -264,6 +266,12 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
         break;
       case "endingChoice":
         quest.endingChoice = e.choice;
+        // the sky the player walks out into: night for the lantern kept, a golden evening that never ends for the other
+        if (e.choice === "keeper") {
+          render.setWeather("clear");
+          render.setTime(KEPT_HOUR);
+        }
+        render.holdTime(e.choice === "sky" ? GOLD_HOUR : null);
         // past the ending: Continue must not replay it
         quest.stage = "free";
         saveNow = true;
@@ -736,6 +744,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
         player.place(spawnPos, Math.PI);
         playTime = 0;
       }
+      render.holdTime(quest.endingChoice === "sky" ? GOLD_HOUR : null);
       rig.snapBehind();
       trial = null;
       trialRule = null;

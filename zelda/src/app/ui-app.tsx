@@ -12,7 +12,7 @@ import type { MapData, MapPick } from "./ui-map";
 import { navigate, type NavDir } from "./ui-nav";
 import { bookPages } from "./ui-pages";
 import { DeathScreen, EndingScreen, LoadingScreen, ReadPanel, RotatePrompt, TitleScreen, type TitleAction } from "./ui-screens";
-import { addLore, clearLore, clearUiProgress, endStats, readUiProgress, osReducedMotion, readLore, readPrefs, writePrefs, type EndStats, type LoreEntry, type UiPrefs } from "./ui-store";
+import { addLore, clearLore, clearUiProgress, endStats, markEnding, readEndings, readUiProgress, osReducedMotion, readLore, readPrefs, writePrefs, type EndingChoice, type EndStats, type LoreEntry, type UiPrefs } from "./ui-store";
 
 type Screen = "title" | "loading" | "play" | "paused" | "dead" | "ending";
 const GAME_TABS: readonly BookTab[] = ["journal", "map", "settings", "controls"];
@@ -35,6 +35,7 @@ export function App() {
   const [snap, setSnap] = useState<HudSnapshot | null>(null);
   const [progress, setProgress] = useState(0);
   const [hasSave, setHasSave] = useState(false);
+  const [endings, setEndings] = useState<EndingChoice[]>([]);
   const [settings, setSettings] = useState<Settings>(() => readSettings());
   const [prefs, setPrefs] = useState<UiPrefs>({ reduceMotion: false });
   const [lore, setLore] = useState<LoreEntry[]>([]);
@@ -78,7 +79,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    setHasSave(readSave() !== null);
+    const saved = readSave();
+    setHasSave(saved !== null);
+    // a save from before the mark existed already says which ending it took
+    const ended = saved?.quest.endingChoice;
+    setEndings(ended ? markEnding(ended) : readEndings());
     const pr = readPrefs();
     setPrefs(pr);
     if (pr.reduceMotion) setSettings((s) => (s.reduceMotion ? s : { ...s, reduceMotion: true }));
@@ -299,6 +304,7 @@ export function App() {
   const onChoose = (c: "keeper" | "sky") => {
     const g = gameRef.current as GameV2 | null;
     if (g && typeof g.chooseEnding === "function") g.chooseEnding(c);
+    setEndings(markEnding(c));
     ui("ok");
   };
 
@@ -369,7 +375,7 @@ export function App() {
       <Hud snap={snap} visible={screen === "play" && !read} touch={touch} showFps={settings.showFps} subtitles={settings.subtitles || settings.voice === 0} hints={settings.hints} handleRef={hudHandle} onRead={onRead} />
       <div ref={overlayRef} className="pointer-events-none absolute inset-0" />
 
-      {screen === "title" && <TitleScreen hasSave={hasSave} onAction={onTitle} busy={busy} />}
+      {screen === "title" && <TitleScreen hasSave={hasSave} endings={endings} onAction={onTitle} busy={busy} />}
       {screen === "title" && titleTab && book && (
         <Book tabs={TITLE_TABS} tab={titleTab} onTab={(t) => { setTitleTab(t); ui("move"); }} left={book.left} right={book.right} closeLabel="Back" onClose={() => { setTitleTab(null); ui("back"); }} />
       )}

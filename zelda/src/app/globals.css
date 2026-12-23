@@ -261,6 +261,7 @@ body {
 .hm-credits-roll { animation: hm-roll var(--hm-roll-t, 38s) linear both; }
 @keyframes hm-roll { from { transform: translateY(0); } to { transform: translateY(-100%); } }
 .hm-dawn { background: linear-gradient(180deg, #3c4f7a 0%, #a77a8f 35%, #e48a5b 62%, #f3e2bf 100%); }
+.hm-night { background: linear-gradient(180deg, #060b1e 0%, #101a3c 45%, #23305a 75%, #3a4a78 100%); }
 
 /* --- loading ------------------------------------------------------------------------------------------------------ */
 .hm-lore-line { animation: hm-lore 3.6s ease both; }

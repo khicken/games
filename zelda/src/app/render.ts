@@ -510,6 +510,9 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     setTime(h) {
       sim.setTime(h);
     },
+    holdTime(h) {
+      sim.hold(h);
+    },
     setWeather(w: Weather) {
       sim.setWeather(w, true);
     },

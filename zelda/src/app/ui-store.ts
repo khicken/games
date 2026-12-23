@@ -99,12 +99,49 @@ export const MEMORIES: readonly { beacon: BeaconId; line: string }[] = [
 export const SECRET_TOTAL = 40;
 export const WICK_OIL_TOTAL = 3;
 
-export const ENDING_TEXT: readonly string[] = [
-  "And when the fourth flame took, the long dusk over Mt. Cinder folded like a letter and was put away.",
-  "The Warden laid down its crown of broken lanterns, and the violet smoke went back into the stone to sleep, as it had slept for a hundred years before.",
-  "Wren walked down from the Spire at dawn. Below, the river ran gold through Mirebrook, the birches of Whisperwood straightened, and somewhere on the Sunken Lake a bell rang once.",
-  "The beacons will need tending. Every flame does. But that is a story for another morning.",
-];
+export type EndingChoice = "keeper" | "sky";
+
+export const ENDINGS: Readonly<Record<EndingChoice, { name: string; title: string; lines: readonly string[] }>> = {
+  keeper: {
+    name: "Keep Tallow",
+    title: "The lantern stays",
+    lines: [
+      "Night comes to Hollowmere, and it is only night.",
+      "The sea lies dark and quiet. No ship finds its way in yet.",
+      "The Warden sits by the cold tower. It has no name, and it does not ask.",
+      "Wren walks home with Tallow swinging at one side, still talking.",
+    ],
+  },
+  sky: {
+    name: "Return Tallow to the sky",
+    title: "The light goes up",
+    lines: [
+      "Tallow rises and burns above the Spire, a fifth beacon.",
+      "The evening stays gold. Far out, the ships can see home again.",
+      "The dark gives back a name. The Warden stands, and remembers it.",
+      "Wren walks home with a quiet lamp, and looks up often.",
+    ],
+  },
+};
+
+// which endings this browser has seen; kept apart from the save, so a New Journey does not forget them
+const ENDINGS_KEY = "hollowmere.endings.v1";
+export function readEndings(): EndingChoice[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(ENDINGS_KEY) ?? "[]");
+    return (Object.keys(ENDINGS) as EndingChoice[]).filter((c) => Array.isArray(raw) && raw.includes(c));
+  } catch {
+    return [];
+  }
+}
+export function markEnding(c: EndingChoice): EndingChoice[] {
+  const all = readEndings();
+  if (!all.includes(c)) all.push(c);
+  try {
+    localStorage.setItem(ENDINGS_KEY, JSON.stringify(all));
+  } catch {}
+  return all;
+}
 
 export const CREDITS: readonly { role: string; names: string[] }[] = [
   { role: "A game by", names: ["Kaleb Kim"] },

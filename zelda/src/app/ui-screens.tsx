@@ -3,13 +3,14 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { DEATH_TITLE, type DeathCause, type Device } from "./contracts";
 import { Corner, DropCap, Flame, FLAME_CORE, FLAME_PATH, Glyph, IlluminatedCapital, InkFrame, Lozenge, Quill, Rule } from "./ui-ink";
-import { CREDITS, ENDING_TEXT, fillControls, fmtTime, LORE_LINES, SHARD_TOTAL, type EndStats } from "./ui-store";
+import { CREDITS, ENDINGS, fillControls, fmtTime, LORE_LINES, SHARD_TOTAL, type EndingChoice, type EndStats } from "./ui-store";
+import { EndingScene } from "./ui-ending";
 
 /* -------------------------------------------------------------------- title */
 
 export type TitleAction = "continue" | "new" | "settings" | "controls" | "credits";
 
-export function TitleScreen({ hasSave, onAction, busy }: { hasSave: boolean; onAction(a: TitleAction): void; busy?: boolean }) {
+export function TitleScreen({ hasSave, endings, onAction, busy }: { hasSave: boolean; endings: readonly EndingChoice[]; onAction(a: TitleAction): void; busy?: boolean }) {
   const [confirm, setConfirm] = useState(false);
   const motes = useMemo(() => Array.from({ length: 14 }, (_, i) => ({ left: `${8 + ((i * 53) % 84)}%`, top: `${62 + ((i * 29) % 34)}%`, delay: `${(i * 0.83) % 9}s`, dur: `${8 + (i % 5)}s` })), []);
   return (
@@ -39,6 +40,11 @@ export function TitleScreen({ hasSave, onAction, busy }: { hasSave: boolean; onA
           <p className="font-display italic" style={{ fontSize: "1.65rem", color: "var(--color-parchment)", marginTop: "0.35rem", textShadow: "0 0.1rem 0.6rem rgb(0 0 0 / 0.6)" }}>
             Light the four beacons.
           </p>
+          {endings.length > 0 && (
+            <p className="hm-label" style={{ color: "var(--color-gold-hi)", marginTop: "0.3rem", textShadow: "0 0.1rem 0.6rem rgb(0 0 0 / 0.8)" }} data-testid="endings-seen">
+              {endings.length > 1 ? "Endings seen" : "Ending seen"}: {endings.map((e) => ENDINGS[e].name).join(" \u00b7 ")}
+            </p>
+          )}
         </div>
         <nav className="flex flex-col gap-[0.55rem]" style={{ marginTop: "clamp(1rem, 4.5vh, 2.6rem)", maxWidth: "24rem" }} aria-label="Title menu">
           {confirm ? (
@@ -170,7 +176,7 @@ export function DeathScreen({ where, cause, onContinue, device }: { where: strin
 /* ------------------------------------------------------------------- ending */
 
 export function EndingScreen({ stats, onFree, onChoose }: { stats: EndStats; onFree(): void; onChoose(c: "keeper" | "sky"): void }) {
-  const [chosen, setChosen] = useState(false);
+  const [chosen, setChosen] = useState<EndingChoice | null>(null);
   // a key still held from the choice (or from "Roll the credits") must not press the next button that takes focus
   useEffect(() => {
     const swallow = (e: KeyboardEvent) => {
@@ -182,35 +188,37 @@ export function EndingScreen({ stats, onFree, onChoose }: { stats: EndStats; onF
   if (!chosen)
     return (
       <div className="safe hm-parchment-dark absolute inset-0 flex flex-col items-center justify-center text-center" data-testid="ending-choice">
-        <h2 className="font-display" style={{ fontSize: "clamp(2rem, 4.5vw, 3rem)", fontWeight: 600, color: "var(--color-parchment-hi)" }}>The Warden is gone. Tallow is free.</h2>
+        <h2 className="font-display" style={{ fontSize: "clamp(2rem, 4.5vw, 3rem)", fontWeight: 600, color: "var(--color-parchment-hi)" }}>The Warden is beaten. Tallow is free.</h2>
         <p className="font-display" style={{ fontSize: "1.3rem", color: "var(--color-parchment)", marginTop: "0.6rem", maxWidth: "34rem" }}>Choose what happens to Tallow.</p>
         <div className="flex flex-wrap justify-center gap-[1rem]" style={{ marginTop: "1.8rem" }}>
-          <button className="hm-btn dark primary" autoFocus style={{ width: "auto" }} data-nav="item" data-testid="choose-keeper" onClick={() => { onChoose("keeper"); setChosen(true); }}><Lozenge />Keep Tallow</button>
-          <button className="hm-btn dark" style={{ width: "auto" }} data-nav="item" data-testid="choose-sky" onClick={() => { onChoose("sky"); setChosen(true); }}><Lozenge />Return Tallow to the sky</button>
+          <button className="hm-btn dark primary" autoFocus style={{ width: "auto" }} data-nav="item" data-testid="choose-keeper" onClick={() => { onChoose("keeper"); setChosen("keeper"); }}><Lozenge />Keep Tallow</button>
+          <button className="hm-btn dark" style={{ width: "auto" }} data-nav="item" data-testid="choose-sky" onClick={() => { onChoose("sky"); setChosen("sky"); }}><Lozenge />Return Tallow to the sky</button>
         </div>
       </div>
     );
-  return <EndingPage stats={stats} onFree={onFree} />;
+  return <EndingPage choice={chosen} stats={stats} onFree={onFree} />;
 }
 
-function EndingPage({ stats, onFree }: { stats: EndStats; onFree(): void }) {
+function EndingPage({ choice, stats, onFree }: { choice: EndingChoice; stats: EndStats; onFree(): void }) {
+  const ending = ENDINGS[choice];
   const [roll, setRoll] = useState(false);
   const freeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!roll) freeRef.current?.focus({ preventScroll: true });
   }, [roll]);
   return (
-    <div className="safe absolute inset-0 overflow-hidden" data-testid="ending">
-      <div className="hm-dawn absolute inset-0 hm-fade" style={{ animationDuration: "2.4s" }} />
-      <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse 70% 50% at 50% 100%, rgb(255 192 122 / 0.6), transparent 70%)" }} />
+    <div className="safe absolute inset-0 overflow-hidden" data-testid="ending" data-ending={choice}>
+      <div className={`${choice === "sky" ? "hm-dawn" : "hm-night"} absolute inset-0 hm-fade`} style={{ animationDuration: "2.4s" }} />
+      <div className="absolute inset-0" style={{ background: `radial-gradient(ellipse 70% 50% at 50% 100%, ${choice === "sky" ? "rgb(255 192 122 / 0.6)" : "rgb(143 168 255 / 0.22)"}, transparent 70%)` }} />
       {!roll ? (
         <div className="hm-scroll absolute inset-0 flex justify-center" style={{ padding: "clamp(0.8rem, 4vh, 3rem) 1rem" }}>
           <InkFrame className="hm-book-in my-auto" style={{ width: "min(46rem, 92vw)", padding: "clamp(1.4rem, 4vh, 3rem) clamp(1.6rem, 4vw, 3.4rem)", animationDelay: "600ms" }}>
             <div className="hm-label text-center" style={{ color: "var(--color-ember-lo)", marginBottom: "0.4rem" }}>The last page</div>
-            <h2 className="font-display text-center" style={{ fontSize: "clamp(2.2rem, 4.5vw, 3.2rem)", fontWeight: 600, lineHeight: 1 }}>Hollowmere is lit</h2>
+            <h2 className="font-display text-center" style={{ fontSize: "clamp(2.2rem, 4.5vw, 3.2rem)", fontWeight: 600, lineHeight: 1 }}>{ending.title}</h2>
             <Rule color="var(--color-gold)" style={{ margin: "0.6rem 0 1rem" }} />
-            <DropCap text={ENDING_TEXT[0]} size="4.2rem" />
-            {ENDING_TEXT.slice(1).map((t) => (
+            <EndingScene choice={choice} />
+            <DropCap text={ending.lines[0]} size="4.2rem" />
+            {ending.lines.slice(1).map((t) => (
               <p key={t} className="font-display" style={{ fontSize: "1.3rem", lineHeight: 1.5, marginTop: "0.6rem", clear: "none" }}>{t}</p>
             ))}
             <div className="grid grid-cols-3" style={{ clear: "both", marginTop: "1.3rem", paddingTop: "0.9rem", borderTop: "1px solid var(--color-ink-faint)" }}>
