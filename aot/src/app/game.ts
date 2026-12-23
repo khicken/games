@@ -149,6 +149,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   applySettings(cur, true);
 
   // Adaptive quality: drop one step after 3 s under 55 fps. Undo once if the drop did not help, e.g. a 30 Hz cap.
+  // Under 27 fps it is no cap but a slow machine, which keeps the lower step even with no gain.
   let autoQ = true;
   let lagT = 0;
   let lagN = 0;
@@ -161,7 +162,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     if (undo) {
       const u = undo;
       undo = null;
-      if (f < u.fps + 3) {
+      if (u.fps > 27 && f < u.fps + 3) {
         autoQ = false;
         lowRes = u.res;
         view.setMaxRatio(lowRes ? 0.75 : Infinity);

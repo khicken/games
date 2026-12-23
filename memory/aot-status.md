@@ -21,7 +21,7 @@ A test build (`window.__aot` switched on by hand, not committed) drove the game.
 - Squad guests: remote bodies were blended between the last two snapshots by arrival time. Each message now carries the sender's clock and plays slightly in the past from a short buffer (`createTimeline` in `net-titans.ts`). Server unchanged, so no PartyKit deploy.
 - Auto quality: the frame timer stopped at 1/30 s, so a slow PC read 30 fps. Before (CPU 10x, two runs): drop to low, no gain seen, back to medium, auto quality off. After (CPU 4x): medium to low at 8 s, then 58-60 fps. No change in three unthrottled runs.
   - It now needs two slow spells in a row before it drops, and skips the first second. Without that, one stall dropped a 60 fps run to low.
-  - At CPU 10x one run still went back to medium: low was not 3 fps faster. That is the old rule, left alone.
+  - Under 27 fps the lower step is kept even with no gain (a 30 Hz cap reads about 30 and is still undone). Before: CPU 10x and software graphics went back to medium with auto quality off. After: both end on low at 0.75 resolution (10x, two runs: 14 and 19-23 fps; software graphics: 3 to 10-11 fps). CPU 4x drops to low and runs at 60; unthrottled high stays high.
 - The results card said "Retreat" when the host left. It now says "Room closed".
 
 ## Tested, no fault
