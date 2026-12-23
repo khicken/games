@@ -297,6 +297,7 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
   body:has(.touch .sp-act) .sp-hint { bottom: calc(280px + var(--sb)); }
   body:has(.touch .sp-act) .sp-toasts { bottom: calc(328px + var(--sb)); }
   body:has(.touch .sp-act) .sp-hops { top: auto; bottom: calc(328px + var(--sb)); width: max-content; max-width: calc(100vw - 20px); }
+  body:has(.sp-hops):has(.touch .sp-act) .sp-toasts { bottom: calc(276px + var(--sb)); }
 }
 @media (max-width: 500px) and (min-height: 501px) and (max-height: 700px) {
   .sp-hud.touch .sp-acts:not(:empty) { grid-template-rows: auto 138px; row-gap: 8px; }
@@ -305,6 +306,9 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
   body:has(.touch .sp-act) .sp-hint { bottom: calc(250px + var(--sb)); }
   body:has(.touch .sp-act) .sp-toasts { bottom: calc(298px + var(--sb)); }
   body:has(.touch .sp-act) .sp-hops { bottom: calc(298px + var(--sb)); }
+  /* the emergency needs the tip's room; in a hatch the toast takes it, to leave the hatch buttons clear */
+  body:has(.sp-alert):has(.touch .sp-act) .sp-hint { display: none; }
+  body:has(.sp-hops):has(.touch .sp-act) .sp-toasts { bottom: calc(246px + var(--sb)); }
 }
 /* very short: the alert needs the room of the tip */
 @media (max-height: 340px) { body:has(.sp-alert) .sp-hint { display: none; } .sp-alert small { display: none; } }

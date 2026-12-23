@@ -7,6 +7,8 @@ const SMALL = 1.25; // m, both sides of a lamp post, cone, bin or crate. Walls a
 export function walk(s: Solid, p: Vec, dx: number, dz: number): void {
   const x = p.x, z = p.z, len = Math.hypot(dx, dz);
   move(s, p, dx, dz);
+  // In a gap narrower than the bird, move() can end deep in a box, and the room would pull the bird back. Stop.
+  if (blocked(s, p.x, p.z, 0.3) && !blocked(s, x, z, 0.3)) { p.x = x; p.z = z; return; }
   if (len < 1e-6 || (p.x - x) * dx + (p.z - z) * dz > 0.25 * len * len) return;
   const ux = dx / len, uz = dz / len;
   // How far to the side the bird may have to go. Nothing large in the way may be passed like this.

@@ -69,3 +69,20 @@ test("walk: no slide into a gap narrower than the bird", () => {
     }
   }
 });
+
+// The room refuses a place more than a little inside a box (room.ts, clear()) and pulls the bird back.
+test("walk: the slide never leads where the room would pull the bird back", () => {
+  for (const m of Object.values(MAPS)) {
+    const s = solidOf(m);
+    for (const b of m.boxes.filter(small))
+      for (const [x, z, ux, uz] of sides(b))
+        for (let off = -0.8; off <= 0.8; off += 0.05) {
+          const p = { x: x + (uz ? off : 0), z: z + (ux ? off : 0) };
+          if (blocked(s, p.x, p.z)) continue;
+          for (let i = 0; i < 90; i++) {
+            walk(s, p, ux * STEP, uz * STEP);
+            assert.ok(!blocked(s, p.x, p.z, 0.27), `${m.id} inside a box at ${p.x.toFixed(2)} ${p.z.toFixed(2)}`);
+          }
+        }
+  }
+});
