@@ -52,6 +52,7 @@ Left:
 4. A redesign prototype on branch `factory/spiderman-wow`. Do not merge it before Kaleb says yes.
 
 ## 2K (HOOPS)
+**Pushed at 7bedd07, not live.** The 2K Vercel project (behind `2k-two.vercel.app`) does not deploy from GitHub; Zelda is the same. Kaleb must set Root Directory to `2k`, connect `khicken/games` (branch `main`) and deploy that same project. Then check that kalebkim.com/2k serves the new code (`clamp(vHand` in the crowd shader).
 Done (23 Dec): the black blocks and white glare over the stands are fixed. Overtime, the tutorial, practice, out of bounds and a fake gamepad showed no fault. Details in `2k-status.md`.
 Left:
 1. A blind playtest of a full match, then small fixes from the design review (buzzer shot, dunk camera, tutorial drills, lower graphics on slow computers only).
