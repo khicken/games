@@ -374,7 +374,7 @@ function Compass({ h, t, color, dist }: { h: HudState; t: Target | null; color: 
 }
 
 // Screen spot from yaw only: the camera pitch is not in the HUD state, so height assumes the default tilt.
-function Waypoint({ h, t, color, dist }: { h: HudState; t: Target; color: string; dist: number }) {
+function Waypoint({ h, t, color, dist, low }: { h: HudState; t: Target; color: string; dist: number; low?: boolean }) {
   if (typeof window === "undefined" || dist < 12) return null;
   const rel = relAngle(h, t);
   const tanV = Math.tan((30 * Math.PI) / 180);
@@ -392,7 +392,7 @@ function Waypoint({ h, t, color, dist }: { h: HudState; t: Target; color: string
   }
   const right = rel > 0;
   return (
-    <div className={`absolute top-1/2 flex -translate-y-1/2 items-center gap-1 ${right ? "right-3 flex-row-reverse" : "left-3"} ${SHADOW}`}>
+    <div className={`absolute ${low ? "top-[58%]" : "top-1/2"} flex -translate-y-1/2 items-center gap-1 ${right ? "right-3 flex-row-reverse" : "left-3"} ${SHADOW}`}>
       <span className="font-cond text-2xl font-black leading-none" style={{ color }}>
         {right ? "\u25B6" : "\u25C0"}
       </span>
@@ -552,7 +552,8 @@ export function Hud({ h, pops, showVitals, tip }: { h: HudState; pops: Pop[]; sh
   const hurt = [...pops].reverse().find((p) => p.type === "hurt");
   const xps = pops.filter((p) => p.type === "xp");
   const token = [...pops].reverse().find((p): p is Extract<Pop, { type: "token" }> => p.type === "token");
-  const next = h.objective ? null : ((onShopStep() ? nearestDoor(h) : null) ?? nextUp(h));
+  const door = onShopStep() ? nearestDoor(h) : null;
+  const next = h.objective ? null : (door ?? nextUp(h));
   const goal: Target | null = h.objective?.target ?? next;
   const goalColor = h.objective ? "#e2231a" : next ? MARKER[next.kind].color : "#fff";
   const dist = goal ? Math.hypot(goal.x - h.x, goal.z - h.z) : 0;
@@ -586,6 +587,8 @@ export function Hud({ h, pops, showVitals, tip }: { h: HudState; pops: Pop[]; sh
 
       <Compass h={h} t={goal} color={goalColor} dist={dist} />
       {goal && <Waypoint h={h} t={goal} color={goalColor} dist={dist} />}
+      {/* The tutorial door keeps its own marker while an objective has the compass, but not in a fight. */}
+      {door && h.objective && !h.boss && !h.inCombat && <Waypoint h={h} t={door} color={MARKER.door.color} dist={door.d} low />}
       {h.boss && <Boss b={h.boss} />}
       <div data-hud="right" className="absolute right-4 top-[60px] flex max-w-[46vw] flex-col items-end sm:right-6 sm:top-6 sm:max-w-[340px]">
         {h.objective && <Objective o={h.objective} dist={h.objective.target ? dist : null} />}
