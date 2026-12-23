@@ -647,7 +647,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
           h.state = "active";
           h.wave = 0;
           h.waitT = 0;
-          events.push({ type: "sfx", name: "start" }, { type: "toast", title: "HIDEOUT", text: "Clear three waves" });
+          events.push({ type: "sfx", name: "start" });
         }
         continue;
       }
@@ -664,7 +664,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
         if (h.wave >= WAVES.length) {
           h.state = "done";
           completed.hideouts++;
-          events.push({ type: "sfx", name: "complete" }, { type: "toast", title: "HIDEOUT CLEARED", text: `+${XP_HIDEOUT} XP` });
+          events.push({ type: "sfx", name: "complete" }, { type: "toast", title: "HIDEOUT CLEARED" });
           award(events, XP_HIDEOUT, "Hideout cleared");
           token(events, TOKENS.hideout, "Hideout cleared");
           continue;
@@ -676,7 +676,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
       const w = WAVES[h.wave];
       h.wave++;
       h.group = combat.spawnGroup(w.kind, h.pos, w.n, { mix: w.mix, aware: h.wave > 1, radius: 7 });
-      const text = h.wave === 1 ? "Take them down quietly" : h.wave === 3 ? "A brute is coming" : "Enemies incoming";
+      const text = h.wave === 1 ? "Clear three waves. Start quietly" : h.wave === 3 ? "A brute is coming" : "Enemies incoming";
       events.push({ type: "sfx", name: "start" }, { type: "toast", title: `WAVE ${h.wave}`, text });
     }
   };
@@ -995,7 +995,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
       chase.webbed = false;
       chase.doneT = 0;
       completed.chases++;
-      out.push({ type: "sfx", name: "complete" }, { type: "toast", title: "CHASE COMPLETE", text: `+${XP_CHASE} XP` });
+      out.push({ type: "sfx", name: "complete" }, { type: "toast", title: "CHASE COMPLETE" });
       award(out, XP_CHASE, "Getaway car stopped");
       token(out, TOKENS.chase, "Getaway car stopped");
     }

@@ -799,7 +799,6 @@ export function createActivities(scene: THREE.Scene, city: City) {
             const n = (rq.fixed & 1) + ((rq.fixed >> 1) & 1) + ((rq.fixed >> 2) & 1);
             if (n < 3) toast("FUSE FIXED", `${n}/3`);
             else {
-              sfx("cheer");
               completeRequest(t);
             }
           }

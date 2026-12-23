@@ -66,7 +66,7 @@ const CONTROLS: { group: string; keys: [string[], string][] }[] = [
       [["Up"], "Use gadget"],
       [["Right"], "Next gadget"],
       [["Down"], "Heal"],
-      [["Left"], "Scan"],
+      [["Left"], "Ping, photo"],
       [["Start"], "Pause"],
       [["View"], "Map"],
     ],
@@ -75,7 +75,7 @@ const CONTROLS: { group: string; keys: [string[], string][] }[] = [
     group: "Other",
     keys: [
       [["E"], "Greet a civilian"],
-      [["V"], "Scan, ping a signal, take a photo"],
+      [["V"], "Ping a signal, take a photo"],
       [["R"], "Hold to go back to the start"],
       [["P"], "Photo mode"],
       [["M"], "Mute"],

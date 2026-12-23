@@ -418,7 +418,7 @@ export function createCombat(scene: THREE.Scene, city: City, civilians?: Civilia
     invuln = 0.45;
     if (health <= 0) {
       start("down", 2.2, "down");
-      events.push({ type: "toast", title: "DOWN", text: "Get back up" });
+      events.push({ type: "toast", title: "DOWN", text: "Getting back up" });
       slowmo(0.4, 0.6, true);
     } else start("hurt", 0.38, "hurt");
     return true;

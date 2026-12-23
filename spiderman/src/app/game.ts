@@ -93,7 +93,9 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
         musicT = e.duration;
       } else if (e.type === "toast" && /CRIME STOPPED|HIDEOUT CLEARED|CHASE COMPLETE|DEFEATED/.test(e.title)) {
         onEvent(e);
-        routeExternal(crowd.cheer(player.pos, 45));
+        // One cheer: a crime already sends its own.
+        const own = events.some((x) => x.type === "sfx" && x.name === "cheer");
+        routeExternal(crowd.cheer(player.pos, 45).filter((x) => !own || x.type !== "sfx"));
       } else if (e.type === "token") {
         unlocks.earn(e.amount);
         onEvent({ type: "toast", title: `+${e.amount} TOKEN${e.amount > 1 ? "S" : ""}`, text: e.reason });
