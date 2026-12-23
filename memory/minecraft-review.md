@@ -10,14 +10,14 @@ GD = `GAME-DESIGN.md` section. Rows marked (yes) need Kaleb's yes before the fix
 | # | Rule | Evidence | Notice | Smallest fix | Status |
 |---|---|---|---|---|---|
 | 1 | All input types work (GD 4) | Phone: an open inventory cannot be closed, only a reload gets out. `game/ui/container-screen.tsx:109-114`, `game/ui/creative-screen.tsx:121-124`, `game/player/touch.ts:179-193`. Seen (inventory only) | High | X button on touch | open |
-| 2 | No Ctrl or browser keys (GD 4) | Sprint is Left Ctrl, so Ctrl+W closes the tab. `game/ui/settings.ts:57-65`, `game/player/input.ts:171`. Missing leave warning seen; tab close not run | High | `beforeunload` confirm while in a world | open |
+| 2 | No Ctrl or browser keys (GD 4) | Sprint is Left Ctrl, so Ctrl+W closes the tab. `game/ui/settings.ts:57-65`, `game/player/input.ts:171`. Missing leave warning seen; tab close not run | High | `beforeunload` confirm while in a world | fixed: the browser asks first |
 | 3 | Saves (GD 11) | A reload loses up to 30 s of play, also from the pause menu. The save on `pagehide` does not finish. `game/game.ts:~930`. Seen 3 of 3 | High | Save on pause and on container close, plus the confirm in row 2 | open |
 | 4 | First win in 2 minutes (GD 1) | 2 of 13 new worlds spawned in a stone slot on a mountain; one led to a fall death. Respawn returns there. `game/game.ts:~385` (`safeSpot`). Seen | High, when it happens | Skip spots where the next columns are 3 or more blocks higher or lower | open |
-| 5 | Handle full storage (GD 11) | A failed chunk save is never retried, and "Save and Quit" quits as if it worked. `game/world/index.ts:153-165`, `game/game.ts:886-888, 987-991` | High, rare | Keep the chunk dirty, retry, show "World not saved" | open |
-| 6 | No speed change in one frame (GD 5) | LAN guest is pushed back through a raised shield and during invulnerability, with no hop. `game/entities/combat.ts:133-138`, `game/net/host.ts:189-299` | High for guests | Give the guest's stand-in `invulnerable` and `onGround` | open |
-| 7 | Validate peer data (GD 12) | A survival guest can create any item, XP or block. `game/net/host.ts:916-929` | High | Allow list of types and data fields | open |
-| 8 | Validate peer data (GD 12) | A "respawn" message heals a living guest. `game/net/host.ts:1111-1116` | High | Act only if the host has the guest as dead | open |
-| 9 | Validate peer data (GD 12) | A guest can explode any point within 16 blocks with no bed or anchor. `game/net/host.ts:1005-1007` | High | Require the bed or anchor just used | open |
+| 5 | Handle full storage (GD 11) | A failed chunk save is never retried, and "Save and Quit" quits as if it worked. `game/world/index.ts:153-165`, `game/game.ts:886-888, 987-991` | High, rare | Keep the chunk dirty, retry, show "World not saved" | fixed (a dimension change can still lose that dimension's mobs and drops if saving fails) |
+| 6 | No speed change in one frame (GD 5) | LAN guest is pushed back through a raised shield and during invulnerability, with no hop. `game/entities/combat.ts:133-138`, `game/net/host.ts:189-299` | High for guests | Give the guest's stand-in `invulnerable` and `onGround` | fixed (guests still get no upward hop from mobs) |
+| 7 | Validate peer data (GD 12) | A survival guest can create any item, XP or block. `game/net/host.ts:916-929` | High | Allow list of types and data fields | fixed (a changed client can still spawn some mobs such as the wither, rate-limited) |
+| 8 | Validate peer data (GD 12) | A "respawn" message heals a living guest. `game/net/host.ts:1111-1116` | High | Act only if the host has the guest as dead | fixed |
+| 9 | Validate peer data (GD 12) | A guest can explode any point within 16 blocks with no bed or anchor. `game/net/host.ts:1005-1007` | High | Require the bed or anchor just used | fixed |
 | 10 | Teach each control once (GD 1, 4) | No hints or tutorial. On phone, hold to mine and tap to use are never explained. `game/player/touch.ts:106-112, 141-145`. Seen | Medium, high on phone | Java's tutorial toasts, shown once (yes) | open |
 | 11 | Small obstacles do not stop you (GD 5) | Phone: walking stops at every one-block step; Auto-Jump is greyed out. `game/ui/options-screen.tsx:174`. Seen | Medium | Auto-jump on touch (yes) | open |
 | 12 | Text and controls fit a phone (GD 3) | Hotbar slots about 20 px, text 8 px at 844x390. `game/ui/gui.tsx:8-12`. Seen | Medium | Scale 2 for HUD and containers on touch (yes) | open |
@@ -26,10 +26,10 @@ GD = `GAME-DESIGN.md` section. Rows marked (yes) need Kaleb's yes before the fix
 | 15 | State resets on every exit (GD 6) | An open screen stays after death; a held stack survives; a chest can be used from spawn. `game/player/survival.ts:218-255`, `game/game.ts:265-270` | Medium | Close the inventory in `die()`, also for guests | open |
 | 16 | Capture click does not attack (GD 4) | After one refused pointer lock, every later capture click also breaks or hits. `game/player/input.ts:252-258, 277-281` | Medium | Reset `lockFailed` when the lock works | open |
 | 17 | Text matches the real state (GD 3) | Generate Structures, Bonus Chest, Simulation Distance, Smooth Lighting and Clouds Fancy/Fast change nothing. `game/ui/world-screens.tsx:317-318`, `app/page.tsx:283-286`, `game/ui/options-screen.tsx:124-139`, `game/entities/index.ts:436` | Medium | Grey them out; Simulation Distance can simply be read (default 12) | open |
-| 18 | Phones default to low (GD 10) | Cloud sync copies desktop render distance and graphics to a phone, and back. `game/cloud/profile-sync.ts:36-40, 70-72`, `game/game.ts:316-318` | Medium | Keep graphics settings per device (yes) | open |
+| 18 | Phones default to low (GD 10) | Cloud sync copies desktop render distance and graphics to a phone, and back. `game/cloud/profile-sync.ts:36-40, 70-72`, `game/game.ts:316-318` | Medium | Keep graphics settings per device (yes) | fixed |
 | 19 | Every attack has a tell (GD 6) | Guests see ghast, skeleton, breeze and guardian tells up to 0.5 s late or never. `game/net/host-sync.ts:6, 123, 138-146` | Medium | Send these flags on the tick they change | open |
-| 20 | Validate peer data (GD 12) | Host trusts "I am blocking" with no shield. `game/net/host.ts:1107` | Medium | Require a shield in either hand | open |
-| 21 | Validate peer data (GD 12) | Host trusts "I am dead": mobs and PvP ignore a guest who still acts. `game/net/host.ts:262, 781, 943` | Medium | Use the host's own dead flag, check it on "hit" | open |
+| 20 | Validate peer data (GD 12) | Host trusts "I am blocking" with no shield. `game/net/host.ts:1107` | Medium | Require a shield in either hand | fixed |
+| 21 | Validate peer data (GD 12) | Host trusts "I am dead": mobs and PvP ignore a guest who still acts. `game/net/host.ts:262, 781, 943` | Medium | Use the host's own dead flag, check it on "hit" | fixed |
 | 22 | Real recordings for ambience (GD 8) | Rain is a short synth loop; underwater, cave and nether are synth too. `game/audio/synth/sfx-world.ts:209-216`, `game/audio/index.ts:148-153` | Medium | CC0 rain loop (yes) | open |
 | 23 | The frame always renders (GD 10) | One `try` covers update and render, so a repeating error freezes the picture. `game/game.ts:624-688`. No known trigger | Medium, rare | Separate `try` for update; always render | open |
 | 24 | Ally actions count (GD 7) | Guests cannot start a raid or get Hero of the Village. `game/systems/villagers/raid.ts:153-158, 195-199` | Medium, rare | Check and reward all players (yes) | open |
@@ -56,7 +56,7 @@ GD = `GAME-DESIGN.md` section. Rows marked (yes) need Kaleb's yes before the fix
 
 Count: 9 high, 16 medium, 19 low.
 
-Status is as at review time. Work on this branch may already cover some rows and was not checked here: commits `2e4bfe3` (row 7), `bfcaa3c` (row 8), `a326174` (row 9), and uncommitted shield work (row 20).
+Status: rows marked fixed shipped on 23 Dec 2026. Each was proved with a failing test first, except the tab warning, which was checked in the game.
 
 Left out because the code already has a fix: no automatic quality drop (`399cb60`), guest moves on the reliable channel and host timing of guest poses (`f07f448`).
 
