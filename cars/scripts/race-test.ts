@@ -134,9 +134,9 @@ const ok = (c: boolean, msg: string) => { console.log((c ? "PASS " : "FAIL ") + 
   ok(seen.length === 0, "stalls and a hidden tab do not count as slow");
   const slow = fresh();
   seen = [];
-  play(slow, 60, 50, 20, seen);
+  play(slow, 60, 50, 25, seen);
   play(slow, 120, 1000 / 60, 6, seen);
-  play(slow, 60, 50, 20, seen);
+  play(slow, 60, 50, 25, seen);
   ok(seen.join() === "1,2" && slow.level === 2, `a slow computer steps down once per level and stays (${seen})`);
   ok(play(fresh(), 90, 50, 45) === "1" && play(fresh(), 90, 1000 / 30, 20) === "1,2", "a slow processor keeps full resolution, a slow GPU also loses some");
   const crawl: number[] = [];
@@ -144,7 +144,7 @@ const ok = (c: boolean, msg: string) => { console.log((c ? "PASS " : "FAIL ") + 
   for (let t = 0; t < 20; t += 0.28) if (c.frame(0.28, 0.005)) crawl.push(c.level);
   ok(crawl.join() === "1,2", `a 4 fps computer takes both steps within 20 s (${crawl})`);
   ok(play(createAutoQuality(), 120, 1000 / 30, 5) === "" && play(createAutoQuality(), 120, 25, 5) === "", "a screen capped at 30 or 40 fps is never lowered");
-  ok(play(fresh(), 120, 1000 / 30, 5) === "1,2,0", "a 30 Hz cap that starts later gets its quality back, once");
+  ok(play(fresh(), 120, 1000 / 30, 5) === "1,2,0" && play(fresh(), 120, 25, 5) === "1,2,0", "a 30 or 40 fps limiter gets its quality back, once");
 }
 console.log(fails ? `${fails} FAILED` : "all passed");
 if (fails) process.exitCode = 1;
