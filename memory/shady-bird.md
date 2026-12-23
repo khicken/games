@@ -26,13 +26,30 @@ A 3D social-deduction game for 4 to 10 players in a browser. City pigeons do nig
 - `npm test` passes (67 tests, about 45 s).
 - `findPath` used `Float32Array` for costs, which queued cells again and again. `Float64Array` cut the worst search from 389 ms to 1.5 ms.
 
+## Role badge, 2026-12-22
+
+- Each player always sees their own role: top left in play (`src/ui/badge.tsx`), a small chip on the map, job menus, meeting, result, bagged card and end screen. Another player's role is never shown. A second cuckoo is named on the badge (the server already sends this to cuckoos only).
+- Checked by screenshot at 1280x800, 1280x720, 375x812 and 844x390, with one and two cuckoos: no overlap with controls.
+- In a job window the alert now sits on the right. On a phone held sideways the use button has no label then.
+
+## Speed of the room maker and a joined player, 2026-12-22
+
+RTX 3060, i7-12700F, production build, local room server, one headless Chrome. All three maps, 2 people and 3 bots, and 5 people, play and meeting.
+
+- No difference was found. Both roles: median 16.7 ms and p95 16.8 ms a frame, about 2 ms of script a frame, at most 20 messages and 0.7 kB a second.
+- CPU 4 times slower: both roles still p95 16.8 ms. Script is 5 to 8 ms a frame.
+- 80 to 160 ms of added delay on the joined player (San Francisco): other birds move as evenly as without it.
+- Software graphics (`--use-angle=d3d11-warp`, much slower than a weak graphics chip, San Francisco only): both roles fall to adaptive level 4 and still take 18 ms (median) and 38 to 50 ms (p95) a frame alone. No code was changed for this.
+- So a slow joined computer is most likely just a slower computer. To learn more we need its graphics chip, browser and ping.
+- Ideas: an on-screen fps and ping readout for bug reports; a fifth quality level (no shadows, lower pixel ratio) if a real weak laptop still stutters; on a phone held sideways the hint covers part of the cuckoo buttons.
+
 ## How to test
 
 - `npm test`, then `npm run dev` and `npx tsx server/node.ts` for the local rooms.
 - `npx tsx scripts/match.mjs --map sf|ny|sr --end vote|bag|jobs|crisis --shots` plays a full match.
 - `npx tsx scripts/rules.mjs` checks the disguise, a late join and practice.
 - `node scripts/click.mjs` measures the click. `scripts/voice-game.mjs` checks voice.
-- The browser scripts share one lock in `/private/tmp`, so they wait for each other.
+- The browser scripts share one lock, `shady-bird-gpu.lock` in the temp folder, so they wait for each other. They run on Windows (D3D11) and on a Mac (Metal).
 
 ## Playtest
 
