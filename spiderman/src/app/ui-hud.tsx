@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, type ReactNode } from "react";
 import type { HudState, Marker } from "./contracts";
-import { HIT_MARKS, grabCue, hitMarks, type HitMark } from "./combat-fx";
+import { HIT_MARKS, grabCue, hitMarks, timingCue, type HitMark } from "./combat-fx";
 import { onShopStep } from "./ui-tips";
 import { BOUNDS, BRIDGES, CENTRAL_PARK, LAND, ROADS, ROAD_W, type Pt } from "./city-geo";
 import { Key } from "./ui-menu";
@@ -194,13 +194,30 @@ function Boss({ b }: { b: NonNullable<HudState["boss"]> }) {
   );
 }
 
-function Sense({ s }: { s: NonNullable<HudState["sense"]> }) {
-  const red = s.level === "red";
-  const col = red ? "#ff2a1f" : "#ffffff";
+const Sense = memo(function Sense() {
+  const box = useRef<HTMLDivElement>(null);
+  const icon = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const s = timingCue.sense;
+      const el = box.current;
+      if (!el) return; // unmounting: React drops the refs before the cleanup runs
+      el.style.visibility = s ? "visible" : "hidden";
+      if (!s) return;
+      el.style.left = `${s.x * 100}%`;
+      el.style.top = `${s.y * 100}%`;
+      el.style.color = s.level === "red" ? "#ff2a1f" : "#ffffff";
+      icon.current!.classList.toggle("sense-red", s.level === "red");
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, []);
   return (
-    <div className="pointer-events-none absolute" style={{ left: `${s.x * 100}%`, top: `${s.y * 100}%`, transform: "translate(-50%,-100%)" }}>
-      <svg width="64" height="36" viewBox="0 0 64 36" className={red ? "sense-red" : ""} style={{ filter: `drop-shadow(0 0 4px ${col})` }}>
-        <g fill="none" stroke={col} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+    <div ref={box} data-hud="sense" className="pointer-events-none invisible absolute" style={{ transform: "translate(-50%,-100%)" }}>
+      <svg ref={icon} width="64" height="36" viewBox="0 0 64 36" style={{ filter: "drop-shadow(0 0 4px currentColor)" }}>
+        <g fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
           <path d="M32 34 L30 26 L34 20 L30 13 L33 6" />
           <path d="M24 33 L18 28 L20 22 L13 18 L12 11" />
           <path d="M40 33 L46 28 L44 22 L51 18 L52 11" />
@@ -210,7 +227,7 @@ function Sense({ s }: { s: NonNullable<HudState["sense"]> }) {
       </svg>
     </div>
   );
-}
+});
 
 function Objective({ o, dist }: { o: NonNullable<HudState["objective"]>; dist: number | null }) {
   const medal: Record<string, string> = { gold: "#ffcf3a", silver: "#d5dbe3", bronze: "#d48a4f" };
@@ -427,22 +444,39 @@ const AIM: Record<HudState["aim"], { color: string; op: number; gap: number }> =
   none: { color: "#ffffff", op: 0.3, gap: 8 },
 };
 
+const SwingRing = memo(function SwingRing() {
+  const box = useRef<SVGSVGElement>(null);
+  const arc = useRef<SVGCircleElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      if (!box.current) return; // unmounting: React drops the refs before the cleanup runs
+      const cue = timingCue.swing > 0.3 ? Math.min(1, timingCue.swing) : 0;
+      box.current.style.visibility = cue > 0 ? "visible" : "hidden";
+      if (cue > 0) arc.current!.setAttribute("stroke-dasharray", `${(cue * 81.7).toFixed(1)} 81.7`);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <svg ref={box} viewBox="-30 -30 60 60" className="invisible absolute left-1/2 top-1/2 h-[60px] w-[60px] -translate-x-1/2 -translate-y-1/2 overflow-visible" style={{ filter: "drop-shadow(0 0 4px rgba(226,35,26,0.9))" }}>
+      <circle r={13} fill="none" stroke="#ffffff" strokeOpacity={0.25} strokeWidth={2} />
+      <circle ref={arc} r={13} fill="none" stroke="#e2231a" strokeWidth={2.6} strokeLinecap="round" transform="rotate(-90)">
+        <animate attributeName="stroke-width" values="2.6;4;2.6" dur="0.35s" repeatCount="indefinite" />
+      </circle>
+    </svg>
+  );
+});
+
 function Crosshair({ h }: { h: HudState }) {
   const st = AIM[h.aim] ?? AIM.none;
   const g = st.gap;
   const glow = h.aim === "aim" ? "drop-shadow(0 0 3px rgba(255,255,255,0.9)) drop-shadow(0 1px 2px #000)" : "drop-shadow(0 1px 2px rgba(0,0,0,0.9))";
   const showDist = (h.aim === "aim" || h.aim === "auto" || h.aim === "far") && h.aimDist > 0;
-  const cue = h.swingCue > 0.3 ? Math.min(1, h.swingCue) : 0;
   return (
     <>
-    {cue > 0 && (
-      <svg viewBox="-30 -30 60 60" className="absolute left-1/2 top-1/2 h-[60px] w-[60px] -translate-x-1/2 -translate-y-1/2 overflow-visible" style={{ filter: "drop-shadow(0 0 4px rgba(226,35,26,0.9))" }}>
-        <circle r={13} fill="none" stroke="#ffffff" strokeOpacity={0.25} strokeWidth={2} />
-        <circle r={13} fill="none" stroke="#e2231a" strokeWidth={2.6} strokeLinecap="round" strokeDasharray={`${(cue * 81.7).toFixed(1)} 81.7`} transform="rotate(-90)">
-          <animate attributeName="stroke-width" values="2.6;4;2.6" dur="0.35s" repeatCount="indefinite" />
-        </circle>
-      </svg>
-    )}
+    <SwingRing />
     <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" style={{ opacity: st.op, transition: "opacity 120ms" }}>
       <svg viewBox="-30 -30 60 60" className="h-[60px] w-[60px] overflow-visible" style={{ filter: glow }}>
         <g stroke={st.color} strokeWidth={h.aim === "aim" ? 2 : 1.6} strokeLinecap="round" fill="none" style={{ transition: "stroke 120ms" }}>
@@ -594,7 +628,7 @@ export function Hud({ h, pops, showVitals, tip }: { h: HudState; pops: Pop[]; sh
         {h.objective && <Objective o={h.objective} dist={h.objective.target ? dist : null} />}
         {next && <NextUp m={next} />}
       </div>
-      {h.sense && <Sense s={h.sense} />}
+      <Sense />
       {h.stealth && <Stealth s={h.stealth} />}
 
       <HitMarks />

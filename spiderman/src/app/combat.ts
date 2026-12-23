@@ -2589,6 +2589,7 @@ export function createCombat(scene: THREE.Scene, city: City, civilians?: Civilia
     webTaken: () => webTaken,
     debug: { enemies, act },
     takeXp,
+    sense: () => sense,
     stealth: (): HudState["stealth"] => (stealthOn ? { hidden: stealthOut.hidden, alert: stealthOut.alert } : null),
     setDetail,
     dispose,

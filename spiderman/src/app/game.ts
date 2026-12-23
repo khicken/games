@@ -19,6 +19,7 @@ import { createFrameWatch } from "./auto-quality";
 import { createWater, riverFloor } from "./water";
 import { createInteriors } from "./interiors";
 import { createFade } from "./interiors-fade";
+import { timingCue } from "./combat-fx";
 
 export { QUALITIES, type Quality };
 
@@ -322,6 +323,8 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
       saveT = 0;
       save.write();
     }
+    timingCue.swing = player.swingCue;
+    timingCue.sense = combat.sense();
     const speed = player.vel.length();
     hudT += real;
     if (hudT > 0.125) {
