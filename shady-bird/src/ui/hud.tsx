@@ -13,7 +13,7 @@ export function jobList(me: PrivateState, map: MapDef) {
   });
 }
 
-function TroubleAlert({ trouble, map, now }: { trouble: Trouble; map: MapDef; now: Now }) {
+function TroubleAlert({ trouble, map, now, less, two }: { trouble: Trouble; map: MapDef; now: Now; less: boolean; two: boolean }) {
   const def = map.troubles[trouble.kind];
   const left = useLeft(trouble.endAt, now);
   return (
@@ -21,7 +21,7 @@ function TroubleAlert({ trouble, map, now }: { trouble: Trouble; map: MapDef; no
       {trouble.endAt !== null && <strong>{left}</strong>}
       <div>
         <b>{trouble.fixed.length ? "One is fixed. Now fix the other one!" : def.alert}</b>
-        <small>{trouble.endAt !== null ? "At 0, the cuckoo wins." : "You see less until it is fixed."}</small>
+        <small>{trouble.endAt !== null ? (two ? "At 0, the cuckoos win." : "At 0, the cuckoo wins.") : `${less ? "You" : "Pigeons"} see less until it is fixed.`}</small>
         <ul>{def.panels.map((p) => { const ok = trouble.fixed.includes(p.id); const zone = map.zones.find((z) => p.x >= z.x0 && p.x <= z.x1 && p.z >= z.z0 && p.z <= z.z1)?.name; return <li key={p.id} className={ok ? "ok" : ""}><Icon n={ok ? "check" : "fix"} />{p.label}{zone && ` (${zone})`}</li>; })}</ul>
       </div>
     </section>
@@ -84,7 +84,7 @@ export const Hud = memo(function Hud(p: HudProps) {
       </div>
 
       <div className="sp-hud-top">
-        {state.trouble && <TroubleAlert trouble={state.trouble} map={map} now={now} />}
+        {state.trouble && <TroubleAlert trouble={state.trouble} map={map} now={now} less={!spirit && !cuckoo} two={state.settings.cuckoos === 2} />}
       </div>
 
       <div className="sp-hud-right">
