@@ -263,7 +263,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   let saveT = 0;
   let last = performance.now();
   let raf = 0;
-  let broken = false;
+  const logged = new Set<string>(); // frame errors already in the console
 
   const step = (now: number) => {
     const raw = (now - last) / 1000;
@@ -402,8 +402,12 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     try {
       step(now);
     } catch (e) {
-      if (!broken) console.error(e);
-      broken = true;
+      // Each different error once. The cap stops a message with a changing number in it from flooding.
+      const key = e instanceof Error ? (e.stack ?? e.message) : String(e);
+      if (!logged.has(key) && logged.size < 20) {
+        logged.add(key);
+        console.error(e);
+      }
       input.endFrame();
       view.render();
     }
