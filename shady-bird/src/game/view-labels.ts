@@ -9,6 +9,7 @@ const FILL = { fix: "#ff4d4d", job: "#ffcc5c" }; // the colors of the markers in
 // Controls and plates that the arrow stays clear of.
 const HUD = ".sp-role, .sp-flock, .sp-jobs, .sp-alert, .sp-conn, .sp-tool, .sp-talk li, .sp-spirit-chat, .sp-act, .sp-act-label, .sp-use, .sp-use-label, .sp-hint, .sp-toasts p, .sp-hops button";
 const HALF = 26; // px, half of the arrow at its largest
+const ASIDE = [0, 40, -40, 80, -80, 120, -120, 160, -160]; // px, ways around a plate
 
 export function createLabels(canvas: HTMLCanvasElement) {
   const box = document.createElement("div");
@@ -24,6 +25,11 @@ export function createLabels(canvas: HTMLCanvasElement) {
   let arrowKind: keyof typeof FILL | null = null;
   let keep: DOMRect[] = [], keptAt = -1e9;
   let w = 1, h = 1;
+
+  const under = (x: number, y: number) => {
+    for (const r of keep) if (x > r.left - HALF && x < r.right + HALF && y > r.top - HALF && y < r.bottom + HALF) return true;
+    return false;
+  };
 
   // True when l, raised to y, would cover o.
   const covers = (l: Label, o: Label, y: number) =>
@@ -112,14 +118,15 @@ export function createLabels(canvas: HTMLCanvasElement) {
       if (t - keptAt > 0.4 || t < keptAt) { keptAt = t; keep = Array.from(document.querySelectorAll(HUD), (e) => e.getBoundingClientRect()); }
       const dx = x - mx, dy = (z - mz) * sin;
       const k = Math.min((w / 2 - 38) / Math.max(1e-3, Math.abs(dx)), (h / 2 - 38) / Math.max(1e-3, Math.abs(dy)));
-      // Start at the screen edge and come in until no control or plate is under the arrow.
-      let px = w / 2, py = h / 2;
-      for (let f = 1; f > 0.2; f -= 0.03) {
-        px = w / 2 + dx * k * f; py = h / 2 + dy * k * f;
-        let free = true;
-        for (const r of keep) if (px > r.left - HALF && px < r.right + HALF && py > r.top - HALF && py < r.bottom + HALF) { free = false; break; }
-        if (free) break;
-      }
+      // Start at the screen edge. Come in, and step aside, until no control or plate is under the arrow.
+      let px = w / 2 + dx * k, py = h / 2 + dy * k;
+      const len = Math.max(1e-3, Math.hypot(dx, dy));
+      search: for (let f = 1; f > 0.3; f -= 0.05)
+        for (const side of ASIDE) {
+          const qx = Math.max(HALF, Math.min(w - HALF, w / 2 + dx * k * f - (dy / len) * side));
+          const qy = Math.max(HALF, Math.min(h - HALF, h / 2 + dy * k * f + (dx / len) * side));
+          if (!under(qx, qy)) { px = qx; py = qy; break search; }
+        }
       const s = 1.05 + 0.15 * Math.sin(t * 7);
       arrow.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) rotate(${Math.atan2(dy, dx).toFixed(3)}rad) scale(${s.toFixed(3)})`;
     },
