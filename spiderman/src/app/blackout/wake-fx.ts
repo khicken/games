@@ -258,7 +258,10 @@ export function createLightLine(scene: THREE.Scene, glow: THREE.Texture) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    // The core covers what is behind it and the rest adds light, so a gold line stays gold against a bright sky.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */ `
       attribute float aT; attribute float aSide;
       uniform vec3 uHand; uniform vec3 uEnd; uniform float uTravel; uniform float uSag; uniform float uCue; uniform float uPx;
@@ -283,11 +286,11 @@ export function createLightLine(scene: THREE.Scene, glow: THREE.Texture) {
         float core = 1.0 - smoothstep(0.14, 0.34, x);
         float soft = pow(1.0 - x, 2.0);
         vec3 cool = vec3(0.6, 0.78, 1.0);
-        vec3 gold = vec3(1.0, 0.62, 0.14);
+        vec3 gold = vec3(1.0, 0.45, 0.04);
         vec3 c = mix(cool, gold, uCue);
         float run = 0.75 + 0.25 * sin(vT * 40.0 * uTravel - uT * 22.0);
-        vec3 col = c * (core * mix(1.1, 4.5, uCue) + soft * mix(0.3, 1.5, uCue) * run) + core * core * uCue * 1.5;
-        gl_FragColor = vec4(col, 1.0);
+        vec3 col = c * (core * mix(1.1, 1.05, uCue) + soft * mix(0.3, 0.55, uCue) * run);
+        gl_FragColor = vec4(col, core * mix(0.35, 0.95, uCue));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -333,7 +336,7 @@ export function createLightLine(scene: THREE.Scene, glow: THREE.Texture) {
       uniforms.uSag.value = sag;
       glint.position.lerpVectors(hand, end, tr);
       glint.scale.setScalar(2.2 + 3 * cue);
-      glint.material.color.setRGB(0.6 + 1.8 * cue, 0.75 + 0.7 * cue, 1 - 0.55 * cue);
+      glint.material.color.setRGB(0.6 + 1.2 * cue, 0.75, 1 - 0.85 * cue);
     },
     preview() {},
     dispose() {

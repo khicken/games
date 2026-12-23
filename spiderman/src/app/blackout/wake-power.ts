@@ -205,9 +205,9 @@ function ground(m: THREE.MeshStandardMaterial, key: string) {
     f = must(
       f,
       "totalEmissiveRadiance += vec3(1.0, 0.68, 0.38) * gL * gNight * (diffuseColor.rgb * 1.5 + 0.06 + 0.3 * gWet * gL);",
-      `totalEmissiveRadiance += vec3(1.0, 0.68, 0.38) * gL * (0.35 * pw.x + 1.9 * pw.y) * (diffuseColor.rgb * 1.5 + 0.06 + 0.3 * gWet * gL);
-  totalEmissiveRadiance += pw.y * (diffuseColor.rgb * vec3(0.9, 0.5, 0.2) + vec3(0.05, 0.022, 0.004));
-  totalEmissiveRadiance += vec3(1.0, 0.6, 0.18) * pw.z * pw.z * 1.3 + vec3(0.12, 0.28, 0.8) * pwArc;`,
+      `totalEmissiveRadiance += vec3(1.0, 0.68, 0.38) * gL * (0.35 * pw.x + 1.25 * pw.y) * (diffuseColor.rgb * 1.5 + 0.06 + 0.3 * gWet * gL);
+  totalEmissiveRadiance += pw.y * (diffuseColor.rgb * vec3(0.6, 0.32, 0.12) + vec3(0.028, 0.012, 0.002));
+  totalEmissiveRadiance += vec3(1.0, 0.55, 0.14) * pw.z * pw.z * 0.6 + vec3(0.12, 0.28, 0.8) * pwArc;`,
     );
     s.fragmentShader = f;
   });
@@ -217,12 +217,12 @@ function ground(m: THREE.MeshStandardMaterial, key: string) {
 // Snow on the branches becomes the last autumn leaves.
 const LEAVES = `
 #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
-if (distance(vColor.rgb, vec3(0.815, 0.855, 0.913)) < 0.02) diffuseColor.rgb = vec3(0.3, 0.105, 0.018);
+if (vColor.r > 0.65 && vColor.b - vColor.r > 0.07) diffuseColor.rgb = vec3(0.3, 0.105, 0.018);
 #endif`;
 
 const NO_SNOW = `
 #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
-if (distance(vColor.rgb, vec3(0.815, 0.855, 0.913)) < 0.02) diffuseColor.rgb = vec3(0.075, 0.07, 0.072);
+if (vColor.r > 0.65 && vColor.b - vColor.r > 0.07) diffuseColor.rgb = vec3(0.075, 0.07, 0.072);
 #endif`;
 
 function solid(m: THREE.Material, key: string) {
@@ -278,6 +278,8 @@ function bulbs(m: THREE.ShaderMaterial) {
 /** The painted far city past the streets. */
 function skyline(m: THREE.ShaderMaterial) {
   Object.assign(m.uniforms, POWER);
+  // Its daytime towers are a flat blue-grey, which reads as a fault against a sunset.
+  m.fragmentShader = must(m.fragmentShader, "vec3 c = mix(vec3(0.3, 0.33, 0.38),", "vec3 c = mix(vec3(0.085, 0.052, 0.062),");
   m.vertexShader = must(m.vertexShader, "varying vec2 vUv;", "varying vec2 vUv; varying vec3 vPW;");
   m.vertexShader = must(m.vertexShader, "vUv = uv;", "vUv = uv; vPW = position;");
   m.fragmentShader = must(m.fragmentShader, "varying vec2 vUv;", "varying vec2 vUv; varying vec3 vPW;\n" + PW_GLSL);

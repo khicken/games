@@ -10,7 +10,7 @@ export function createWakeAudio() {
   const v = makeVoices(ctx, buf.noise);
   const { g, filt } = v;
 
-  const master = g(0.9);
+  const master = g(0.92);
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -12;
   comp.ratio.value = 4;
@@ -60,7 +60,7 @@ export function createWakeAudio() {
       void ctx.suspend();
     },
     setMuted(m: boolean) {
-      master.gain.value = m ? 0 : 0.9;
+      master.gain.value = m ? 0 : 0.92;
     },
     /** `power` 1 while the city is on, 0 once it is dark. */
     update(speed: number, power: number) {

@@ -251,7 +251,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
 
   const blackoutCamera = (k: number) => {
     const q = player.pos;
-    camPos.set(q.x + (AVE - q.x) * 0.8, q.y + 7, q.z + 10);
+    camPos.set(q.x + (AVE - q.x) * (window.innerWidth < window.innerHeight ? 0.15 : 0.55), q.y + 7, q.z + 10);
     view.camera.position.lerp(camPos, k);
     view.camera.getWorldDirection(flat).multiplyScalar(120).add(view.camera.position);
     camLook.set(AVE, q.y - 12, q.z - 80);

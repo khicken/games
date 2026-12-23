@@ -96,7 +96,7 @@ export function createWakeHero(scene: THREE.Scene, glow: THREE.Texture) {
       // Set off the body, so it rims the hero's own back instead of burning it white.
       light.position.copy(at).addScaledVector(back, 1.5);
       light.position.y += 1.3;
-      light.intensity = dark * (7 + 9 * charge + 70 * flare) * beat;
+      light.intensity = dark * (4.5 + 5 * charge + 24 * flare) * beat;
 
       hero.spine.localToWorld(neck.set(0.05, 0.47, -0.09));
       const h = Math.min(dt, 1 / 30);
