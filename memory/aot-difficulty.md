@@ -25,7 +25,7 @@ All scaling numbers are in `aot/src/app/titan-waves.ts`.
 
 ## Open
 - No human playtest yet. Boss difficulty by feel is not confirmed.
-- Not tested: a phone (touch, the 0.9 s spear charge, portrait and landscape).
+- Phone touch, the spear charge and both orientations were tested in emulation on 2026-12-23: see `aot-status.md`. A real phone is not tested.
 
 ## Squad test, 2026-12-22
 Two browser windows on a local PartyKit server, wave 7. Three faults were found and fixed:
@@ -33,4 +33,4 @@ Two browser windows on a local PartyKit server, wave 7. Three faults were found 
 - The titans stopped for the squad when the host paused. A paused host now continues to run them.
 - The boss objective failed for each player who did not make the last cut. It now completes for all players.
 
-Not tested: three or four players, and a host that leaves in the middle of a boss fight.
+Three or four players and a host that leaves in a boss fight were tested on 2026-12-23: see `aot-status.md`.
