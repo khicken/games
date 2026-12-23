@@ -61,6 +61,14 @@ Seventeen faults from a code review, fixed in the browser code only. Each was re
 - Still open, because the room server must change: a player who leaves during a meeting still shows as a bird to vote for.
 - Still open: the disguise and sabotage cooldown rings start part empty in a new game.
 
+## Phone and feel fixes after the blind playtest, 2026-12-23 (client only)
+
+- Narrow phones: the cuckoo buttons sit in two right-hand columns, so the left thumb can walk. Tips, toasts and hatch buttons are above them.
+- `src/game/walk.ts` steps a bird around posts and cones. It must never lead into a gap narrower than the bird: the room pulls the bird back.
+- The edge arrow also points to the next job in the list. A button sets the game's sound (on, low, off).
+- Each coo uses the voice of the look that is shown. Startle and flap follow the emergency, for all birds alike.
+- Still open: `move()` in `src/shared/physics.ts` can squeeze a bird into a gap under 0.7 m (crate and map edge), and the room then pulls it back.
+
 ## Playtest
 
 A first-time playtest found no crash. Fixed: practice had no bots, hints showed for actions that were not ready, alerts did not name the place, and a bot could bag a new player in the first 30 seconds. A bot now waits 40 more seconds before it bags a person.
