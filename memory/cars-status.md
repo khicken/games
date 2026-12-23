@@ -77,3 +77,29 @@ The median stays at 33 ms (vsync). Unthrottled 80 s: 60 fps, no step. Picked Hig
 - Each frame calls getProgram about 50 times (car glass is double sided and transparent; one material is used
   both instanced and not). About a tenth of the CPU time at 4x. Not fixed.
 - In tilt mode held upright, the speedometer covers the brake pedal.
+
+## Review faults fixed on `factory/cars` (2026-12-23, seen in the dev server, not yet pushed)
+
+| Fault | Before | After |
+|---|---|---|
+| Held brake reverses in pause and results | results: -6.5 m/s, gear R | 0 m/s, gear 1 (online pause too) |
+| Solo did-not-finish has no warning | DNF at 130 s, no words | "Finish in 0:30" at 100 s, 0:10, 0:05..0:01 |
+| Computer cars shake your camera, show "Back on track" | camera moved 0.08 m a frame; toast | 0 m; no toast; your own car still does both |
+| Held rewind freezes other cars at results | AI speed 0 | AI keeps driving (25-43 m/s) |
+| A frame error freezes the picture | 0 draw calls a second, 149 errors | about 1450 draw calls a second, one log line |
+| Failed map load leaves the loading screen | stuck at 0% | map menu with a message; reload fixes the map |
+| Lost WebGL context stays black | black screen, 678 errors | page reloads once (the race is lost) |
+| Camera goes through tunnel roofs | camera 5.3 m up, far view 7.3 m | 4.2 m in both |
+| Late player: READY with no reason | READY shown, no words | "Race running. You join the next." |
+| Stelvio treated as a loop | laps 1/1, free drive ends, second map line | no laps, free drive goes on, one line |
+| Rain falls in tunnels | rain strength 1, streaks seen | 0 inside, 1 outside |
+| No wrong-way words | icon only | "Wrong way" |
+| Reset, look back, horn not on Controls | no rows | keys Backspace, B, H; pad LB |
+| Online phone shows Rewind | 3 small buttons | 2, and no icon in the start hint |
+| "Time", "Menu", room tip | "Time", "Menu", tip in solo | "Time of day", "Lobby" online, tip online only |
+| HUD best ignores the saved lap | "-:--.---" with a 1:01.500 ghost | "1:01.500" |
+| Same impact sample twice | 8 repeats in 16 hits | 0 in 16 |
+| Bad saved ghost time or name | "+NaN", name "[object Object]" | no gap, a "Driver NN" name |
+
+Not tested: the "Room full" message (needs 9 players), failed map load and the solo warning's twin online,
+snow in tunnels, real phone, real gamepad, real Mac.
