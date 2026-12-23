@@ -1240,6 +1240,12 @@ export function createActivities(scene: THREE.Scene, city: City) {
 
   return {
     update,
+    // Hold R took the player off the course: the challenge clock must stop.
+    abandonChallenge(t: number): GameEvent[] {
+      ev.length = 0;
+      if (act?.kind === "challenge") endChallenge(t, 3, "Back at the start");
+      return ev;
+    },
     hud,
     setDetail,
     dispose,

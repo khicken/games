@@ -1162,6 +1162,14 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
     });
   };
 
+  // Hold R took the player off the course: the race clock must stop.
+  const abandonRace = (): GameEvent[] => {
+    if (race.state === "idle") return [];
+    race.state = "idle";
+    quietUntil = now + 3;
+    return [{ type: "sfx", name: "fail" }, { type: "toast", title: "RACE FAILED", text: "Back at the start" }];
+  };
+
   const addXp = (amount: number, reason: string): GameEvent[] => {
     const out: GameEvent[] = [];
     award(out, amount, reason);
@@ -1209,7 +1217,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
     },
   };
 
-  return { update, hud, strikeTarget, strike, trick, addXp, setDetail, dispose, ...save, debug: { races, race, crimes, items, chase, hideouts, bossSlots } };
+  return { update, hud, strikeTarget, strike, trick, addXp, abandonRace, setDetail, dispose, ...save, debug: { races, race, crimes, items, chase, hideouts, bossSlots } };
 }
 
 export type Missions = ReturnType<typeof createMissions>;

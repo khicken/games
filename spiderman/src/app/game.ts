@@ -282,6 +282,8 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
       interiors.reset(player);
       player.reset();
       input.release("reset");
+      route(missions.abandonRace());
+      routeExternal(activities.abandonChallenge(t));
     }
     if (sim && !greet && !player.blockE && !player.prompts.some((p) => p.key === "E") && input.state.pressed.has("launch") && player.grounded && !inCombat) {
       const r = crowd.interact();
