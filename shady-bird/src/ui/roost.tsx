@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MIN_PLAYERS, type PublicPlayer } from "../shared/contracts";
 import { Chat } from "./chat";
 import { Icon, Key, Portrait, Press, Stamp, useLeft, useTouch } from "./kit";
@@ -11,6 +11,13 @@ export function Roost({ state, you, now, chat, mic, talking = [], badge, onVote,
   const [pick, setPick] = useState<number | "skip" | null>(null);
   const [sent, setSent] = useState(false);
   const m = state.meeting;
+  // The room sends no answer to a vote that it rejects or never gets.
+  const counted = !!state.players.find((p) => p.slot === you)?.voted;
+  useEffect(() => {
+    if (!sent || counted) return;
+    const t = setTimeout(() => { setSent(false); setPick(null); }, 3000);
+    return () => clearTimeout(t);
+  }, [sent, counted]);
   const opens = useLeft(m?.voteAt ?? null, now);
   const ends = useLeft(m?.endAt ?? null, now);
   if (!m) return null;
