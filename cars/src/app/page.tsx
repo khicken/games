@@ -465,6 +465,7 @@ export default function Page() {
 
       {screen === "race" && touch && (
         <TouchControls
+          online={!!netRef.current}
           steer={settings.steer}
           manual={manual}
           onControls={(t) => {

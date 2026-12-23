@@ -92,7 +92,7 @@ const PEDALS: Btn[] = ["gas", "brake", "hand"];
 const SMALL: Btn[] = ["camera", "rewind", "pause", "up", "down", "center"];
 const STEER_PX = 0.09;
 
-export function TouchControls({ onControls, steer = "slider", manual, force }: { onControls: (t: TouchInput) => void; steer?: SteerMode; manual?: boolean; force?: boolean }) {
+export function TouchControls({ onControls, steer = "slider", manual, online, force }: { onControls: (t: TouchInput) => void; steer?: SteerMode; manual?: boolean; online?: boolean; force?: boolean }) {
   const touch = useIsTouch();
   const els = useRef<Partial<Record<Btn, HTMLElement | null>>>({});
   const track = useRef<HTMLDivElement>(null);
@@ -269,7 +269,7 @@ export function TouchControls({ onControls, steer = "slider", manual, force }: {
     >
       <div className="pointer-events-none absolute left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] flex -translate-x-1/2 gap-3">
         <Small el={set("camera")} icon={<Camera />} />
-        <Small el={set("rewind")} icon={<Rewind />} />
+        {!online && <Small el={set("rewind")} icon={<Rewind />} />}
         <Small el={set("pause")} icon={<Pause />} />
       </div>
 
