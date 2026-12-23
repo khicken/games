@@ -71,7 +71,13 @@ Left:
 6. `zelda/v2` contains only documents. Do not delete it. Old saves must continue to load.
 
 ## Minecraft
-The open lists are in `minecraft-sounds.md`, `minecraft-lan-audit.md`, `minecraft-lan-movement.md` and `minecraft-memory-leaks.md`. Kaleb has not yet said if the new gravel sounds are good.
+Shipped 2026-12-23: slow computers get lower graphics automatically, the host sees guests walk evenly, and a room code keeps its word breaks (`minecraft-status.md`).
+Left:
+1. The small safe faults from the design review. A blind playtest as a new player.
+2. Ask before the tab closes while in a world. Keep phone graphics settings apart from the desktop ones.
+3. The open lists in `minecraft-sounds.md`, `minecraft-lan-audit.md`, `minecraft-lan-movement.md` and `minecraft-memory-leaks.md`.
+4. Not tested: real slow hardware, high-refresh screens, phones. Software graphics is still too slow to play. No checker could confirm the frame-time gain on the busy PC.
+Waiting for Kaleb: are the new gravel sounds good, and which new ideas to build (invite link, phone controls, first-day hints, player markers, real mob sounds).
 
 ## Shady Bird
 Live on main (2026-12-23): role badge, sideways-phone layout, the small review fixes, the blind playtest faults, the arrow to the next job, the sound button, and each bird’s own coo with startle and flap.
