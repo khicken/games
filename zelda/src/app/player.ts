@@ -983,7 +983,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: Look, quali
         } else if (btn.dodge.pressed && state.mode === "ground" && dodgeCd > 0) dodgeBuf = dodgeCd + dt;
         const a6 = state.action;
         if (sword.phase !== "idle" && a6 !== "attack1" && a6 !== "attack2" && a6 !== "attack3") sword.cancel();
-        if (state.action === "hurt" && state.actionT >= (hurtBig ? 1.15 : 0.38)) setAction("none");
+        if (state.action === "hurt" && state.actionT >= (hurtBig ? PLAYER.hurtIFrames : 0.38)) setAction("none");
         if (state.action === "land" && state.actionT >= 0.28) setAction("none");
         if (state.action === "interact" && state.actionT >= 0.45) setAction("none");
         if (btn.use.pressed && state.action === "none" && state.mode === "ground") setAction("interact");

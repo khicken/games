@@ -58,12 +58,12 @@ export function osReducedMotion(): boolean {
 export const BEACON_NAMES = BEACON_LANDMARK.map((id) => LANDMARKS.find((l) => l.id === id)!.name);
 /** Journal rules: verbs and numbers, same wording as the trial rule cards. */
 export const BEACON_TRIALS: readonly string[] = [
-  "Glide through 6 rings to the beach brazier in 75 s.",
-  "Defeat 3 waves inside the thorn ring.",
-  "Push 3 blocks onto 3 plates.",
-  "Hit 8 targets in 60 s. Needs the bow.",
+  "Glide, then ride 2 knots to the beacon.",
+  "Parry the Mossback, then clear 2 waves.",
+  "Pull blocks onto all 3 plates.",
+  "Shoot all the targets. Needs the bow.",
 ];
-export const TRIAL_VERB: readonly string[] = ["rings", "waves", "plates", "targets"];
+export const TRIAL_VERB: readonly string[] = ["steps", "waves", "plates", "targets"];
 
 export function beaconName(b: BeaconId | number): string {
   return BEACON_NAMES[b] ?? "Beacon";
