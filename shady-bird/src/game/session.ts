@@ -238,11 +238,14 @@ export function createSession(o: {
     hop(to: string) { send({ t: "hatch", to }); },
     finishJob() {
       // The server refuses a job faster than jobMin, so a quick player's result waits for the rest of that time.
+      // The window stays until then, so that the bird is still at the station.
       const station = hud.job?.id;
+      if (!station) return;
       const wait = jobAt + TIMES.jobMin * 1000 + 60 - performance.now();
-      if (station) setTimeout(() => { if (hud.state?.phase === "play") send({ t: "jobDone", station }); }, Math.max(0, wait));
-      hud.job = null;
-      dirty = true;
+      setTimeout(() => {
+        if (hud.state?.phase === "play") send({ t: "jobDone", station });
+        if (hud.job?.id === station) { hud.job = null; dirty = true; }
+      }, Math.max(0, wait));
     },
     closeJob() { if (hud.job) shut = hud.job; hud.job = null; dirty = true; },
     say(text: string) { if (text.trim()) send({ t: "chat", text: text.trim().slice(0, 120) }); },
