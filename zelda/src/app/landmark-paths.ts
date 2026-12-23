@@ -21,7 +21,7 @@ export interface SecretDef { id: string; kind: SecretKind; x: number; z: number;
  *  clear of camps, waystones and arenas) and baked in. path = ember path index it sits beside, -1 for off-path. */
 export const SECRETS: readonly SecretDef[] = [
   { id: "sec-chime-1", kind: "chime", x: 33, z: 259, reward: "shard", path: 0 },
-  { id: "sec-knots-1", kind: "knots", x: 138, z: 250, reward: "glimmer", path: 0 },
+  { id: "sec-knots-1", kind: "knots", x: 138, z: 250, reward: "shard", path: 0 },
   { id: "sec-critter-1", kind: "critter", x: 217, z: 216, reward: "wick", path: 0 },
   { id: "sec-lore-1", kind: "lore", x: 273, z: 154, reward: "none", path: 0 },
   { id: "sec-trail-1", kind: "trail", x: -108, z: 216, reward: "shard", path: 1 },
@@ -31,7 +31,7 @@ export const SECRETS: readonly SecretDef[] = [
   { id: "sec-knots-2", kind: "knots", x: -308, z: -87, reward: "glimmer", path: 1 },
   { id: "sec-lore-2", kind: "lore", x: -323, z: -135, reward: "none", path: 1 },
   { id: "sec-lore-3", kind: "lore", x: 12, z: 208, reward: "none", path: 2 },
-  { id: "sec-trail-2", kind: "trail", x: 99, z: 144, reward: "glimmer", path: 2 },
+  { id: "sec-trail-2", kind: "trail", x: 99, z: 144, reward: "shard", path: 2 },
   { id: "sec-chime-3", kind: "chime", x: 157, z: 90, reward: "wick", path: 2 },
   { id: "sec-knots-3", kind: "knots", x: 205, z: -13, reward: "glimmer", path: 2 },
   { id: "sec-blight-2", kind: "blight", x: 201, z: -128, reward: "shard", path: 2 },
