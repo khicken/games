@@ -43,6 +43,14 @@ Camera-only boxes for the stair huts (`city.camBoxes`). Beside a hut the hero wa
 - The title camera never enters a stair hut, however long someone waits.
 - The feel changes in `.factory/DECISIONS.md`.
 
+## Decided changes, 23 Dec
+- Phones: touch-only devices get the controller screen (see Phone).
+- Camera against walls, corners, alleys and stair huts: the view turns toward the hero and the crosshair follows the aim.
+  Body lost in sampled angles, before to after: 37% to 0, 62% to 0.3, 34% to 0, 38% to 4 (huts).
+- The giant rink tree fades while it is between the camera and the hero.
+- Going down in a boss fight: the boss returns to the health it had at the start of its phase. Rooftop AC units and plant
+  rooms still have no collider; they are listed in `city.clutter` so the respawn avoids them.
+
 ## Seen to work (test script moved the hero; it did not swing to the targets)
 - Backpack, race (start, rings, medal XP, time out), getaway car (stopped with F), crime, hideout start, abandon and clear
   (enemies cleared by the debug call), boss start and leave, going down and getting up.
@@ -54,11 +62,11 @@ Camera-only boxes for the stair huts (`city.camBoxes`). Beside a hut the hero wa
 A real person's swing through a race, boss fights to the end, activities (photos, pigeons, requests, challenges), gamepad.
 
 ## Phone
-Desktop only (README). Portrait and landscape load and Play starts with no errors, but there are no touch controls,
-and the hero is in view at the spawn in portrait.
+Desktop only (README). A touch-only device with no gamepad gets a "keyboard and mouse or a gamepad" screen before Play;
+it goes away on a pad button, a key or a mouse move. Not tried on a real phone, pad or touch laptop.
 
 ## Ideas (not done)
-- Turning the camera so a stair hut is behind the hero can still hide him, as before.
-- Touch controls, or block Play on phones with a clear message.
+- Touch controls.
+- After going down in a boss fight the camera does not turn toward the boss.
 - Other drawn roof parts with no collider (office plant boxes, AC units) may hide the hero or be walked through. Not reproduced.
 - Any new banner replaces the one before it (for example NEW BOSS after RACE COMPLETE). A short queue would fix this.
