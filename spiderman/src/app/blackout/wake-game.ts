@@ -65,7 +65,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
   city.setDetail(coarse ? 0 : 1);
   resetPower();
   powerCity(city.group);
-  clearAround(city.group, START, 55);
+  clearAround(city.group, START, 130);
 
   const glow = glowTexture();
   const lamp = createGreatLamp(view.scene, glow);

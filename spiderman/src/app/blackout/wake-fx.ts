@@ -284,7 +284,7 @@ export function createLightLine(scene: THREE.Scene, glow: THREE.Texture) {
       void main() {
         float x = abs(vSide);
         float core = 1.0 - smoothstep(0.14, 0.34, x);
-        float soft = pow(1.0 - x, 2.0);
+        float soft = pow(max(1.0 - x, 0.0), 2.0);
         vec3 cool = vec3(0.6, 0.78, 1.0);
         vec3 gold = vec3(1.0, 0.45, 0.04);
         vec3 c = mix(cool, gold, uCue);

@@ -71,7 +71,7 @@ export function createGreatLamp(scene: THREE.Scene, glow: THREE.Texture) {
           float panes = 0.8 + 0.2 * step(0.5, fract(vP.y / 7.75 + 0.5));
           vec3 lit = mix(vec3(1.0, 0.45, 0.08), vec3(1.0, 0.82, 0.45), mid * ndv) * (1.6 + 2.6 * mid * ndv) * panes;
           float flick = 0.7 + 0.2 * sin(uT * 7.3) + 0.1 * sin(uT * 17.0);
-          vec3 dead = vec3(0.012, 0.02, 0.045) + vec3(0.05, 0.08, 0.17) * pow(1.0 - ndv, 2.0);
+          vec3 dead = vec3(0.012, 0.02, 0.045) + vec3(0.05, 0.08, 0.17) * pow(max(1.0 - ndv, 0.0), 2.0);
           // What is left after the blackout: one small flame in the middle.
           dead += vec3(2.8, 1.15, 0.2) * flick * pow(ndv, 3.0) * (1.0 - smoothstep(2.0, 9.0, abs(vP.y + 4.0)));
           gl_FragColor = vec4(mix(dead, lit, uOn), 1.0);
@@ -112,7 +112,7 @@ export function createGreatLamp(scene: THREE.Scene, glow: THREE.Texture) {
         void main() {
           float ndv = abs(dot(normalize(vN), normalize(vV)));
           float run = 0.8 + 0.2 * sin(vUv.y * 60.0 - uT * 9.0 + vUv.x * 25.0);
-          float a = pow(ndv, 3.0) * pow(1.0 - vUv.y, 1.6) * run * uOn;
+          float a = pow(ndv, 3.0) * pow(max(1.0 - vUv.y, 0.0), 1.6) * run * uOn;
           gl_FragColor = vec4(vec3(1.0, 0.66, 0.24) * a * 1.5, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
