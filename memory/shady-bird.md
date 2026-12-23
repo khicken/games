@@ -43,7 +43,7 @@ A first-time playtest found no crash. Fixed: practice had no bots, hints showed 
 - Website addresses: khicken/website pull request 40 adds `/shady-bird` and the `/among-us` redirect.
 - From the playtest, not changed: the map is small on phones, name labels can overlap, and bots say little in meetings.
 
-- **Deployed on 2026-12-22.** `npm run deploy` in `shady-bird/` deploys a new version. The room server is the Worker `shady-bird-rooms` on Cloudflare, and the page is the Vercel project `kalebkim-shady-bird`. A merge alone does not deploy the room server.
+- **Deployed on 2026-12-22.** The page is the Vercel project `kalebkim-shady-bird`, and each merge to main deploys it. The room server is the Worker `shady-bird-rooms` on Cloudflare. A merge does not deploy it: run `npm run deploy` in `shady-bird/`. If its address changes, change `NEXT_PUBLIC_ROOM_HOST` in the Vercel project.
 - Measured from this computer over the internet: 72 ms ping, and 97 ms until one player sees the other move (median, 5 clients). A join takes about 1 s.
 - Run only one five-browser match at a time. Two together overload the computer and fail with timeouts.
 - The Cloudflare free plan covers about 2.8 full room-hours a day. The paid plan starts at $5 a month.
