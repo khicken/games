@@ -5,6 +5,7 @@ import { RoleBadge } from "./badge";
 import { Chat } from "./chat";
 import { ConnMark, Icon, Key, Portrait, Press, useLeft, useMedia, useTouch, type IconName } from "./kit";
 import type { HudProps, Now } from "./props";
+import { SoundButton } from "./sound";
 
 export function jobList(me: PrivateState, map: MapDef) {
   return me.jobs.map((j) => {
@@ -94,6 +95,7 @@ export const Hud = memo(function Hud(p: HudProps) {
           <Press className={`sp-tool ${p.mic ? "on" : ""}`} aria-pressed={p.mic} aria-label={p.mic ? "Turn mic off" : "Turn mic on"} onPress={p.onMic}><Icon n={p.mic ? "mic" : "micOff"} />{!touch && <Key>V</Key>}</Press>
           {spirit && !me.waiting && small && p.onChat && <Press className={`sp-tool ${chatOpen ? "on" : ""}`} aria-label="Ghost chat" aria-expanded={chatOpen} onPress={() => setChat(!chatOpen)}><Icon n="chat" /></Press>}
         </div>
+        <SoundButton />
         {p.talking && p.talking.length > 0 && <ul className="sp-talk">{state.players.filter((x) => p.talking!.includes(x.slot)).map((x) => <li key={x.slot}><Icon n="mic" />{x.name}</li>)}</ul>}
       </div>
 

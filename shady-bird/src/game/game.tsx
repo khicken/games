@@ -14,6 +14,7 @@ import { Key, Press, useKey, useTouch } from "../ui/kit";
 import { Lobby } from "../ui/lobby";
 import { MapOverlay } from "../ui/map";
 import { MimicPicker, TroubleMenu } from "../ui/menus";
+import { bindSound } from "../ui/sound";
 import { OverScreen } from "../ui/over";
 import type { ContextAction } from "../ui/props";
 import { Bagged, Reveal } from "../ui/reveal";
@@ -39,7 +40,9 @@ function getStage(): Stage {
   const canvas = host.appendChild(document.createElement("canvas"));
   document.body.prepend(host);
   const view = import("./view").then((m) => m.createView(canvas, matchMedia("(pointer: coarse)").matches ? "low" : "high"));
-  return (stage = { sound: createSound(), host, canvas, view, map: null });
+  const sound = createSound();
+  bindSound(sound);
+  return (stage = { sound, host, canvas, view, map: null });
 }
 async function showMap(id: MapId) {
   const st = getStage();

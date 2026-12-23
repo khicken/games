@@ -143,6 +143,9 @@ const ICONS = {
   down: "M5 9l7 7 7-7",
   edit: "M4 20l1-5L16 4l4 4L9 19z",
   chat: "M4 5h16v11H11l-5 4v-4H4z",
+  soundOn: "M4 9h4l5-4v14l-5-4H4zM16 9c2 2 2 4 0 6M18.5 6c4 3.5 4 8.5 0 12",
+  soundLow: "M4 9h4l5-4v14l-5-4H4zM16 9c2 2 2 4 0 6",
+  soundOff: "M4 9h4l5-4v14l-5-4H4zM16 9l6 6M22 9l-6 6",
 } as const;
 export type IconName = keyof typeof ICONS;
 export const Icon = ({ n }: { n: IconName }) => <svg className="sp-icon" viewBox="0 0 24 24" aria-hidden><path d={ICONS[n]} /></svg>;

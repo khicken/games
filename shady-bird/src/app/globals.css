@@ -129,7 +129,7 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
 .sp-role.chip .sp-role-mark { width: 30px; height: 30px; } .sp-role.chip small { font: 700 13px/1 var(--body); } .sp-role.chip b { font-size: 21px; } .sp-role.chip b i { font-size: 17px; }
 @media (prefers-reduced-motion: no-preference) { .sp-role.intro { animation: sp-role-in .45s cubic-bezier(.3, 0, .2, 1); } @keyframes sp-role-in { 99% { z-index: 2; } from { z-index: 2; translate: calc(50vw - 50% - 14px) 38vh; scale: 1.7; } } }
 .sp-panel-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.sp-roost > .in-roost { grid-area: role; justify-self: end; align-self: center; }
+.sp-roost-top { grid-area: role; justify-self: end; align-self: center; display: flex; align-items: center; gap: 8px; } .sp-roost-top .sp-tool { width: 44px; height: 38px; }
 .sp-result > .in-result { position: absolute; left: calc(14px + var(--sl)); top: calc(14px + var(--st)); }
 .sp-you { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; }
 .sp-jobs-top { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; font: 800 18px/1.05 var(--sign); text-align: left; } .sp-jobs-top span { flex: 1; min-width: 0; } .sp-jobs-top .sp-icon { width: 16px; } .sp-jobs.open .sp-jobs-top .sp-icon { transform: rotate(180deg); }
@@ -287,6 +287,8 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
   body:has(.sp-alert) .sp-hint { top: calc(176px + var(--st)); left: calc(226px + var(--sl)); transform: none; max-width: 232px; }
   .sp-alert { gap: 8px; padding: 4px 8px; } .sp-alert strong { font-size: 30px; } .sp-alert b { font-size: 16px; } .sp-alert small, .sp-alert li { font-size: 12px; }
 }
+.sp-leave-row { display: flex; align-items: center; gap: 8px; border-top: 1.5px dashed #c9b88f; } .sp-leave-row .sp-leave { flex: 1; border: 0; }
+.sp-over footer { align-items: center; }
 /* narrow phone, cuckoo: two columns on the right, so that the walking thumb has the left side, and the tip above them */
 @media (max-width: 500px) and (min-height: 501px) {
   .sp-hud.touch .sp-acts:not(:empty) { right: calc(16px + var(--sr)); grid-template: "mimic trouble" auto "bag ." 158px / auto 104px; }

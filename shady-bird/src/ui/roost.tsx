@@ -5,6 +5,7 @@ import { Chat } from "./chat";
 import { Icon, Key, Portrait, Press, Stamp, useLeft, useTouch } from "./kit";
 import { Backdrop } from "./logo";
 import type { ResultProps, RoostProps } from "./props";
+import { SoundButton } from "./sound";
 
 export function Roost({ state, you, now, chat, mic, talking = [], badge, onVote, onChat, onMic }: RoostProps) {
   const touch = useTouch();
@@ -35,7 +36,7 @@ export function Roost({ state, you, now, chat, mic, talking = [], badge, onVote,
   return (
     <div className="sp-root sp-roost">
       <Backdrop />
-      {badge}
+      <div className="sp-roost-top"><SoundButton />{badge}</div>
       <header>
         <div>
           {body && <Portrait look={body.look} />}

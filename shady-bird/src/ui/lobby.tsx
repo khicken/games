@@ -4,6 +4,7 @@ import { MAX_PLAYERS, MIN_PLAYERS, type MapId, type Settings } from "../shared/c
 import { ConnMark, Field, Icon, Portrait, Press, Stamp, useKey } from "./kit";
 import { LookPicker, saveMe } from "./menu";
 import type { LobbyProps, Me } from "./props";
+import { SoundButton } from "./sound";
 
 function Copy({ text, icon, children }: { text: string; icon: "copy" | "link"; children: ReactNode }) {
   const [done, setDone] = useState<"" | "Copied" | "Copy failed">("");
@@ -66,7 +67,10 @@ export function Lobby({ state, you, link, conn, maps, onSettings, onStart, onKic
             </li>
           ))}
         </ul>
-        <button type="button" className="sp-leave" onClick={onLeave}>Leave room</button>
+        <div className="sp-leave-row">
+          <button type="button" className="sp-leave" onClick={onLeave}>Leave room</button>
+          <SoundButton className="sp-mini" />
+        </div>
       </section>
 
       <section className="sp-setup">

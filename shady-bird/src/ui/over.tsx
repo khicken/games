@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Portrait, Press, Stamp } from "./kit";
 import { Backdrop } from "./logo";
 import type { OverProps } from "./props";
+import { SoundButton } from "./sound";
 
 const WHY = {
   jobs: "The pigeons finished every job.",
@@ -39,6 +40,7 @@ export function OverScreen({ state, over, you, role, badge, onAgain, onLeave }: 
         </section>
         <ul className="sp-rest" aria-label="The pigeons">{flock.map((p) => <li key={p.slot} className={p.alive ? "" : "gone"}><Portrait look={p.look} /><span>{p.slot === you ? "You" : p.name}</span><small>{fate(p.slot)}</small></li>)}</ul>
         <footer>
+          <SoundButton />
           <Press className="sp-btn dark" onPress={onLeave}>Leave</Press>
           {state.host === you ? <Press className="sp-btn main" disabled={!ready} onPress={onAgain}>Play again</Press> : <p className="sp-plate sp-wait">Waiting for {boss?.name ?? "the host"}.</p>}
         </footer>
