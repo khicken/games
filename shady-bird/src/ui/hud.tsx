@@ -100,7 +100,7 @@ export const Hud = memo(function Hud(p: HudProps) {
 
       <div className="sp-acts">
         {cuckoo && !spirit && <>
-          <CuckooButton cls="mimic" icon="mimic" label="Disguise" k="F" at={me.mimicAt} total={TIMES.mimicCooldown} now={now} touch={touch} onPress={p.onMimic} />
+          <CuckooButton cls="mimic" icon="mimic" label="Disguise" k="F" at={me.mimicAt} total={TIMES.mimicCooldown} blocked={!!me.hatch} now={now} touch={touch} onPress={p.onMimic} />
           <CuckooButton cls="trouble" icon="trouble" label="Sabotage" k="R" at={me.troubleAt} total={TIMES.troubleCooldown} blocked={!!state.trouble} now={now} touch={touch} onPress={p.onTrouble} />
           <CuckooButton cls="bag" icon="bag" label={target ? `Bag ${target.name}` : "Bag"} k="Q" at={me.bagAt} total={state.settings.bagCooldown} blocked={!target} hot={!!target} now={now} touch={touch} onPress={p.onBag} />
         </>}

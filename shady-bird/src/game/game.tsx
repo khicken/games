@@ -231,7 +231,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
     if (!play || locked || !me!.alive) return [];
     const list: HintId[] = ["move"];
     if (hud!.ctx?.kind === "fix") list.unshift("fix");
-    if (me!.role === "cuckoo") { if (hud!.bagTarget !== null && now() >= me!.bagAt) list.unshift("bag"); if (now() >= me!.troubleAt && !state!.trouble) list.push("trouble"); if (now() >= me!.mimicAt) list.push("mimic"); }
+    if (me!.role === "cuckoo") { if (hud!.bagTarget !== null && now() >= me!.bagAt) list.unshift("bag"); if (now() >= me!.troubleAt && !state!.trouble) list.push("trouble"); if (now() >= me!.mimicAt && !me!.hatch) list.push("mimic"); }
     else list.push("map");
     return list;
   }, [play, locked, me, hud, now]));
@@ -252,7 +252,7 @@ export function Game({ hello, practice, onExit }: GameProps) {
     else if (a === "map") { if (!job) show("map", true); }
     else if (!cuckoo) return;
     else if (a === "bag") { done("bag"); s.bag(); }
-    else if (a === "mimic") show("mimic", now() >= me!.mimicAt);
+    else if (a === "mimic") show("mimic", now() >= me!.mimicAt && !me!.hatch);
     else if (a === "trouble") show("trouble", now() >= me!.troubleAt && !state!.trouble);
   };
   action.current = act;
