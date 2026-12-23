@@ -30,9 +30,10 @@ function TroubleAlert({ trouble, map, now }: { trouble: Trouble; map: MapDef; no
 
 // The ring empties by CSS, so it costs no renders.
 function Ring({ at, total, now }: { at: number; total: number; now: Now }) {
-  const ms = Math.max(0, at - now());
-  if (!ms) return null;
-  return <svg key={at} className="sp-ring" viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="46" pathLength="100" style={{ animationDuration: `${total}s`, animationDelay: `${ms - total * 1000}ms` }} /></svg>;
+  // Set once for each cooldown. A delay that changes on each render makes the ring run too fast.
+  const delay = useMemo(() => at - now() - total * 1000, [at, total, now]);
+  if (at <= now()) return null;
+  return <svg key={at} className="sp-ring" viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="46" pathLength="100" style={{ animationDuration: `${total}s`, animationDelay: `${delay}ms` }} /></svg>;
 }
 
 function CuckooButton(p: { icon: IconName; label: string; k: string; at: number; total: number; now: Now; blocked?: boolean; hot?: boolean; touch: boolean; cls: string; onPress(): void }) {
@@ -100,7 +101,7 @@ export const Hud = memo(function Hud(p: HudProps) {
 
       <div className="sp-acts">
         {cuckoo && !spirit && <>
-          <CuckooButton cls="mimic" icon="mimic" label="Disguise" k="F" at={me.mimicAt} total={TIMES.mimicCooldown} blocked={!!me.hatch} now={now} touch={touch} onPress={p.onMimic} />
+          <CuckooButton cls="mimic" icon="mimic" label="Disguise" k="F" at={me.mimicAt} total={TIMES.mimic + TIMES.mimicCooldown} blocked={!!me.hatch} now={now} touch={touch} onPress={p.onMimic} />
           <CuckooButton cls="trouble" icon="trouble" label="Sabotage" k="R" at={me.troubleAt} total={TIMES.troubleCooldown} blocked={!!state.trouble} now={now} touch={touch} onPress={p.onTrouble} />
           <CuckooButton cls="bag" icon="bag" label={target ? `Bag ${target.name}` : "Bag"} k="Q" at={me.bagAt} total={state.settings.bagCooldown} blocked={!target} hot={!!target} now={now} touch={touch} onPress={p.onBag} />
         </>}
