@@ -87,9 +87,9 @@ export function createWakeHero(scene: THREE.Scene, glow: THREE.Texture) {
     update(dt: number, t: number, charge: number, cue: number, dark: number, camera: THREE.Camera) {
       flare *= Math.exp(-3.2 * dt);
       const beat = 1 + 0.06 * Math.sin(t * 3.1) + 0.04 * Math.sin(t * 7.7);
-      const k = beat * (0.62 + 0.38 * dark + 0.8 * charge + 1.1 * cue + 3 * flare);
+      const k = beat * (0.62 + 0.14 * dark + 0.6 * charge + 1.1 * cue + 3 * flare);
       (glass.material as THREE.MeshBasicMaterial).color.setRGB(2.6 * k, 1.25 * k, 0.32 * k);
-      shine.scale.setScalar(0.4 + 0.35 * charge + 0.5 * cue + 2.2 * flare + 0.45 * dark);
+      shine.scale.setScalar(0.4 + 0.25 * charge + 0.5 * cue + 2.2 * flare + 0.15 * dark);
       shine.material.opacity = 0.45 + 0.35 * dark;
       lamp.getWorldPosition(at);
       back.set(0, 0, -1).transformDirection(hero.root.matrixWorld);

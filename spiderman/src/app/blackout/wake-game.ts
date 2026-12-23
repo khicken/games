@@ -17,18 +17,35 @@ export type WakeHud = { chip: string | null; title: boolean; again: boolean };
 type Phase = "wait" | "dusk" | "blackout" | "dark" | "finale" | "free";
 
 const AVE = 46; // 6th Avenue: the road the whole minute runs along, toward the great lamp
-const START = new THREE.Vector3(AVE - 1, 56, 590);
+const START = new THREE.Vector3(AVE - 1, 63, 590);
 const DUSK_CLOCK = 18.55;
 const DARK_CLOCK = 19.72;
 const BLACKOUT_AT = 11; // seconds after the first press
 const WAVE_SPEED = 150; // of thrown light, in metres a second
 const PACE = 0.82; // the swing runs a little slow: it floats, and the release window is easier to hit
-const LAMP_REACH = 100; // how near a throw must be to light the great lamp
+const LAMP_REACH = 150; // how near a throw must be to light the great lamp
 const WHITE_LIGHT = new THREE.Color(1.6, 2.0, 3.0);
 const ARC = new THREE.Color(1.5, 3.2, 7);
 
 /** How good a release at `deg` past the bottom of the swing is, 0..1. */
 export const releaseQuality = (deg: number) => THREE.MathUtils.clamp(Math.min((deg - 6) / 14, (56 - deg) / 14), 0, 1);
+
+/** Takes the bare trees out of the first picture: they stood between the eye and the avenue. */
+function clearAround(group: THREE.Object3D, at: THREE.Vector3, radius: number) {
+  const m = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  const none = new THREE.Matrix4().makeScale(0, 0, 0);
+  group.traverse((o) => {
+    const mesh = o as THREE.InstancedMesh;
+    if (!mesh.isInstancedMesh || !(mesh.material as THREE.MeshStandardMaterial).vertexColors) return;
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      p.setFromMatrixPosition(m);
+      if (Math.hypot(p.x - at.x, p.z - at.z) < radius) mesh.setMatrixAt(i, none);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+}
 
 export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void) {
   const coarse = window.matchMedia("(pointer: coarse)").matches;
@@ -47,6 +64,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
   city.setDetail(coarse ? 0 : 1);
   resetPower();
   powerCity(city.group);
+  clearAround(city.group, START, 55);
 
   const glow = glowTexture();
   const lamp = createGreatLamp(view.scene, glow);
@@ -99,6 +117,8 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
   let T = 0; // real seconds; the clock of every wave and spark
   let started = -1; // T of the first press
   let phaseAt = 0;
+  let waiting = false; // standing on the crane after the end, until the next press
+  let launched = -1;
   let goodCount = 0;
   let lastGood = -99;
   let tried = false; // a release that missed the window
@@ -129,6 +149,10 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
         phase = "dusk";
         phaseAt = started = T;
         chipUntil = 0;
+        player.push(new THREE.Vector3((AVE - player.pos.x) * 0.3, 9, -15));
+      } else if (phase === "free" && waiting) {
+        waiting = false;
+        launched = T;
         player.push(new THREE.Vector3((AVE - player.pos.x) * 0.3, 9, -15));
       }
     },
@@ -206,6 +230,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
     }
   };
 
+  let home = false; // back on the crane for the last shot
   const camFrom = new THREE.Vector3();
   const lookFrom = new THREE.Vector3();
   const camPos = new THREE.Vector3();
@@ -216,30 +241,36 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
   const openingCamera = (k: number) => {
     const tall = window.innerWidth < window.innerHeight;
     const q = player.pos;
-    camPos.set(q.x + (tall ? 0.7 : 1.9) + Math.sin(T * 0.21) * 0.25, q.y + (tall ? 1.5 : 0.95) + Math.sin(T * 0.13) * 0.12, q.z + (tall ? 6.2 : 4.4));
+    camPos.set(q.x + (tall ? 0.5 : 1.3) + Math.sin(T * 0.21) * 0.2, q.y + (tall ? 1.3 : 0.75) + Math.sin(T * 0.13) * 0.1, q.z + (tall ? 4.6 : 3.3));
     view.camera.position.lerp(camPos, k);
     view.camera.getWorldDirection(flat).multiplyScalar(30).add(view.camera.position);
-    camLook.set(q.x - (tall ? 0.1 : 1.3), q.y + (tall ? 2.4 : 1.25), q.z - 26);
+    camLook.set(q.x - (tall ? 0.1 : 1.1), q.y + (tall ? 2.6 : 1.4), q.z - 24);
     flat.lerp(camLook, k);
     view.camera.lookAt(flat);
   };
 
   const blackoutCamera = (k: number) => {
     const q = player.pos;
-    camPos.set(AVE + (q.x - AVE) * 0.4, q.y + 34, q.z + 40);
+    camPos.set(q.x + (AVE - q.x) * 0.8, q.y + 7, q.z + 10);
     view.camera.position.lerp(camPos, k);
     view.camera.getWorldDirection(flat).multiplyScalar(120).add(view.camera.position);
-    camLook.set(AVE, q.y - 8, q.z - 150);
+    camLook.set(AVE, q.y - 12, q.z - 80);
     flat.lerp(camLook, k);
     view.camera.lookAt(flat);
   };
 
   /** The last shot: up and away, looking back at the lamp while the city wakes toward the camera. */
   const finaleCamera = (age: number) => {
+    if (age > 8.4 && !home) {
+      home = true;
+      player.reset();
+      player.update(0, input.state, T); // move the figure now; the last shot looks at it
+      rig.mouse((rig.yaw - Math.PI) / 0.0022, 0);
+    }
     const rise = THREE.MathUtils.smootherstep(age, 0.2, 2.6);
     const pull = THREE.MathUtils.smootherstep(age, 0.9, 4);
     const drift = Math.max(0, age - 3.6);
-    const back = 1 - THREE.MathUtils.smootherstep(age, 9, 10.8);
+    const back = 1 - THREE.MathUtils.smootherstep(age, 8.6, 10.8);
     const k = rise * back;
     const tall = window.innerWidth < window.innerHeight;
     camPos.set(AVE + 34 + drift * 5, 205 + drift * 4, LAMP.z + (tall ? 610 : 500) - drift * 6);
@@ -286,7 +317,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
     if (scaled) view.setPixelRatio(basePR * (scaled === "low" ? 0.8 : scaled === "pixels" ? 0.62 : 1));
 
     // --- the story ---
-    const since = T - phaseAt;
+    let since = T - phaseAt;
     let timeScale = 1;
     if (phase === "dusk" && (T - started > BLACKOUT_AT + 3 || (T - started > BLACKOUT_AT && player.mode !== "ground"))) {
       phase = "blackout";
@@ -327,12 +358,18 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
     bloom.threshold = 1.7 - 0.65 * night;
 
     // Right at the foot of the tower, a player who has learned the release has done enough.
-    if (phase === "dark" && goodCount >= 3 && player.pos.z < LAMP.z + 40 && Math.abs(player.pos.x - AVE) < 90) igniteAt = Math.min(igniteAt, T);
-    if (phase === "dark" && T > igniteAt) ignite();
+    if (phase === "dark" && goodCount >= 3 && player.pos.z < LAMP.z + 110 && Math.abs(player.pos.x - AVE) < 90) igniteAt = Math.min(igniteAt, T);
+    if (phase === "dark" && T > igniteAt) {
+      ignite();
+      since = 0;
+    }
     if (phase === "dark" && T - lastGood > 8 && T > chipUntil + 2) say("Let go as the line turns gold", 4);
-    if (phase === "finale" && T - phaseAt > 10.8) { // not `since`: the lamp may have woken in this same frame
+    if (phase === "finale" && since > 10.8) {
       phase = "free";
       phaseAt = T;
+      since = 0;
+      waiting = true;
+      launched = -1;
     }
     const frozen = phase === "finale";
 
@@ -365,11 +402,13 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
       }
       const mode = player.mode;
       // Keep to the avenue: the street is the path, and a new player should not have to steer.
-      if ((mode === "swing" || mode === "air") && !input.steering && Math.abs(p.z - 180) < 420 && input.lookIdle > 0.8) {
+      if ((mode === "swing" || mode === "air") && !input.steering && p.z < START.z + 40 && input.lookIdle > 0.8) {
         const off = AVE - p.x;
-        const want = THREE.MathUtils.clamp(off * 0.7, -12, 12);
-        if (Math.abs(off) > 3) player.vel.x += (want - player.vel.x) * Math.min(1, 1.3 * dt);
-        if (p.z > LAMP.z + 90 && player.vel.z > -16 && input.state.held.has("swing")) player.vel.z -= 9 * dt;
+        const want = THREE.MathUtils.clamp(off * 0.7, -18, 18);
+        if (Math.abs(off) > 3) player.vel.x += (want - player.vel.x) * Math.min(1, (Math.abs(off) > 18 ? 3 : 1.3) * dt);
+        if (p.z > LAMP.z + 80 && player.vel.z > -22 && input.state.held.has("swing")) player.vel.z -= 16 * dt;
+        // High over the roofs there is nothing to hold and nothing to see: come back down.
+        if (p.y > 68) player.vel.y -= Math.min(14, (p.y - 68) * 0.6) * dt;
       }
       // Holding on the ground with nothing in reach: hop, and the line finds a wall on the way up.
       groundHold = input.state.held.has("swing") && mode === "ground" ? groundHold + dt : 0;
@@ -404,7 +443,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
     // While the dark comes, the camera lifts to see it run down the avenue.
     const lift = phase === "blackout" ? THREE.MathUtils.smootherstep(T - phaseAt, 0, 0.9) * THREE.MathUtils.clamp((edge + 0.9) / 0.9, 0, 1) : 0;
     if (lift > 0) blackoutCamera(lift);
-    const opening = title ? 1 : 1 - THREE.MathUtils.smootherstep(T - started, 0, 1.1);
+    const opening = title || waiting || (phase === "finale" && home) ? 1 : 1 - THREE.MathUtils.smootherstep(T - (launched < 0 ? started : launched), 0, 1.1);
     if (opening > 0) openingCamera(opening);
     focus.copy(p);
     if (phase === "finale") {
@@ -432,7 +471,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
       for (let i = 0; i < 3; i++) {
         const a = (Math.random() - 0.5) * Math.min(2.4, 220 / front);
         flat.set(LAMP.x + Math.sin(a) * front, 4 + Math.random() * 55, LAMP.z + Math.cos(a) * front);
-        sparks.burst(flat, 7, 16, ARC, 1.5);
+        if (flat.distanceToSquared(view.camera.position) > 8100) sparks.burst(flat, 6, 22, ARC, 2.6); // none in the lens
       }
     }
     sparks.update(T);
@@ -443,7 +482,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
 
     // --- words ---
     const showTitle = (phase === "finale" && since > 2.6) || (phase === "free" && since < 4);
-    const text = phase === "wait" ? (coarse || input.touch ? "Hold to swing" : "Hold the mouse to swing") : T < chipUntil ? chip : null;
+    const text = phase === "wait" ? (coarse || input.touch ? "Hold to swing" : "Hold the mouse to swing") : waiting && since > 3 ? "Hold to swing the lit city" : T < chipUntil ? chip : null;
     const again = phase === "free" && since > 4;
     const key = `${text}|${showTitle}|${again}`;
     if (key !== hudKey) {

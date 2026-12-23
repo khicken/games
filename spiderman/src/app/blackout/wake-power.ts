@@ -84,11 +84,15 @@ export const PW_GLSL = /* glsl */ `
 uniform float uPT; uniform vec4 uPCut; uniform vec4 uPAll; uniform sampler2D uPMap; uniform vec4 uPRect;
 float pwH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 // x: city grid still on, y: woken by the player, z: the bright front of a wave, w: dead
+float pwArc = 0.0; // the blue-white spit of a square about to go out
 vec4 pwAt(vec3 w) {
   vec2 cell = floor(w.xz / 30.0);
   float left = uPCut.z + distance((cell + 0.5) * 30.0, uPCut.xy) / uPCut.w + pwH(cell) * 0.25 - uPT;
   float grid = step(0.0, left);
-  if (left > 0.0 && left < 0.45) grid = step(0.45, pwH(cell + floor(uPT * 17.0)));
+  if (left > 0.0 && left < 0.45) {
+    grid = step(0.45, pwH(cell + floor(uPT * 17.0)));
+    pwArc = grid;
+  }
   float up = max(w.y, 0.0) / ${HEIGHT_RATE.toFixed(1)};
   vec2 m = texture2D(uPMap, (w.xz - uPRect.xy) * uPRect.zw).rg;
   float woke = 0.0, flash = 0.0;
@@ -158,14 +162,15 @@ function facade(m: THREE.Material) {
       f,
       "float lit = step(mix(h1, hRow, uLit.z), litP);",
       `vec4 pw = pwAt(vec3(vPW.x + vPN.x * 4.0, vPW.y + h1 * 14.0, vPW.z + vPN.z * 4.0));
-  float lit = step(mix(h1, hRow, uLit.z), mix(litP, 0.8, pw.y)) * step(0.5, max(pw.x, pw.y));`,
+  float lit = step(mix(h1, hRow, uLit.z), mix(max(litP, 0.5), 0.74, pw.y)) * step(0.5, max(pw.x, pw.y));`,
     );
     f = must(
       f,
       "vec3 lc = fcPal(h2, warmK) * (0.75 + 0.5 * h3) * litS;",
-      `vec3 lc = fcPal(h2, warmK) * (0.75 + 0.5 * h3) * litS * 1.5;
-  vec3 gold = mix(vec3(1.0, 0.5, 0.13), vec3(1.0, 0.74, 0.34), h2);
-  lc = mix(lc, gold * (0.75 + 1.1 * h3 * h3), pw.y) * (1.0 + 2.6 * pw.z);`,
+      `vec3 lc = fcPal(h2, warmK) * (0.75 + 0.5 * h3) * litS * 2.1;
+  vec3 gold = mix(vec3(1.0, 0.46, 0.1), vec3(1.0, 0.78, 0.42), h2 * h2);
+  lc = mix(lc, gold * (0.35 + 1.7 * h3 * h3), pw.y) * (1.0 + 2.6 * pw.z);
+  lc = mix(lc, vec3(0.6, 1.1, 2.6), pwArc);`,
     );
     f = must(
       f,
@@ -173,7 +178,8 @@ function facade(m: THREE.Material) {
       `float lod2 = smoothstep(0.35, 1.0, fwm);
   // Far windows melt into one tone. Keep some of them apart, so a lit street sparkles from a distance.
   float grain = mix(1.0, 2.2 * step(0.55, h1) + 0.2, 1.0 - smoothstep(0.7, 1.6, fwm));
-  farE = mix(farE * 1.3 * pw.x, vec3(1.0, 0.56, 0.17) * area * 0.72 * grain, pw.y) * (1.0 + 2.6 * pw.z);`,
+  farE = mix(farE * 1.8 * pw.x, vec3(1.0, 0.54, 0.15) * area * 0.66 * grain, pw.y) * (1.0 + 2.6 * pw.z);
+  farE += vec3(0.2, 0.4, 0.9) * area * pwArc;`,
     );
     // Dead glass still holds a little of the sky; the far room light is already gone.
     f = must(f, "vec3 refl = sky * fres * max(uGlassRM.y, 0.4) * 1.1;", "vec3 refl = sky * fres * max(uGlassRM.y, 0.4) * mix(1.1, 0.55, pw.w);");
@@ -185,7 +191,7 @@ function facade(m: THREE.Material) {
   fcAmb = mix(fcAmb, fcAmb * vec3(0.5, 0.8, 1.6) + vec3(0.006, 0.011, 0.024), pw.w);
   // Woken walls glow from the street up.
   fcAmb += pw.y * vec3(0.42, 0.19, 0.055) * (0.4 + 0.6 * (1.0 - smoothstep(0.0, 70.0, vFcD.w)));
-  fcE += vec3(1.0, 0.62, 0.2) * pw.z * pw.z * 0.55;`,
+  fcE += vec3(1.0, 0.62, 0.2) * pw.z * pw.z * 0.32 + vec3(0.03, 0.07, 0.2) * pwArc;`,
     );
     s.fragmentShader = f;
   });
@@ -201,13 +207,19 @@ function ground(m: THREE.MeshStandardMaterial, key: string) {
       "totalEmissiveRadiance += vec3(1.0, 0.68, 0.38) * gL * gNight * (diffuseColor.rgb * 1.5 + 0.06 + 0.3 * gWet * gL);",
       `totalEmissiveRadiance += vec3(1.0, 0.68, 0.38) * gL * (0.35 * pw.x + 1.9 * pw.y) * (diffuseColor.rgb * 1.5 + 0.06 + 0.3 * gWet * gL);
   totalEmissiveRadiance += pw.y * (diffuseColor.rgb * vec3(0.9, 0.5, 0.2) + vec3(0.05, 0.022, 0.004));
-  totalEmissiveRadiance += vec3(1.0, 0.6, 0.18) * pw.z * pw.z * 1.3;`,
+  totalEmissiveRadiance += vec3(1.0, 0.6, 0.18) * pw.z * pw.z * 1.3 + vec3(0.12, 0.28, 0.8) * pwArc;`,
     );
     s.fragmentShader = f;
   });
 }
 
 // The paint used for every snow cap in the city (0xe9eef5, as the vertex color arrives: linear).
+// Snow on the branches becomes the last autumn leaves.
+const LEAVES = `
+#if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+if (distance(vColor.rgb, vec3(0.815, 0.855, 0.913)) < 0.02) diffuseColor.rgb = vec3(0.3, 0.105, 0.018);
+#endif`;
+
 const NO_SNOW = `
 #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
 if (distance(vColor.rgb, vec3(0.815, 0.855, 0.913)) < 0.02) diffuseColor.rgb = vec3(0.075, 0.07, 0.072);
@@ -304,7 +316,7 @@ export function powerCity(city: THREE.Object3D) {
         std.color.setRGB(0.09, 0.14, 0.07); // the white winter lawn, as a dark one
         solid(m, "park-wake");
       } else if (std.isMeshStandardMaterial && std.emissiveMap) shop(m);
-      else if (std.isMeshStandardMaterial && std.vertexColors) after(m, "tree-wake", (s) => (s.fragmentShader = must(s.fragmentShader, "#include <color_fragment>", "#include <color_fragment>\n" + NO_SNOW)));
+      else if (std.isMeshStandardMaterial && std.vertexColors) after(m, "tree-wake", (s) => (s.fragmentShader = must(s.fragmentShader, "#include <color_fragment>", "#include <color_fragment>\n" + LEAVES)));
       else if ((m as THREE.MeshBasicMaterial).isMeshBasicMaterial && m.toneMapped === false) {
         if (key === "riversign") mesh.visible = false; // real brand names
         else glow(m, "glow-wake-" + key.slice(0, 12).replace(/\W/g, "") + (std.map ? "m" : "") + (std.vertexColors ? "c" : ""));

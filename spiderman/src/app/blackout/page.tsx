@@ -24,7 +24,7 @@ export default function Blackout() {
       <canvas ref={canvas} className="block h-full w-full" />
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center" style={{ textShadow: "0 1px 10px rgba(0,0,0,0.85)" }}>
         <h1
-          className="mt-[9vh] pl-[0.34em] text-[clamp(2rem,9vw,5.5rem)] font-light uppercase tracking-[0.34em] text-amber-100 transition-opacity duration-[1400ms]"
+          className="mt-[5vh] pl-[0.34em] text-[clamp(2rem,9vw,5.5rem)] font-light uppercase tracking-[0.34em] text-amber-100 transition-opacity duration-[1400ms]"
           style={{ opacity: hud.title ? 1 : 0, textShadow: "0 0 34px rgba(255,170,60,0.75)" }}
         >
           Wakelight
