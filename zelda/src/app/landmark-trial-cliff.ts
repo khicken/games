@@ -59,13 +59,13 @@ export interface CliffPlan {
 }
 
 export const CLIFF_RULES = {
-  teach: "Jump off the ledge. Jump again to glide.",
+  teach: "Jump off the ledge. {glide} to glide.",
   test: "Ride two knots up the cliff. Reach the beacon.",
   bonus: `Glide through all ${CLIFF_TRIAL_TOTAL} rings to the beach.`,
 } as const;
 export const CLIFF_HINTS = {
-  teach: "Walk off the ledge, then jump in the air to glide.",
-  test: "Use Thread on a knot, then on the next knot. Jump onto the Thread.",
+  teach: "Walk off the ledge. {glide} in midair.",
+  test: "{thread} on two knots. Jump onto it.",
   bonus: "Hold forward while gliding to fly through each ring.",
 } as const;
 
@@ -341,7 +341,7 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
             resetTest();
             out.push({ type: "trialProgress", beacon: 0, value: 1, total: TEST_STEPS }, rule(plan.rules.test));
           } else if (inp.grounded) {
-            if (peakY - p.y >= T.minDrop && !tipShown) out.push({ type: "toast", text: "Jump in the air to glide." });
+            if (peakY - p.y >= T.minDrop && !tipShown) out.push({ type: "toast", text: "{glide} in the air to glide." });
             tipShown = peakY - p.y >= T.minDrop || tipShown;
             launched = false; peakY = 0; glideT = 0;
           }

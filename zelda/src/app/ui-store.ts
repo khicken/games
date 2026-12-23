@@ -74,7 +74,7 @@ export const LORE_LINES: readonly string[] = [
   "Hold the shield just before a hit lands to parry.",
   "Jump in mid-air to glide.",
   "Rest at a lit beacon to save and heal.",
-  "Open the map and pick a place to track.",
+  "{map} to open the map. Track a place.",
   "Light the 4 beacons to open the Gloam Spire.",
   "Before the Gloam, the four beacons sang to one another across the water.",
   "The Mirebrook millers ground barley by day and moonlight by night.",
@@ -142,6 +142,18 @@ export function clearUiProgress(): void {
 /** Name of the button for an action, by device, for prompts and toasts. Never an empty key box. */
 export function btnLabel(device: Device, keys: string, pad: string, touch: string): string {
   return device === "pad" ? pad : device === "touch" ? touch : keys;
+}
+
+/** Controls named inside text the game logic builds, filled in when shown: [keys, pad, touch]. */
+const CONTROLS: Record<string, [string, string, string]> = {
+  bow: ["Hold F", "Hold RT", "Hold Bow"],
+  glide: ["Press G", "Press A", "Tap Glide"],
+  map: ["Press M", "Press View", "Tap Map"],
+  shield: ["Right mouse or K", "Press LT", "Tap Shield"],
+  thread: ["Press R", "Press LB", "Tap Thread"],
+};
+export function fillControls(text: string, device: Device): string {
+  return text.replace(/\{(\w+)\}/g, (all, k) => (CONTROLS[k] ? btnLabel(device, ...CONTROLS[k]) : all));
 }
 
 export const SHARD_TOTAL = (PLAYER.maxHearts - PLAYER.startHearts) * PLAYER.shardsPerHeart;

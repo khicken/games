@@ -5,7 +5,7 @@ import type { GameEvent, HudFrame, HudHandle, HudSnapshot, ScreenPoint } from ".
 import { BEACON_COLOR, PLAYER, THREAD } from "./contracts";
 import { Chip, Subtitle, type ChipData, type SubtitleData } from "./ui-chips";
 import { Arrow, Diamond, Flame, Glyph, HeartIcon, Quill } from "./ui-ink";
-import { beaconName, btnLabel, POWER_INFO, readUiProgress, SHARD_TOTAL, TRIAL_VERB, writeUiProgress } from "./ui-store";
+import { beaconName, btnLabel, fillControls, POWER_INFO, readUiProgress, SHARD_TOTAL, TRIAL_VERB, writeUiProgress } from "./ui-store";
 import { WAYSTONES } from "./contracts";
 
 const FOV_DEG = 150;
@@ -345,7 +345,7 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
               if (now - lastBeacon.current > 1500) pushToast({ text: `Heart shard (${Math.min(4, (s?.shards ?? 0) + 1)}/4)`, sub: "4 shards = +1 heart", icon: "shard" });
             } else if (e.kind === "heart") pushToast({ text: "+1 heart", sub: "Hearts refilled", icon: "heart" });
             else if (e.kind === "bow") pushToast({ text: "Bow", sub: `Hold ${btnLabel(d, "F", "RT", "Bow")} to aim, release to shoot`, icon: "bow" });
-            else if (e.kind === "glider") pushToast({ text: "Glider", sub: `${btnLabel(d, "Press G", "Press A", "Tap Jump")} in the air to glide`, icon: "none" });
+            else if (e.kind === "glider") pushToast({ text: "Glider", sub: `${btnLabel(d, "Press G", "Press A", "Tap Glide")} in the air to glide`, icon: "none" });
             else if (e.kind === "wick") pushToast({ text: "Wick Oil", sub: "+1 wick", icon: "wick" });
             else if (e.kind === "seed") pushToast({ text: "Ember Seed", sub: "+1 stamina ring", icon: "seed" });
             else if (e.kind === "arrows") {
@@ -426,7 +426,7 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
             setChip((c) => (c && c.id === e.id ? null : c));
             break;
           case "toast":
-            pushToast({ text: e.text, icon: "none" });
+            pushToast({ text: fillControls(e.text, snapRef.current?.device ?? "keys"), icon: "none" });
             break;
           case "read":
             onReadRef.current?.(e.title, e.text);
@@ -523,7 +523,7 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
   const wickUsed = Math.min(wickTotal, snap?.wickUsed ?? 0);
   const objSub = snap?.objectiveSub ?? null;
   const ruleRaw = ruleCard ?? snap?.trialRule ?? null;
-  const ruleText = ruleRaw && ruleRaw !== objSub && ruleRaw !== snap?.objective ? ruleRaw : null;
+  const ruleText = ruleRaw && ruleRaw !== objSub && ruleRaw !== snap?.objective ? fillControls(ruleRaw, snap?.device ?? "keys") : null;
   const ruleAt = useRef(0);
   useEffect(() => { ruleAt.current = performance.now(); }, [ruleCard]);
   useEffect(() => {

@@ -92,7 +92,7 @@ export function planWoodTrial(world: WoodWorld, cx: number, cz: number): WoodPla
     cx, cz, ringR: RING_R, total: TOTAL, spawnPoints,
     brazier: { x: cx, y: world.heightAt(cx, cz), z: cz },
     teach: {
-      rule: "Shield when you see the glint.",
+      rule: "Shield on the glint. {shield}.",
       hint: "Raise your shield just as it glints.",
       group: GROUP_TEACH,
       mossback: at(2.4, 14),

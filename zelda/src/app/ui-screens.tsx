@@ -3,7 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { DEATH_TITLE, type DeathCause, type Device } from "./contracts";
 import { Corner, DropCap, Flame, FLAME_CORE, FLAME_PATH, Glyph, IlluminatedCapital, InkFrame, Lozenge, Quill, Rule } from "./ui-ink";
-import { CREDITS, ENDING_TEXT, fmtTime, LORE_LINES, SHARD_TOTAL, type EndStats } from "./ui-store";
+import { CREDITS, ENDING_TEXT, fillControls, fmtTime, LORE_LINES, SHARD_TOTAL, type EndStats } from "./ui-store";
 
 /* -------------------------------------------------------------------- title */
 
@@ -85,7 +85,7 @@ const WAVE_D = (() => {
 
 const TIPS = 5;
 
-export function LoadingScreen({ progress }: { progress: number }) {
+export function LoadingScreen({ progress, device }: { progress: number; device: Device }) {
   const [line, setLine] = useState(() => Math.floor(Math.random() * TIPS));
   useEffect(() => {
     const t = setInterval(() => setLine((l) => (l + 1) % TIPS), 3600);
@@ -118,7 +118,7 @@ export function LoadingScreen({ progress }: { progress: number }) {
       </div>
       <div className="relative flex items-center justify-center text-center" style={{ minHeight: "5.5rem", width: "min(36rem, 80vw)", marginTop: "1.8rem" }}>
         <p key={line} className="hm-lore-line font-display" style={{ fontSize: "1.45rem", lineHeight: 1.4, color: "var(--color-parchment)" }}>
-          {LORE_LINES[line]}
+          {fillControls(LORE_LINES[line], device)}
         </p>
       </div>
       <div className="font-display tabular-nums" style={{ marginTop: "1rem", fontSize: "1rem", color: "var(--color-mist)" }}>{Math.round(p * 100)}%</div>

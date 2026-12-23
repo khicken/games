@@ -365,7 +365,7 @@ export function App() {
       {screen === "title" && titleTab && book && (
         <Book tabs={TITLE_TABS} tab={titleTab} onTab={(t) => { setTitleTab(t); ui("move"); }} left={book.left} right={book.right} closeLabel="Back" onClose={() => { setTitleTab(null); ui("back"); }} />
       )}
-      {screen === "loading" && <LoadingScreen progress={progress} />}
+      {screen === "loading" && <LoadingScreen progress={progress} device={device} />}
       {screen === "paused" && book && (
         <Book tabs={GAME_TABS} tab={bookTab} onTab={(t) => { setBookTab(t); ui("move"); }} left={book.left} right={book.right} closeLabel="Resume" onClose={resume} onQuit={quit} />
       )}

@@ -7,7 +7,7 @@ import { Chapter, type BookTab } from "./ui-book";
 import { Diamond, Flame, HeartIcon, IlluminatedCapital, Rule } from "./ui-ink";
 import { IslandMap, samePick, type MapData, type MapPick } from "./ui-map";
 import { Collection, type CollectData } from "./ui-memory";
-import { BEACON_NAMES, BEACON_TRIALS, CREDITS, fmtClock, partOfDay, type LoreEntry, type UiPrefs } from "./ui-store";
+import { BEACON_NAMES, BEACON_TRIALS, btnLabel, CREDITS, fillControls, fmtClock, partOfDay, type LoreEntry, type UiPrefs } from "./ui-store";
 
 export interface PageCtx {
   quest: QuestState | null;
@@ -92,7 +92,7 @@ function JournalQuest({ c }: { c: PageCtx }) {
   const beacons = q?.beacons ?? [false, false, false, false];
   const lit = beacons.filter(Boolean).length;
   const rule = s?.trialRule && s.trialRule !== s.objectiveSub && s.trialRule !== s.objective ? s.trialRule : null;
-  const sub = rule ?? s?.objectiveSub;
+  const sub = rule ? fillControls(rule, c.device) : s?.objectiveSub;
   const gladeDone = !!q?.gladeLit, spireDone = !!q?.barrierDown;
   const items: { key: string; done: boolean; title?: string; el: ReactNode }[] = [
     { key: "glade", done: gladeDone, title: "Light the Glade Beacon", el: (
@@ -175,7 +175,7 @@ function JournalLore({ c }: { c: PageCtx }) {
       <div className="hm-label" style={{ color: "var(--color-ember-lo)", margin: "0.9rem 0 0.5rem" }}>Lore stones · {c.lore.length}</div>
       {c.lore.length === 0 ? (
         <p className="font-display" style={{ fontSize: "1.05rem", color: "var(--color-ink-soft)" }}>
-          No lore stones read yet. Lore stones glow blue. Use one to read it.
+          No lore stones read yet. Lore stones glow blue. {btnLabel(c.device, "Press E next to one to read it.", "Press Y next to one to read it.", "Tap Read next to one.")}
         </p>
       ) : (
         <ul className="flex flex-col gap-[0.35rem]">

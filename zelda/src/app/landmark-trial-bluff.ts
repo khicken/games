@@ -80,7 +80,7 @@ export function planBluffTrial(world: HeightWorld, cx: number, cz: number): Bluf
     center: { x: cx, z: cz },
     leaveR: 130,
     pier: { x: px, z: pz, top: pierTop },
-    teach: { rule: "Hit all 3 targets with arrows.", hint: "Hold the bow to aim, release to shoot.", targets: teach },
+    teach: { rule: "Hit all 3 targets with arrows.", hint: "{bow} to aim, release to shoot.", targets: teach },
     test: {
       rule: "Hit the swinging targets, then the far target.",
       hint: "Shoot the far target, then Thread to it.",
