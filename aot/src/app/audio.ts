@@ -21,6 +21,9 @@ export function createAudio(): Audio {
   void bank.load();
   const tick = () => safe(() => eng.pump(ctx.currentTime + 0.2));
   const timer = setInterval(tick, 30);
+  // A hidden tab stops the frame loop but not the context, so the music and wind would play on.
+  const onHidden = () => void (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
+  document.addEventListener("visibilitychange", onHidden);
   return {
     sfx: (name, o) => safe(() => eng.sfx(name, o?.volume ?? 1, o?.pan ?? 0)),
     stinger: (name) => safe(() => eng.stinger(name)),
@@ -40,6 +43,7 @@ export function createAudio(): Audio {
     resume: () => ctx.resume().catch(() => {}),
     dispose() {
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onHidden);
       bank.stop();
       void ctx.close().catch(() => {});
     },

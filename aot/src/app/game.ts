@@ -322,7 +322,8 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     for (const ti of titans.list()) if (ti.alive) danger = Math.max(danger, 1 - ti.pos.distanceTo(player.pos) / 150);
     const boss = titans.boss();
     music = !playing ? "title" : introT >= 0 ? "intro" : !player.alive ? "defeat" : boss ? "boss" : danger > 0.15 ? "battle" : "explore";
-    audio?.update(real, { music, speed, gas: control && inp.held.has("gas") && !player.grounded, danger, wave: titans.wave, boss: boss?.kind ?? null, bossHealth: boss?.health, rest: titans.breakT > 0 });
+    // Speed drives the wind. A pause freezes the velocity, so send none.
+    audio?.update(real, { music, speed: playing ? speed : 0, gas: control && inp.held.has("gas") && !player.grounded, danger, wave: titans.wave, boss: boss?.kind ?? null, bossHealth: boss?.health, rest: titans.breakT > 0 });
 
     hudT += real;
     if (hudT > 0.1) {
