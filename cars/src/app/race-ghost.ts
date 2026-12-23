@@ -45,8 +45,9 @@ export function createGhost(map: MapId, car: CarId): Ghost {
 
   try {
     const raw = localStorage.getItem(key(map, car));
-    if (raw) {
-      const { t, d } = JSON.parse(raw) as { t: number; d: string };
+    const saved = raw ? (JSON.parse(raw) as { t: number; d: string }) : null;
+    if (saved && Number.isFinite(saved.t) && saved.t > 0) {
+      const { t, d } = saved;
       const bin = atob(d);
       const u = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);

@@ -289,7 +289,8 @@ export default function Page() {
 
   function joinRoom(code: string, created = false) {
     const p = pickRef.current;
-    const name = load<{ n: string }>(NAME_KEY, { n: `Driver ${Math.floor(Math.random() * 90 + 10)}` }).n;
+    const saved = load<{ n?: unknown }>(NAME_KEY, {}).n;
+    const name = typeof saved === "string" && saved.trim() ? saved.slice(0, 16) : `Driver ${Math.floor(Math.random() * 90 + 10)}`;
     const me: Entrant = { id: "", name, color: p.paint, car: p.car, me: true, ai: false };
     const net = createNet(code, me);
     netRef.current = net;
