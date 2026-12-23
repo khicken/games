@@ -6,6 +6,7 @@ import { BEACON_COLOR, PLAYER, THREAD } from "./contracts";
 import { Chip, Subtitle, type ChipData, type SubtitleData } from "./ui-chips";
 import { Arrow, Diamond, Flame, Glyph, HeartIcon, Quill } from "./ui-ink";
 import { beaconName, btnLabel, fillControls, POWER_INFO, readUiProgress, SHARD_TOTAL, TRIAL_VERB, writeUiProgress } from "./ui-store";
+import { chipText } from "./guide";
 import { WAYSTONES } from "./contracts";
 
 const FOV_DEG = 150;
@@ -416,13 +417,14 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
             }
             break;
           case "hint":
-            if (optsRef.current.hints && !chipSeen(e.id)) setChip({ id: e.id, text: e.text });
+            // "Turn back" is a warning, not a lesson: it shows every time
+            if (optsRef.current.hints && (e.id === "edge" || !chipSeen(e.id))) setChip({ id: e.id, text: e.id === "glide" ? chipText("glide", dev()) : e.text });
             break;
           case "land":
             setChip((c) => (c && c.id === "glide" ? null : c));
             break;
           case "hintDone":
-            markChipSeen(e.id);
+            if (e.id !== "edge") markChipSeen(e.id);
             setChip((c) => (c && c.id === e.id ? null : c));
             break;
           case "toast":

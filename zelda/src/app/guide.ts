@@ -18,14 +18,14 @@ export const CHIPS: Record<HintId, { btn: BtnName | "move" | "look"; keys: strin
   jump: { btn: "jump", keys: "Space Jump", pad: "A Jump", touch: "Jump" },
   climb: { btn: "move", keys: "Walk into wall", pad: "Push into wall", touch: "Push into wall" },
   thread: { btn: "thread", keys: "R Thread", pad: "LB Thread", touch: "Thread" },
-  ride: { btn: "jump", keys: "Jump to ride", pad: "A to ride", touch: "Jump to ride" },
+  ride: { btn: "jump", keys: "Space to ride", pad: "A to ride", touch: "Jump to ride" },
   attack: { btn: "attack", keys: "Click Attack", pad: "X Attack", touch: "Attack" },
   block: { btn: "block", keys: "Right mouse Shield", pad: "LT Shield", touch: "Shield" },
-  parry: { btn: "block", keys: "Shield on glint", pad: "LT on glint", touch: "Shield on glint" },
+  parry: { btn: "block", keys: "Right-click on glint", pad: "LT on glint", touch: "Shield on glint" },
   dodge: { btn: "dodge", keys: "C Dodge", pad: "B Dodge", touch: "Dodge" },
   sprint: { btn: "sprint", keys: "Shift Sprint", pad: "Hold B Sprint", touch: "Double-tap Sprint" },
-  glide: { btn: "glide", keys: "G Glide", pad: "A Glide", touch: "Glide" },
-  lock: { btn: "lock", keys: "Q Lock on", pad: "RB Lock on", touch: "Tap enemy" },
+  glide: { btn: "glide", keys: "G Glide", pad: "A Glide", touch: "Jump to glide" },
+  lock: { btn: "lock", keys: "Q Lock on", pad: "RB Lock on", touch: "Tap Lock" },
   bow: { btn: "bow", keys: "Hold F Aim", pad: "Hold RT Aim", touch: "Hold Bow" },
   map: { btn: "map", keys: "M Map", pad: "View Map", touch: "Map" },
   journal: { btn: "pause", keys: "Esc Journal", pad: "Menu Journal", touch: "Pause Journal" },
@@ -136,7 +136,7 @@ const LOOK_SHOW = 6; // the look chip is a nudge: it retires after 6 s and never
 /** Chips that step aside at once when a place-based chip (Jump at the stones, Climb at the rock) is asked for. */
 const SOFT = new Set<HintId>(["move", "look"]);
 /** Second thread chip, after knot A is pinned in the prologue (the chip id stays "thread"). */
-const LINK_TEXT = { keys: "R Link to next knot", pad: "LB Link to next knot", touch: "Thread next knot" } as const;
+const LINK_TEXT = { keys: "R Next knot", pad: "LB Next knot", touch: "Thread next knot" } as const;
 const CHIP_RETURN = 20; // s after fading, an unused chip comes back once
 
 const COMBAT = new Set<HintId>(["attack", "block", "parry", "dodge", "lock"]);
