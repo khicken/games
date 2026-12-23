@@ -66,14 +66,30 @@ export default function SpidermanPage() {
     setTouch(window.matchMedia("(pointer: coarse)").matches);
     let id = 0;
     const timers = new Set<ReturnType<typeof setTimeout>>();
-    let bossBanner = 0; // until when "<boss> DEFEATED" shows; the banners it earns wait for it
+    let bannerFree = 0; // until when a boss's banners hold the screen
+    const waiting = new Map<string, Extract<UiEvent, { type: "toast" }>>(); // banners behind "<boss> DEFEATED", by title
     const onEvent = (e: UiEvent) => {
       if (e.type === "autoQuality") return setAutoQuality(e.quality);
-      if (e.type === "toast") {
-        const wait = bossBanner - performance.now();
-        if (wait > 0 && (e.title === "LEVEL UP" || e.title === "NEW BOSS")) return void timers.add(setTimeout(() => onEvent(e), wait));
-        if (e.title.endsWith(" DEFEATED")) bossBanner = performance.now() + POP_MS.toast;
+      // One banner shows at a time, so the ones that come with a boss defeat take turns.
+      if (e.type === "toast" && !TOKEN_TOAST.test(e.title)) {
+        const now = performance.now();
+        if (e.title.endsWith(" DEFEATED")) bannerFree = now + POP_MS.toast;
+        else if (now < bannerFree) {
+          const { title } = e;
+          if (!waiting.has(title)) {
+            const turn = () => {
+              show(waiting.get(title)!);
+              waiting.delete(title);
+            };
+            timers.add(setTimeout(turn, bannerFree - now));
+            bannerFree += POP_MS.toast;
+          }
+          return void waiting.set(title, e); // a second level up replaces the first
+        }
       }
+      show(e);
+    };
+    const show = (e: Exclude<UiEvent, { type: "autoQuality" }>) => {
       const tok = e.type === "toast" ? TOKEN_TOAST.exec(e.title) : null;
       const pop = (tok && e.type === "toast" ? { type: "token", amount: Number(tok[1]), reason: e.text ?? "", id: ++id } : { ...e, id: ++id }) as Pop;
       setPops((list) => [...list.filter((p) => p.type !== pop.type || pop.type === "xp").slice(-6), pop]);
