@@ -13,6 +13,7 @@ import { nav, setNavSound } from "./ui-nav";
 import { PauseMenu, type PendingSubs } from "./ui-pause";
 import { FinalScreen, PeriodBreak } from "./ui-results";
 import { ControlsPanel, OverlayScreen, SettingsPanel } from "./ui-settings";
+import { SlowPrompt } from "./ui-slow-prompt";
 import { TeamSelect, type Matchup } from "./ui-teams";
 import { PracticeLoading, TutorialBreak, TutorialCoach, TutorialDone, Welcome, type Bus } from "./ui-tutorial";
 import { STEPS } from "./tutorial-steps";
@@ -135,6 +136,8 @@ export default function Page() {
     const saved = load<Settings>(SKEY);
     // first launch: no saved settings yet, so start new players on Rookie with coach tips on
     const s0: Settings = saved ? { ...DEFAULT_SETTINGS, ...saved } : { ...DEFAULT_SETTINGS, difficulty: "rookie", hints: "first", autoQuality: true };
+    // saves from before the pick was recorded: only the player could have set anything but the default
+    if (s0.autoQuality === undefined && s0.quality !== DEFAULT_SETTINGS.quality) s0.autoQuality = false;
     const savedM = load<{ home: string; away: string; user: TeamSide | -1 }>(MKEY);
     const ob = readOnboarding();
     setNewbie(!ob.tutorialDone);
@@ -436,6 +439,14 @@ export default function Page() {
   const inTutorial = (kind === "tutorial" || kind === "defense") && tutIdx !== null;
   const coaching = coachOn(settings.hints, games, drill);
   const userTeamData = playing.user === 1 ? playing.away : playing.home;
+  // an old save on a slow computer: ask once, in the main menu or the pause menu of a real game; either answer is a pick
+  const slowPrompt = settings.autoQuality === undefined && lowered && (
+    <SlowPrompt
+      device={device}
+      family={family}
+      onAnswer={(lower) => applySettings({ ...settingsRef.current, quality: lower ? lowered : settings.quality, autoQuality: false })}
+    />
+  );
 
   return (
     <main className="fixed inset-0 overflow-hidden bg-night text-ink">
@@ -455,6 +466,7 @@ export default function Page() {
       {screen === "menu" && (
         <MainMenu
           active={menuActive}
+          notice={menuActive && slowPrompt}
           home={match.home}
           away={match.away}
           device={device}
@@ -559,6 +571,7 @@ export default function Page() {
           {paused && (
             <PauseMenu
               lowered={lowered}
+              notice={!drill && slowPrompt}
               hud={hud}
               report={live}
               home={playing.home}

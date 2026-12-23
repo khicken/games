@@ -1,17 +1,19 @@
 import type { Quality } from "./contracts";
 
-// Automatic graphics for slow computers, only for a player who never picked a quality. game.ts feeds it the time
-// between drawn frames during live play; a null level means the default look.
+// Automatic graphics for slow computers. game.ts feeds it the time between drawn frames during live play; a null level
+// means the default look. It is applied for a player who never picked a quality, and only offered to an old save.
 
 const LEVELS: (Quality | null)[] = [null, "medium", "low"];
-/** slow: the middle frame of a window is under 27 fps, so below any screen and a 30 Hz power-saving cap */
-const SLOW_MS = 37;
+/** slow: the middle frame of a window is under 22 fps, so below any screen (24 Hz: 41.7 ms) and a 30 Hz power cap */
+const SLOW_MS = 45;
 /** this slow (under 12 fps), Medium would not be enough: go straight to Low and spare one rebuild */
 const VERY_SLOW_MS = 83;
 const WINDOW_MS = 3000;
 const WINDOW_FRAMES = 6;
 /** ignored after play starts or resumes and after a change, while shaders and textures are still being built */
 const SETTLE_MS = 4000;
+/** a frame counts for no more than this toward settling, so one long one cannot skip it */
+const SETTLE_FRAME_MS = 500;
 /** 55 fps for this many windows after a drop: try the default look again, one time only */
 const GOOD_MS = 18.2;
 const GOOD_WINDOWS = 5;
@@ -36,7 +38,7 @@ export function createAutoQuality() {
     /** one drawn frame of live play; returns the level to draw at */
     frame(ms: number): Quality | null {
       if (waited < SETTLE_MS) {
-        waited += ms;
+        waited += Math.min(ms, SETTLE_FRAME_MS);
         return LEVELS[level];
       }
       win.push(ms);

@@ -29,10 +29,14 @@
 
 ## Automatic graphics on slow computers (`auto-quality.ts`)
 
-- Only for players who never picked a quality (`autoQuality: true`, set on first launch). Saves made before this
-  have no flag and are never lowered: they all hold `quality: "high"`, picked or not.
-- Slow: in live play, the median frame of two 3 s windows in a row is over 37 ms (under 27 fps). Then Medium, or Low
-  if under 12 fps. One try at High again after 15 s at 55 fps. Not saved, so each visit measures again.
+- `autoQuality`: `true` = never picked (set on first launch), lowered on its own. `false` = picked (settings menu, or
+  the question below). No flag = a save from before: low, medium or ultra count as picked; "high" is only asked.
+- The question ("Running slowly. Lower graphics?", `ui-slow-prompt.tsx`): old "high" saves, after the game has read
+  slow. Shown in the main menu and the pause menu of a real game (not drills), never over play. Answered only by
+  Y / N, a stick click or the mouse. Yes saves the level the rule would pick; Keep saves High.
+- Slow: in live play (not the pregame intro), the median frame of two 3 s windows in a row is over 45 ms (under
+  22 fps, so a 24 Hz screen is not slow). Then Medium, or Low if under 12 fps. One try at High again after 15 s at
+  55 fps. Not saved, so each visit measures again.
 - Software graphics, 1280x720, real match: median 950 to 233 ms, p95 983 to 267 ms. Still about 4 fps: not playable.
 - The older resolution scaling (`render.ts` `dyn`) is unchanged. It can hold a fast computer at 60% resolution for
   minutes after slow start-up frames, or under a 30 Hz cap (seen the same before and after this change).

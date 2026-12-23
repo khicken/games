@@ -77,9 +77,10 @@ type MenuProps = {
   device: Device;
   family: PadFamily;
   active: boolean;
+  notice?: React.ReactNode;
 };
 
-export function MainMenu({ onPlay, onLearn, onPractice, newbie, onQuick, onSettings, onControls, onBack, home, away, device, family, active }: MenuProps) {
+export function MainMenu({ onPlay, onLearn, onPractice, newbie, onQuick, onSettings, onControls, onBack, home, away, device, family, active, notice }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   useNavRoot(ref, { back: onBack, active });
   const top = useMemo(() => topPlayers(6), []);
@@ -123,6 +124,7 @@ export function MainMenu({ onPlay, onLearn, onPractice, newbie, onQuick, onSetti
               <MenuTile label="Settings" sub="Game, video, audio" onClick={onSettings} delay={140} icon={<CogIcon />} />
               <MenuTile label="Controls" sub={device === "pad" ? "Controller map" : "Keyboard map"} onClick={onControls} delay={180} icon={<PadIcon />} />
             </div>
+            {notice}
           </nav>
 
           <aside className="slide-r ml-auto hidden w-[24rem] flex-col gap-2 lg:flex" style={{ animationDelay: "120ms" }}>

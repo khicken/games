@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { Device, FinalReport, HudPlayer, HudSnapshot, Quality, Settings, TeamData, TeamSide } from "./contracts";
 import { BoxScore, Compare, LineScore } from "./ui-box";
 import { Glyph, Hints, type PadFamily } from "./ui-glyphs";
@@ -23,6 +23,7 @@ type Props = {
   settings: Settings;
   onSettings: (s: Settings) => void;
   lowered: Quality | null;
+  notice?: ReactNode;
   onResume: () => void;
   onQuit: () => void;
   onRestart: () => void;
@@ -105,7 +106,8 @@ export function PauseMenu(p: Props) {
           {!p.tutorial && item("restart", p.practice ? "Restart practice" : "Restart game", () => setConfirm("restart"))}
           {!p.tutorial && item("quit", "Quit to menu", () => setConfirm("quit"))}
           {toMsg && <div className="fade mt-1 text-[0.8rem] font-semibold text-warn">{toMsg}</div>}
-          <div className="mt-auto">
+          <div className="mt-auto flex flex-col gap-3">
+            {!confirm && p.notice}
             <Hints items={[["ok", "Select"], ["navigate4", "Move"], ["tabR", "Next page"], ["back", "Resume"]]} device={p.device} family={p.family} />
           </div>
         </div>

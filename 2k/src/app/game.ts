@@ -297,8 +297,10 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     last = now;
     t += dt;
 
-    // only live play counts, timed on the wall clock (dt is capped)
-    if (mode !== "match" || !sim || paused || document.hidden || !cur.autoQuality) auto.pause();
+    // only live play counts, timed on the wall clock (dt is capped). A save with no pick mark is measured only until
+    // it first reads slow: the menus offer that level, and applyQuality leaves it alone
+    const done = cur.autoQuality === false || (cur.autoQuality === undefined && lowered !== null);
+    if (mode !== "match" || !sim || paused || document.hidden || rig.introActive || done) auto.pause();
     else {
       const q = auto.frame(wall);
       if (q !== lowered) {
