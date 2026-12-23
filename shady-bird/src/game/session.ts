@@ -2,8 +2,9 @@ import {
   COLORS, FLAG, REACH, TICK_HZ, TIMES, VISION,
   type ClientMsg, type GameEvent, type Hello, type Link, type LinkHandlers, type MapDef, type MapId, type Panel, type Pose, type PrivateState, type PublicState, type ServerMsg, type Station,
 } from "../shared/contracts";
-import { dist, move, sees, solidOf } from "../shared/physics";
+import { dist, sees, solidOf } from "../shared/physics";
 import type { ViewBird, ViewFrame, ViewMarker } from "./contracts";
+import { walk } from "./walk";
 
 export type Ctx =
   | { kind: "report"; label: string }
@@ -278,7 +279,7 @@ export function createSession(o: {
           const b = map().bounds;
           me.x = Math.max(b.x0, Math.min(b.x1, me.x + step.x));
           me.z = Math.max(b.z0, Math.min(b.z1, me.z + step.z));
-        } else move(solidOf(map()), me, step.x, step.z);
+        } else walk(solidOf(map()), me, step.x, step.z);
         const target = Math.atan2(stick.x, stick.z);
         const turn = Math.atan2(Math.sin(target - me.yaw), Math.cos(target - me.yaw));
         me.yaw += turn * Math.min(1, dt * 18);
