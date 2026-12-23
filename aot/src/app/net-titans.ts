@@ -16,7 +16,8 @@ export function createTimeline() {
     push(s: number[], sent?: number) {
       const now = performance.now() / 1000;
       const t = sent ?? now; // an older build sends no time
-      off = Math.min(off + 0.002, now - t);
+      // A second or more behind means the sender's clock stood still (sleep): start over, not 2 ms at a time.
+      off = now - t - off > 1 ? now - t : Math.min(off + 0.002, now - t);
       late = Math.max(late * 0.97, Math.min(0.15, now - t - off));
       if (q.length) gap += (Math.min(0.5, t - q[q.length - 1].t) - gap) * 0.1;
       q.push({ t, s });
