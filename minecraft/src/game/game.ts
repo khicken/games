@@ -227,6 +227,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   if (!hasSave) player.spawn = { ...meta.spawn };
 
   let phase: GamePhase = "loading";
+  let entered = false; // the world has been shown once; a later change of dimension loads inside it
   let portalTarget = { x: 0, y: 0, z: 0 };
   let target = hasSave ? { x: player.body.pos.x, y: player.body.pos.y, z: player.body.pos.z } : { x: meta.spawn.x + 0.5, y: NaN, z: meta.spawn.z + 0.5 };
   let arrival: "spawn" | "portal" | "end" | "saved" = hasSave ? "saved" : "spawn";
@@ -433,6 +434,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       systems.stage();
     }
     setPhase("playing", 1);
+    entered = true;
     // Loaded from a save made on the death screen: show it again, or nothing can respawn the player.
     if (player.dead) {
       input.enabled = false;
@@ -948,6 +950,13 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     if (document.visibilityState === "hidden") onLeave();
   };
   window.addEventListener("pagehide", onLeave);
+  // In a world, the browser asks before the tab closes.
+  const onBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (disposed || contextLost || !entered) return;
+    e.preventDefault();
+    e.returnValue = "";
+  };
+  window.addEventListener("beforeunload", onBeforeUnload);
   document.addEventListener("visibilitychange", onVisibility);
   setPhase("loading", 0);
   raf = requestAnimationFrame(frame);
@@ -1063,6 +1072,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pagehide", onLeave);
+      window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("visibilitychange", onVisibility);
       offAction();
       player.dispose();
