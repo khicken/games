@@ -6,6 +6,18 @@
 2. A timed-out race never showed "RACE FAILED": the cache signal, crime or getaway banner replaced it in the same moment.
    All three now wait 3 s.
 
+## Coordinator batch, 23 Dec (headless Chrome, 960x540)
+- Camera no longer turns while A, D or a sideways stick is held (3 s of D: 314 degrees before, 0 after). Forward movement
+  and leftover momentum still turn it. Pitch still settles.
+- Kingpin and Shocker recover ring: spider-sense and its sound 0.5 s ahead (damage 61-103 ms after before, 546-602 after).
+- Tutorial step 4: compass, waypoint and Next up point at the nearest shop door.
+- Rhino grab: one LMB press while the cursor is in the green (1.7-2.4 s of 3.2 s). Presses in the first 0.35 s are ignored.
+- Auto graphics: only if no quality was ever picked. Median frame over 1/55 s for 3 s: low preset, then pixel ratio 0.6.
+  Never saved, never raised again in the same visit. A screen capped at 30 Hz also counts as slow.
+- First game (no save): late-afternoon start, then runs on. A visit without Play now leaves no save.
+- Night rim light on the hero suit (`hero-suit.ts`); zero in daylight.
+- Title orbit turns back before a rooftop stair hut (`city.huts`, title view only). The pause view still orbits fully.
+
 ## Tried and dropped
 Camera-only boxes for the stair huts (`city.camBoxes`). Beside a hut the hero was off screen in 22-39% of camera angles
 (about 1% without them), and easing the pull-in took three rounds. Do not bring this back as it was.
@@ -31,7 +43,6 @@ Desktop only (README). Portrait and landscape load and Play starts with no error
 and the hero is in view at the spawn in portrait.
 
 ## Ideas (not done)
-- The title orbit reaches the stair hut after about 65 to 80 s of waiting. Play then starts with the hero cut off.
 - Turning the camera so a stair hut is behind the hero can still hide him, as before.
 - Touch controls, or block Play on phones with a clear message.
 - Other drawn roof parts with no collider (office plant boxes, AC units) may hide the hero or be walked through. Not reproduced.
