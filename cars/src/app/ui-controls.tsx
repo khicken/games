@@ -39,7 +39,7 @@ export function ShiftKeys({ device }: { device: Device }) {
   return (
     <>
       <span className="flex items-center gap-1"><Arrow d="u" /><Key>E</Key></span>
-      <span className="flex items-center gap-1"><Arrow d="d" /><Key>Q</Key></span>
+      <span className="flex items-center gap-1"><Arrow d="d" /><Key>Q</Key><Key>Z</Key></span>
     </>
   );
 }

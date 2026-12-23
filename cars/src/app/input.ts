@@ -4,7 +4,7 @@ type Act = "gas" | "brake" | "left" | "right" | "hand" | "up" | "down" | Press;
 
 const KEYS: Record<string, Act> = {
   KeyW: "gas", ArrowUp: "gas", KeyS: "brake", ArrowDown: "brake", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
-  Space: "hand", KeyE: "up", ShiftLeft: "up", ShiftRight: "up", KeyQ: "down", ControlLeft: "down", ControlRight: "down",
+  Space: "hand", KeyE: "up", ShiftLeft: "up", ShiftRight: "up", KeyQ: "down", KeyZ: "down",
   KeyC: "camera", KeyR: "rewind", Backspace: "reset", Escape: "pause", KeyP: "pause", KeyH: "horn", KeyB: "lookBack", KeyF: "photo",
 };
 // Standard gamepad mapping: A, B, X, Y, LB, RB, Start.

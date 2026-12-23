@@ -7,7 +7,7 @@ Everything is procedural: three.js geometry, canvas and shader textures, and Web
 ## Play
 
 - Keyboard: W or Up to accelerate, S or Down to brake and reverse, A and D to steer, Space for the handbrake.
-- E and Q shift up and down when auto gears is off. C changes the camera, B looks back, hold R to rewind, Backspace resets the car, H is the horn, Esc pauses.
+- E or Shift shifts up and Q or Z shifts down when auto gears is off. C changes the camera, B looks back, hold R to rewind, Backspace resets the car, H is the horn, Esc pauses.
 - Gamepad: RT and LT for gas and brake, left stick to steer, A handbrake, B and X shift, Y rewind, RB camera, LB look back, Start pause.
 - Phone or tablet: play in landscape. Steer on the left, gas, brake and handbrake on the right.
 - Online: press Online and send the invite link. Up to 8 players race in one room. The host picks the map and the AI count.
