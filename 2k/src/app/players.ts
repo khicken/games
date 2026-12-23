@@ -21,6 +21,8 @@ export type PlayersPlus = PlayerRig & {
   handPos(slot: number, hand: -1 | 1, out: THREE.Vector3): THREE.Vector3;
   /** World position of a bone (B.*) as last posed. */
   jointPos(slot: number, bone: number, out: THREE.Vector3): THREE.Vector3;
+  /** The fresnel rim color every player wears; the climb turns it for its let-go cue. */
+  readonly rimLight: THREE.Color;
   /** Referee world positions (3), e.g. for the camera or fx. */
   refPos(i: number, out: THREE.Vector3): THREE.Vector3;
 };
@@ -454,6 +456,7 @@ export function createPlayers(scene: THREE.Scene, quality: Quality, solo = false
       palmModel(c.anim, hand === -1 ? 0 : 1, _w2);
       return toWorld(c.anim, p, _w2, out);
     },
+    rimLight: RIM.value,
     jointPos(slot, bone, out) {
       const c = slots[slot];
       const p = lastView?.players[slot];

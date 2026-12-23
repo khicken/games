@@ -196,6 +196,17 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
   let knocks: number[] = [];
   let knockN = 0;
   let t0 = 0; // wall clock ms of the takeoff
+  // the let-go cue: 0 until the window opens, then he snaps to full cock and light bursts behind him
+  let pop = 0;
+  let cue = 0; // brightness of the burst; over 1 is its opening punch
+  let late = 0; // 0..1 through the grace, past the top
+  const chest = new THREE.Vector3();
+  const rimCool = new THREE.Color(0.95, 1.2, 1.75);
+  const rimGold = new THREE.Color(3.2, 2.1, 0.6);
+  const rimRed = new THREE.Color(3.2, 0.35, 0.15);
+  const lightWarm = new THREE.Color("#ffe2c4");
+  const lightGold = new THREE.Color("#ffc24a");
+  const lightRed = new THREE.Color("#ff4a30");
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
   let P0 = 0.34;
@@ -210,12 +221,11 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
   const rimTop = new THREE.Vector3(RIM, COURT.rimHeight + 0.22, 0);
   const jointAt = (bone: number, out: THREE.Vector3) => players.jointPos(0, bone, out);
 
-  /** The ball in his hand: from the chest to cocked back overhead, all the way there at the top. */
-  function carry(u: number, out: THREE.Vector3) {
-    const k = ss(0, 1, u);
+  /** The ball in his hand: k 0 gathered at the chest, 1 cocked back overhead. */
+  function carry(k: number, out: THREE.Vector3) {
     const fx = Math.sin(p.facing);
     const fz = Math.cos(p.facing);
-    const ahead = THREE.MathUtils.lerp(0.34, -0.12, k);
+    const ahead = THREE.MathUtils.lerp(0.34, -0.16, k);
     return out.set(
       p.pos.x + fx * ahead - fz * 0.2,
       p.pos.y + THREE.MathUtils.lerp(p.height * 0.7, p.reach + 0.08, k),
@@ -238,6 +248,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     clean = cleanWindow(falls);
     knocks = knockTimes(T, clean);
     knockN = 0;
+    pop = cue = late = 0;
     // a press on this very frame counts from the button, not from the frame
     t0 = now - pressAt < 100 ? pressAt : now;
     armed = false;
@@ -285,7 +296,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     audio.slam(height, good);
     hoops.netKick(1, 1, "dunk");
     hoops.rimHit(1, 1);
-    render.flash("#ffe9c8", 0.06 + height * 0.01);
+    render.flash("#ffe9c8", 0.04 + height * 0.004);
     shake = 0.15 + height * 0.025;
     burst(RIM - 0.2, COURT.rimHeight, 0, 4, 3, "#ffd9a0");
     world.cheer(Math.min(1, height / 14));
@@ -298,7 +309,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
       // higher than the figure on the tank: it comes off the wall
       world.wipe();
       world.cheer(1);
-      render.flash("#ffd0e6", 0.3);
+      render.flash("#ffd0e6", 0.14);
     }
     setState("hang");
   }
@@ -330,14 +341,17 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
   let fov = 55;
   let shake = 0;
   let cut = true;
+  let push = 0; // 0 the whole wall, 1 in close on the slam
   function aim(dt: number) {
     const h = p.pos.y;
-    const dist = 12.6 + 3 * ss(0, CHALK_Y, h);
+    const want = state === "slam" || state === "hang" ? 1 : 0;
+    push += (want - push) * (1 - Math.exp(-dt * (want > push ? 8 : 3)));
+    const dist = THREE.MathUtils.lerp(12.6 + 3 * ss(0, CHALK_Y, h), 9.6, push);
     const cx = p.pos.x - dist;
     // low at first so the wall towers; past the fourth floor it comes up level with him and the city opens behind
     const cy = 2.5 + h * 0.22 + ss(6, 14, h) * h * 0.66;
     const cz = p.pos.z * 0.6;
-    const top = Math.atan2(Math.max(21.4, h + 4.6) - cy, TOP_X - cx);
+    const top = Math.atan2(THREE.MathUtils.lerp(Math.max(21.4, h + 4.6), Math.max(11.5, h + 3.5), push) - cy, TOP_X - cx);
     const rim = Math.atan2(THREE.MathUtils.lerp(0.4, 1.9, ss(0, 4, h)) - cy, RIM - cx);
     const feet = Math.atan2(h - 0.9 - cy, p.pos.x - cx);
     const bottom = Math.min(rim, feet) - 0.03;
@@ -440,8 +454,14 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
         p.pos.x = THREE.MathUtils.lerp(from.x, to.x, w);
         p.pos.z = THREE.MathUtils.lerp(from.z, to.z, w);
         p.pos.y = climbY(t, T, H);
-        // the arm cocks back as he climbs: it is all the way there at the top
-        p.actionP = 0.34 + 0.16 * Math.min(1, t / T);
+        // gathered all the way up; the arm whips back the moment he should let go
+        if (knockN === knocks.length) {
+          if (pop === 0) cue = 1.5;
+          pop = Math.min(1, pop + dt / 0.06);
+          cue = Math.max(1, cue - dt * 4);
+          late = ss(T, T + GRACE * 0.6, t);
+        }
+        p.actionP = 0.34 + 0.03 * Math.min(1, t / T) + 0.13 * pop;
       }
     } else if (state === "slam") {
       const u = Math.min(1, st / slamDur);
@@ -480,7 +500,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     }
 
     // the ball: in his hands through the climb and the fall, on its own after the slam
-    if (state === "rise") carry(Math.min(1, (now - t0) / 1000 / T), ball.pos);
+    if (state === "rise") carry(0.08 * Math.min(1, (now - t0) / 1000 / T) + 0.92 * pop, ball.pos);
     else if (state === "slam") {
       // down onto the rim with him
       const u = Math.min(1, st / slamDur);
@@ -507,6 +527,12 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     world.update(dt, time);
     world.hold(input.device === "pad" ? "HOLD X" : "HOLD J", SPAWN.x - 1.5, SPAWN.z);
     own.position.set(p.pos.x - 2.2, p.pos.y + 2.6, p.pos.z - 1.6);
+    // a clean slam keeps a little of the light on the way down
+    if (state !== "rise") cue = state === "slam" && release === "clean" ? Math.max(0, Math.min(1, cue) - dt * 1.6) : Math.max(0, cue - dt * 8);
+    const lit = Math.min(1, cue);
+    own.intensity = 26 + 50 * lit;
+    own.color.lerpColors(lightWarm, late > 0.5 ? lightRed : lightGold, lit);
+    players.rimLight.lerpColors(rimCool, late > 0.5 ? rimRed : rimGold, lit);
 
     if (gritMat.opacity > 0) {
       for (let i = 0; i < GRIT * 3; i += 3) {
@@ -518,6 +544,9 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     }
 
     aim(dt);
+    const air = state === "ground" || state === "down" ? 0 : state === "slam" || state === "hang" ? 1 : ss(0.2, 1.6, p.pos.y);
+    chest.set(p.pos.x, p.pos.y + p.height * 0.62, p.pos.z);
+    world.behind(camera.position, chest, players.ball.position, air * 0.9, cue, late);
     render.render(dt);
 
     const button = input.device === "pad" ? "X" : "J";

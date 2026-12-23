@@ -23,6 +23,11 @@ export interface ClimbScene {
   cheer(strength: number): void;
   /** Every light out at once. */
   dark(): void;
+  /**
+   * Behind him, seen from the camera: `dim` (0..1) darkens the wall so he reads on it; `cue` (0..1.5) is the burst of
+   * light that says let go, `late` (0..1) turns it red as he runs out of air.
+   */
+  behind(eye: THREE.Vector3, chest: THREE.Vector3, ball: THREE.Vector3, dim: number, cue: number, late: number): void;
   /** Lights out, quickly: a new jump starts on a black wall. */
   fade(): void;
   /** Your chalk: the posed bones and the ball, flattened onto the wall. */
@@ -505,9 +510,69 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
     w.off = -1;
   };
 
+  // ---- behind him ----
+  const soft = canvasTex(128, 128, (g) => {
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, "rgba(2,4,10,0.82)");
+    grad.addColorStop(0.5, "rgba(2,4,10,0.6)");
+    grad.addColorStop(1, "rgba(2,4,10,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+  });
+  // a corona with uneven rays, dark in the middle so his white kit stays on black
+  const burstTex = canvasTex(512, 512, (g) => {
+    const ring = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+    ring.addColorStop(0.16, "rgba(255,255,255,0)");
+    ring.addColorStop(0.36, "rgba(255,255,255,0.85)");
+    ring.addColorStop(0.55, "rgba(255,255,255,0.22)");
+    ring.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = ring;
+    g.fillRect(0, 0, 512, 512);
+    const ray = g.createRadialGradient(256, 256, 70, 256, 256, 256);
+    ray.addColorStop(0, "rgba(255,255,255,0.9)");
+    ray.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = ray;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + (rnd() - 0.5) * 0.2;
+      const len = i % 2 ? 170 + rnd() * 40 : 236 + rnd() * 20;
+      g.beginPath();
+      g.moveTo(256 + Math.cos(a - 0.05) * 70, 256 + Math.sin(a - 0.05) * 70);
+      g.lineTo(256 + Math.cos(a) * len, 256 + Math.sin(a) * len);
+      g.lineTo(256 + Math.cos(a + 0.05) * 70, 256 + Math.sin(a + 0.05) * 70);
+      g.fill();
+    }
+  });
+  const sprite = (map: THREE.Texture, add: boolean, order: number) => {
+    const s = new THREE.Sprite(M_(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })));
+    s.renderOrder = order;
+    s.material.opacity = 0;
+    root.add(s);
+    return s;
+  };
+  const shade = sprite(soft, false, 3);
+  const corona = sprite(burstTex, true, 4);
+  const spark = sprite(halo, true, 5);
+  const GOLD = new THREE.Color(1.5, 1.05, 0.4);
+  const RED = new THREE.Color(1.6, 0.14, 0.05);
+  const away = new THREE.Vector3();
+
   update(0, 0);
   return {
     update,
+    behind(eye, chest, ball, dim, cue, late) {
+      away.subVectors(chest, eye).normalize();
+      shade.position.copy(chest).addScaledVector(away, 0.7);
+      shade.scale.setScalar(5.2);
+      shade.material.opacity = dim;
+      corona.position.copy(chest).addScaledVector(away, 0.6);
+      corona.scale.setScalar(5.6 * (0.55 + 0.45 * Math.max(1, cue)));
+      corona.material.opacity = Math.min(1, cue);
+      corona.material.color.lerpColors(GOLD, RED, late);
+      spark.position.copy(ball).addScaledVector(away, 0.25);
+      spark.scale.setScalar(2.1 * Math.max(1, cue));
+      spark.material.opacity = Math.min(1, cue);
+      spark.material.color.copy(corona.material.color).multiplyScalar(2);
+    },
     knock(y, z, n) {
       lightUp(beside(y, z, n % 2 ? 1 : -1, 1.8 + (n % 3) * 1.3), 0.12);
     },
@@ -522,6 +587,12 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
     cheer(strength) {
       roar = Math.max(roar, strength * 3);
       for (const w of wins) {
+        // the column behind the rim stays black, so he and the hoop stand out against the roar
+        if (Math.abs(w.z) < 2.6 && w.y < 6) {
+          w.lit = w.hot = 0;
+          w.level *= 0.15;
+          continue;
+        }
         if (w.lit > 0) w.hot = Math.max(w.hot, 0.35 * strength);
         else if (rnd() < strength * 0.75) lightUp(w, 0);
         if (w.lit > 0) w.off = 1.5 + rnd() * 3.5;
