@@ -296,7 +296,10 @@ export default function Page() {
   const quit = useCallback(async () => {
     const g = gameRef.current;
     gameRef.current = null;
-    if (g) await g.quit();
+    if (g && !(await g.quit())) {
+      gameRef.current = g;
+      return;
+    }
     if (document.pointerLockElement) document.exitPointerLock();
     const wasClient = !!clientRef.current;
     clientRef.current = null;

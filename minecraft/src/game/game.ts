@@ -559,7 +559,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   // A lost WebGL context leaves every GPU resource dead. Stop ticking and drawing, save, and let the
   // page restart the game on a fresh renderer once the browser restores the context.
   let contextLost = false;
-  let lostSave: Promise<void> = Promise.resolve();
+  let lostSave: Promise<unknown> = Promise.resolve();
   const onContextLost = (e: Event) => {
     e.preventDefault();
     if (contextLost) return;
@@ -901,8 +901,14 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   }
 
 
-  async function save() {
-    if (net?.role === "client") return;
+  // Told once per run of failures, not at every autosave.
+  let saveFailing = false;
+  const storageFull = (err: unknown) => ((err as { name?: string } | null)?.name === "QuotaExceededError" ? " because the browser's storage is full" : "");
+  let saveError: unknown;
+
+  // Resolves to false when something could not be written.
+  async function save(): Promise<boolean> {
+    if (net?.role === "client") return true;
     try {
       meta.lastPlayed = Date.now();
       meta.dayTime = time.dayTime;
@@ -919,8 +925,14 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       meta.gameMode = player.gameMode;
       net?.beforeSave?.(meta);
       await Promise.all([world.save(), saveEntities(meta.id, dim, entities.save()), saveMeta(meta)]);
+      saveFailing = false;
+      return true;
     } catch (err) {
       console.warn("save failed", err);
+      saveError = err;
+      if (!saveFailing) ui.chat(`The world could not be saved${storageFull(err)}. The game will try again. Unsaved changes are lost if you close this page.`);
+      saveFailing = true;
+      return false;
     }
   }
 
@@ -1020,10 +1032,12 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       resume();
     },
     save,
+    // Resolves to false when the player stays because the world could not be saved.
     async quit() {
       meta.icon = worldIcon() ?? meta.icon;
-      await save();
+      if (!(await save()) && !window.confirm(`The world could not be saved${storageFull(saveError)}.\n\nQuit anyway? Changes made since the last successful save may be lost.`)) return false;
       handle.dispose();
+      return true;
     },
     get net() {
       return net;

@@ -88,6 +88,10 @@ function ringOffsets(r: number): Int32Array {
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
+// Unloaded chunks whose save failed, per world and dimension: their only copy, written again by the next save().
+// Outside createWorld because a change of dimension replaces the world.
+const unsaved = new Map<string, Map<number, ChunkData>>();
+
 export function createWorld(opts: WorldOpts): World {
   const { seed, dim, worldId, behaviors } = opts;
   const hasSky = dim === "overworld";
@@ -111,6 +115,9 @@ export function createWorld(opts: WorldOpts): World {
   const pending = new Set<number>();
   const arrivals: ChunkData[] = [];
   const saving = new Map<number, ChunkData>();
+  const failed = unsaved.get(`${worldId}/${dim}`) ?? new Map<number, ChunkData>();
+  unsaved.set(`${worldId}/${dim}`, failed);
+  const writing = new Set<Promise<unknown>>();
   let centerCx = NaN;
   let centerCz = NaN;
   let radius = -1;
@@ -153,18 +160,30 @@ export function createWorld(opts: WorldOpts): World {
     emit({ type: "unloaded", cx: c.cx, cz: c.cz });
   };
 
+  // Resolves to the error when the write failed, after keeping the chunk for another try.
+  const write = (key: number, data: ChunkData): Promise<unknown> => {
+    saving.set(key, data);
+    const job: Promise<unknown> = saveChunk(worldId, data)
+      .catch((e: unknown) => {
+        console.error("chunk save failed", e);
+        const live = store.chunks.get(key);
+        if (live) live.modified = true;
+        else failed.set(key, data);
+        return e ?? new Error("chunk save failed");
+      })
+      .finally(() => {
+        writing.delete(job);
+        if (saving.get(key) === data) saving.delete(key);
+      });
+    writing.add(job);
+    return job;
+  };
+
   const persist = (c: Chunk) => {
     c.data.blockEntities = [...c.be.values()];
     c.data.waterlogged = c.wl.size ? [...c.wl] : undefined;
     c.modified = false;
-    if (!useIdb) return Promise.resolve();
-    const data = c.data;
-    saving.set(c.key, data);
-    return saveChunk(worldId, data)
-      .catch((e) => console.error("chunk save failed", e))
-      .finally(() => {
-        if (saving.get(c.key) === data) saving.delete(c.key);
-      });
+    return useIdb ? write(c.key, c.data) : Promise.resolve();
   };
 
   const unload = (c: Chunk) => {
@@ -193,6 +212,7 @@ export function createWorld(opts: WorldOpts): World {
     pending.delete(key);
     if (disposed || store.chunks.has(key) || !inRange(data.cx, data.cz, 2)) return;
     const c = wrapChunk(data);
+    if (failed.delete(key)) c.modified = true;
     store.add(c);
     light.lightChunk(c, tickable);
     if (!remote) wakeFluids(c);
@@ -212,7 +232,7 @@ export function createWorld(opts: WorldOpts): World {
       remote.request(cx, cz);
       return;
     }
-    const cached = saving.get(key);
+    const cached = saving.get(key) ?? failed.get(key);
     if (cached) {
       arrivals.push(cached);
       return;
@@ -541,9 +561,19 @@ export function createWorld(opts: WorldOpts): World {
       return !!c && isReady(c);
     },
     async save() {
-      const jobs: Promise<void>[] = [];
+      const jobs: Promise<unknown>[] = [...writing]; // one already under way may still fail
       for (const c of store.chunks.values()) if (c.modified) jobs.push(persist(c));
-      await Promise.all(jobs);
+      for (const [key, data] of failed) {
+        failed.delete(key);
+        jobs.push(write(key, data));
+      }
+      // A dimension left behind has nobody else to retry it.
+      for (const [id, other] of unsaved) {
+        if (other === failed || !id.startsWith(`${worldId}/`)) continue;
+        for (const [key, data] of other) jobs.push(saveChunk(worldId, data).then(() => void other.delete(key), (e: unknown) => e ?? new Error("chunk save failed")));
+      }
+      const error = (await Promise.all(jobs)).find(Boolean);
+      if (error) throw error;
     },
     chunkAt: (cx, cz) => store.get(cx, cz),
     readyChunk(cx, cz) {
