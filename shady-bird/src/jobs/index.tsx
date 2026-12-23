@@ -48,6 +48,8 @@ const CSS = `
 @media (min-width:701px){.sp-hud .sp-hud-top{left:auto;right:calc(var(--gap) + var(--sr));top:calc(var(--gap) + var(--st) + 60px);transform:none;width:clamp(150px,calc((100vw - 420px) / 2 - 24px),260px)}
 .sp-hud .sp-alert{flex-direction:column;gap:4px;padding:8px 10px;text-align:center}
 .sp-hud .sp-alert ul{justify-content:center}}
+/* Phone sideways: the alert ends above the use button, whose label only repeats the job title. */
+@media (min-width:701px) and (max-height:500px){.sp-hud .sp-hud-top{width:calc((100vw - 340px) / 2 - 20px)}.sp-hud .sp-alert strong{font-size:28px}.sp-hud .sp-alert b{font-size:15px}.sp-hud .sp-alert span,.sp-hud .sp-alert li{font-size:12px}.sp-hud .sp-use-label{display:none}}
 `;
 
 export function JobPanel({ kind, seed, label, prop, onDone, onClose }: JobProps & { kind: JobKind; prop?: string }) {
