@@ -19,6 +19,9 @@ type Screen = "title" | "playing" | "pause";
 const KEY = "spiderman-settings";
 const POP_MS = { toast: 2800, penalty: 2800, xp: 1900, hurt: 700, token: 2200 } as const;
 const TOKEN_TOAST = /^\+(\d+) TOKENS?$/;
+// A device with touch only: no mouse or trackpad. A touch laptop has one, so it does not count.
+const touchOnly = () => matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches && !matchMedia("(any-hover: hover)").matches;
+const hasPad = () => [...(navigator.getGamepads?.() ?? [])].some((g) => g?.connected && g.mapping === "standard");
 
 function loadSettings(): Settings {
   const s: Settings = { quality: "medium", qualityPicked: false, suit: SUITS[0].id, muted: false, volume: 0.8, sensitivity: 1, invertY: false, holdChain: true, fov: FOV_BASE };
@@ -51,6 +54,7 @@ export default function SpidermanPage() {
   const [panel, setPanel] = useState<Panel>(null);
   const [started, setStarted] = useState(false);
   const [touch, setTouch] = useState(false);
+  const [noControls, setNoControls] = useState(false); // touch only, no gamepad yet
   const [pops, setPops] = useState<Pop[]>([]);
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [autoQuality, setAutoQuality] = useState<Quality | null>(null); // shown in Settings, never saved
@@ -146,10 +150,34 @@ export default function SpidermanPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [screen, panel]);
 
+  // The no-controls screen goes when a gamepad, a key or a mouse shows up.
+  useEffect(() => {
+    if (!touchOnly() || hasPad()) return;
+    setNoControls(true);
+    let raf = 0;
+    const done = () => setNoControls(false);
+    const onPointer = (e: PointerEvent) => e.pointerType === "mouse" && done();
+    // Browsers report a gamepad only after one of its buttons is pressed.
+    const poll = () => {
+      if (hasPad()) done();
+      else raf = requestAnimationFrame(poll);
+    };
+    raf = requestAnimationFrame(poll);
+    window.addEventListener("keydown", done);
+    window.addEventListener("pointermove", onPointer);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", done);
+      window.removeEventListener("pointermove", onPointer);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, []);
+
   const ready = !!hud;
   const playRef = useRef(() => {});
   useEffect(() => {
-    if (screen === "playing" || !ready) return;
+    if (screen === "playing" || !ready || noControls) return;
     let raf = 0;
     let prev = -1;
     let opener: HTMLElement | null = null; // the menu button that opened the panel
@@ -198,7 +226,7 @@ export default function SpidermanPage() {
     };
     raf = requestAnimationFrame(poll);
     return () => cancelAnimationFrame(raf);
-  }, [screen, ready]);
+  }, [screen, ready, noControls]);
 
   const play = () => {
     setStarted(true);
@@ -248,7 +276,21 @@ export default function SpidermanPage() {
       {screen === "playing" && hud && !photo && <Hud h={hud} pops={pops} showVitals={showVitals} tip={<Tips h={hud} />} />}
       {screen === "playing" && photo && <PhotoPanel photo={photo} />}
 
-      {screen !== "playing" && (
+      {noControls && (
+        <div data-gate className="absolute inset-0 flex overflow-y-auto bg-black/85 p-6 text-center backdrop-blur-sm">
+          <div className="m-auto flex max-w-md flex-col items-center gap-4">
+            <div className="font-cond text-sm font-black uppercase tracking-[0.35em] text-spider">Spider-Man</div>
+            <h1 className="font-cond text-4xl font-black uppercase italic leading-none tracking-tight">Grab a controller or a computer</h1>
+            <p className="text-base text-white/80">This game needs a keyboard and mouse, or a gamepad. It has no touch controls.</p>
+            <p className="border-l-4 border-spider bg-white/10 px-4 py-2 text-sm font-bold">Have a controller? Connect it and press a button on your controller.</p>
+            <a href="https://www.kalebkim.com" className="cursor-pointer text-sm text-white/60 underline hover:text-white">
+              home
+            </a>
+          </div>
+        </div>
+      )}
+
+      {screen !== "playing" && !noControls && (
         <div className={`absolute inset-0 overflow-y-auto ${screen === "pause" ? "bg-black/45 backdrop-blur-md" : ""}`}>
           <div className="pointer-events-none fixed inset-0 bg-gradient-to-r from-black/85 via-black/40 to-transparent" />
           {screen === "title" && <div className="halftone-fade pointer-events-none fixed inset-0" />}

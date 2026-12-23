@@ -429,7 +429,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
       everPlayed = true;
       title = false;
       input.enabled = true;
-      canvas.requestPointerLock()?.catch?.(() => {});
+      canvas.requestPointerLock?.()?.catch?.(() => {}); // iPhones have no pointer lock
     },
     pause,
     toTitle() {
