@@ -345,13 +345,13 @@ export type GameEvent =
   | { type: "sfx"; name: Sfx; volume?: number; at?: THREE.Vector3 }
   | { type: "impact"; at: THREE.Vector3; speed: number; car: number } // body hit, speed in m/s
   | { type: "scrape"; at: THREE.Vector3; dir: THREE.Vector3; amount: number; car: number }
-  | { type: "shake"; strength: number }
+  | { type: "shake"; strength: number; car: number }
   | { type: "shift"; car: number; up: boolean }
   | { type: "backfire"; car: number }
   | { type: "checkpoint"; id: string; split: number; delta: number | null } // delta vs best, s
   | { type: "lap"; id: string; lap: number; time: number; best: boolean }
   | { type: "finish"; id: string; place: number; time: number }
-  | { type: "toast"; text: string };
+  | { type: "toast"; text: string; car?: number }; // car: only its driver sees it
 
 // ---- HUD state, pushed to React at 10 Hz. Needles and the minimap draw per frame through DOM refs.
 export type HudState = {

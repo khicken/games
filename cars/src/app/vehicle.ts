@@ -551,7 +551,7 @@ export function createVehicle(spec: CarSpec, track: Track, index = 0): VehicleBo
     }
     if (hit.speed > 2.5 && impactT <= 0) {
       emit({ type: "impact", at: hit.at.clone(), speed: hit.speed, car: index });
-      emit({ type: "shake", strength: Math.min(1, hit.speed / 25) });
+      emit({ type: "shake", strength: Math.min(1, hit.speed / 25), car: index });
       impactT = 0.25;
       calmWall = 0.7;
     } else if ((hit.slide > 2 || scrape.slide > 2) && scrapeT <= 0) {
@@ -578,7 +578,7 @@ export function createVehicle(spec: CarSpec, track: Track, index = 0): VehicleBo
     else {
       if (airT > 0.35) {
         emit({ type: "sfx", name: "land", at: state.pos.clone(), volume: Math.min(1, airT) });
-        emit({ type: "shake", strength: Math.min(0.8, airT * 0.6) });
+        emit({ type: "shake", strength: Math.min(0.8, airT * 0.6), car: index });
       }
       airT = 0;
     }
@@ -600,7 +600,7 @@ export function createVehicle(spec: CarSpec, track: Track, index = 0): VehicleBo
     stuckT = Math.abs(state.speed) < 0.8 && Math.max(c.throttle, c.brake) > 0.5 && (!gc.onRoad || hit.contact || contacts < 3) ? stuckT + dt : 0;
     if (upsideT > 3 || stuckT > 3 || state.pos.y < gc.y - 4) {
       reset();
-      emit({ type: "toast", text: "Back on track" });
+      emit({ type: "toast", text: "Back on track", car: index });
     }
     return events;
   }

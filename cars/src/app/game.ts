@@ -369,7 +369,9 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       } else if (e.type === "scrape") {
         fx.sparks(e.at, e.dir, e.amount);
         if (racers[e.car] === me && Math.random() < 0.3) audio?.sfx("scrape", { volume: Math.min(1, e.amount) });
-      } else if (e.type === "shake") rig?.shake(e.strength);
+      } else if (e.type === "shake") {
+        if (racers[e.car] === me) rig?.shake(e.strength);
+      }
       else if (e.type === "shift") {
         if (racers[e.car] === me) audio?.sfx("shift", { volume: 0.6 });
       } else if (e.type === "backfire") {
@@ -379,7 +381,9 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
         fwd.set(0, 0, 1).applyQuaternion(st.quat);
         v3.copy(st.pos).addScaledVector(fwd, -b.v.spec.body.length / 2).setY(st.pos.y - b.v.spec.cgH + 0.35);
         fx.backfire(v3, dir.copy(fwd).negate());
-      } else if (e.type === "toast") cb.hudRef()?.event(e);
+      } else if (e.type === "toast") {
+        if (e.car === undefined || racers[e.car] === me) cb.hudRef()?.event(e);
+      }
       else if (e.type === "checkpoint" || e.type === "lap" || e.type === "finish") {
         if (e.id !== me?.e.id) continue;
         cb.hudRef()?.event(e);
