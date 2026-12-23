@@ -118,7 +118,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
       joltZ = z * k;
       joltT = 0;
     },
-    update(dt: number, p: CameraTarget, playing: boolean, mouseIdle: number) {
+    update(dt: number, p: CameraTarget, playing: boolean, mouseIdle: number, strafing = false) {
       if (free) {
         updateFree(p);
         return;
@@ -126,11 +126,11 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
       const speed = p.vel.length();
       const flatSpeed = Math.hypot(p.vel.x, p.vel.z);
       if (!playing) yaw += dt * 0.07;
-      // Auto-follow only while the mouse rests, so it never fights the player.
+      // Auto-follow only while the mouse rests, so it never fights the player. It never turns while the player moves sideways.
       else if (mouseIdle > FOLLOW_IDLE && flatSpeed > (p.mode === "ground" ? 15 : 12) && p.mode !== "wall" && p.mode !== "perch") {
         const k = Math.min(1, 1.2 * dt) * Math.min(1, (mouseIdle - FOLLOW_IDLE) / 1);
         const d = Math.atan2(p.vel.x, p.vel.z) - yaw;
-        yaw += Math.atan2(Math.sin(d), Math.cos(d)) * k;
+        if (!strafing) yaw += Math.atan2(Math.sin(d), Math.cos(d)) * k;
         pitch += (-0.18 - pitch) * k * 0.5;
       } else if (mouseIdle > 1 && p.mode === "wall" && pitch < 0.3) {
         pitch += (0.3 - pitch) * Math.min(1, 0.6 * dt) * Math.min(1, mouseIdle - 1);

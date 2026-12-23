@@ -281,7 +281,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     if (sim || !everPlayed) route(player.update(dt, input.state, t));
     if (sim) route(water.update(dt, input.state, player, fade));
     photo.update(real);
-    rig.update(real, player, playing, input.mouseIdle);
+    rig.update(real, player, playing, input.mouseIdle, input.strafing);
     interiors.fixCamera(view.camera, player.pos);
     view.frame(t, player.pos);
 

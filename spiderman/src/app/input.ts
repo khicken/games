@@ -60,6 +60,7 @@ export function createInput(canvas: HTMLCanvasElement, onSystem: (code: string) 
   let dx = 0;
   let dy = 0;
   let lastMouse = 0;
+  let strafe = 0;
 
   const state: Input = {
     wish: new THREE.Vector3(),
@@ -205,6 +206,10 @@ export function createInput(canvas: HTMLCanvasElement, onSystem: (code: string) 
     get mouseIdle() {
       return (performance.now() - lastMouse) / 1000;
     },
+    // A or D, or the left stick pushed well to one side.
+    get strafing() {
+      return Math.abs(strafe) > 0.35;
+    },
     takeMouse(out: { x: number; y: number }) {
       out.x = dx;
       out.y = dy;
@@ -223,6 +228,7 @@ export function createInput(canvas: HTMLCanvasElement, onSystem: (code: string) 
       const fz = Math.cos(yaw);
       const f = (codes.has("KeyW") ? 1 : 0) - (codes.has("KeyS") ? 1 : 0) + (stickOn ? padF : 0);
       const r = (codes.has("KeyD") ? 1 : 0) - (codes.has("KeyA") ? 1 : 0) + (stickOn ? padR : 0);
+      strafe = enabled ? r : 0;
       const w = state.wish.set(fx * f - fz * r, 0, fz * f + fx * r);
       if (w.lengthSq() > 0) w.normalize();
       state.look.set(fx * Math.cos(pitch), Math.sin(pitch), fz * Math.cos(pitch));
