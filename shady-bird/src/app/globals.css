@@ -116,6 +116,22 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
 .sp-hud-left { position: absolute; left: calc(var(--gap) + var(--sl)); top: calc(var(--gap) + var(--st)); width: 248px; display: grid; gap: 8px; }
 .sp-flock { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; padding: 8px 12px 10px; font: 800 18px/1 var(--sign); font-variant-numeric: tabular-nums; }
 .sp-flock i { grid-column: 1 / -1; height: 10px; border-radius: 3px; background: var(--ink3); overflow: hidden; } .sp-flock u { display: block; height: 100%; background: var(--mint); transform-origin: 0 0; transition: transform .18s; }
+/* the player's own role: always on screen */
+.sp-role { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr); column-gap: 9px; align-items: center; padding: 6px 10px 7px 7px; border: 3px solid var(--ink); border-radius: 10px; background: var(--mint); color: var(--ink); box-shadow: 0 3px 0 rgb(10 12 24 / .45); text-align: left; }
+.sp-role.cuckoo { background: var(--orange); } .sp-role.wait { background: #c9cbe0; }
+.sp-role b { font: 800 27px/1 var(--sign); } .sp-role b i { font-style: normal; font-size: 19px; }
+.sp-role p { grid-column: 2; font: 700 13px/1.2 var(--body); text-wrap: balance; }
+.sp-role p.extra { grid-column: 1 / -1; margin-top: 5px; padding-top: 4px; border-top: 2px solid var(--ink); }
+.sp-role p.look { display: flex; align-items: center; gap: 7px; } .sp-role .look .sp-bird { width: 34px; }
+.sp-role-mark { grid-row: span 2; width: 42px; height: 42px; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.sp-role-mark .face { fill: var(--cream); } .sp-role-mark .mask { fill: var(--ink); } .sp-role-mark .beak { fill: var(--orange); stroke-width: 2.5; } .cuckoo .sp-role-mark .mask ~ .eye { stroke: var(--cream); }
+.sp-role.chip { display: inline-flex; flex: none; gap: 6px; padding: 3px 10px 3px 4px; white-space: nowrap; box-shadow: none; animation: none; }
+.sp-role.chip .sp-role-mark { width: 30px; height: 30px; } .sp-role.chip small { font: 700 13px/1 var(--body); } .sp-role.chip b { font-size: 21px; } .sp-role.chip b i { font-size: 17px; }
+@media (prefers-reduced-motion: no-preference) { .sp-role.intro { z-index: 2; animation: sp-role-in .45s cubic-bezier(.3, 0, .2, 1); } @keyframes sp-role-in { from { translate: calc(50vw - 50% - 14px) 38vh; scale: 1.7; } } }
+.sp-panel-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.sp-roost > .in-roost { grid-area: role; justify-self: end; align-self: center; }
+.sp-result > .in-result { position: absolute; left: calc(14px + var(--sl)); top: calc(14px + var(--st)); }
+.sp-you { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; }
 .sp-jobs-top { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; font: 800 18px/1.05 var(--sign); text-align: left; } .sp-jobs-top span { flex: 1; min-width: 0; } .sp-jobs-top .sp-icon { width: 16px; } .sp-jobs.open .sp-jobs-top .sp-icon { transform: rotate(180deg); }
 .sp-jobs ul { padding: 0 14px 8px; } .sp-jobs li { display: flex; gap: 9px; align-items: center; padding: 5px 0; border-top: 1.5px dashed #c9b88f; font-weight: 650; font-size: 14px; line-height: 1.2; } .sp-jobs li small, .sp-map-side small { display: block; font-size: 13px; font-weight: 500; color: #5a5647; }
 .sp-jobs li.done, .sp-map-side li.done { color: var(--leaf); } .sp-jobs li.done > span, .sp-map-side li.done > span { text-decoration: line-through; } .sp-jobs li:not(.done) .sp-icon { opacity: .55; }
@@ -123,7 +139,6 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
 .sp-alert { display: flex; align-items: center; gap: 14px; background: var(--orange); color: var(--ink); border-radius: 10px; border: 3px solid var(--ink); padding: 8px 16px; } .sp-alert.dim { background: var(--cream); }
 .sp-alert strong { font: 800 46px/1 var(--sign); min-width: 1.1em; text-align: center; font-variant-numeric: tabular-nums; } .sp-alert b { font: 800 20px/1.1 var(--sign); }
 .sp-alert ul { display: flex; flex-wrap: wrap; gap: 2px 12px; } .sp-alert li { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: 14px; } .sp-alert li .sp-icon { width: 15px; } .sp-alert li.ok { text-decoration: line-through; }
-.sp-spirit, .sp-as { padding: 8px 14px; font: 800 19px/1.15 var(--sign); text-align: center; } .sp-as { display: flex; align-items: center; gap: 8px; } .sp-as .sp-bird { width: 30px; } .sp-as b { color: var(--mint); }
 .sp-hud-right { position: absolute; right: calc(var(--gap) + var(--sr)); top: calc(var(--gap) + var(--st)); display: grid; justify-items: end; gap: 8px; } .sp-hud-right > div { display: flex; gap: 8px; }
 .sp-tool { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 10px; background: var(--ink); color: var(--cream); box-shadow: inset 0 0 0 1.5px rgb(247 236 210 / .5); } .sp-tool.on { background: var(--mint); color: var(--ink); } .sp-tool .sp-key { position: absolute; right: -4px; bottom: -6px; min-width: 19px; height: 19px; font-size: 11px; }
 .sp-talk { display: grid; gap: 4px; justify-items: end; } .sp-talk li { display: flex; gap: 5px; align-items: center; background: var(--ink); border-radius: 6px; padding: 3px 9px; font-weight: 700; font-size: 13px; } .sp-talk .sp-icon { width: 13px; color: var(--mint); }
@@ -159,7 +174,7 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
 .sp-legend { display: flex; gap: 14px; font-size: 14px; font-weight: 600; padding-bottom: 8px; } .sp-legend span { display: flex; align-items: center; gap: 6px; } .sp-legend i { width: 13px; height: 13px; border: 2px solid var(--ink); } .sp-legend .bell { background: #ffc46b; border-radius: 50%; } .sp-legend .hatch { background: #8a4b9c; }
 
 /* ---------- roost ---------- */
-.sp-roost { z-index: 20; background: #232a47; display: grid; grid-template: "head chat" auto "wires chat" 1fr "ballot chat" auto / 1fr 330px; gap: 16px 24px; padding: calc(20px + var(--st)) calc(20px + var(--sr)) calc(20px + var(--sb)) calc(20px + var(--sl)); }
+.sp-roost { z-index: 20; background: #232a47; display: grid; grid-template: "head role" auto "wires chat" 1fr "ballot chat" auto / 1fr 330px; gap: 16px 24px; padding: calc(20px + var(--st)) calc(20px + var(--sr)) calc(20px + var(--sb)) calc(20px + var(--sl)); }
 .sp-roost > header { grid-area: head; display: flex; align-items: center; justify-content: space-between; gap: 14px; } .sp-roost > header > div { display: flex; align-items: center; gap: 12px; } .sp-roost > header .sp-bird { width: 58px; filter: grayscale(1); opacity: .8; } .sp-roost h1 { font-size: 34px; }
 .sp-clock { flex: none; text-align: center; background: var(--cream); color: var(--ink); border-radius: 8px; padding: 6px 14px; min-width: 104px; } .sp-clock b { display: block; font: 800 36px/1 var(--sign); font-variant-numeric: tabular-nums; } .sp-clock span { font-weight: 700; font-size: 13px; white-space: nowrap; } .sp-clock.late { background: var(--orange); }
 .sp-wires { grid-area: wires; display: grid; align-content: space-evenly; min-height: 0; } .sp-wires ul { position: relative; display: grid; }
@@ -209,10 +224,10 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
   .sp-hud { --gap: 10px; } .sp-hud-left { width: 206px; } .sp-hud { display: flex; flex-direction: column; gap: 10px; padding-top: calc(10px + var(--st)); } .sp-hud-left { position: static; margin-left: calc(10px + var(--sl)); } .sp-hud-top { position: static; transform: none; align-self: center; width: calc(100% - 20px); } .sp-hud-right { gap: 6px; }
   .sp-spirit-chat { left: 10px; right: 10px; width: auto; height: 210px; bottom: calc(176px + var(--sb)); }
   .sp-map-body { grid-template-columns: 1fr; gap: 10px; } .sp-panel { padding: 14px 14px 16px; }
-  .sp-roost { grid-template: "head" auto "wires" auto "ballot" auto "chat" 1fr / minmax(0, 1fr); gap: 12px; padding: calc(12px + var(--st)) 10px calc(10px + var(--sb)); } .sp-roost h1 { font-size: 24px; } .sp-roost > header .sp-bird { width: 40px; } .sp-clock { min-width: 84px; padding: 5px 8px; } .sp-clock b { font-size: 28px; }
+  .sp-roost { grid-template: "role" auto "head" auto "wires" auto "ballot" auto "chat" 1fr / minmax(0, 1fr); gap: 12px; padding: calc(12px + var(--st)) 10px calc(10px + var(--sb)); } .sp-roost h1 { font-size: 24px; } .sp-roost > header .sp-bird { width: 40px; } .sp-clock { min-width: 84px; padding: 5px 8px; } .sp-clock b { font-size: 28px; }
   .sp-wires { --perch: min(70px, 9vh); gap: 18px; } .sp-tag { padding: 6px 5px 4px; gap: 2px; } .sp-tag b { font-size: 14px; } .sp-percher .sp-stamp { font-size: 11px; padding: 1px 4px; } .sp-ballot { padding-top: 8px; gap: 7px; } .sp-ballot p { font-size: 18px; } .sp-ballot .sp-btn { padding: 4px 12px; font-size: 18px; min-height: 46px; }
   .sp-roost .sp-chat { min-height: 0; padding: 10px 12px; gap: 8px; } .sp-quick { grid-template-columns: repeat(4, auto); } .sp-quick button { padding: 0 4px; font-size: 13px; }
-  .sp-out { flex-direction: column; text-align: center; gap: 8px; } .sp-crate { width: 130px; } .sp-out p { font-size: 23px; margin-top: 6px; } .sp-tally { grid-template-columns: minmax(0, 1fr); gap: 8px; } .sp-result { gap: 18px; padding-inline: 12px; }
+  .sp-result > .in-result { position: static; } .sp-out { flex-direction: column; text-align: center; gap: 8px; } .sp-crate { width: 130px; } .sp-out p { font-size: 23px; margin-top: 6px; } .sp-tally { grid-template-columns: minmax(0, 1fr); gap: 8px; } .sp-result { gap: 18px; padding-inline: 12px; }
   .sp-over-in { gap: 18px; } .sp-hint { bottom: calc(min(232px, 28vh) + var(--sb)); } .sp-toasts { bottom: calc(286px + var(--sb)); }
 }
 /* ---------- phone sideways ---------- */

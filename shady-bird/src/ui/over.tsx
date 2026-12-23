@@ -11,7 +11,7 @@ const WHY = {
   crisis: "The emergency was not fixed in time.",
   left: "The other side left the game.",
 };
-export function OverScreen({ state, over, you, role, onAgain, onLeave }: OverProps) {
+export function OverScreen({ state, over, you, role, badge, onAgain, onLeave }: OverProps) {
   // "Play again" moves all players to the lobby, so give them time to read this.
   const [ready, setReady] = useState(false);
   useEffect(() => { const id = setTimeout(() => setReady(true), 6000); return () => clearTimeout(id); }, []);
@@ -29,7 +29,7 @@ export function OverScreen({ state, over, you, role, onAgain, onLeave }: OverPro
       <Backdrop />
       <div className="sp-over-in">
         <header role="alert">
-          {role && <Stamp tone={role === over.winner ? "mint" : "red"}>{role === over.winner ? "You won" : "You lost"}</Stamp>}
+          <div className="sp-you">{badge}{role && <Stamp tone={role === over.winner ? "mint" : "red"}>{role === over.winner ? "You won" : "You lost"}</Stamp>}</div>
           <h1>{over.winner === "flock" ? "The pigeons win" : many ? "The cuckoos win" : "The cuckoo wins"}</h1>
           <p>{many ? WHY[over.why].replace("the cuckoo", "the cuckoos") : WHY[over.why]}{over.unfixed.length > 0 && ` Still broken: ${over.unfixed.join(" and ")}.`}</p>
         </header>

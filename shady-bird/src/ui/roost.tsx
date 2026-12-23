@@ -6,7 +6,7 @@ import { Icon, Key, Portrait, Press, Stamp, useLeft, useTouch } from "./kit";
 import { Backdrop } from "./logo";
 import type { ResultProps, RoostProps } from "./props";
 
-export function Roost({ state, you, now, chat, mic, talking = [], onVote, onChat, onMic }: RoostProps) {
+export function Roost({ state, you, now, chat, mic, talking = [], badge, onVote, onChat, onMic }: RoostProps) {
   const touch = useTouch();
   const [pick, setPick] = useState<number | "skip" | null>(null);
   const [sent, setSent] = useState(false);
@@ -28,6 +28,7 @@ export function Roost({ state, you, now, chat, mic, talking = [], onVote, onChat
   return (
     <div className="sp-root sp-roost">
       <Backdrop />
+      {badge}
       <header>
         <div>
           {body && <Portrait look={body.look} />}
@@ -86,7 +87,7 @@ function Crate({ p }: { p: PublicPlayer }) {
   );
 }
 
-export function Result({ state, you }: ResultProps) {
+export function Result({ state, you, badge }: ResultProps) {
   const r = state.result;
   if (!r) return null;
   const find = (s: number) => state.players.find((p) => p.slot === s);
@@ -99,6 +100,7 @@ export function Result({ state, you }: ResultProps) {
   return (
     <div className="sp-root sp-result">
       <Backdrop />
+      {badge}
       <div className="sp-out" role="alert">
         {out && <Crate p={out} />}
         <div>

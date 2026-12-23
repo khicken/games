@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { TIMES, type PublicPlayer } from "../shared/contracts";
 import { Portrait } from "./kit";
 import type { RevealProps } from "./props";
@@ -25,10 +26,10 @@ export function Reveal({ state, you, me, now }: RevealProps) {
 }
 
 // Covers the screen for a moment, because a player with a job open does not see the bag.
-export function Bagged({ by }: { by?: PublicPlayer }) {
+export function Bagged({ by, badge }: { by?: PublicPlayer; badge?: ReactNode }) {
   return (
     <div className="sp-root sp-bagged" role="alert">
-      <div>{by && <Portrait look={by.look} big />}<h1>{by ? `${by.name} bagged you!` : "You got bagged!"}</h1><p>You are a ghost now. You can still do your jobs.</p></div>
+      <div>{by && <Portrait look={by.look} big />}<h1>{by ? `${by.name} bagged you!` : "You got bagged!"}</h1>{badge}<p>You are a ghost now. You can still do your jobs.</p></div>
     </div>
   );
 }

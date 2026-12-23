@@ -1,4 +1,5 @@
 // Prop types for every UI component. Props in, callbacks out. No network and no three.js in src/ui.
+import type { ReactNode } from "react";
 import type { Look, MapDef, MapId, Over, PrivateState, PublicState, Settings, TroubleKind, Vec } from "../shared/contracts";
 
 export type Now = () => number; // the current server time in ms
@@ -49,6 +50,7 @@ export type HudProps = {
   bagTarget: number | null; // slot in reach
   mimic?: { as: number; until: number } | null;
   out?: "bagged" | "sent"; // how a spirit left the game
+  intro?: boolean; // the start card just closed, so the role badge comes from the middle
   chat?: ChatLine[]; // spirits only
   onUse(): void; // press of the context button
   onUseEnd(): void; // release. Matters for "fix"
@@ -61,9 +63,9 @@ export type HudProps = {
 };
 
 // These overlays close on Esc by themselves. TroubleMenu also takes keys 1 and 2.
-export type TroubleMenuProps = { map: MapDef; onPick(kind: TroubleKind): void; onClose(): void };
-export type MimicPickerProps = { state: PublicState; you: number; onPick(slot: number): void; onClose(): void };
-export type MapOverlayProps = { map: MapDef; me: PrivateState | null; state: PublicState; pos(): Vec; onClose(): void; onLeave(): void };
+export type TroubleMenuProps = { map: MapDef; badge?: ReactNode; onPick(kind: TroubleKind): void; onClose(): void };
+export type MimicPickerProps = { state: PublicState; you: number; badge?: ReactNode; onPick(slot: number): void; onClose(): void };
+export type MapOverlayProps = { map: MapDef; me: PrivateState | null; state: PublicState; badge?: ReactNode; pos(): Vec; onClose(): void; onLeave(): void };
 
 export type RoostProps = {
   state: PublicState; // phase "meeting"
@@ -75,9 +77,10 @@ export type RoostProps = {
   onVote(slot: number | "skip"): void;
   onChat(text: string): void;
   onMic(): void;
+  badge?: ReactNode; // the player's own role
 };
-export type ResultProps = { state: PublicState; you: number }; // phase "result"
-export type OverProps = { state: PublicState; over: Over; you: number; role: PrivateState["role"] | null; onAgain(): void; onLeave(): void };
+export type ResultProps = { state: PublicState; you: number; badge?: ReactNode }; // phase "result"
+export type OverProps = { state: PublicState; over: Over; you: number; role: PrivateState["role"] | null; badge?: ReactNode; onAgain(): void; onLeave(): void };
 
 export type Toast = { id: number; text: string; tone: "info" | "good" | "bad" };
 export type Hint = { id: string; key: string; touch: string; text: string }; // 3 words or fewer in text

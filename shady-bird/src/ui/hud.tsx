@@ -1,6 +1,7 @@
 "use client";
 import { memo, useMemo, useState, type CSSProperties } from "react";
 import { TIMES, type MapDef, type PrivateState, type Trouble } from "../shared/contracts";
+import { RoleBadge } from "./badge";
 import { Chat } from "./chat";
 import { ConnMark, Icon, Key, Portrait, Press, useLeft, useMedia, useTouch, type IconName } from "./kit";
 import type { HudProps, Now } from "./props";
@@ -65,6 +66,8 @@ export const Hud = memo(function Hud(p: HudProps) {
   return (
     <div className={`sp-root sp-hud ${touch ? "touch" : ""} ${small ? "small" : ""}`}>
       <div className="sp-hud-left">
+        <RoleBadge state={state} you={p.you} me={me} out={p.out} intro={p.intro}
+          look={as && mimicLeft > 0 ? <><Portrait look={as.look} /><span>You look like {as.name}. <b>{mimicLeft} s</b></span></> : undefined} />
         <section className="sp-plate sp-flock" aria-label="Everyone’s jobs">
           <span>Everyone’s jobs</span><b>{state.jobsDone}/{state.jobsTotal}</b>
           <i role="progressbar" aria-valuenow={state.jobsDone} aria-valuemin={0} aria-valuemax={state.jobsTotal}><u style={{ transform: `scaleX(${pct})` }} /></i>
@@ -80,9 +83,7 @@ export const Hud = memo(function Hud(p: HudProps) {
       </div>
 
       <div className="sp-hud-top">
-        {spirit && <section className="sp-plate sp-spirit" role="status">{me.waiting ? "This game already started." : p.out === "sent" ? "You were voted out." : p.out === "bagged" ? "You were bagged." : "You are a ghost."} {me.waiting ? "You play in the next one." : cuckoo ? "Watch the game." : next ? "You can still finish your jobs." : "Your jobs are done."}</section>}
         {state.trouble && <TroubleAlert trouble={state.trouble} map={map} now={now} />}
-        {as && mimicLeft > 0 && <section className="sp-plate sp-as" role="status"><Portrait look={as.look} />You look like {as.name}. <b>{mimicLeft} s</b></section>}
       </div>
 
       <div className="sp-hud-right">

@@ -6,7 +6,7 @@ import { Panel } from "./menus";
 import type { MapOverlayProps } from "./props";
 
 const INK = "#1b2036";
-export function MapOverlay({ map, me, state, pos, onClose, onLeave }: MapOverlayProps) {
+export function MapOverlay({ map, me, state, badge, pos, onClose, onLeave }: MapOverlayProps) {
   const [sure, setSure] = useState(false);
   const cv = useRef<HTMLCanvasElement>(null);
   const dot = useRef<HTMLSpanElement>(null);
@@ -80,7 +80,7 @@ export function MapOverlay({ map, me, state, pos, onClose, onLeave }: MapOverlay
 
   const jobs = me ? jobList(me, map) : [];
   return (
-    <Panel title={map.name} cls="sp-map" onClose={onClose}>
+    <Panel title={map.name} badge={badge} cls="sp-map" onClose={onClose}>
       <div className="sp-map-body">
         <div className="sp-sheet" style={{ aspectRatio: `${W} / ${H}`, "--ar": W / H } as React.CSSProperties}><canvas ref={cv} /><span ref={dot} className="sp-here">You</span></div>
         <div className="sp-map-side">

@@ -1,11 +1,11 @@
 // Voice through the real game: two microphones and one listener. node scripts/voice-game.mjs [base url]
-import { takeLock, freeLock } from "./shot.mjs";
+import { takeLock, freeLock, ANGLE } from "./shot.mjs";
 import { chromium } from "playwright-core";
 const base = process.argv[2] ?? "http://localhost:3401/shady-bird";
 const ok = (c, m) => { console.log(c ? "ok  " : "FAIL", m); if (!c) process.exitCode = 1; };
 await takeLock(); let b;
 try {
-  b = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+  b = await chromium.launch({ channel: "chrome", headless: true, args: [ANGLE, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
   const pages = [];
   const open = async (url) => { const c = await b.newContext({ viewport: { width: 640, height: 480 }, permissions: ["microphone"] }); const p = await c.newPage(); p.on("pageerror", (e) => ok(false, e.message)); await p.addInitScript(() => sessionStorage.setItem("shady-bird-test", "1")); await p.goto(url); pages.push(p); return p; };
   const joined = (p) => p.waitForFunction(() => window.sp?.session.hud.you >= 0);

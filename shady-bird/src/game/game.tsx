@@ -8,6 +8,7 @@ import { MAPS } from "../maps/index";
 import { createInterp } from "../net/interp";
 import { connect } from "../net/link";
 import { connectLocal } from "../net/local";
+import { RoleChip } from "../ui/badge";
 import { Hud } from "../ui/hud";
 import { Key, Press, useKey, useTouch } from "../ui/kit";
 import { Lobby } from "../ui/lobby";
@@ -176,6 +177,13 @@ export function Game({ hello, practice, onExit }: GameProps) {
   const leave = useCallback((why: string | null = null) => exit.current(why), []);
   const close = useCallback(() => setOpen(null), []);
 
+  // The role badge flies in from the start card, not after each meeting.
+  const fromCard = useRef(false);
+  if (phase === "reveal") fromCard.current = true;
+  else if (phase !== "play") fromCard.current = false;
+  // A bird that waits has no role yet, and the end screen must not name one for it.
+  const chip = (className?: string) => me && state && <RoleChip className={className} state={state} you={you} me={me} out={hud!.out} />;
+
   const bye = hud?.bye;
   useEffect(() => { if (bye) leave(`${bye}.`.replace("..", ".")); }, [bye, leave]);
   useEffect(() => { setOpen(null); }, [phase, me?.alive]);
@@ -279,19 +287,19 @@ export function Game({ hello, practice, onExit }: GameProps) {
       {phase === "reveal" && me && <Reveal state={state!} you={you} me={me} now={now} />}
       {play && (
         <Hud state={state!} you={you} me={me!} map={map} now={now} conn={hud!.status} mic={mic} talking={me!.alive ? undefined : live}
-          context={context} bagTarget={cuckoo ? hud!.bagTarget : null} mimic={hud!.mimic} out={hud!.out ?? undefined} chat={hud!.chat.filter((c) => c.ghost)}
+          context={context} bagTarget={cuckoo ? hud!.bagTarget : null} mimic={hud!.mimic} out={hud!.out ?? undefined} intro={fromCard.current} chat={hud!.chat.filter((c) => c.ghost)}
           onUse={() => act("use")} onUseEnd={() => act("use-up")} onBag={() => act("bag")} onMimic={() => act("mimic")} onTrouble={() => act("trouble")}
           onMap={() => act("map")} onMic={() => act("mic")} onChat={(t) => g?.session.say(t)} />
       )}
-      {play && !me!.alive && hud!.out === "bagged" && <Bagged by={state!.players.find((p) => p.slot === hud!.outBy)} />}
+      {play && !me!.alive && hud!.out === "bagged" && <Bagged by={state!.players.find((p) => p.slot === hud!.outBy)} badge={chip()} />}
       {play && me!.hatch && <Hops hatch={me!.hatch} map={map} onHop={(id) => g?.session.hop(id)} />}
-      {play && open === "map" && <MapOverlay map={map} me={me} state={state!} pos={pos} onClose={close} onLeave={() => leave()} />}
-      {cuckoo && open === "mimic" && <MimicPicker state={state!} you={you} onClose={close} onPick={(slot) => { send({ t: "mimic", slot }); g?.sound.play("mimic"); close(); }} />}
-      {cuckoo && open === "trouble" && <TroubleMenu map={map} onClose={close} onPick={(kind) => { send({ t: "trouble", kind }); close(); }} />}
+      {play && open === "map" && <MapOverlay map={map} me={me} state={state!} badge={chip()} pos={pos} onClose={close} onLeave={() => leave()} />}
+      {cuckoo && open === "mimic" && <MimicPicker state={state!} you={you} badge={chip()} onClose={close} onPick={(slot) => { send({ t: "mimic", slot }); g?.sound.play("mimic"); close(); }} />}
+      {cuckoo && open === "trouble" && <TroubleMenu map={map} badge={chip()} onClose={close} onPick={(kind) => { send({ t: "trouble", kind }); close(); }} />}
       {job && <JobPanel key={job.id} kind={job.kind} label={job.label} prop={job.prop} seed={seed} onDone={() => g?.session.finishJob()} onClose={() => g?.session.closeJob()} />}
-      {phase === "meeting" && <Roost state={state!} you={you} now={now} chat={hud!.chat} mic={mic} talking={live} onVote={(slot) => { send({ t: "vote", slot }); g?.sound.play("vote"); }} onChat={(t) => g?.session.say(t)} onMic={() => act("mic")} />}
-      {phase === "result" && <Result state={state!} you={you} />}
-      {phase === "over" && state!.over && <OverScreen state={state!} over={state!.over} you={you} role={me?.role ?? null} onAgain={() => send({ t: "again" })} onLeave={() => leave()} />}
+      {phase === "meeting" && <Roost state={state!} you={you} badge={chip("in-roost")} now={now} chat={hud!.chat} mic={mic} talking={live} onVote={(slot) => { send({ t: "vote", slot }); g?.sound.play("vote"); }} onChat={(t) => g?.session.say(t)} onMic={() => act("mic")} />}
+      {phase === "result" && <Result state={state!} you={you} badge={chip("in-result")} />}
+      {phase === "over" && state!.over && <OverScreen state={state!} over={state!.over} you={you} role={me && !me.waiting ? me.role : null} badge={chip()} onAgain={() => send({ t: "again" })} onLeave={() => leave()} />}
       <Toasts items={[...(hud?.toast ? [{ ...hud.toast, tone: "info" as const }] : []), ...(note ? [{ id: -1, text: note, tone: "bad" as const }] : [])]} />
       <HintChip hint={hint} onDone={done} />
     </div>

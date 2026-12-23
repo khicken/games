@@ -45,7 +45,7 @@ const CSS = `
 /* This style is mounted only while a job is open, so these rules need no other condition. */
 .sp-hud .sp-jobs{display:none}
 @media (max-width:1023px),(max-height:500px){.sp-spirit-chat{display:none}}
-@media (min-width:701px){.sp-hud .sp-hud-top{left:calc(var(--gap) + var(--sl));top:calc(var(--gap) + var(--st) + 62px);transform:none;width:clamp(150px,calc((100vw - 420px) / 2 - 24px),260px)}
+@media (min-width:701px){.sp-hud .sp-hud-top{left:auto;right:calc(var(--gap) + var(--sr));top:calc(var(--gap) + var(--st) + 60px);transform:none;width:clamp(150px,calc((100vw - 420px) / 2 - 24px),260px)}
 .sp-hud .sp-alert{flex-direction:column;gap:4px;padding:8px 10px;text-align:center}
 .sp-hud .sp-alert ul{justify-content:center}}
 `;
