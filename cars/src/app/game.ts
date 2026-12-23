@@ -446,8 +446,12 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
 
   const states = new Map<string, import("./contracts").VehicleState>();
 
-  function frame() {
+  let shown = 0;
+  function frame(at: number) {
     raf = requestAnimationFrame(frame);
+    // The frame's own time sits on the screen's refresh, so a late callback cannot make a capped screen look fast.
+    auto.screen((at - shown) / 1000);
+    shown = at;
     step();
   }
 
@@ -457,7 +461,6 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     const dt = Math.min(1 / 30, wall);
     last = now;
     t += dt;
-    auto.screen(wall);
     if (!track || !rig) {
       view.render();
       return;
