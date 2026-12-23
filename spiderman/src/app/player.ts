@@ -127,9 +127,10 @@ function reelStep(rope: number, goal: number, t: number, h: number) {
 
 const rayBuf: Box[] = [];
 const ptBuf: Box[] = [];
-export function raycast(city: City, o: THREE.Vector3, d: THREE.Vector3, maxT: number, n?: THREE.Vector3) {
+export function raycast(city: City, o: THREE.Vector3, d: THREE.Vector3, maxT: number, n?: THREE.Vector3, skip?: (b: Box) => boolean) {
   let best = -1;
   for (const b of city.near(o.x + (d.x * maxT) / 2, o.z + (d.z * maxT) / 2, maxT / 2 + 2, rayBuf)) {
+    if (skip?.(b)) continue;
     const t = rayBox(o, d, b, _n);
     if (t >= 0 && t <= maxT && (best < 0 || t < best)) {
       best = t;

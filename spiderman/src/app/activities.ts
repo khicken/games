@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { rng, type Box, type City } from "./city";
 import { BRIDGES, ROADS, ROAD_W, crossingsOf, districtAt, districtRects, onLand } from "./city-geo";
 import { placeOf } from "./bosses";
+import { raycast } from "./player";
 import type { GameEvent, Input, Marker, Objective, PlayerApi, Saveable } from "./contracts";
 import * as A from "./activities-models";
 import { raceStarts, taskBoard } from "./missions";
@@ -616,6 +617,11 @@ export function createActivities(scene: THREE.Scene, city: City) {
     });
   };
 
+  // A building between the camera and the target blocks a photo. The one the target stands on does not,
+  // and nor do poles and other narrow things.
+  const inSight = (p: THREE.Vector3, d: number) =>
+    raycast(city, _cam, _v.subVectors(p, _cam).divideScalar(Math.max(d, 0.01)), d, undefined, (b) => Math.min(b.maxX - b.minX, b.maxZ - b.minZ) < 3 || (p.x >= b.minX - 0.5 && p.x <= b.maxX + 0.5 && p.z >= b.minZ - 0.5 && p.z <= b.maxZ + 0.5)) < 0;
+
   const update = (dt: number, t: number, input: Input, player: PlayerApi, camera: THREE.Camera): GameEvent[] => {
     ev.length = 0;
     const P = player.pos;
@@ -638,7 +644,7 @@ export function createActivities(scene: THREE.Scene, city: City) {
       const d = _cam.distanceTo(ph.target);
       if (d > PHOTO_RANGE) continue;
       const facing = _v.subVectors(ph.target, _cam).divideScalar(Math.max(d, 0.01)).dot(_dir);
-      if (facing > bestFacing) [bestFacing, photoNear] = [facing, i];
+      if (facing > bestFacing && inSight(ph.target, d)) [bestFacing, photoNear] = [facing, i];
     }
     photoFacing = photoNear >= 0;
     const idleNow = (!act || act.kind === "cache") && !taskBoard.mission;
