@@ -28,6 +28,7 @@ import type { Settings } from "./ui/settings";
 import { createWorld, type World } from "./world";
 import { dayFromMeta, loadEntities, saveEntities, saveMeta, type WorldMeta } from "./world/save";
 import { findSpawn } from "./worldgen";
+import { signEdit } from "./systems/decor/sign-edit";
 import type { GameInternals, NetLink } from "./net";
 import type { LanOptions } from "./net/host";
 import { setPortalSpin } from "./player/effects-fx";
@@ -274,6 +275,9 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
         ui.hurt();
         return;
       case "player_died":
+        // Vanilla closes any open screen at death, after the inventory has dropped.
+        inventory.close();
+        signEdit.close();
         forgiveDeadPlayer(ctx);
         input.enabled = false;
         if (document.pointerLockElement) document.exitPointerLock();

@@ -738,7 +738,16 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
   }
 
   // Vanilla AbstractContainerMenu.stillValid: the screen closes when its block is gone or changed, its mob died, or the player is 8 blocks away.
+  // Vanilla closes a dead player's screen and drops the held stack. No inventory copy goes back: the guest has dropped its own.
+  function shutDead(r: Remote) {
+    if (!r.hp.dead || !r.inv.view()) return;
+    withPlayer(r, () => r.inv.close());
+    r.opened = null;
+    sendView(r, false);
+  }
+
   function viewTick(r: Remote) {
+    shutDead(r);
     const o = r.opened;
     if (!o) return;
     if (!r.inv.openPos?.()) {
@@ -777,6 +786,10 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       say(`§e${r.name} was kicked`);
       leave(peer, true);
       return;
+    }
+    if (r.hp.dead) {
+      shutDead(r);
+      if (m.t === "open" || m.t === "click" || m.t === "opt" || m.t === "close") return;
     }
     switch (m.t) {
       case "move": {

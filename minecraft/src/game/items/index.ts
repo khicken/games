@@ -97,7 +97,8 @@ export function createInventory(getCtx: () => GameCtx): InventoryApi & {
   }
 
   const give = (s: ItemStack) => {
-    const rest = add(s);
+    // Vanilla: what a screen still holds when its player is dead falls to the ground.
+    const rest = ctxOrNull()?.player?.dead ? s : add(s);
     if (rest) dropStack(rest);
   };
 
