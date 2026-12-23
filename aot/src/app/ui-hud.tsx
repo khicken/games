@@ -744,10 +744,6 @@ function GearPanel({ h, who }: { h: HudState; who: Character | null }) {
             </span>
             <span className="font-display text-sm">{h.blades}</span>
           </div>
-          <div className="mb-1 flex items-baseline justify-between text-[9px] font-semibold uppercase tracking-[0.25em] text-bone/70">
-            Spears
-            <span className="font-display text-sm tracking-normal text-brass">{h.ammo}</span>
-          </div>
           <div className="grid grid-cols-4 gap-x-1.5 gap-y-1">
             {Array.from({ length: 8 }, (_, i) => (
               <svg key={i} viewBox="0 0 10 36" className="h-8 w-[9px]">
@@ -759,6 +755,10 @@ function GearPanel({ h, who }: { h: HudState; who: Character | null }) {
                 />
               </svg>
             ))}
+          </div>
+          <div className="mt-1 flex items-baseline justify-between text-[9px] font-semibold uppercase tracking-[0.25em] text-bone/70">
+            Spears
+            <span className="font-display text-sm tracking-normal text-brass">{h.ammo}</span>
           </div>
           <div className="mt-2 h-2 w-[86px] -skew-x-[25deg] border border-black bg-black/70">
             <div
