@@ -8,7 +8,8 @@ import { CHALK_Y, FLOOR } from "./climb-rules";
 
 export const WALL_X = 16.4;
 const ROOF_Y = FLOOR * 5;
-const TANK_Z = 4.6;
+const TANK_Z = 1.8; // behind where he tops out, so every mark above the roof has something to go on
+const TANK_R = 2.6;
 
 type G = CanvasRenderingContext2D;
 
@@ -22,7 +23,7 @@ export interface ClimbScene {
   cheer(strength: number): void;
   /** Every light out at once. */
   dark(): void;
-  /** Lights go out over a few seconds. */
+  /** Lights out, quickly: a new jump starts on a black wall. */
   fade(): void;
   /** Your chalk: the posed bones and the ball, flattened onto the wall. */
   mark(joint: (bone: number, out: THREE.Vector3) => THREE.Vector3, feet: THREE.Vector3, ball: THREE.Vector3): void;
@@ -118,7 +119,7 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
     add(g, m, WALL_X + 1.35, ROOF_Y + 1.95, -5.8);
     add(new THREE.BoxGeometry(2.8, 0.22, 6.2), stone, WALL_X + 1.3, ROOF_Y + 4, -5.8);
     const tankLight = new THREE.PointLight("#ffc98a", 26, 9, 1.8);
-    tankLight.position.set(WALL_X - 1.6, ROOF_Y + 1.6, TANK_Z);
+    tankLight.position.set(WALL_X - 2, ROOF_Y + 1.4, TANK_Z);
     root.add(tankLight);
     add(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), std("#0c0e14"), 0, -0.05, 0);
   }
@@ -132,11 +133,12 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
     g.fillStyle = "#171412";
     for (const y of [20, 130, 236]) g.fillRect(0, y, 512, 7);
   });
-  const TX = WALL_X + 1.7;
-  add(new THREE.CylinderGeometry(1.9, 1.9, 4.2, 40), std("#d8cfc8", { map: wood }), TX, 18.2, TANK_Z);
-  add(new THREE.ConeGeometry(2.15, 1.2, 40), std("#3b4048"), TX, 20.9, TANK_Z);
-  for (const dx of [-1.2, 1.2])
-    for (const dz of [-1.3, 1.3]) add(new THREE.BoxGeometry(0.18, 2.2, 0.18), dim, TX + dx, ROOF_Y + 1, TANK_Z + dz);
+  const TX = WALL_X + 2.4;
+  const FACE = TX - TANK_R - 0.05;
+  add(new THREE.CylinderGeometry(TANK_R, TANK_R, 5.6, 48), std("#cbbfb6", { map: wood }), TX, 17.6, TANK_Z);
+  add(new THREE.ConeGeometry(TANK_R + 0.3, 1.3, 48), std("#3b4048"), TX, 21.05, TANK_Z);
+  for (const dx of [-1.7, 1.7])
+    for (const dz of [-1.8, 1.8]) add(new THREE.BoxGeometry(0.22, 1, 0.22), dim, TX + dx, ROOF_Y + 0.4, TANK_Z + dz);
 
   // ---- windows ----
   const wins: Win[] = [];
@@ -144,7 +146,7 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
     wins.push({ x, y, z, w, h, variant: Math.floor(rnd() * 4), lit: 0, level: 0, hot: 0, off: -1 });
   for (let r = 0; r < 5; r++) for (let c = 0; c < 12; c++) win(WALL_X, r * FLOOR + 1.6, -13.2 + c * 2.4, 1.15, 1.55);
   for (const y of [15.25, 16.9]) for (const z of [-7.2, -4.4]) win(WALL_X + 0.15, y, z, 1, 1.1);
-  for (const y of [14.8, 15.6]) for (const z of [TANK_Z - 1.3, TANK_Z + 1.3]) win(TX - 1.35, y, z, 0.34, 0.34);
+  for (const y of [15.3, 16.9]) for (const z of [TANK_Z - 2.45, TANK_Z + 2.45]) win(TX - 1.3, y, z, 0.34, 0.34);
 
   for (const side of [-1, 1])
     for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) win(WALL_X + 0.6, r * FLOOR + 1.6, side * (18.4 + c * 2.7), 1.05, 1.5);
@@ -386,14 +388,15 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
   /** Figure as strokes in metres from between the feet: polylines, a head and a ball. */
   function chalk(g: G, color: string, lines: [number, number][][], head: [number, number], ball: [number, number]) {
     g.clearRect(0, 0, g.canvas.width, g.canvas.height);
-    const X = (u: number) => g.canvas.width / 2 + u * PX;
-    const Y = (v: number) => g.canvas.height - (v + FEET) * PX;
+    // drawn a quarter larger than life, so the pose reads from the court
+    const X = (u: number) => g.canvas.width / 2 + u * PX * 1.25;
+    const Y = (v: number) => g.canvas.height - (v * 1.25 + FEET) * PX;
     g.strokeStyle = color;
     g.lineCap = g.lineJoin = "round";
     for (let pass = 0; pass < 6; pass++) {
-      g.lineWidth = pass === 0 ? 20 : 4;
-      g.globalAlpha = pass === 0 ? 0.7 : 0.7;
-      const j = () => (rnd() - 0.5) * (pass === 0 ? 4 : 22);
+      g.lineWidth = pass === 0 ? 12 : 3;
+      g.globalAlpha = 0.75;
+      const j = () => (rnd() - 0.5) * (pass === 0 ? 3 : 13);
       for (const l of lines) {
         g.beginPath();
         l.forEach(([u, v], i) => (i ? g.lineTo(X(u) + j(), Y(v) + j()) : g.moveTo(X(u) + j(), Y(v) + j())));
@@ -417,8 +420,8 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
     g.globalAlpha = 0.8;
     g.lineWidth = 6;
     g.beginPath();
-    g.moveTo(X(-1.4), Y(0));
-    g.lineTo(X(1.4), Y(0));
+    g.moveTo(X(-1.1), Y(0));
+    g.lineTo(X(1.1), Y(0));
     g.stroke();
     g.globalAlpha = 1;
     g.globalCompositeOperation = "destination-out";
@@ -433,13 +436,15 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
     root.add(mesh);
     return { mesh, tex, g: (tex.image as HTMLCanvasElement).getContext("2d")! };
   }
-  const theirs = board(TX - 1.94);
-  theirs.mesh.position.set(TX - 1.94, CHALK_Y + CH / 2 - FEET, TANK_Z);
+  const theirs = board(FACE);
+  theirs.mesh.position.set(FACE, CHALK_Y + CH / 2 - FEET, TANK_Z + 0.9);
   chalk(
     theirs.g,
     "#ff8fc4",
     [
-      [[-0.3, 1.62], [0.28, 1.68], [0.06, 0.98], [-0.28, 0.96], [-0.3, 1.62]],
+      [[0, 1.66], [-0.06, 1.34], [-0.12, 0.98]],
+      [[-0.3, 1.62], [0, 1.68], [0.28, 1.68]],
+      [[-0.28, 0.96], [0.06, 0.98]],
       [[-0.3, 1.62], [-0.68, 1.4], [-1.04, 1.62]],
       [[0.28, 1.68], [0.66, 2.02], [0.36, 2.42]],
       [[-0.28, 0.96], [-0.62, 0.6], [-0.5, 0.04]],
@@ -450,6 +455,7 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
   );
   const yours = board(WALL_X - 0.16);
   yours.mesh.visible = false;
+  let beaten = false;
 
   // the ground chalk
   const holdTex = canvasTex(512, 192, () => {});
@@ -528,18 +534,25 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
       }
     },
     fade() {
-      for (const w of wins) if (w.lit > 0 && w.off < 0) w.off = 0.8 + rnd() * 2;
+      roar = 0;
+      for (const w of wins) {
+        w.lit = w.hot = 0;
+        w.level *= 0.4;
+        w.off = -1;
+      }
     },
     mark(joint, feet, ball) {
       const t = new THREE.Vector3();
-      // side-on enough to keep the bend of the legs: depth leaks into the width
-      const at = (p: THREE.Vector3): [number, number] => [p.z - feet.z + (p.x - feet.x) * 0.6, p.y - feet.y];
+      // drawn half side-on, so the cocked arm and the bent legs both show
+      const at = (p: THREE.Vector3): [number, number] => [(p.z - feet.z) * 1.15 + (p.x - feet.x) * 0.9, p.y - feet.y];
       const chain = (...bones: number[]) => bones.map((b) => at(joint(b, t)));
       chalk(
         yours.g,
         "#9fdcff",
         [
-          chain(B.armL, B.armR, B.thighR, B.thighL, B.armL),
+          chain(B.neck, B.chest, B.hips),
+          chain(B.armL, B.neck, B.armR),
+          chain(B.thighL, B.hips, B.thighR),
           chain(B.armL, B.foreL, B.handL),
           chain(B.armR, B.foreR, B.handR),
           chain(B.thighL, B.shinL, B.footL),
@@ -549,11 +562,14 @@ export function createClimbScene(scene: THREE.Scene): ClimbScene {
         at(ball),
       );
       yours.tex.needsUpdate = true;
-      yours.mesh.position.set(WALL_X - 0.16, feet.y + CH / 2 - FEET, feet.z);
+      const high = feet.y > ROOF_Y - 1;
+      yours.mesh.position.set(high ? FACE - 0.02 : WALL_X - 0.16, feet.y + CH / 2 - FEET, high ? (beaten ? TANK_Z + 0.9 : TANK_Z - 1.2) : feet.z);
       yours.mesh.visible = true;
     },
     wipe() {
+      beaten = true;
       theirs.mesh.visible = false;
+      if (yours.mesh.visible) yours.mesh.position.z = TANK_Z + 0.9;
     },
     hold(text, x, z) {
       holdMesh.position.set(x, 0.012, z);

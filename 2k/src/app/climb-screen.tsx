@@ -26,7 +26,7 @@ export function ClimbScreen({ onExit }: { onExit: () => void }) {
     <main className="fixed inset-0 overflow-hidden bg-night text-ink">
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
       {line && (
-        <p className="pointer-events-none absolute inset-x-0 bottom-6 text-center text-lg font-semibold tracking-wide [text-shadow:0_2px_8px_#000]">
+        <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-lg font-semibold tracking-wide [text-shadow:0_2px_8px_#000]">
           {line}
         </p>
       )}

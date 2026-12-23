@@ -205,7 +205,23 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
   let marking = false;
   let farT = 0;
   const ballVel = new THREE.Vector3();
+  const ballFrom = new THREE.Vector3();
+  const shift = new THREE.Vector3();
+  const rimTop = new THREE.Vector3(RIM, COURT.rimHeight + 0.22, 0);
   const jointAt = (bone: number, out: THREE.Vector3) => players.jointPos(0, bone, out);
+
+  /** The ball in his hand: from the chest to cocked back overhead, all the way there at the top. */
+  function carry(u: number, out: THREE.Vector3) {
+    const k = ss(0, 1, u);
+    const fx = Math.sin(p.facing);
+    const fz = Math.cos(p.facing);
+    const ahead = THREE.MathUtils.lerp(0.34, -0.12, k);
+    return out.set(
+      p.pos.x + fx * ahead - fz * 0.2,
+      p.pos.y + THREE.MathUtils.lerp(p.height * 0.7, p.reach + 0.08, k),
+      p.pos.z + fz * ahead + fx * 0.2,
+    );
+  }
 
   function setState(s: State) {
     state = s;
@@ -229,13 +245,13 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     to.set(RIM - 0.75, 0, THREE.MathUtils.clamp(p.pos.z * 0.35, -1.1, 1.1));
     setState("rise");
     p.action = "dunk";
-    p.dunkStyle = "tomahawk";
+    p.dunkStyle = "oneHand";
     p.actionDur = 1;
     p.actionT = 0;
     p.actionP = 0.34;
     p.actionSide = 1;
     p.vel.set(0, 0, 0);
-    p.facing = Math.PI / 2 + 0.22;
+    p.facing = Math.PI / 2 + 0.45; // a three-quarter back view: arm, ball and legs stay apart
     p.hasBall = true;
     ball.holder = 0;
     ball.mode = "held";
@@ -248,6 +264,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     from.copy(p.pos);
     to.set(RIM - 0.46, Math.max(0.2, COURT.rimHeight + 0.28 - p.reach), 0);
     P0 = p.actionP;
+    ballFrom.copy(ball.pos);
     slamDur = Math.max(0.36, 0.16 + Math.sqrt((2 * Math.max(0.2, from.y - to.y)) / 70));
     // his best height goes up on the wall, in this pose
     if (from.y > best + 0.1 && from.y > 1) {
@@ -371,10 +388,12 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     }
     pollPad(now);
 
-    const near = Math.hypot(RIM - p.pos.x, p.pos.z) <= RANGE && p.pos.x < RIM + 0.6;
-    if (state === "ground" || (state === "down" && st > 0.25)) {
-      if (armed && near) takeoff(now, f.sprint);
-      else if (armed && relAt > pressAt) {
+    const near = Math.hypot(RIM - p.pos.x, p.pos.z) <= RANGE;
+    // a press waits for him to get up or into range, but a tap let go long ago is forgotten
+    if (armed && relAt > pressAt && now - relAt > 150) armed = false;
+    if (armed && (state === "ground" || (state === "down" && st > 0.25))) {
+      if (near) takeoff(now, f.sprint);
+      else if (relAt > pressAt) {
         armed = false;
         farT = 1.5; // pressed from too far out
       }
@@ -398,7 +417,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
         }
         acc -= SIM_DT;
       }
-      p.pos.x = THREE.MathUtils.clamp(p.pos.x, -1, 14.4);
+      p.pos.x = THREE.MathUtils.clamp(p.pos.x, -1, RIM + 0.1); // never behind the board
       p.pos.z = THREE.MathUtils.clamp(p.pos.z, -8, 8);
     } else if (state === "rise") {
       const t = (now - t0) / 1000;
@@ -460,8 +479,13 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     }
 
     // the ball: in his hands through the climb and the fall, on its own after the slam
-    if (state === "rise" || state === "slam") ball.pos.set(p.pos.x + 0.3, p.pos.y + p.height * 0.62, p.pos.z);
-    else if (state === "fall" || state === "down") ball.pos.set(p.pos.x + 0.32, p.pos.y + 0.75, p.pos.z);
+    if (state === "rise") carry(Math.min(1, (now - t0) / 1000 / T), ball.pos);
+    else if (state === "slam") {
+      // down onto the rim with him
+      const u = Math.min(1, st / slamDur);
+      ball.pos.lerpVectors(ballFrom, rimTop, ss(0.55, 1, u));
+      ball.pos.addScaledVector(shift.subVectors(p.pos, from), 1 - ss(0.55, 1, u));
+    } else if (state === "fall" || state === "down") ball.pos.set(p.pos.x + 0.32, p.pos.y + 0.75, p.pos.z);
     else if (state === "hang") {
       ballVel.y -= 9.81 * dt;
       ball.pos.addScaledVector(ballVel, dt);
@@ -480,7 +504,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     }
     hoops.update(dt, view, time);
     world.update(dt, time);
-    world.hold(input.device === "pad" ? "HOLD X" : "HOLD J", SPAWN.x - 2.2, SPAWN.z);
+    world.hold(input.device === "pad" ? "HOLD X" : "HOLD J", SPAWN.x - 1.5, SPAWN.z);
     own.position.set(p.pos.x - 2.2, p.pos.y + 2.6, p.pos.z - 1.6);
 
     if (gritMat.opacity > 0) {
