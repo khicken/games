@@ -268,6 +268,19 @@ export class ScatterSet {
     return i;
   }
   finalize(): void {
+    // the range is cleared after placement, so everything elsewhere on the island lands where it did before
+    let n = 0;
+    for (let i = 0; i < this.count; i++) {
+      if (onRange(this.px[i], this.pz[i])) continue;
+      if (n !== i) {
+        this.type[n] = this.type[i];
+        this.px[n] = this.px[i]; this.py[n] = this.py[i]; this.pz[n] = this.pz[i]; this.scale[n] = this.scale[i];
+        this.mats.copyWithin(n * 16, i * 16, i * 16 + 16);
+        this.tint.copyWithin(n * 3, i * 3, i * 3 + 3);
+      }
+      n++;
+    }
+    this.count = n;
     const cnt = new Int32Array(SG * SG);
     for (let i = 0; i < this.count; i++) {
       const cx = Math.min(SG - 1, Math.max(0, Math.floor(this.px[i] / SCATTER_CELL) + SOFF));
@@ -315,6 +328,13 @@ export class ScatterSet {
 // ---------------------------------------------------------------------------------------------------------------------
 // Placement helpers
 // ---------------------------------------------------------------------------------------------------------------------
+// The Windward trial's shooting range, pier to the farthest bonus target (planBluffTrial's layout): no tree, rock or bush
+// there may hide a target or stop an arrow.
+const BLUFF = LANDMARKS.find((l) => l.id === "beacon-bluff")!;
+export function onRange(x: number, z: number): boolean {
+  return Math.abs(x - (BLUFF.x + 5)) < 17 && z < BLUFF.z - 10 && z > BLUFF.z - 136;
+}
+
 const FLAT_SITES = LANDMARKS.filter((l) => l.flat > 0);
 
 /** True when (x, z) is inside any landmark flat zone plus `margin`. */

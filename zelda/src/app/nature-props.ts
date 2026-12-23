@@ -3,6 +3,7 @@ import type { Look, QualityPreset } from "./contracts";
 import { FOREST } from "./contracts";
 import {
   GeoBuilder, InstLayer, ScatterSet, clamp01, composeMat, fbm2, hash2, inFlatZone, meshMat, riverEdge, sstep, vnoise, type PlaceEnv,
+  onRange,
 } from "./nature-util";
 
 // Rocks and boulders, bushes, driftwood. All static, scattered at load, drawn with instancing by distance.
@@ -128,7 +129,7 @@ export class PropSystem {
       if (bare) tint.setRGB(0.78 * k, 0.75 * k, 0.74 * k);
       else tint.setRGB(k * (1 + warm * 0.12), k, k * (1 - warm * 0.15));
       const idx = this.rocks.add(shape + (bare ? ROCK_SHAPES : 0), x, h, z, s, m, tint);
-      if (idx >= 0 && s >= 1.5) {
+      if (idx >= 0 && s >= 1.5 && !onRange(x, z)) {
         const r = Math.max(sx, s) * 0.72;
         this.boxes.push(world.addBox({ minX: x - r, minY: h - 1, minZ: z - r, maxX: x + r, maxY: h + sy * 0.95 * (shape === 1 ? 1.2 : shape === 2 ? 0.5 : 0.8), maxZ: z + r, tag: "solid", owner: "nature:rock" }));
       }

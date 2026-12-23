@@ -4,6 +4,7 @@ import { FOREST, LAKE, RIVER } from "./contracts";
 import {
   GeoBuilder, InstLayer, ScatterSet, clamp01, composeMat, fbm2, hash2, inFlatZone, lakeEdge, meshMat, riverEdge, shaderMat, sstep,
   vnoise, type PlaceEnv,
+  onRange,
 } from "./nature-util";
 import { clearCanopyMap, setCanopyMap } from "./render-look";
 import { inViewCut } from "./landmark-paths";
@@ -475,7 +476,7 @@ export class TreeSystem {
       next[idx] = head[c]; head[c] = idx;
       this.counts[type]++;
       const r = def.trunkR * s;
-      this.boxes.push(
+      if (!onRange(x, z)) this.boxes.push(
         world.addBox({ minX: x - r, minY: h - 0.6, minZ: z - r, maxX: x + r, maxY: h + def.trunkH * sy, maxZ: z + r, tag: "tree", owner: "nature:tree" }),
       );
       return true;
