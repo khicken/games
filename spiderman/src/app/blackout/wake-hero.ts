@@ -122,7 +122,14 @@ export function createWakeHero(scene: THREE.Scene, glow: THREE.Texture) {
         tmp.copy(pts[Math.min(LINKS - 1, i + 1)]).sub(pts[Math.max(0, i - 1)]);
         side.copy(camera.position).sub(pts[i]).cross(tmp).normalize();
         const w = 0.07 - 0.035 * (i / (LINKS - 1));
-        pos.set([pts[i].x + side.x * w, pts[i].y + side.y * w, pts[i].z + side.z * w, pts[i].x - side.x * w, pts[i].y - side.y * w, pts[i].z - side.z * w], i * 6);
+        const c = pts[i];
+        side.multiplyScalar(w);
+        pos[i * 6] = c.x + side.x;
+        pos[i * 6 + 1] = c.y + side.y;
+        pos[i * 6 + 2] = c.z + side.z;
+        pos[i * 6 + 3] = c.x - side.x;
+        pos[i * 6 + 4] = c.y - side.y;
+        pos[i * 6 + 5] = c.z - side.z;
       }
       geo.attributes.position.needsUpdate = true;
       geo.computeVertexNormals();

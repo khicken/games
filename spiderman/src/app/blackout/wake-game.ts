@@ -24,6 +24,7 @@ const BLACKOUT_AT = 11; // seconds after the first press
 const WAVE_SPEED = 150; // of thrown light, in metres a second
 const PACE = 0.82; // the swing runs a little slow: it floats, and the release window is easier to hit
 const LAMP_REACH = 150; // how near a throw must be to light the great lamp
+const NEEDED = 4; // throws in the dark before the lamp will take light; lucky taps rarely make it
 const WHITE_LIGHT = new THREE.Color(1.6, 2.0, 3.0);
 const ARC = new THREE.Color(1.5, 3.2, 7);
 
@@ -120,6 +121,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
   let waiting = false; // standing on the crane after the end, until the next press
   let launched = -1;
   let goodCount = 0;
+  let darkGood = 0; // throws of light since the blackout
   let lastGood = -99;
   let tried = false; // a release that missed the window
   let charge = 0;
@@ -189,7 +191,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
     const k = Math.min(1 + 0.1 * q, Math.max(1, 46 / Math.max(sp, 1)));
     v.x *= k;
     v.z *= k;
-    v.y += 3 * q;
+    if (p.y < 55) v.y += 3 * q; // no higher than the roofs, or the walls run out
     look.flare(0.5 + q * 0.5);
     audio?.release(q);
     rig.addShake(0.12 + 0.14 * q);
@@ -197,6 +199,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
     sparks.ring(look.lampWorld, flat, 2.4 + 2 * q);
     sparks.burst(look.lampWorld, 24, 14, sparks.colors.gold, 0.45);
     if (phase !== "dark") return;
+    darkGood++;
     const len = 85 + 110 * q + 70 * charge;
     const half = 22 + 18 * charge;
     throwWave(p.x, p.z, flat.x, flat.z, len, half, T, WAVE_SPEED);
@@ -204,7 +207,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
     audio?.whoosh(q);
     // Does this wave get to the great lamp?
     const toLamp = p.z - LAMP.z;
-    if (goodCount >= 3 && Math.abs(p.x - AVE) < 90 && toLamp < LAMP_REACH) igniteAt = Math.min(igniteAt, T + Math.max(0, toLamp) / WAVE_SPEED);
+    if (darkGood >= NEEDED && Math.abs(p.x - AVE) < 90 && toLamp < LAMP_REACH) igniteAt = Math.min(igniteAt, T + Math.max(0, toLamp) / WAVE_SPEED);
   };
 
   const ignite = () => {
@@ -358,7 +361,12 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
     bloom.threshold = 1.7 - 0.65 * night;
 
     // Right at the foot of the tower, a player who has learned the release has done enough.
-    if (phase === "dark" && goodCount >= 3 && player.pos.z < LAMP.z + 110 && Math.abs(player.pos.x - AVE) < 90) igniteAt = Math.min(igniteAt, T);
+    if (phase === "dark" && darkGood >= NEEDED && player.pos.z < LAMP.z + 110 && Math.abs(player.pos.x - AVE) < 90) igniteAt = Math.min(igniteAt, T);
+    // Past the tower without enough light: there is nothing to hold out here, so throw the hero back to the street.
+    if (phase === "dark" && darkGood < NEEDED && player.pos.z < LAMP.z + 30) {
+      player.push(flat.set((AVE - player.pos.x) * 0.4, 24, 46));
+      say("Again. Let go as the line turns gold.", 4);
+    }
     if (phase === "dark" && T > igniteAt) {
       ignite();
       since = 0;
@@ -408,7 +416,7 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
         if (Math.abs(off) > 3) player.vel.x += (want - player.vel.x) * Math.min(1, (Math.abs(off) > 18 ? 3 : 1.3) * dt);
         if (p.z > LAMP.z + 80 && player.vel.z > -22 && input.state.held.has("swing")) player.vel.z -= 16 * dt;
         // High over the roofs there is nothing to hold and nothing to see: come back down.
-        if (p.y > 68) player.vel.y -= Math.min(14, (p.y - 68) * 0.6) * dt;
+        if (p.y > 68) player.vel.y -= Math.min(22, (p.y - 68) * 0.9) * dt;
       }
       // Holding on the ground with nothing in reach: hop, and the line finds a wall on the way up.
       groundHold = input.state.held.has("swing") && mode === "ground" ? groundHold + dt : 0;
