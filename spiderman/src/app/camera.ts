@@ -219,7 +219,9 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
         const hut = castDrawn(focus, dir, len + 0.4);
         const atHut = hut >= 0 && (wall < 0 || hut < wall);
         const hit = atHut ? hut : wall;
-        const goal = hit >= 0 ? Math.max(COL_MIN, hit - 0.4) : len;
+        const soft = Math.max(COL_MIN, hit - 0.4);
+        // A hut closer than COL_MIN still takes the camera to its near side, eased, not inside it.
+        const goal = hit < 0 ? len : atHut ? Math.min(soft, Math.max(0.3, hit - 0.2)) : soft;
         const hard = wall >= 0 ? Math.max(0.3, wall - 0.2) : len;
         if (!colReady) colDist = goal;
         colReady = true;
