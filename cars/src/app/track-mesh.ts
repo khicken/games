@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { finishGate } from "./race";
 import { FOG_C } from "./render-chunks";
 import { cancelJob, runNow, runSoon } from "./render-shared";
 import type { Quality, Track, TrackMesh } from "./contracts";
@@ -197,6 +198,7 @@ export function createTrackMesh(track: Track, quality: Quality): TrackMesh {
     uWet: wet,
     uStart: { value: tb.startS },
     uLen: { value: track.length },
+    uFinish: { value: track.closed ? -1e4 : finishGate(track.length) },
     uClosed: { value: track.closed ? 1 : 0 },
     uMarks: { value: style.marks === "circuit" ? 0 : style.marks === "tokyo" ? 2 : track.map.id === "sanfrancisco" ? 3 : 1 },
     uWear: { value: style.circuit ? 1 : 0.5 },

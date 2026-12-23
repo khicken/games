@@ -25,6 +25,7 @@ export type RoadUniforms = {
   uWet: { value: number };
   uStart: { value: number };
   uLen: { value: number };
+  uFinish: { value: number }; // s of the point to point finish, far negative on circuits
   uClosed: { value: number };
   uMarks: { value: number }; // 0 circuit, 1 public dashed, 2 tokyo, 3 double yellow
   uWear: { value: number };
@@ -49,7 +50,7 @@ export function roadMaterial(q: Quality, u: RoadUniforms) {
         "#include <common>",
         `#include <common>
 varying vec2 vRoad; varying vec3 vInfo; varying vec3 vWP;
-uniform float uWet, uStart, uLen, uClosed, uMarks, uWear, uSheen, uNightK;
+uniform float uWet, uStart, uFinish, uLen, uClosed, uMarks, uWear, uSheen, uNightK;
 ${NOISE}`,
       )
       .replace(
@@ -103,6 +104,13 @@ if (kf >= 0.0 && kf <= 11.0) {
   box = max(box, tkBand(abs(u - lat), 1.18, 1.3) * step(bf - 0.08, b) * step(b, bf + 1.2));
   if (box > paint) pc = white;
   paint = max(paint, box);
+}
+float fd = s - uFinish;
+float fl = tkBand(fd, -1.05, 1.05) * step(au, hw - 0.27);
+if (fl > 0.0) {
+  float ch = mod(floor(u / 0.7) + floor((fd + 1.05) / 0.7), 2.0);
+  pc = mix(vec3(0.05), white, ch);
+  paint = max(paint, fl);
 }
 paint *= 0.75 + 0.25 * tkNoise(wxz * 6.0);
 paint *= 1.0 - 0.6 * wear;

@@ -3,7 +3,9 @@ import type { Quality, Track } from "./contracts";
 import { F_ELEV, F_TUNNEL, TUNNEL_COVER, trackTables, type TrackTables } from "./track";
 import { TEX } from "./track-mat";
 import { Rib, instanced, lat, rowList, shoulderY } from "./track-rib";
+import { finishGate } from "./race";
 import { dropLamps, setLamps } from "./render-lamps";
+import { canvasTex } from "./scenery-kit";
 import { concreteTex, fenceTex, tileTex } from "./track-tex";
 
 const JERSEY: readonly (readonly [number, number])[] = [[0, -0.3], [0, 0.08], [0, 0.08], [0.15, 0.32], [0.15, 0.32], [0.2, 1.0], [0.2, 1.0], [0.42, 1.0], [0.42, 1.0], [0.6, -0.3]];
@@ -264,6 +266,41 @@ export function buildProps(track: Track, q: Quality, _wet: { value: number }) {
   add(deck.geo(), mConc);
   if (cols.length) group.add(instanced(box, mConc, cols));
   if (caps.length) group.add(instanced(box, mConc, caps));
+
+  // Point to point only: a checkered banner over the finish gate, above the line painted on the road.
+  if (!track.closed) {
+    const i = Math.min(tb.M - 1, Math.round(finishGate(track.length) / tb.h));
+    const [a, b] = [1, -1].map((side) => {
+      const [x, z] = wallPoint(tb, i, side, 0.6);
+      return new THREE.Vector3(x, wallBase(tb, i, side), z);
+    });
+    const yaw = yawAt(i), top = tb.py[i] + 6, H = 1.4, W = Math.hypot(a.x - b.x, a.z - b.z);
+    const posts = [a, b].map((p) => place(p.x, (p.y - 0.5 + top) / 2, p.z, yaw, 0.3, top - p.y + 0.5, 0.3));
+    group.add(instanced(box, mPost, posts));
+    const cw = Math.min(2048, Math.round((128 * W) / H));
+    const tex = canvasTex(cw, 128, (g) => {
+      g.fillStyle = "#0d0e10";
+      g.fillRect(0, 0, cw, 128);
+      g.fillStyle = "#f2f2f2";
+      for (let x = 0; x < 6; x++)
+        for (let y = 0; y < 4; y++) if ((x + y) % 2 === 0) for (const x0 of [x * 32, cw - 192 + x * 32]) g.fillRect(x0, y * 32, 32, 32);
+      g.font = 'italic 900 100px "Arial Narrow", Arial, sans-serif';
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("FINISH", cw / 2, 68, cw - 416);
+    });
+    const face = new THREE.PlaneGeometry(W, H);
+    const mBanner = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.25, roughness: 0.7 });
+    disp.push(tex, face, mBanner);
+    // Two faces back to back, so the word reads the right way from both sides.
+    for (const dir of [-1, 1]) {
+      const m = new THREE.Mesh(face, mBanner);
+      m.position.set((a.x + b.x) / 2 + tb.fx[i] * 0.17 * dir, top - H / 2, (a.z + b.z) / 2 + tb.fz[i] * 0.17 * dir);
+      m.rotation.y = dir < 0 ? yaw + Math.PI : yaw;
+      m.castShadow = true;
+      group.add(m);
+    }
+  }
 
   return {
     group,

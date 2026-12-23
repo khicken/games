@@ -6,6 +6,8 @@ const MAX_JUMP = 30; // m of s per update, more is a reset, a rewind or a cut
 const WRONG_SPEED = 3;
 const WRONG_TIME = 2;
 const GATE_SLACK = 4; // m past the barrier line
+// Point to point finish sits short of the road end, so finished cars do not block the line.
+export const finishGate = (length: number) => Math.max(0, length - 40);
 
 export type RaceStanding = Standing & { dnf: boolean };
 export interface RacePlus extends Race {
@@ -37,8 +39,7 @@ export function createRace(track: Track, mode: Mode, laps: number, ids: readonly
   const L = track.length;
   const closed = track.closed;
   const totalLaps = !closed ? 1 : mode === "free" ? Infinity : Math.max(1, laps);
-  // Point to point finish sits short of the road end, so finished cars do not block the line.
-  const gates = closed ? [...track.checkpoints] : [...track.checkpoints, Math.max(0, L - 40)];
+  const gates = closed ? [...track.checkpoints] : [...track.checkpoints, finishGate(L)];
   const start = track.checkpoints[0] ?? 0;
   const ng = gates.length;
   const fr: TrackFrame = { pos: new THREE.Vector3(), fwd: new THREE.Vector3(), left: new THREE.Vector3(), up: new THREE.Vector3(), width: 0, runoff: 0 };
