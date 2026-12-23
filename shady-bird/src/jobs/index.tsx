@@ -1,6 +1,7 @@
 "use client";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import type { JobKind, JobProps } from "../shared/contracts";
+import { useTouch } from "../ui/kit";
 import { C, type GameProps } from "./stage";
 
 const GAMES: Record<JobKind, ComponentType<GameProps>> = {
@@ -57,6 +58,8 @@ export function JobPanel({ kind, seed, label, prop, onDone, onClose }: JobProps 
   const key = `${kind}:${seed}`;
   const [solved, setSolved] = useState("");
   const done = solved === key;
+  const touch = useTouch();
+  const hint = kind === "photo" && prop ? `Frame the ${prop}, then tap the camera` : HINTS[kind];
   const calls = useRef({ onDone, onClose });
   calls.current = { onDone, onClose };
   const onSolve = useCallback(() => setSolved(key), [key]);
@@ -82,7 +85,7 @@ export function JobPanel({ kind, seed, label, prop, onDone, onClose }: JobProps 
       <style>{CSS}</style>
       <div className="job-card" role="dialog" aria-label={label} data-job={kind} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
         <div className="job-head">
-          <div className="job-title"><b>{label}</b><span>{kind === "photo" && prop ? `Frame the ${prop}, then tap the camera` : HINTS[kind]}</span></div>
+          <div className="job-title"><b>{label}</b><span>{touch ? hint : hint.replace("Tap", "Click").replace("then tap", "then click")}</span></div>
           <button type="button" className="job-x" aria-label="Close" onClick={() => calls.current.onClose()}>✕</button>
         </div>
         <div className="job-field">

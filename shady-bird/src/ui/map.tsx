@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { jobList } from "./hud";
-import { Icon } from "./kit";
+import { Icon, useTouch } from "./kit";
 import { Panel } from "./menus";
 import type { MapOverlayProps } from "./props";
 
 const INK = "#1b2036";
 export function MapOverlay({ map, me, state, badge, pos, onClose, onLeave }: MapOverlayProps) {
   const [sure, setSure] = useState(false);
+  const touch = useTouch();
   const cv = useRef<HTMLCanvasElement>(null);
   const dot = useRef<HTMLSpanElement>(null);
   const b = map.bounds;
@@ -87,7 +88,7 @@ export function MapOverlay({ map, me, state, badge, pos, onClose, onLeave }: Map
           <p className="sp-legend"><span><i className="bell" />Bell</span>{me?.role === "cuckoo" && <span><i className="hatch" />Hatch (your shortcut)</span>}</p>
           {trouble && <ul className="hot">{map.troubles[trouble.kind].panels.filter((p) => !trouble.fixed.includes(p.id)).map((p) => <li key={p.id}><i>!</i><span>Fix: {p.label}</span></li>)}</ul>}
           <ul>{jobs.map((j, i) => <li key={j.id} className={j.done ? "done" : ""}><i>{j.done ? <Icon n="check" /> : i + 1}</i><span>{j.label}<small>{j.zone}</small></span></li>)}</ul>
-          <button type="button" className="sp-leave" onClick={() => (sure ? onLeave() : setSure(true))}>{sure ? "Tap again to leave" : "Leave game"}</button>
+          <button type="button" className="sp-leave" onClick={() => (sure ? onLeave() : setSure(true))}>{sure ? `${touch ? "Tap" : "Click"} again to leave` : "Leave game"}</button>
         </div>
       </div>
     </Panel>
