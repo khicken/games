@@ -114,6 +114,11 @@ export function patchSettings(s: Settings, patch: Partial<Settings>): Settings {
 }
 
 // Merges a stored object over the defaults, so settings saved by older builds gain new fields.
+export const isPhone = () => !!window.matchMedia?.("(pointer: coarse)").matches && navigator.maxTouchPoints > 0;
+
+// What a device starts with before any settings are saved.
+export const deviceDefaults = (): Settings => (isPhone() ? { ...DEFAULT_SETTINGS, renderDistance: 6, graphics: "fast", clouds: false } : DEFAULT_SETTINGS);
+
 export function mergeSettings(raw: unknown): Settings {
   const o = (raw && typeof raw === "object" ? raw : {}) as Partial<Settings>;
   return {

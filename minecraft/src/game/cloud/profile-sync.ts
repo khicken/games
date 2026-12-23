@@ -1,3 +1,4 @@
+import { deviceDefaults, isPhone } from "../ui/settings";
 import { account, onAccount } from "./account";
 import { api } from "./api";
 
@@ -5,6 +6,13 @@ const KEYS = { settings: "mc-settings", packs: "mc.resourcePacks", name: "mc-pla
 const AT_KEY = "mc-profile-at";
 const CHECK_MS = 3000;
 const PUSH_DELAY = 1500;
+// Graphics stay per device on a phone. The profile's are the desktop's: a phone holds them aside and uploads them unchanged.
+const GRAPHICS = ["graphics", "renderDistance", "simulationDistance", "smoothLighting", "maxFps", "autoQuality", "clouds", "cloudMode", "particles", "entityShadows", "entityDistance", "biomeBlend", "guiScale"];
+const DESKTOP_KEY = "mc-profile-desktop-graphics";
+
+type Values = Record<string, unknown>;
+const graphicsOf = (s: object | null): Values => Object.fromEntries(Object.entries(s ?? {}).filter(([k]) => GRAPHICS.includes(k)));
+const restOf = (s: object): Values => Object.fromEntries(Object.entries(s).filter(([k]) => !GRAPHICS.includes(k)));
 
 interface Profile {
   settings: Record<string, unknown> | null;
@@ -33,11 +41,27 @@ const parse = <T>(raw: string | null, fallback: T): T => {
   }
 };
 
+// The stored settings as the profile should hold them.
+function shared(): Values | null {
+  const s = parse<Values | null>(get(KEYS.settings), null);
+  if (!s || !isPhone()) return s;
+  return { ...restOf(s), ...parse<Values>(get(DESKTOP_KEY), {}) };
+}
+
+const holdDesktop = (p: Profile | null) => put(DESKTOP_KEY, JSON.stringify(graphicsOf(p?.settings ?? null)));
+
+function applySettings(theirs: Values) {
+  const mine = parse<Values | null>(get(KEYS.settings), null);
+  // A profile last written by a phone may have no graphics: keep this device's.
+  const next = isPhone() ? { ...restOf(theirs), ...graphicsOf(mine ?? deviceDefaults()) } : { ...graphicsOf(mine), ...theirs };
+  put(KEYS.settings, JSON.stringify(next));
+}
+
 function snapshot(): Omit<Profile, "updatedAt"> {
   const packs = parse<unknown>(get(KEYS.packs), []);
   const name = parse<unknown>(get(KEYS.name), "");
   return {
-    settings: parse<Record<string, unknown> | null>(get(KEYS.settings), null),
+    settings: shared(),
     packs: Array.isArray(packs) ? packs.filter((p): p is string => typeof p === "string").slice(0, 64) : [],
     playerName: typeof name === "string" && /^[A-Za-z0-9_]{0,16}$/.test(name) ? name : "",
   };
@@ -69,7 +93,8 @@ async function push() {
 
 async function apply(p: Profile) {
   const before = snapshot();
-  if (p.settings) put(KEYS.settings, JSON.stringify(p.settings));
+  holdDesktop(p);
+  if (p.settings) applySettings(p.settings);
   put(KEYS.packs, JSON.stringify(p.packs));
   if (p.playerName.length >= 3) put(KEYS.name, JSON.stringify(p.playerName));
   put(AT_KEY, String(p.updatedAt));
@@ -85,6 +110,7 @@ export async function pullProfile() {
   if (!account().user) return;
   try {
     const r = await api<{ profile: Profile | null }>("/cloud/profile");
+    holdDesktop(r.profile); // before any upload, so it goes back with them
     if (r.profile && r.profile.updatedAt > localAt()) await apply(r.profile);
     else if (!r.profile || localAt() > r.profile.updatedAt) await push();
   } catch (e) {
