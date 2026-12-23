@@ -7,6 +7,11 @@
 
 - A check then found rare leftover blocks in match play (3 of 4662 frames): the same value could also go above 1.
   Now clamped to 0..1. 12,500 match frames after: 0 bad.
+- Playtest faults (23 Dec), each proved in the running game: held shot at 0.0 released after the horn; dunk cam
+  turned the movement keys; switch, stay-in-front and block drills passed hands-off; pause-menu difficulty and
+  quarter length lost; wrong out-of-bounds reason; skip screens ignored several keys and pad buttons; Tab dropped
+  held keys; three tutorial texts; sound in a hidden tab (checked with a simulated `visibilitychange`).
+- Possible, not reproduced: the steal drill also counts a passive deflection by an idle player (`sim-pass.ts`).
 
 ## Works
 - 100 simulated games (3 min quarters): all ended, 8 in overtime.
