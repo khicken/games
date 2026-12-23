@@ -531,6 +531,10 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
   useEffect(() => {
     if (ruleCard && performance.now() - ruleAt.current > 800) { rule.current = null; setRuleCard(null); }
   }, [snap?.objective]);
+  // the game dropped the rule (a bonus rule ran out): take the card down too
+  useEffect(() => {
+    if (!snap?.trialRule) { rule.current = null; setRuleCard(null); }
+  }, [snap?.trialRule]);
   useEffect(() => {
     if (!visible && chip && (chip.id === "map" || chip.id === "journal")) {
       markChipSeen(chip.id);

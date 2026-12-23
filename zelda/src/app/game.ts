@@ -51,6 +51,7 @@ const ENDING_DELAY = 5;
 const KEPT_HOUR = 21; // "Keep Tallow" walks out into the night (the clock runs on)
 const GOLD_HOUR = 17; // "Return Tallow to the sky": this golden evening stays
 const HITSTOP_SCALE = 0.08; // Wren's time rate while a hitstop holds her
+const BONUS_RULE_S = 20;
 const SPIRE = LANDMARKS.find((l) => l.id === "spire")!;
 const GLADE = LANDMARKS.find((l) => l.id === "beacon-glade")!;
 const BEACONS = BEACON_LANDMARK.map((id) => LANDMARKS.find((l) => l.id === id)!);
@@ -159,6 +160,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
   let endingT = -1;
   let trial: HudSnapshot["trial"] = null;
   let trialRule: string | null = null;
+  let ruleLeft = 0; // s a bonus rule stays up (no trial is running to end it)
   let ripId = -1;
   let ripT = 0;
   let edgeShown = false;
@@ -285,6 +287,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
         break;
       case "trialRule":
         trialRule = e.text;
+        ruleLeft = typeof e.trial === "number" && quest.trial < 0 ? BONUS_RULE_S : 0;
         break;
       case "trialRespawn":
         player.place(e.pos, e.yaw, player.state.hp);
@@ -581,6 +584,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
       if (slowLeft <= 0) worldScale = 1;
     }
     if (ripT > 0) ripT -= realDt;
+    if (ruleLeft > 0 && (ruleLeft -= realDt) <= 0 && quest.trial < 0) trialRule = null;
     ctx.worldScale = worldScale;
     const worldDt = realDt * worldScale * aim;
     ctx.time += worldDt;
