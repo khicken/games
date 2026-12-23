@@ -162,8 +162,18 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     applyEnv();
     loadedId = id;
     wasNight = -1;
+    await probeScreen();
     await warm();
     cb.progress(1);
+  }
+
+  // A few frames with nothing drawn, behind the loading screen, show what the screen can do (render-auto.ts).
+  // The timeout ends the wait in a tab that gets hidden, where no frame comes.
+  async function probeScreen() {
+    compiling++;
+    for (let i = 0; i < 20 && !auto.uncapped && !document.hidden && !disposed; i++)
+      await new Promise<unknown>((r) => (requestAnimationFrame(r), setTimeout(r, 100)));
+    compiling--;
   }
 
   function applyEnv() {

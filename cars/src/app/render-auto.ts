@@ -16,7 +16,7 @@ export function createAutoQuality() {
   let level = 0;
   let t = -SETTLE, frames = 0, busy = 0, slow = 0, locked = 0;
   let capped = false; // every step left a steady 30 fps and an idle main thread: a 30 Hz cap, not a slow computer
-  // Until the screen has shown fast frames (the empty ones while a map loads are enough), a low rate may be its cap.
+  // Until the screen has shown fast frames (game.ts draws nothing for a moment while a map loads), a low rate may be its cap.
   let run = 0, uncapped = false;
   const pause = () => {
     t = -SETTLE;
@@ -27,6 +27,9 @@ export function createAutoQuality() {
       return level;
     },
     pause,
+    get uncapped() {
+      return uncapped;
+    },
     // dt: seconds since the last frame, for every frame, also in loading and menus.
     screen(dt: number) {
       run = dt > 0.002 && dt < FAST ? run + 1 : 0;
