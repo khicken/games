@@ -253,7 +253,7 @@ export function createSession(o: {
         if (hud.job?.id === station) { hud.job = null; dirty = true; }
       }, Math.max(0, wait));
     },
-    closeJob() { if (hud.job) shut = { x: me.x, z: me.z };hud.job = null; dirty = true; },
+    closeJob() { if (hud.job) shut = { x: me.x, z: me.z }; hud.job = null; dirty = true; },
     say(text: string) { if (text.trim()) send({ t: "chat", text: text.trim().slice(0, 120) }); },
     pos: me,
     now: () => link.serverNow(),
