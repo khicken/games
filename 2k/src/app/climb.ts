@@ -229,6 +229,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
   }
 
   function takeoff(now: number, sprintHeld: number) {
+    farT = 0;
     const speed = Math.hypot(p.vel.x, p.vel.z);
     const sprint = state === "ground" && sprintHeld > 0.5 && speed > p.maxSpeed * 0.7 && p.vel.x > 0;
     const floors = first ? FIRST_FLOORS : ceilingFloors(sprint, streak);
@@ -323,6 +324,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
   }
 
   // ---- camera: low behind him, the rim always in the bottom of the frame ---------------------------------------------
+  const TOP_X = 17.5; // the depth the top of the frame is aimed at: the tank
   const camPos = new THREE.Vector3();
   let pitch = 0;
   let fov = 55;
@@ -335,7 +337,7 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     // low at first so the wall towers; past the fourth floor it comes up level with him and the city opens behind
     const cy = 2.5 + h * 0.22 + ss(6, 14, h) * h * 0.66;
     const cz = p.pos.z * 0.6;
-    const top = Math.atan2(Math.max(21.4, h + 4.6) - cy, WALL_X_AIM - cx);
+    const top = Math.atan2(Math.max(21.4, h + 4.6) - cy, TOP_X - cx);
     const rim = Math.atan2(THREE.MathUtils.lerp(0.4, 1.9, ss(0, 4, h)) - cy, RIM - cx);
     const feet = Math.atan2(h - 0.9 - cy, p.pos.x - cx);
     const bottom = Math.min(rim, feet) - 0.03;
@@ -352,7 +354,6 @@ export function startClimb(canvas: HTMLCanvasElement, settings: Settings, hooks:
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
-  const WALL_X_AIM = 17.5;
 
   // too late: he turns over in the air, about the hips
   let body: THREE.Object3D | undefined;
