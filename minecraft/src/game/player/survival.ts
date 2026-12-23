@@ -501,6 +501,7 @@ export function respawnState(p: PlayerState): void {
   p.body.vel.set(0, 0, 0);
   p.body.fallDistance = 0;
   p.deathMessage = "";
+  for (const k in p.itemCooldowns) if (k !== "bobber") delete p.itemCooldowns[k]; // "bobber" holds the hook's id, not a time
 }
 
 // Multiplayer client: the host applied a hit; play what the local damage() would have shown.
