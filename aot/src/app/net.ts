@@ -1,7 +1,7 @@
 import PartySocket from "partysocket";
 import * as THREE from "three";
 import type { GameEvent, Player, PlayerMode, RockSync, TitanPart, Titans } from "./contracts";
-import { createMirror, NET_PARTS } from "./net-titans";
+import { createMirror, createTimeline, NET_PARTS } from "./net-titans";
 import { getCharacter } from "./progression-chars";
 import { createScout, SCOUT_HALF, type Scout, type ScoutAnim, type ScoutFrame } from "./scout";
 
@@ -15,8 +15,9 @@ const SNAP_S = 1 / 12;
 const STATE_S = 1 / 15;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const UP = new THREE.Vector3(0, 1, 0);
+const stamp = () => Math.round(performance.now()) / 1000;
 
-type Remote = { key: string; scout: Scout; tag: THREE.Sprite; a: number[] | null; b: number[] | null; ta: number; tb: number; frame: ScoutFrame; yaw: number };
+type Remote = { key: string; scout: Scout; tag: THREE.Sprite; line: ReturnType<typeof createTimeline>; frame: ScoutFrame; yaw: number };
 
 function nameTag(name: string) {
   const c = document.createElement("canvas");
@@ -48,7 +49,6 @@ export function createSquad(scene: THREE.Scene, titans: Titans, o: SquadOpts, on
   let host = "";
   let names: string[] = [];
   let ended: string | null = null;
-  let clock = 0;
   let stateT = 0;
   let snapT = 0;
 
@@ -75,7 +75,7 @@ export function createSquad(scene: THREE.Scene, titans: Titans, o: SquadOpts, on
       const tag = nameTag(n || "Scout");
       scout.root.visible = tag.visible = false;
       scene.add(scout.root, tag);
-      remotes.set(id, { key: n + ch, scout, tag, a: null, b: null, ta: 0, tb: 0, yaw: 0, frame: { anim: "idle", t: 0, k: 0, speed: 0, vel: new THREE.Vector3(), charge: 0, perfect: false, side: 0, broken: false } });
+      remotes.set(id, { key: n + ch, scout, tag, line: createTimeline(), yaw: 0, frame: { anim: "idle", t: 0, k: 0, speed: 0, vel: new THREE.Vector3(), charge: 0, perfect: false, side: 0, broken: false } });
     }
   };
 
@@ -95,16 +95,11 @@ export function createSquad(scene: THREE.Scene, titans: Titans, o: SquadOpts, on
       roster(m[2] as [string, string, string][]);
     } else if (m[0] === "p") {
       const r = remotes.get(m[1] as string);
-      if (r) {
-        r.a = r.b;
-        r.ta = r.tb;
-        r.b = m.slice(2) as number[];
-        r.tb = clock;
-      }
+      if (r) r.line.push(m.slice(2) as number[], m[10] as number | undefined);
       return;
     } else if (m[0] === "s") {
       if (m[2]) titans.net?.showRocks(m[2] as RockSync); // a host on an older build sends no rocks
-      return mirror.push(m[1] as number[]);
+      return mirror.push(m[1] as number[], m[3] as number | undefined);
     }
     else if (m[0] === "h") return void hits.push(m.slice(2) as number[]);
     else if (m[0] === "e") {
@@ -125,23 +120,22 @@ export function createSquad(scene: THREE.Scene, titans: Titans, o: SquadOpts, on
       send(["h", id, NET_PARTS.indexOf(part), Math.round(dmg * 1000) / 1000]);
     },
     update(real: number, dt: number, player: Player, yaw: number): GameEvent[] {
-      clock += real;
       stateT += real;
       if (stateT >= STATE_S) {
         stateT = 0;
         const p = player.pos, v = player.vel;
-        send(["p", r2(p.x), r2(p.y), r2(p.z), r2(v.x), r2(v.y), r2(v.z), r2(yaw), MODES.indexOf(player.mode)]);
+        send(["p", r2(p.x), r2(p.y), r2(p.z), r2(v.x), r2(v.y), r2(v.z), r2(yaw), MODES.indexOf(player.mode), stamp()]);
       }
       out.length = 0;
       if (!o.create) {
-        const ev = mirror.show(real, dt);
+        const ev = mirror.show(dt);
         for (let i = 0; i < ev.length; i++) out.push(ev[i]);
       } else if (titans.net) {
         snapT += real;
         if (snapT >= SNAP_S) {
           snapT = 0;
           const rocks = titans.net.takeRocks();
-          if (remotes.size) send(["s", titans.net.snap(), rocks]);
+          if (remotes.size) send(["s", titans.net.snap(), rocks, stamp()]);
         }
         for (let i = 0; i < hits.length; i++) {
           const part = NET_PARTS[hits[i][1]];
@@ -150,11 +144,11 @@ export function createSquad(scene: THREE.Scene, titans: Titans, o: SquadOpts, on
         hits.length = 0;
       }
       for (const r of remotes.values()) {
-        const { a, b, frame } = r;
-        if (!b) continue;
-        const k = a ? Math.min(1, (clock - r.tb) / Math.max(r.tb - r.ta, 0.03)) : 1;
-        const s = a ?? b;
-        pos.set(s[0] + (b[0] - s[0]) * k, s[1] + (b[1] - s[1]) * k, s[2] + (b[2] - s[2]) * k);
+        const { frame } = r;
+        const s = r.line.at();
+        if (!s) continue;
+        const { a, b, k } = s;
+        pos.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k);
         frame.vel.set(b[3], b[4], b[5]);
         const mode = MODES[b[7]] ?? "air";
         const hsp = Math.hypot(b[3], b[5]);

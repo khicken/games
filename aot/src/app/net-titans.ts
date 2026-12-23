@@ -5,26 +5,48 @@ export const NET_PARTS: TitanPart[] = ["nape", "eyes", "armL", "armR", "legL", "
 const YAW = 7;
 const KEEP = new Set([0, 1, 2, 3, 8, 9]);
 
+// Plays remote snapshots a little in the past, so a late or early one does not stall or skip the motion.
+export function createTimeline() {
+  const q: { t: number; s: number[] }[] = [];
+  const out = { a: [] as number[], b: [] as number[], k: 0 };
+  let off = Infinity; // local clock minus sender clock, for the quickest snapshot
+  let gap = 0.1; // usual time between snapshots
+  let late = 0; // how late recent snapshots came
+  return {
+    push(s: number[], sent?: number) {
+      const now = performance.now() / 1000;
+      const t = sent ?? now; // an older build sends no time
+      off = Math.min(off + 0.002, now - t);
+      late = Math.max(late * 0.97, Math.min(0.15, now - t - off));
+      if (q.length) gap += (Math.min(0.5, t - q[q.length - 1].t) - gap) * 0.1;
+      q.push({ t, s });
+      if (q.length > 8) q.shift();
+    },
+    // The two snapshots around the shown time, and the blend between them.
+    at() {
+      if (!q.length) return null;
+      const t = performance.now() / 1000 - off - gap - late - 0.02;
+      while (q.length > 2 && q[1].t <= t) q.shift();
+      const a = q[0];
+      const b = q[1] ?? a;
+      out.a = a.s;
+      out.b = b.s;
+      out.k = b === a ? 1 : Math.max(0, Math.min(1, (t - a.t) / Math.max(b.t - a.t, 0.001)));
+      return out;
+    },
+  };
+}
+
 export function createMirror(titans: Titans) {
-  let a: number[] | null = null;
-  let b: number[] | null = null;
-  let ta = 0;
-  let tb = 0;
-  let clock = 0;
+  const line = createTimeline();
   const at = new Map<number, number>();
   const mix: number[] = [];
   return {
-    push(s: number[]) {
-      a = b;
-      ta = tb;
-      b = s;
-      tb = clock;
-    },
-    show(real: number, dt: number): GameEvent[] {
-      clock += real;
-      if (!b || !titans.net) return [];
-      if (!a) return titans.net.show(b, dt);
-      const k = Math.min(1, (clock - tb) / Math.max(tb - ta, 0.03));
+    push: line.push,
+    show(dt: number): GameEvent[] {
+      const s = line.at();
+      if (!s || !titans.net) return [];
+      const { a, b, k } = s;
       at.clear();
       for (let i = 3; i + NET_REC <= a.length; i += NET_REC) at.set(a[i], i);
       mix.length = 0;
