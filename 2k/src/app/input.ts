@@ -11,7 +11,7 @@ import { newInputFrame } from "./state";
 // Keyboard pro-stick (v2 feel): hold Space and tap a WASD direction for a dribble move, so the left hand runs moves
 // while the right hand stays on J/K/L/I to chain a move into a shot or pass. Arrows still work. Space = hands up on D.
 
-export type NavDir = "up" | "down" | "left" | "right" | "ok" | "back" | "tabLeft" | "tabRight" | "start";
+export type NavDir = "up" | "down" | "left" | "right" | "ok" | "back" | "tabLeft" | "tabRight" | "start" | "any";
 /** The nav callback also receives the source device as a second argument. */
 export type NavListener = (dir: NavDir, src: Device) => void;
 
@@ -126,6 +126,7 @@ export function createInput(target: HTMLElement): Input {
     taken[n] = true;
   }
 
+  let keyAny = false;
   const moveKeys = new Uint8Array(4);
   const arrowKeys = new Uint8Array(4);
   let shift = false;
@@ -207,6 +208,8 @@ export function createInput(target: HTMLElement): Input {
       if (ar !== undefined || !nativeActivates(active)) e.preventDefault();
     } else if (arrowWidget(active) && (code === "Home" || code === "End")) e.preventDefault();
     if (e.repeat) return;
+    // keys with no physical button slot still count for "any button to skip"
+    if (code === "Enter" || code === "NumpadEnter" || code === "Space" || MOVE_KEYS[code] !== undefined || SHIFT.has(code)) keyAny = true;
     const at = e.timeStamp || performance.now();
     const k = K[code];
     if (k !== undefined) {
@@ -376,6 +379,8 @@ export function createInput(target: HTMLElement): Input {
     if (tapP[PAD + 4]) queueNav("tabLeft", "pad");
     if (tapP[PAD + 5]) queueNav("tabRight", "pad");
     if (tapP[PAD + 9]) queueNav("start", "pad");
+    // X, Y, LT, RT, View: nothing in menus, but they count on "press any button" screens
+    if (tapP[PAD + 2] || tapP[PAD + 3] || tapP[PAD + 6] || tapP[PAD + 7] || tapP[PAD + 8]) queueNav("any", "pad");
     let d: NavDir | null = null;
     if (padVal[12] > 0.5) d = "up";
     else if (padVal[13] > 0.5) d = "down";
@@ -545,7 +550,8 @@ export function createInput(target: HTMLElement): Input {
 
     const rt = padVal[7];
     f.sprint = Math.max(shift ? 1 : 0, rt > 0.06 ? clamp((rt - 0.06) / 0.8, 0, 1) : 0);
-    f.any = anyPress || f.flick;
+    f.any = anyPress || f.flick || keyAny;
+    keyAny = false;
     f.device = device;
 
     // nav last, so a listener that opens a menu sees a consistent frame

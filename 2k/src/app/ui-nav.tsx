@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 // data-lr="1": the element takes left/right itself as an "lr" CustomEvent (detail -1/1).
 // data-tab="1": LB/RB also arrive as "lr" when the root has no tab handler.
 
-export type NavDir = "up" | "down" | "left" | "right" | "ok" | "back" | "tabLeft" | "tabRight" | "start";
+export type NavDir = "up" | "down" | "left" | "right" | "ok" | "back" | "tabLeft" | "tabRight" | "start" | "any";
 export type NavSound = "menuMove" | "menuSelect" | "menuBack" | "menuTab" | "error";
 
 type Root = {
@@ -63,6 +63,7 @@ export function nav(dir: NavDir, src: "pad" | "key" = "key") {
   if (!root || !host) return;
   // "press any button" screens still let back go back (a loading screen must not start the game on Esc / B)
   if (root.any) return dir === "back" && root.back ? root.back() : root.any();
+  if (dir === "any") return;
   const fresh = (now - root.since) / 1000 < GRACE;
   if (dir === "back") {
     if (fresh || !root.back) return;
