@@ -60,5 +60,8 @@ Left:
 ## Minecraft
 The open lists are in `minecraft-sounds.md`, `minecraft-lan-audit.md`, `minecraft-lan-movement.md` and `minecraft-memory-leaks.md`. Kaleb has not yet said if the new gravel sounds are good.
 
-## Other sessions
-The bird game (branch `stool-pigeon`, PR 80) belongs to a different session. Do not merge or change it here.
+## Shady Bird
+Live on main. The role badge and the sideways-phone layout fixes shipped on 2026-12-23.
+Left: the blind playtest and the small fixes from the review; the three extras the coordinator chose (arrow to the next job, mute and volume, each bird’s own coo with startle and flap). Larger ideas wait for Kaleb.
+Not tested: real phones, Safari, Firefox, internet distance.
+The old branch `stool-pigeon` belongs to a different session. Do not touch it.

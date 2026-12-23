@@ -277,13 +277,14 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
 @media (max-height: 500px) {
   .sp-jobs ul { max-height: 20vh; overflow: auto; pointer-events: auto; touch-action: pan-y; }
   .sp-hint { top: calc(10px + var(--st)); bottom: auto; left: calc(50% + 56px); width: max-content; max-width: calc(100vw - 350px); white-space: normal; }
+  .sp-hint .sp-key { flex: none; }
   body:has(.sp-alert) .sp-hint { top: calc(112px + var(--st)); }
 }
 @media (max-height: 500px) and (max-width: 700px) {
   .sp-role:not(.chip) { max-width: 164px; grid-template-columns: 32px minmax(0, 1fr); } .sp-role:not(.chip) .sp-role-mark { width: 32px; height: 32px; } .sp-role b { font-size: 23px; }
   .sp-hud-top { position: absolute; top: calc(10px + var(--st)); left: calc(226px + var(--sl)); right: calc(124px + var(--sr)); width: auto; }
   .sp-spirit-chat { left: calc(226px + var(--sl)); right: calc(128px + var(--sr)); width: auto; height: 190px; bottom: calc(14px + var(--sb)); }
-  body:has(.sp-alert) .sp-hint { top: calc(176px + var(--st)); left: calc(226px + var(--sl)); transform: none; max-width: 200px; }
+  body:has(.sp-alert) .sp-hint { top: calc(176px + var(--st)); left: calc(226px + var(--sl)); transform: none; max-width: 232px; }
   .sp-alert { gap: 8px; padding: 4px 8px; } .sp-alert strong { font-size: 30px; } .sp-alert b { font-size: 16px; } .sp-alert small, .sp-alert li { font-size: 12px; }
 }
 /* very short: the alert needs the room of the tip */

@@ -29,7 +29,8 @@ A 3D social-deduction game for 4 to 10 players in a browser. City pigeons do nig
 ## Role badge, 2026-12-22
 
 - Each player always sees their own role: top left in play (`src/ui/badge.tsx`), a small chip on the map, job menus, meeting, result, bagged card and end screen. Another player's role is never shown. A second cuckoo is named on the badge (the server already sends this to cuckoos only).
-- Checked by screenshot at 1280x800, 1280x720, 375x812 and 844x390, with one and two cuckoos: no overlap with controls.
+- Checked by screenshot on desktop, a short desktop window (1280x480), portrait and sideways phones (844x390, 667x375, 568x320). On 568x320 the Sabotage button overlaps a corner of the emergency alert.
+- On screens up to 500 px tall the tip chip is at the top, so it stays off the action buttons.
 - In a job window the alert now sits on the right. On a phone held sideways the use button has no label then.
 
 ## Speed of the room maker and a joined player, 2026-12-22
