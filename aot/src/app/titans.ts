@@ -4,7 +4,10 @@ import { crawlPitch, newPose, pose, type Pose } from "./titan-anim";
 import { BN, buildVariant, makeRig, rand, type Limb, type Rig, type Spec, type Variant } from "./titan-model";
 import { createJaw } from "./titan-jaw";
 import { createRocks } from "./titan-rocks";
-import { BOSS, bossFor, damageK, isBoss, pickKind as pickFor, quotaFor, speedK, type BossKind } from "./titan-waves";
+import { aggroK, BOSS, bossFor, bossHits, damageK, guardP, isBoss, paceK, pickKind as pickFor, quotaFor, speedK, TITAN_SCALE, type BossKind } from "./titan-waves";
+
+// Canon-scale height, for tuning that must not grow with the drawn size.
+const base = (h: number) => h / TITAN_SCALE;
 import { toon } from "./toon";
 import { WALL_H, WALL_R, WALL_T } from "./world-town";
 
@@ -76,6 +79,9 @@ type T = {
   allyHold: boolean;
   stun: number;
   vent: number;
+  crack: number; // seconds a spear keeps the hardening open
+  rage: number; // full nape cuts a boss took
+  combo: number;
 };
 
 type Drop = { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; t: number; base: number; pos: THREE.Vector3; r: number; rest: THREE.Quaternion | null };
@@ -217,7 +223,8 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
   const sfx = (name: Sfx, at?: THREE.Vector3, volume?: number) => out.push({ type: "sfx", name, at: at?.clone(), volume });
 
   function spawn(kind: TitanKind, h: number, at: THREE.Vector3, force?: number) {
-    const pool = kind === "normal" && h < 5.5 ? SMALL : POOL[kind];
+    const pool = kind === "normal" && base(h) < 5.5 ? SMALL : POOL[kind];
+    const hb = base(h);
     const vi = force ?? pool[Math.floor(rnd() * pool.length)];
     const v = variants[vi];
     const tint = new THREE.Color().setHSL(0.03 * (rnd() - 0.5), 0.15 * rnd(), 0.88 + rnd() * 0.12);
@@ -230,18 +237,18 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     mk("body", BN.chest); mk("body", BN.head); mk("armL", BN.armL); mk("armL", BN.foreL); mk("armR", BN.armR); mk("armR", BN.foreR);
     mk("legL", BN.thighL); mk("legL", BN.shinL); mk("legR", BN.thighR); mk("legR", BN.shinR);
     const p = newPose(rnd());
-    p.hunch = v.spec.body === "elderly" ? 0.45 : v.spec.body === "lanky" ? 0.15 : v.spec.body === "beast" ? 0.35 : 0;
-    const ws = speedK(wave) * ({ female: 4.5, armored: 4.2, beast: 3.6, crawler: 8 + rnd() * 2, abnormal: 2.8 + h * 0.24, runner: 3 + h * 0.3, smiler: 1.3 + h * 0.18, climber: 2 + h * 0.2, jaw: 8.5, normal: 1.5 + h * 0.22 } as Record<TitanKind, number>)[kind];
+    p.hunch = v.spec.body === "elderly" ? 0.45 : v.spec.body === "lanky" ? 0.15 : v.spec.body === "beast" ? 0.5 : 0;
+    const ws = speedK(wave) * ({ female: 8, armored: 4.2, beast: 3.6, crawler: 8 + rnd() * 2, abnormal: 2.8 + hb * 0.24, runner: 3 + hb * 0.3, smiler: 1.3 + hb * 0.18, climber: 2 + hb * 0.2, jaw: 12, normal: 1.5 + hb * 0.22 } as Record<TitanKind, number>)[kind];
     const name = KIND_NAME[kind] ?? (kind === "abnormal" ? `Abnormal ${NOUN[v.spec.body]}` : `${ADJ[v.spec.face]} ${NOUN[v.spec.body]}`);
     const ti: T = {
       id: nextId++, kind, name, height: h, pos: at.clone(), yaw: Math.atan2(world.breach.x - at.x, world.breach.z - at.z), alive: true,
       v, rig, p, cp: crawlPitch(v.d), hp: { nape: 1, eyes: 1, armL: 1, armR: 1, legL: 1, legR: 1 }, sev: [0, 0, 0, 0], blind: 0,
-      act: isBoss(kind) ? "roar" : "walk", at: 0, side: 0, cool: 2, speed: 0, walkSpeed: ws, turn: kind === "normal" || kind === "smiler" ? 0.9 : kind === "female" ? 2.2 : kind === "armored" ? 1.5 : kind === "beast" ? 1.8 : kind === "jaw" ? 3.4 : 2.6,
+      act: isBoss(kind) ? "roar" : "walk", at: 0, side: 0, cool: 2, speed: 0, walkSpeed: ws, turn: kind === "normal" || kind === "smiler" ? 0.9 : kind === "female" ? 3.6 : kind === "armored" ? 1.5 : kind === "beast" ? 1.8 : kind === "jaw" ? 3.4 : 2.6,
       goal: new THREE.Vector3(), wanderT: 0, ignore: kind === "abnormal" && rnd() < 0.3, sprint: 0, sprintT: R(1, 4), stuck: 0, stuckN: 0, detour: 0, detourT: 0, wade: 0,
       prev: at.clone(), dead: 0, fall: rnd() < 0.7 ? 1 : -1, landed: false, hard: 0, hardened: false, aim: new THREE.Vector3(), aim2: new THREE.Vector3(), hit: false,
       flash: 0, tint, caps, nape: new THREE.Vector3(), eyes: new THREE.Vector3(), center: new THREE.Vector3(), steamT: R(1, 5), stepS: 0, roarT: 25, removed: false,
       crystalScale: rig.crystals.map((c) => c.scale.clone()), tilt: (rnd() - 0.5) * (kind === "abnormal" ? 0.7 : 0.35), reachK: kind === "smiler" ? 0.9 : kind === "normal" && rnd() < 0.5 ? 0.5 + rnd() * 0.5 : 0, jawIdle: v.spec.face === "gape" ? 0.35 : v.spec.face === "bulge" ? 0.12 : v.spec.face === "smile" ? 0 : 0.03,
-      home: new THREE.Vector3(), downT: 0, downArm: true, special: R(3, 5), smashT: 0, climb: 0, mark: 0, allyHold: false, stun: 0, vent: 0,
+      home: new THREE.Vector3(), downT: 0, downArm: true, special: R(3, 5), smashT: 0, climb: 0, mark: 0, allyHold: false, stun: 0, vent: 0, crack: 0, rage: 0, combo: 0,
     };
     if (kind === "beast") ti.home.copy(homePoint());
     if (kind === "jaw") jaw.dress(ti);
@@ -432,16 +439,46 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     if (ti.kind === "female") {
       const n = ti.sev.reduce((a, v) => a + (v > 0 ? 1 : 0), 0);
       if (n >= 2 && ti.stun <= 0) {
-        ti.stun = 6;
+        ti.stun = 4.5;
         if (heldBy === ti) heldBy = null;
         ti.allyHold = false;
         if (ti.act !== "flinch") startAct(ti, "walk");
         const nv = new THREE.Vector3();
-        fx.steamFollow(() => (ti.stun > 0 && ti.alive ? nv.copy(ti.nape) : null), H * 0.09, 6);
+        fx.steamFollow(() => (ti.stun > 0 && ti.alive ? nv.copy(ti.nape) : null), H * 0.09, 4.5);
         events.push({ type: "sfx", name: "titanFall", at: ti.pos.clone(), volume: 0.8 }, { type: "sfx", name: "steamHiss", at: ti.nape.clone() });
       }
       if (n >= 2) once(events, "Hardening broken", "Charged cut to the nape, now");
     }
+  }
+
+  // A titan with a guard arm covers its nape when the player is near. It drops the guard to attack.
+  // It comes from the id, so host and guests agree.
+  function guardArm(ti: T): 0 | 1 | null {
+    if (base(ti.height) < 8 || (ti.kind !== "normal" && ti.kind !== "abnormal")) return null;
+    return ((ti.id * 61) % 100) / 100 < guardP(wave) ? ((ti.id % 2) as 0 | 1) : null;
+  }
+  function guarding(ti: T) {
+    const g = guardArm(ti);
+    return g !== null && ti.act === "walk" && ti.sev[g] <= 0 && ti.blind <= 0 && ti.p.ikW[g] > 0.7 && ti.p.ik[g].distanceTo(ti.nape) < ti.height * 0.12 ? g : null;
+  }
+
+  // A full nape cut closes the opening: the boss heals its limbs, hardens and hits back faster.
+  function recover(ti: T) {
+    ti.rage++;
+    ti.stun = ti.crack = ti.downT = ti.blind = 0;
+    ti.hp.eyes = 1;
+    for (let k = 0; k < 4; k++) if (ti.sev[k] > 0) ti.sev[k] = 0.01;
+    ti.hardened = ti.kind !== "beast";
+    ti.cool = 0.4;
+    ti.special = Math.min(ti.special, 1);
+    fx.steam(ti.nape, ti.height * 0.2, 1.5);
+    if (heldBy !== ti) startAct(ti, "walk");
+  }
+
+  function crack(ti: T) {
+    ti.crack = 3.5;
+    ti.hardened = false;
+    fx.steam(ti.nape, ti.height * 0.15, 3);
   }
 
   function kill(ti: T, blade: Blade, crit: boolean, events: GameEvent[]) {
@@ -459,7 +496,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     const fwdDot = Math.sin(ti.yaw) * _a.x + Math.cos(ti.yaw) * _a.z;
     const boss = isBoss(ti.kind);
     ti.fall = fwdDot >= 0 || boss ? 1 : -1;
-    const pts = Math.round((boss ? BOSS[ti.kind as BossKind].points : 100 + H * 15 + Math.max(0, blade.speed - 20) * 4) * (crit ? 1.5 : 1));
+    const pts = Math.round((boss ? BOSS[ti.kind as BossKind].points : 100 + base(H) * 15 + Math.max(0, blade.speed - 20) * 4) * (crit ? 1.5 : 1));
     events.push(
       { type: "hitstop", duration: 0.12 },
       { type: "impact", kind: "kill" },
@@ -499,8 +536,9 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
             pt.copy(p);
           }
         };
-        consider("nape", t.nape.distanceTo(blade.pos), napeR(t), 3, t.nape);
-        if (t.blind <= 0) consider("eyes", t.eyes.distanceTo(blade.pos), eyesR(t), 2, t.eyes);
+        const spear = blade.weapon === "spears";
+        if (!spear) consider("nape", t.nape.distanceTo(blade.pos), napeR(t), 3, t.nape);
+        if (!spear && t.blind <= 0) consider("eyes", t.eyes.distanceTo(blade.pos), eyesR(t), 2, t.eyes);
         for (const c of t.caps) {
           if (c.r <= 0) continue;
           segClosest(blade.pos, c.a, c.b, _c);
@@ -509,7 +547,14 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
       }
     }
     const t = ti as T | null;
-    const part = zone as HitZone | null;
+    let part = zone as HitZone | null;
+    if (t && part === "nape") {
+      const g = guarding(t);
+      if (g !== null) {
+        part = LIMBS[g];
+        once(events, "Nape covered", "Cut the arm, or strike as it attacks");
+      }
+    }
     if (!t || !part) return { events, zone: null, titan: null, killed: false };
     const H = t.height;
     const w = blade.weapon ?? "blades";
@@ -526,15 +571,22 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     let killed = false;
     if (crit && part !== "body") events.push({ type: "feat", name: "perfect", kind: t.kind });
     if (part === "nape") {
-      if (t.hardened && w !== "spears") {
+      if (t.hardened && w === "spears") {
+        crack(t);
+        t.hp.nape = Math.max(0.15, t.hp.nape - 0.05);
+        events.push({ type: "sfx", name: "titanHurt", at: pt }, { type: "hitstop", duration: 0.09 }, { type: "impact", kind: "crit" });
+        return { events, zone: "nape", titan: t, killed: false };
+      }
+      if (t.hardened) {
         events.push({ type: "sfx", name: "clang", at: pt }, { type: "hitstop", duration: 0.06 }, { type: "shake", strength: 0.3 });
         if (t.kind !== "jaw") once(events, `Hardened${t.kind}`, t.kind === "female" ? "Cut two limbs first" : "Cut a limb first", "Hardened");
         fx.steam(pt, 1.5, 0.6);
         return { events, zone: "nape", titan: t, killed: false };
       }
-      const need = H * 2.75 * (t.kind === "female" ? 1.3 : t.kind === "armored" ? 1.2 : t.kind === "beast" ? 1.8 : 1);
-      t.hp.nape -= P / need;
-      if (isBoss(t.kind) && blade.charge < 0.7) t.hp.nape = Math.max(0.15, t.hp.nape);
+      const need = base(H) * 2.75 * (t.kind === "female" ? 1.3 : t.kind === "armored" ? 1.2 : t.kind === "beast" ? 1.8 : 1);
+      const boss = isBoss(t.kind);
+      t.hp.nape -= boss ? Math.min(P / need, w === "spears" ? 0.12 : 1 / bossHits(t.kind as BossKind, wave)) : P / need;
+      if (boss && (w === "spears" || blade.charge < 0.7)) t.hp.nape = Math.max(0.15, t.hp.nape);
       if (t.hp.nape <= 0.001) {
         kill(t, blade, crit, events);
         killed = true;
@@ -544,11 +596,12 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
           { type: "sfx", name: hitSfx, at: pt }, { type: "sfx", name: "titanHurt", at: pt, volume: 0.7 }, { type: "hitstop", duration: crit ? 0.09 : 0.07 },
           { type: "impact", kind: crit ? "crit" : "hit" }, { type: "shake", strength: 0.22 },
         );
-        if (t.act === "walk") startAct(t, "flinch");
+        if (boss && w !== "spears" && blade.charge >= 0.7) recover(t);
+        else if (t.act === "walk") startAct(t, "flinch");
       }
     } else if (part === "eyes") {
       t.hp.eyes = 0;
-      t.blind = 6;
+      t.blind = isBoss(t.kind) ? 3 : 6;
       fx.blood(t.eyes, blade.dir, H * 0.08);
       fx.steamFollow(() => (t.blind > 0 && t.alive ? t.eyes : null), H * 0.05, 6);
       events.push(
@@ -558,7 +611,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
       if (t.act !== "hold" && t.act !== "climb" && !(t.kind === "jaw" && t.act === "bite")) startAct(t, "flinch");
     } else if (part !== "body") {
       const k = LIMB_IDX[part];
-      const need = ((k < 2 ? 1.9 : 2.2) * H + 6) * (t.kind === "armored" && k >= 2 ? 0.65 : 1);
+      const need = ((k < 2 ? 1.9 : 2.2) * base(H) + 6) * (t.kind === "armored" && k >= 2 ? 0.65 : t.kind === "female" ? 1.4 : 1);
       t.hp[part] -= P / need;
       if (t.hp[part] <= 0) {
         sever(t, k, blade.dir, events);
@@ -668,6 +721,10 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     }
     if (ti.kind === "female") {
       if (ti.roarT <= 0 && aliveCount() < 6) return startAct(ti, "roar");
+      if (legs && ti.special <= 0 && dh > 18 && dh < 60 && fwd > 0.5 && world.inside(ti.pos.x, ti.pos.z) === world.inside(player.pos.x, player.pos.z)) {
+        ti.special = R(4, 7) / speedK(wave);
+        return startAct(ti, "leap");
+      }
       if (napeD < H * 0.35 + 4 && dy > H * 0.6 && anyArm) {
         ti.side = pick;
         return startAct(ti, "swat");
@@ -681,18 +738,26 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
       }
       return;
     }
-    const reach = H * 0.6 + 2;
-    if (anyArm && dh < reach && dy > -2 && dy < H * 1.05 && fwd > 0.25 && rnd() < dt * (ti.kind === "smiler" ? 5 : 2.5)) {
+    const reach = H * 0.6 + 2, ag = aggroK(wave);
+    if (anyArm && dh < reach && dy > -2 && dy < H * 1.05 && fwd > 0.25 && rnd() < dt * ag * (ti.kind === "smiler" ? 5 : 2.5)) {
       ti.side = pick;
       return startAct(ti, "grab");
     }
-    if (anyArm && napeD < H * 0.45 + 3 && (fwd < 0.3 || dy > H * 0.8) && rnd() < dt * 3) {
+    if (anyArm && napeD < H * 0.45 + 3 && (fwd < 0.3 || dy > H * 0.8) && rnd() < dt * ag * 3) {
       ti.side = pick;
       return startAct(ti, "swat");
     }
-    if (legs && player.grounded && dh < H * 0.35 + 1.5 && dy < 3 && rnd() < dt * 2) return startAct(ti, "stomp");
-    if ((ti.kind === "abnormal" || ti.kind === "runner") && legs && dh > 14 && dh < 55 && rnd() < dt * (ti.kind === "runner" ? 0.5 : 0.35)) startAct(ti, "leap");
+    if (legs && player.grounded && dh < H * 0.35 + 1.5 && dy < 3 && rnd() < dt * ag * 2) return startAct(ti, "stomp");
+    if ((ti.kind === "abnormal" || ti.kind === "runner") && legs && dh > 14 && dh < 55 && rnd() < dt * ag * (ti.kind === "runner" ? 0.5 : 0.35)) startAct(ti, "leap");
   }
+
+  // The Female Titan links up to three blows, then rests. The rest is the opening.
+  const rest = (ti: T, a: number, b: number) => {
+    if (ti.kind !== "female") return R(a, b);
+    ti.combo = (ti.combo + 1) % 3;
+    return ti.combo ? 0.1 : R(1.3, 1.9);
+  };
+  const pace = (ti: T) => (ti.act === "hold" || ti.act === "climb" ? 1 : Math.min(1.35, paceK(wave) * (ti.kind === "female" ? 1.1 : 1) * (1 + 0.05 * ti.rage)));
 
   function act(ti: T, dt: number, tg: Targets) {
     const H = ti.height, a = ti.at, p = ti.p, i = ti.side;
@@ -816,7 +881,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
           }
         } else if (a < 1.4) tg.ik[i] = 0;
         else {
-          ti.cool = R(1, 2);
+          ti.cool = rest(ti, 1, 2);
           startAct(ti, "walk");
         }
         return;
@@ -860,7 +925,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
           ti.aim2.copy(ti.pos).addScaledVector(_a.normalize(), Math.max(0, dl - H * 0.3));
           ti.aim2.y = 0;
         } else {
-          const dur = clamp(ti.aim.distanceTo(ti.aim2) / 26, 0.7, 1.5);
+          const dur = ti.kind === "female" ? clamp(ti.aim.distanceTo(ti.aim2) / 42, 0.6, 1.2) : clamp(ti.aim.distanceTo(ti.aim2) / 26, 0.7, 1.5);
           const k = clamp01((a - 0.55) / dur);
           if (k < 1) {
             tg.crouch = 0;
@@ -880,7 +945,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
             if (pl.pos.distanceTo(ti.pos) < 60) out.push({ type: "shake", strength: 0.6 });
             if (pl.pos.y - ti.pos.y < H * 0.5 && Math.hypot(pl.pos.x - ti.pos.x, pl.pos.z - ti.pos.z) < H * 0.4 + 3) hurt(0.5, ti.pos, 22, 9);
           } else if (a > 0.55 + dur + 0.9) {
-            ti.cool = R(2, 4);
+            ti.cool = ti.kind === "female" ? 0.3 : R(2, 4);
             startAct(ti, "walk");
           } else tg.crouch = 0.6;
         }
@@ -942,7 +1007,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
             hurt(0.35, _c, 32, 6);
           }
         } else if (a > 1.15) {
-          ti.cool = R(1.1, 1.8);
+          ti.cool = rest(ti, 1.1, 1.8);
           startAct(ti, "walk");
         } else tg.curl[i] = 1;
         return;
@@ -966,7 +1031,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
             hurt(0.4, _c, 38, 10);
           }
         } else if (a > 1.3) {
-          ti.cool = R(1.2, 2);
+          ti.cool = rest(ti, 1.2, 2);
           startAct(ti, "walk");
         }
         return;
@@ -1068,7 +1133,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
             const time = clamp(dist / 50, 0.9, 2.4);
             const n = 5 + Math.min(5, Math.floor(wave / 4));
             for (let k = 0; k < n; k++) {
-              _d.copy(pl.pos).addScaledVector(pl.vel, time * 0.6 * rnd());
+              _d.copy(pl.pos).addScaledVector(pl.vel, time * (0.3 + 0.5 * rnd()));
               const spread = 3 + dist * 0.07;
               _d.x += R(-spread, spread);
               _d.z += R(-spread, spread);
@@ -1151,7 +1216,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
           if ((ti.kind === "female" || ti.kind === "beast") && wave > 0) {
             let n = 0;
             for (let k = 0; k < (ti.kind === "female" ? 2 : 3) && aliveCount() < MAX_ALIVE; k++) {
-              const [kind, h] = rnd() < 0.5 ? (["abnormal", R(6, 12)] as const) : (["normal", R(5, 13)] as const);
+              const [kind, h] = rnd() < 0.5 ? (["abnormal", R(6, 12) * TITAN_SCALE] as const) : (["normal", R(5, 13) * TITAN_SCALE] as const);
               const nt = spawn(kind, h, spawnPoint(_d));
               nt.ignore = false;
               quota++;
@@ -1198,8 +1263,9 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
 
   function tick(ti: T, dt: number) {
     const p = ti.p, H = ti.height, pl = player!;
-    ti.at += dt;
-    ti.cool -= dt;
+    ti.at += dt * pace(ti);
+    ti.cool -= dt * (isBoss(ti.kind) ? 1 : Math.min(1.6, aggroK(wave)));
+    ti.crack -= dt;
     ti.roarT -= dt;
     ti.special -= dt;
     ti.downT -= dt;
@@ -1215,7 +1281,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
         ti.sev[k] -= dt;
         if (ti.sev[k] <= 0) {
           ti.sev[k] = 0;
-          ti.hp[LIMBS[k]] = 0.6;
+          ti.hp[LIMBS[k]] = isBoss(ti.kind) ? 1 : 0.6;
           stump(ti, k, _a);
           fx.steam(_a, H * 0.12, 1.5);
           out.push({ type: "sfx", name: "steamHiss", at: _a.clone(), volume: 0.6 });
@@ -1223,7 +1289,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
       }
       p.sev[k] = ti.sev[k] > 0 ? clamp01(1 - ti.sev[k] / 3) : 1;
     }
-    ti.hp.nape = Math.min(1, ti.hp.nape + dt * 0.02);
+    if (!isBoss(ti.kind)) ti.hp.nape = Math.min(1, ti.hp.nape + dt * 0.02);
 
     tg.move = 1; tg.twist = 0; tg.jaw = ti.jawIdle + 0.05 * Math.sin(p.t * 0.9 + p.seed * 5); tg.lean = 0; tg.crouch = 0; tg.air = 0; tg.flail = 0; tg.roar = 0;
     tg.kick = 0; tg.kickRate = 8; tg.stomp = 0; tg.stompRate = 8; tg.ik[0] = tg.ik[1] = 0; tg.ikRate = 6; tg.curl[0] = tg.curl[1] = 0.35;
@@ -1231,6 +1297,12 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
 
     if (ti.act === "walk") decide(ti, dt);
     act(ti, dt, tg);
+    const g = guardArm(ti);
+    if (g !== null && ti.act === "walk" && ti.sev[g] <= 0 && ti.blind <= 0 && pl.alive && ti.nape.distanceTo(pl.pos) < 28) {
+      tg.ik[g] = 1;
+      tg.ikP[g].copy(ti.nape);
+      tg.curl[g] = 0.1;
+    }
     if (ti.stun > 0 && ti.act === "walk") {
       tg.move = 0;
       tg.crouch = 0.6;
@@ -1285,8 +1357,9 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     _a.copy(ti.goal).sub(ti.pos);
     const dist = Math.hypot(_a.x, _a.z);
     if (hunt && !isBoss(ti.kind) && dist > 40) want *= 1.8;
-    if (ti.kind === "female" && dist > 40 && !outside) want = 11;
-    if (ti.kind === "armored" && dist > 40 && !outside) want = 6;
+    if (ti.kind === "female" && dist > 15 && !outside) want = (dist > 40 ? 22 : 15) * speedK(wave) * (1 + 0.1 * ti.rage);
+    if (ti.kind === "armored" && dist > 40 && !outside) want = 8 * speedK(wave);
+    if (ti.kind === "jaw" && dist > 34 && !outside) want = 20 * speedK(wave);
     if (ti.kind === "runner") {
       want *= 2.2;
       tg.flail = Math.max(tg.flail, 0.25);
@@ -1306,7 +1379,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     if (!scripted && (ti.act !== "leap" || ti.at < 0.55)) ti.yaw = wrap(ti.yaw + clamp(diff, -turn * dt, turn * dt));
     want *= tg.move * Math.max(0, Math.cos(diff)) ** 2;
     if (ti.act === "lunge" && ti.at > 0.38 && ti.at < 0.75) want = ti.speed;
-    if (!scripted) ti.speed = ease(ti.speed, want, ti.kind === "crawler" ? 6 : 2.5, dt);
+    if (!scripted) ti.speed = ease(ti.speed, want, ti.kind === "crawler" || ti.kind === "female" || ti.kind === "jaw" ? 6 : 2.5, dt);
 
     if (ti.act !== "leap" && ti.act !== "lunge" && !scripted) {
       ti.pos.x += Math.sin(ti.yaw) * ti.speed * dt;
@@ -1407,18 +1480,18 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
       const both = ti.sev[2] > 0 && ti.sev[3] > 0;
       if (both && ti.downArm) {
         ti.downArm = false;
-        ti.downT = 9;
+        ti.downT = 7;
         if (ti.act !== "hold") startAct(ti, "walk");
         fx.dust(ti.pos, H * 0.8);
         const nv = new THREE.Vector3();
-        fx.steamFollow(() => (ti.downT > 0 && ti.alive ? nv.copy(ti.nape) : null), H * 0.1, 9);
+        fx.steamFollow(() => (ti.downT > 0 && ti.alive ? nv.copy(ti.nape) : null), H * 0.1, 7);
         out.push(
           { type: "sfx", name: "titanFall", at: ti.pos.clone() }, { type: "shake", strength: 0.6 }, { type: "slowmo", scale: 0.45, duration: 0.6 },
           { type: "toast", title: "Armored Titan is down", text: "His nape is open. Strike now" },
         );
       }
       if (ti.sev[2] <= 0 && ti.sev[3] <= 0) ti.downArm = true;
-      const want2 = ti.downT <= 0;
+      const want2 = ti.downT <= 0 && ti.crack <= 0;
       if (want2 && !ti.hardened) out.push({ type: "sfx", name: "harden", at: ti.nape.clone() });
       ti.vent -= dt;
       if (ti.vent <= 0 && pl.pos.distanceTo(ti.pos) < 120) {
@@ -1437,7 +1510,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     }
     if (ti.kind === "jaw") jaw.tick(ti, dt);
     if (ti.kind === "female") {
-      const anySev = ti.stun > 0 || (ti.sev[0] > 0 ? 1 : 0) + (ti.sev[1] > 0 ? 1 : 0) + (ti.sev[2] > 0 ? 1 : 0) + (ti.sev[3] > 0 ? 1 : 0) >= 2;
+      const anySev = ti.stun > 0 || ti.crack > 0 || (ti.sev[0] > 0 ? 1 : 0) + (ti.sev[1] > 0 ? 1 : 0) + (ti.sev[2] > 0 ? 1 : 0) + (ti.sev[3] > 0 ? 1 : 0) >= 2;
       const want2 = !anySev && pl.alive && ti.nape.distanceTo(pl.pos) < (ti.hardened ? 50 : 45);
       if (want2 && !ti.hardened) out.push({ type: "sfx", name: "harden", at: ti.nape.clone() });
       if (!want2 && ti.hardened && anySev) fx.steam(ti.nape, 2, 1);
@@ -1574,7 +1647,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
     drill(n) {
       if (wave !== 0) return;
       for (let i = 0; i < n; i++) {
-        const t = spawn("normal", R(5, 7), nearBreach(_d, true));
+        const t = spawn("normal", R(5, 7) * TITAN_SCALE, nearBreach(_d, true));
         t.yaw = Math.atan2(inward.x, inward.z);
         t.cool = R(2, 3);
         place(t);
@@ -1851,9 +1924,16 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
         _b.set(Math.sin(t.yaw), 0, Math.cos(t.yaw));
         if (part === "eyes") {
           t.hp.eyes = 0;
-          t.blind = 6;
+          t.blind = isBoss(t.kind) ? 3 : 6;
         } else {
+          // A guest damages a hardened nape only with a spear. A big hit on an open one is a full cut.
+          const full = part === "nape" && isBoss(t.kind);
+          if (full) dmg = Math.min(dmg, 1 / bossHits(t.kind as BossKind, wave) + 0.01);
           t.hp[part] -= dmg;
+          if (full && t.hardened) {
+            crack(t);
+            t.hp.nape = Math.max(0.15, t.hp.nape);
+          } else if (full && dmg > 0.15 && t.hp.nape > 0.001) recover(t);
           if (part === "nape" && t.hp.nape <= 0.001) {
             kill(t, { pos: t.nape, dir: _b, speed: 20, charge: 0, radius: 1 }, false, ev);
             kills--;
@@ -1878,7 +1958,7 @@ export function createTitans(scene: THREE.Scene, world: World, fx: Fx): Titans {
         queued.push(...out);
         out.length = 0;
       },
-      debugSpawn(kind: TitanKind, h = 12) {
+      debugSpawn(kind: TitanKind, h = 12 * TITAN_SCALE) {
         const t = isBoss(kind) ? spawnBoss(kind) : spawn(kind, h, nearBreach(_d, kind !== "climber"));
         queued.push(...out);
         out.length = 0;

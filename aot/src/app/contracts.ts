@@ -18,7 +18,7 @@ export type Action =
   | "lock" // Q: lock on, next part, hold to clear
   | "cycle" // mouse wheel: next part on the locked titan
   | "teamAttack" // F: team attack on the lock or nearest titan, else attack or regroup
-  | "spear"; // T: fire a thunder spear
+  | "spear"; // T: hold to arm a thunder spear, release to fire
 
 export type Input = {
   wish: THREE.Vector3; // camera-relative flat move direction, unit length or zero
@@ -133,7 +133,7 @@ export interface TitanView {
 export type TitanHit = { t: number; point: THREE.Vector3; titan: TitanView; zone: HitZone; obj: THREE.Object3D }; // anchors attach to obj
 // charge 0..1, 1 is a perfect release. speed is the real speed, damage multiplies the hit (bonuses), weapon defaults to blades.
 export type Blade = { pos: THREE.Vector3; dir: THREE.Vector3; speed: number; charge: number; radius: number; damage?: number; weapon?: Weapon };
-// Spears stick and blow up, pierce armor and hardening.
+// Spears stick and blow up. They break hardening and cannot finish a boss.
 export type Weapon = "blades" | "spears";
 export type StrikeResult = { events: GameEvent[]; zone: HitZone | null; titan: TitanView | null; killed: boolean };
 export type PlayerView = { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean; grounded: boolean; sinceDash?: number }; // seconds since the last dash
@@ -223,6 +223,7 @@ export type PlayerHud = {
   comboT: number; // 0..1, time left in the chain window
   comboBonus: number; // damage multiplier from the chain, 1 is none
   ammo: number; // spears left
+  spear: number | null; // 0..1 while a spear arms, 1 is ready
 };
 export type Boost = { tank: number; reel: number; wear: number; damage: number; chargeTime: number; dash: number; spare: number; spears: number }; // multipliers, spare and spears add
 export interface Player {

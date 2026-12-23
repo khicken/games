@@ -132,19 +132,18 @@ const RED_SAND = [0x93460f, 0xae5a1d, 0xbe6621, 0xc96f28, 0xd8853c];
 def("sand", (t, _r, s) => sand(t, s, SAND));
 def("red_sand", (t, _r, s) => sand(t, s, RED_SAND));
 
-// Packed small pebbles in grey, light grey and brownish grey with dark gaps.
-def("gravel", (t, _r, s) =>
+// Small stones that touch, mid-gray overall. Wide dark gaps made it read as soil or cobblestone.
+def("gravel", (t) =>
   void pebbles(t, {
-    grid: 5,
-    extra: 6,
-    gap: 0.75,
-    gapColors: [0x403a3a, 0x4a4444, 0x575050],
-    colors: [0x6e6a6a, 0x7c7a7a, 0x8a8686, 0x9a9796, 0xa29f9c, 0x84746a, 0x93857b, 0x6b5f58],
-    light: 1.15,
-    dark: 0.8,
-    round: 0.1,
-    grain: 0.1,
-    seed: s,
+    grid: 6,
+    gap: 0.3,
+    gapColors: [0x565251, 0x625e5d, 0x6a6665],
+    colors: [0x6f6b6a, 0x7b7776, 0x85817f, 0x8b8785, 0x938f8d, 0x9f9b98, 0xaeaaa6, 0x8b7f79],
+    light: 1.1,
+    dark: 0.85,
+    round: 0,
+    grain: 0.05,
+    seed: 11, // picked by eye: no streaks when tiled
   }),
 );
 

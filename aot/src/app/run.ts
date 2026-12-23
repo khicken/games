@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { Allies, Boost, Fx, GameEvent, Objective, Player, RunHud, TitanKind, Titans, Upgrade, UpgradeId, World } from "./contracts";
 import { gearBoost } from "./progression";
-import { bossFor, isBoss, isHorde, quotaFor, type BossKind } from "./titan-waves";
+import { bossFor, depotsOpen, isBoss, isHorde, quotaFor, TITAN_SCALE, type BossKind } from "./titan-waves";
 
 type Count = "hook" | "gas" | "kill" | "waveKill" | "abnormal" | "tendon" | "sever" | "limb" | "perfect" | "save" | "boss" | "fastKill" | "supply";
 type Spec = { text: string; hint?: string; need: number; count?: Count; kind?: TitanKind; until?: "noDeath" | "depot" };
@@ -12,7 +12,7 @@ const UPGRADES: Omit<Upgrade, "level">[] = [
   { id: "dash", name: "Gas dash", jp: "噴射強化", text: "Stronger dash, shorter cooldown", max: 2 },
   { id: "damage", name: "Deep cuts", jp: "斬撃強化", text: "+25% cut damage", max: 3 },
   { id: "charge", name: "Quick draw", jp: "溜め短縮", text: "Perfect cuts come sooner", max: 2 },
-  { id: "spears", name: "Spear pack", jp: "雷槍", text: "+2 thunder spears", max: 2 },
+  { id: "spears", name: "Spear pack", jp: "雷槍", text: "+1 thunder spear", max: 2 },
   { id: "squad", name: "Squad size", jp: "増員", text: "+1 soldier in your squad", max: 2 },
 ];
 
@@ -110,7 +110,7 @@ export function createRun(o: { world: World; titans: Titans; player: Player; all
       dash: g.dash * (1 + 0.3 * lv.dash),
       damage: g.damage * (1 + 0.25 * lv.damage),
       chargeTime: g.chargeTime * 0.85 ** lv.charge,
-      spears: g.spears + 2 * lv.spears,
+      spears: g.spears + lv.spears,
     };
   };
   player.setBoost(boost());
@@ -185,12 +185,14 @@ export function createRun(o: { world: World; titans: Titans; player: Player; all
       }
       titans.lure(world.supplies[depot]);
     }
+    const n = world.supplies.length;
+    for (let i = 0; i < n; i++) world.depotDown[i] = i !== depot && (i + wave) % n >= depotsOpen(wave);
   };
 
   const tickDepot = (dt: number) => {
     const p: THREE.Vector3 = world.supplies[depot];
     let hurt = 0;
-    for (const t of titans.list()) if (t.alive && !isBoss(t.kind) && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < 9 + t.height * 0.4) hurt += t.height / 10;
+    for (const t of titans.list()) if (t.alive && !isBoss(t.kind) && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < 9 + t.height * 0.4) hurt += t.height / TITAN_SCALE / 10;
     if (!hurt) return;
     depotHp = Math.max(0, depotHp - dt * 0.012 * hurt);
     const ob = objs.find((x) => x.spec.until === "depot");
@@ -250,7 +252,7 @@ export function createRun(o: { world: World; titans: Titans; player: Player; all
     },
     see(e: GameEvent) {
       if (e.type === "kill") {
-        let x = 15 + e.height * 1.5;
+        let x = 15 + (e.height / TITAN_SCALE) * 1.5;
         if (ABNORMAL.includes(e.kind)) x *= 1.5;
         if (isBoss(e.kind)) x += 250;
         if (e.speed >= FAST) x += 10;

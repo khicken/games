@@ -362,11 +362,13 @@ function KillPanel({ h }: { h: HudState }) {
   );
 }
 
+const SPEAR_WIN = 0.9; // where the ring glows for an armed spear
 function Crosshair({ h }: { h: HudState }) {
   const color = h.aim === "titan" ? RED : BONE;
   const dim = h.aim === "none" ? 0.3 : 0.95;
-  const c = h.charge;
-  const perfect = c !== null && c >= h.chargeWin && c < 1;
+  const win = h.spear === null ? h.chargeWin : SPEAR_WIN;
+  const c = h.spear === null ? h.charge : h.spear * SPEAR_WIN;
+  const perfect = c !== null && c >= win && c < 1;
   return (
     <div className="hud-z absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
       <svg
@@ -402,7 +404,7 @@ function Crosshair({ h }: { h: HudState }) {
               strokeWidth="6"
             />
             <path
-              d={arc(38, h.chargeWin, 1)}
+              d={arc(38, win, 1)}
               fill="none"
               stroke="#c9a25a"
               strokeWidth="6"
