@@ -4,6 +4,7 @@ import { BOUNDS, LANDMARKS, ROAD_W, SPAWN, nearestAvenue, nearestStreet, onLand,
 import type { HudState, Input, Marker } from "./contracts";
 import type { Bounds, CombatCtx, Hit, HitResult, Hittable, Threat } from "./combat";
 import * as BM from "./boss-models";
+import { grabCue } from "./combat-fx";
 
 export type BossName = "kingpin" | "shocker" | "vulture" | "rhino";
 
@@ -11,7 +12,7 @@ export const BOSSES: Record<BossName, { name: string; title: string; level: numb
   kingpin: { name: "KINGPIN", title: "Wilson Fisk", level: 2, place: "Holiday Plaza rink", intro: "Disable the turrets, then Fisk", phase2: "Dodge his charge into the boards", phase3: "Goons incoming. Clear them first" },
   shocker: { name: "SHOCKER", title: "Herman Schultz", level: 4, place: "Harlem crossing", intro: "Web him when his gauntlets vent", phase2: "Dodge the beam sideways", phase3: "Jump the double shockwaves" },
   vulture: { name: "VULTURE", title: "Adrian Toomes", level: 6, place: "Midtown rooftop", intro: "Strike him when he pauses", phase2: "Watch for feather volleys", phase3: "He called in gunmen" },
-  rhino: { name: "RHINO", title: "Aleksei Sytsevich", level: 8, place: "Brooklyn lot", intro: "Dodge his charge into a wall", phase2: "Jump the slam shockwave", phase3: "Mash LMB when he grabs you" },
+  rhino: { name: "RHINO", title: "Aleksei Sytsevich", level: 8, place: "Brooklyn lot", intro: "Dodge his charge into a wall", phase2: "Jump the slam shockwave", phase3: "Time one LMB press when he grabs you" },
 };
 
 export const bossText = (name: BossName, phase: number) => {
@@ -143,7 +144,7 @@ export function createBosses(ctx: CombatCtx) {
     waves: 0,
     nextMove: "dive",
     stunLen: 4,
-    mash: 0,
+    missed: false,
     armor: false,
     wind: 1.2,
     threat: { at: 0, sensed: false } as Threat,
@@ -460,7 +461,6 @@ export function createBosses(ctx: CombatCtx) {
       const m = 1.6;
       B.bounds = { minX: y.x - y.half + m, maxX: y.x + y.half - m, minZ: y.z0 + m, maxZ: y.z1 - m };
       B.pos.z = y.z0 + 5;
-      B.mash = 0;
       barriers.position.set(y.x, pos.y, y.z1 + 0.4);
       barriers.visible = true;
       loads.forEach((l, i) => {
@@ -835,11 +835,12 @@ export function createBosses(ctx: CombatCtx) {
         front(_w, 1.5);
         if (Math.hypot(p.pos.x - _w.x, p.pos.z - _w.z) < 2.1 && Math.abs(feet() - B.floorY) < 2 && !ctx.evading() && ctx.hurt(4, B.pos, 0, true)) {
           set("grab");
-          B.mash = 0;
-          ctx.events.push({ type: "sfx", name: "charge" }, { type: "shake", strength: 0.5 }, { type: "toast", title: "GRABBED", text: "Mash LMB to break free" });
+          B.missed = false;
+          ctx.events.push({ type: "sfx", name: "charge" }, { type: "shake", strength: 0.5 }, { type: "toast", title: "GRABBED", text: "Press LMB once, in the green" });
         } else if (B.t > 1.1) set("stalk");
         break;
       case "grab": {
+        // One press decides it. Clicks left over from the fight, in the first 0.35 s, do not count.
         if (ctx.downed()) {
           set("slamEnd");
           break;
@@ -848,12 +849,9 @@ export function createBosses(ctx: CombatCtx) {
         p.teleport(_w);
         p.face(_u.set(-Math.sin(B.yaw), 0, -Math.cos(B.yaw)));
         p.busy = true;
-        p.act("grabbed", Math.min(1, B.t / 3.2));
-        if (input.pressed.has("attack") || input.pressed.has("swing")) {
-          B.mash++;
-          ctx.events.push({ type: "sfx", name: "punch", volume: 0.5 }, { type: "shake", strength: 0.12 });
-        }
-        if (B.mash >= 10) {
+        p.act("grabbed", Math.min(1, B.t / grabCue.len));
+        const press = !B.missed && B.t >= 0.35 && (input.pressed.has("attack") || input.pressed.has("swing"));
+        if (press && B.t >= grabCue.from && B.t <= grabCue.to) {
           set("stunned");
           B.stunLen = 3.5;
           B.armor = false;
@@ -861,10 +859,18 @@ export function createBosses(ctx: CombatCtx) {
           B.webs = 0;
           p.push(_u.set(Math.sin(B.yaw) * 4, 3, Math.cos(B.yaw) * 4));
           ctx.events.push({ type: "sfx", name: "punchHeavy" }, { type: "toast", title: "BROKE FREE", text: "Hit him now" }, { type: "shake", strength: 0.5 });
-        } else if (B.t > 3.2) {
+        } else if (B.t > grabCue.len) {
           set("slamEnd");
           ctx.hurt(22, B.pos, 14);
           ctx.events.push({ type: "sfx", name: "bigLand" });
+        } else {
+          if (press) {
+            B.missed = true;
+            ctx.events.push({ type: "sfx", name: "metal", volume: 0.5 });
+          }
+          grabCue.on = true;
+          grabCue.t = B.t;
+          grabCue.missed = B.missed;
         }
         break;
       }
@@ -1120,6 +1126,7 @@ export function createBosses(ctx: CombatCtx) {
   };
 
   const update = (dt: number, t: number, input: Input) => {
+    grabCue.on = false;
     if (!B.active) return;
     B.t += dt;
     if (B.st === "defeat") {
@@ -1352,7 +1359,7 @@ export function createBosses(ctx: CombatCtx) {
       else if (B.name === "shocker" && (B.st === "quake" || B.st === "quake2")) out.push({ key: "Space", label: "Jump the shockwave" });
       else if (B.name === "vulture" && B.st === "pause") out.push({ key: "F", label: "Web strike to him" });
       else if (B.name === "rhino") {
-        if (B.st === "grab") out.push({ key: "LMB", label: "Mash to break free" });
+        if (B.st === "grab") out.push({ key: "LMB", label: "Press once, in the green" });
         else if (B.st === "stunned" && B.armor) {
           out.push({ key: "F", label: "Web strike to crack his armor" });
           if (ctx.focus() >= 1) out.push({ key: "X", label: "Spend focus to crack armor" });

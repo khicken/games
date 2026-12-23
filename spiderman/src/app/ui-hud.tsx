@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, type ReactNode } from "react";
 import type { HudState, Marker } from "./contracts";
-import { HIT_MARKS, hitMarks, type HitMark } from "./combat-fx";
+import { HIT_MARKS, grabCue, hitMarks, type HitMark } from "./combat-fx";
 import { onShopStep } from "./ui-tips";
 import { BOUNDS, BRIDGES, CENTRAL_PARK, LAND, ROADS, ROAD_W, type Pt } from "./city-geo";
 import { Key } from "./ui-menu";
@@ -463,6 +463,37 @@ function Crosshair({ h }: { h: HudState }) {
   );
 }
 
+// The timing bar for the Rhino grab. It moves every frame, so it writes to the DOM, not to React state.
+const GrabBar = memo(function GrabBar() {
+  const box = useRef<HTMLDivElement>(null);
+  const text = useRef<HTMLDivElement>(null);
+  const cursor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const c = grabCue;
+      box.current!.style.visibility = c.on ? "visible" : "hidden";
+      if (!c.on) return;
+      const live = !c.missed && c.t >= c.from && c.t <= c.to;
+      text.current!.textContent = c.missed ? "MISSED" : live ? "PRESS NOW" : "PRESS LMB IN THE GREEN";
+      text.current!.style.color = c.missed ? "#ff4d5a" : live ? "#3ee67f" : "#fff";
+      cursor.current!.style.left = `${Math.min(1, c.t / c.len) * 100}%`;
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <div ref={box} data-hud="grab" className={`invisible absolute left-1/2 top-[64%] w-[min(360px,70vw)] -translate-x-1/2 text-center ${SHADOW}`}>
+      <div ref={text} className="mb-1.5 font-cond text-lg font-black italic leading-none" />
+      <div className="relative h-4 -skew-x-[20deg] bg-black/70 ring-2 ring-white/40">
+        <div className="absolute inset-y-0 bg-[#3ee67f]" style={{ left: `${(grabCue.from / grabCue.len) * 100}%`, width: `${((grabCue.to - grabCue.from) / grabCue.len) * 100}%` }} />
+        <div ref={cursor} className="absolute -inset-y-1 w-1.5 -translate-x-1/2 bg-white ring-1 ring-black" />
+      </div>
+    </div>
+  );
+});
+
 const MARK: Record<HitMark["kind"], { color: string; size: number }> = {
   hit: { color: "#ffffff", size: 20 },
   heavy: { color: "#ffd23a", size: 26 },
@@ -563,6 +594,7 @@ export function Hud({ h, pops, showVitals, tip }: { h: HudState; pops: Pop[]; sh
       {h.stealth && <Stealth s={h.stealth} />}
 
       <HitMarks />
+      <GrabBar />
       <Crosshair h={h} />
 
       {toast?.type === "toast" && (

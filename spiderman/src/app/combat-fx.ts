@@ -12,3 +12,6 @@ export const pushHitMark = (x: number, y: number, text: string, kind: HitMark["k
   m.text = text;
   m.kind = kind;
 };
+
+// The Rhino grab's one timed press: bosses writes it each frame, ui-hud draws it. Times are seconds into the grab.
+export const grabCue = { on: false, missed: false, t: 0, len: 3.2, from: 1.7, to: 2.4 };
