@@ -281,7 +281,13 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     net = s.net ?? null;
     envOverride = net?.lobby ? envOf(net.lobby.weather, net.lobby.hour) : envOf(s.weather, s.hour);
     clearTimeout(finishTimer);
-    await loadMap(s.map, my);
+    try {
+      await loadMap(s.map, my);
+    } catch (e) {
+      // back to a showroom on the map still loaded, for the menu the page goes back to
+      if (my === req && loadedId) await showroom(loadedId, s.car, s.paint);
+      throw e;
+    }
     if (my !== req || disposed) return;
     applyEnv();
     if (rig) rig.mode = cur.camera;

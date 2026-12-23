@@ -103,6 +103,7 @@ export default function Page() {
   const [lobby, setLobby] = useState<LobbyState>({ map: "monaco", mode: "race", laps: 3, weather: "map", hour: "map", startAt: null, ai: 0 });
   const [host, setHost] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [hint, setHint] = useState(false);
   const [gearHint, setGearHint] = useState(false);
   const [ready, setReadyRaw] = useState(false);
@@ -246,7 +247,17 @@ export default function Page() {
     setProgress(0);
     setScreen("loading");
     if (net) setReady(false);
-    await g.play({ map: p.map, mode: p.mode, laps: p.laps, car: p.car, paint: p.paint, ai: p.ai, skill: AI_SKILL[p.skill], weather: p.weather, hour: p.hour, net, startAt });
+    setLoadFailed(false);
+    try {
+      await g.play({ map: p.map, mode: p.mode, laps: p.laps, car: p.car, paint: p.paint, ai: p.ai, skill: AI_SKILL[p.skill], weather: p.weather, hour: p.hour, net, startAt });
+    } catch (e) {
+      console.error("race load:", e);
+      setLoadFailed(true);
+      setTimeout(() => setLoadFailed(false), 8000);
+      setStep("maps");
+      setScreen(net ? "lobby" : "menu");
+      return;
+    }
     setOutline(g.outline);
     setScreen("race");
     if (!load(HINT_KEY, { seen: false }).seen) {
@@ -441,6 +452,12 @@ export default function Page() {
         <span className="pointer-events-none absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 [animation:fade_0.2s_0.3s_both]" aria-hidden>
           <span className="block h-6 w-6 animate-spin rounded-full border-2 border-white/25 border-t-white" />
         </span>
+      )}
+
+      {loadFailed && (
+        <div role="alert" className="glass pointer-events-none absolute left-1/2 top-4 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-[3px] px-4 py-1.5 text-center text-lg font-semibold">
+          Could not load the map. Reload the page to try again.
+        </div>
       )}
 
       {screen === "race" && touch && (
