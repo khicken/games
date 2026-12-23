@@ -8,6 +8,7 @@ import { BYPASS_ARMOR, MAX_AIR, armorReduce, deathMessage, ench, fallDamage, pro
 import type { PlayerState } from "./state";
 import { rainAt } from "../entities/light";
 import { attackSource, facesSource } from "../entities/combat";
+import { wakeUp } from "../mechanics/interact";
 
 const box = { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
 
@@ -158,6 +159,7 @@ export function damage(p: PlayerState, amount: number, source: DamageSource, att
   }
   amount = difficultyScale(ctx, amount, source, attacker);
   if (amount <= 0) return;
+  if (p.sleeping) wakeUp(ctx); // vanilla stopSleeping on any hurt, blocked or not
   const from = attackSource(p.body.pos.x, p.body.pos.z, p.damageFrom, attacker, p.body.width / 2);
   p.damageFrom = null;
   if (p.blocking && from && (source === "mob" || source === "arrow" || source === "explosion" || source === "player" || source === "trident") && blockWithShield(p, ctx, amount, from, source === "mob" || source === "player" ? attacker : undefined)) return;
@@ -504,6 +506,7 @@ export function respawnState(p: PlayerState): void {
 // Multiplayer client: the host applied a hit; play what the local damage() would have shown.
 export function remoteHurt(p: PlayerState, amount: number, source: DamageSource, armorPer: number, ax?: number, az?: number): void {
   const ctx = p.ctx();
+  if (p.sleeping) wakeUp(ctx);
   p.invulnerable = 20;
   p.hurtTime = 10;
   p.lastSource = source;
