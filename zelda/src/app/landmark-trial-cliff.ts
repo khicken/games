@@ -348,7 +348,8 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
         const dx = p.x - T.ledge.x, dz = p.z - T.ledge.z;
         const near = dx * dx + dz * dz <= (T.r + 10) * (T.r + 10);
         if (!launched) {
-          if (!inp.grounded && near && p.y > T.ledge.y - 3 && inp.mode !== "ride") { launched = true; peakY = p.y; glideT = 0; }
+          // the slope under the lip carries a walk-off about 5 m down (8 m off to one side) before she leaves the ground
+          if (!inp.grounded && near && p.y > T.ledge.y - 10 && inp.mode !== "ride") { launched = true; peakY = p.y; glideT = 0; }
         } else {
           peakY = Math.max(peakY, p.y);
           glideT = gliding ? glideT + dt : 0;
