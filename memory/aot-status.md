@@ -45,3 +45,13 @@ A test build (`window.__aot` switched on by hand, not committed) drove the game.
 - Say "Host lost, waiting" during the 10 s grace.
 - Each remote scout costs about 145 draw calls (4 players about 650, solo about 230). Merge the scout meshes.
 - A host hitstop or slow motion also freezes the titans for guests.
+
+## Playtest round (2026-12-23, later)
+Fixed, each seen before and after in the running game (full list of faults and breaks: `aot-review.md`):
+- A grab now shows how to get free, every time.
+- A squad pause says "Not paused". The host takes no damage while there (titans ignore a paused host). Solo still says "Paused".
+- Phone menu: a panel opens from its top, and the footer no longer lies over PLAY.
+- The camera is level after a respawn.
+- A pause drops a charged strike or spear; wind stops when paused; sound stops in a hidden tab.
+- M mute is saved. Blade icons sit under "Spares".
+- On desktop the prompt sits low while a target is locked, off the mid-screen nape. Phone is unchanged (open).
