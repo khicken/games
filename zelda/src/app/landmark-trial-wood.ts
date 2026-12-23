@@ -192,6 +192,7 @@ export function createWoodMachine(plan: WoodPlan, opts: WoodOpts = {}): WoodMach
       if (phase !== "idle") return [];
       const out: WoodOut[] = [{ type: "trialStart", beacon: BEACON }];
       if (teachDone) beginTest(out); else beginTeach(out);
+      out.push({ type: "trialProgress", beacon: BEACON, value: 0, total: plan.total });
       return out;
     },
     step(input, dt) {

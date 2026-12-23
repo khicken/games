@@ -364,7 +364,7 @@ export function createSfx(r: Rig): Sfx {
           chime(t, e.first ? [penta(3), penta(5), penta(8)] : [penta(5), penta(8)], LEVEL.magic * (e.first ? 0.9 : 0.6), 0.2, 2);
           break;
         case "trialStart": chime(t, [penta(2), penta(7)], LEVEL.magic, 0.16, 1.2); break;
-        case "trialProgress": chime(t, [penta(5 + (e.value % 4))], LEVEL.magic * 0.8, 0, 0.6); break;
+        case "trialProgress": if (e.value > 0) chime(t, [penta(5 + (e.value % 4))], LEVEL.magic * 0.8, 0, 0.6); break;
         case "trialFail":
           play("rock-hit", { g: LEVEL.stone * 0.7, rate: 0.55, lp: 900 });
           chime(t, [penta(5), penta(2)], LEVEL.magic * 0.7, 0.18, 1);

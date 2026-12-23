@@ -274,7 +274,8 @@ export function createLakeMachine(plan: LakePlan, opts: LakeOpts = {}): LakeMach
       for (let j = 0; j < plates.length; j++) out.push({ type: "plate", id: `plate-${j}`, on: false });
       phase = "test";
       load(plan.test);
-      out.push(rule(plan.test));
+      // the counter still shows the lesson's "1/1" until the next plate moves
+      out.push(rule(plan.test), { type: "trialProgress", beacon: 2, value: 0, total: plates.length });
     } else if (phase === "test" && count() === plates.length) {
       heavy = true;
       phase = "done";
@@ -340,7 +341,7 @@ export function createLakeMachine(plan: LakePlan, opts: LakeOpts = {}): LakeMach
       if (phase !== "idle") return [];
       phase = "teach";
       load(plan.teach);
-      return [{ type: "trialStart", beacon: 2 }, rule(plan.teach)];
+      return [{ type: "trialStart", beacon: 2 }, rule(plan.teach), { type: "trialProgress", beacon: 2, value: 0, total: plates.length }];
     },
     startBonus() {
       if (phase !== "done") return [];

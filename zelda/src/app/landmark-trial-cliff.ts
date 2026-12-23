@@ -312,7 +312,7 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
       if (phase !== "idle") return [];
       resetAll();
       setPhase("teach");
-      return [{ type: "trialStart", beacon: 0 }, rule(plan.rules.teach)];
+      return [{ type: "trialStart", beacon: 0 }, rule(plan.rules.teach), { type: "trialProgress", beacon: 0, value: 0, total: TEST_STEPS }];
     },
     step(inp, dt) {
       const out: GameEvent[] = [];

@@ -136,7 +136,10 @@ export function createBluffMachine(plan: BluffPlan, opts: BluffOpts = {}) {
   const chainHits = () => count(T.chainTargets);
   const bonusHits = () => count(plan.bonus.targets);
   const progress = () => teachHits() + chainHits() + (hit.has(T.farTarget.id) ? 1 : 0);
-  const prog = (): GameEvent => ({ type: "trialProgress", beacon: BEACON, value: progress(), total });
+  // the counter shows the targets of the step being played
+  const prog = (): GameEvent => phase === "teach"
+    ? { type: "trialProgress", beacon: BEACON, value: teachHits(), total: plan.teach.targets.length }
+    : { type: "trialProgress", beacon: BEACON, value: chainHits() + (hit.has(T.farTarget.id) ? 1 : 0), total: T.chainTargets.length + 1 };
   const rule = (text: string): GameEvent => ({ type: "trialRule", trial: BEACON, text });
   const toast = (text: string): GameEvent => ({ type: "toast", text });
 
@@ -150,7 +153,7 @@ export function createBluffMachine(plan: BluffPlan, opts: BluffOpts = {}) {
   const reset = () => { clearAll(); phase = "idle"; airborne = false; };
 
   const finishTest = (): GameEvent[] => {
-    const out: GameEvent[] = [{ type: "trialProgress", beacon: BEACON, value: total, total }, { type: "power", power: "arrow" }, { type: "memory", beacon: BEACON }, { type: "trialDone", beacon: BEACON }];
+    const out: GameEvent[] = [{ type: "trialProgress", beacon: BEACON, value: T.chainTargets.length + 1, total: T.chainTargets.length + 1 }, { type: "power", power: "arrow" }, { type: "memory", beacon: BEACON }, { type: "trialDone", beacon: BEACON }];
     hit.clear();
     hintT = 0; hintShown = false;
     if (bonusDone) phase = "done";
@@ -181,7 +184,7 @@ export function createBluffMachine(plan: BluffPlan, opts: BluffOpts = {}) {
       if (phase !== "idle") return [];
       clearAll();
       phase = "teach";
-      return [{ type: "trialStart", beacon: BEACON }, rule(plan.teach.rule)];
+      return [{ type: "trialStart", beacon: BEACON }, rule(plan.teach.rule), prog()];
     },
     step(input: BluffInput, dt: number): GameEvent[] {
       airborne = !input.grounded && (input.mode === "air" || input.mode === "glide");
@@ -232,7 +235,7 @@ export function createBluffMachine(plan: BluffPlan, opts: BluffOpts = {}) {
             const out: GameEvent[] = [prog()];
             if (teachHits() >= plan.teach.targets.length) {
               phase = "test"; hintT = 0; hintShown = false;
-              out.push(rule(T.rule));
+              out.push(rule(T.rule), prog());
             }
             return out;
           }
