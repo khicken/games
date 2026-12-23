@@ -418,6 +418,10 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
 
   function frame() {
     raf = requestAnimationFrame(frame);
+    step();
+  }
+
+  function step() {
     const now = performance.now();
     const dt = Math.min(1 / 30, (now - last) / 1000);
     last = now;
@@ -607,7 +611,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     }
     scenery?.update(dt, view.camera);
     fx.update(dt, view.camera);
-    if (!compiling) view.render();
+    if (!compiling && !document.hidden) view.render();
 
     if (state === "race" && me) {
       const h = cb.hudRef();
@@ -682,8 +686,24 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     return otherStates;
   }
 
+  // A hidden tab gets no animation frames and 1 Hz timers, which stops the computer cars for every guest.
+  // Worker timers keep their rate, so an online host goes on simulating from one.
+  let bg: Worker | null = null;
+  function hostHidden(on: boolean) {
+    bg?.terminate();
+    bg = null;
+    if (!on) return;
+    const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),16)"], { type: "text/javascript" }));
+    bg = new Worker(url);
+    URL.revokeObjectURL(url);
+    bg.onmessage = () => {
+      if (net?.host) step();
+    };
+  }
+
   const onResize = () => view.resize();
   const onHide = () => {
+    hostHidden(document.hidden);
     if (document.hidden) {
       audio?.setMuted(true);
       if (state === "race" && !net) cb.pause();
@@ -783,6 +803,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       disposed = true;
       clearTimeout(finishTimer);
       cancelAnimationFrame(raf);
+      hostHidden(false);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onHide);
       clearRacers();
