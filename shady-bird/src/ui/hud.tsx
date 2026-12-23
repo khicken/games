@@ -75,7 +75,7 @@ export const Hud = memo(function Hud(p: HudProps) {
         {jobs.length > 0 && !(spirit && cuckoo) && (
           <section className={`sp-ticket sp-jobs ${open ? "open" : ""}`}>
             <Press className="sp-jobs-top" aria-expanded={open} onPress={() => setList(!open)}>
-              <span>{open || !next || cuckoo ? (cuckoo ? "Look busy here" : next ? "Your jobs" : "Jobs done. Now watch the others.") : `Next: ${next.label}`}</span><b>{cuckoo ? "" : open || !next ? `${done}/${jobs.length}` : `${jobs.length - done} left`}</b><Icon n="down" />
+              <span>{open || !next || cuckoo ? (cuckoo ? "Look busy here" : next ? "Your jobs" : "Jobs done. Now watch the others.") : `Next: ${next.label} (${next.zone})`}</span><b>{cuckoo ? "" : open || !next ? `${done}/${jobs.length}` : `${jobs.length - done} left`}</b><Icon n="down" />
             </Press>
             {open && <ul>{jobs.map((j) => <li key={j.id} className={j.done ? "done" : ""}><Icon n={j.done ? "check" : "todo"} /><span>{j.label}<small>{j.zone}</small></span></li>)}</ul>}
           </section>
