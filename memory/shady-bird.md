@@ -52,6 +52,15 @@ RTX 3060, i7-12700F, production build, local room server, one headless Chrome. A
 - `node scripts/click.mjs` measures the click. `scripts/voice-game.mjs` checks voice.
 - The browser scripts share one lock, `shady-bird-gpu.lock` in the temp folder, so they wait for each other. They run on Windows (D3D11) and on a Mac (Metal).
 
+## Small faults fixed, 2026-12-23
+
+Seventeen faults from a code review, fixed in the browser code only. Each was reproduced in practice mode and checked after the fix, except the frame loop `try` (checked with a forced throw). Details are in the commits `Shady Bird: ...`.
+
+- A test can reach the live players in practice mode: hook `Map.prototype.set` and keep the values that have `sentDisguise`. `player.brain.io.send(...)` then acts as that bot.
+- Closing a job now sends the moving flag near that station for up to 20 s, because the room has no message to end a job. A room change would be cleaner.
+- Still open, because the room server must change: a player who leaves during a meeting still shows as a bird to vote for.
+- Still open: the disguise and sabotage cooldown rings start part empty in a new game.
+
 ## Playtest
 
 A first-time playtest found no crash. Fixed: practice had no bots, hints showed for actions that were not ready, alerts did not name the place, and a bot could bag a new player in the first 30 seconds. A bot now waits 40 more seconds before it bags a person.
