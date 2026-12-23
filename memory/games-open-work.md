@@ -75,8 +75,7 @@ Left:
 The open lists are in `minecraft-sounds.md`, `minecraft-lan-audit.md`, `minecraft-lan-movement.md` and `minecraft-memory-leaks.md`. Kaleb has not yet said if the new gravel sounds are good.
 
 ## Shady Bird
-Live on main. The role badge and the sideways-phone layout fixes shipped on 2026-12-23.
-The small client fixes from the review shipped on 2026-12-23. One limit: a bird that closes a job, walks and stops by the station within 20 s shows the hammer again, and a player who left can still look votable; both need a room server change and its deploy.
-Left: the blind playtest faults; the three extras the coordinator chose (arrow to the next job, mute and volume, each bird’s own coo with startle and flap). Larger ideas wait for Kaleb.
-Not tested: real phones, Safari, Firefox, internet distance.
+Live on main (2026-12-23): role badge, sideways-phone layout, the small review fixes, the blind playtest faults, the arrow to the next job, the sound button, and each bird’s own coo with startle and flap.
+Open breaks and larger ideas for Kaleb: `memory/shady-bird-review.md`. Some need a room server deploy, which needs Kaleb’s yes.
+Not tested: real phones, Safari, Firefox, gamepad, sound by ear, internet distance.
 The old branch `stool-pigeon` belongs to a different session. Do not touch it.
