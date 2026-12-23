@@ -27,7 +27,8 @@ export type Settings = { quality: Quality; muted: boolean; volume: number; sensi
 export type UiEvent =
   | Extract<GameEvent, { type: "toast" | "banner" | "radio" | "callout" | "score" }>
   | { type: "hurt"; amount: number }
-  | { type: "kill"; height: number; kind: TitanKind; speed: number };
+  | { type: "kill"; height: number; kind: TitanKind; speed: number }
+  | { type: "muted"; muted: boolean }; // M was pressed; the page saves it
 
 const INTRO = { kick: 2.6, titans: 5.5, end: 7.5 };
 
@@ -131,6 +132,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     else if (code === "KeyM") {
       cur.muted = !cur.muted;
       audio?.setMuted(cur.muted);
+      onEvent({ type: "muted", muted: cur.muted });
       onEvent({ type: "toast", title: cur.muted ? "Sound off" : "Sound on" });
     }
   });

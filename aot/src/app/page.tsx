@@ -202,6 +202,7 @@ export default function TitanPage() {
     };
     let frameScore: { id: number; amount: number } | null = null;
     const onEvent = (e: UiEvent) => {
+      if (e.type === "muted") return setSettingsState((s) => save({ ...s!, muted: e.muted }));
       if (e.type === "score" && frameScore) {
         const s = frameScore;
         s.amount += e.amount;
