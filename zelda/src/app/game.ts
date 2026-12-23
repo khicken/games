@@ -735,6 +735,8 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
         // a save can hold a position from an older terrain: stand on the ground (or a box top) under it
         const gy = Math.max(world.heightAt(s2.pos.x, s2.pos.z), world.groundAt(s2.pos.x, s2.pos.y, s2.pos.z));
         player.place({ x: s2.pos.x, y: gy, z: s2.pos.z }, s2.yaw);
+        // closed mid-fight: the save holds a spot beside the Warden and the health left, so start at the arena mouth
+        if (!quest.wardenDefeated && landmarks.spireGate(player.state.pos, 38, spawnPos)) player.place(spawnPos, Math.PI, player.state.maxHp);
         render.setTime(s2.timeOfDay);
         playTime = s2.playTime;
       } else {
@@ -783,8 +785,10 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
       return paused;
     },
     respawn() {
-      landmarks.checkpoint(spawnPos);
-      player.place(spawnPos, player.state.yaw, player.state.maxHp);
+      // back at the arena mouth after a death to the Warden, facing the fight
+      const atSpire = landmarks.spireGate(player.state.pos, 60, spawnPos);
+      if (!atSpire) landmarks.checkpoint(spawnPos);
+      player.place(spawnPos, atSpire ? Math.PI : player.state.yaw, player.state.maxHp);
       combat.clear();
       rig.snapBehind();
       emitNow({ type: "respawned", pos: { x: spawnPos.x, y: spawnPos.y, z: spawnPos.z } });

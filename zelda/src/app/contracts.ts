@@ -1151,6 +1151,8 @@ export interface LandmarksV2 extends Landmarks {
   targetPos(t: TrackTarget, out: THREE.Vector3): boolean;
   /** Short name of the checkpoint for the death screen: "Glade Waystone", "Cliffwatch Beacon", "Hollow Shrine". */
   checkpointName(): string;
+  /** Fills `out` with the Spire arena's south mouth and returns true when `p` is within `reach` m of the open arena. */
+  spireGate(p: V3, reach: number, out: THREE.Vector3): boolean;
 }
 
 /** v2 registry extension the world track adds to landmark-kit.ts Registry. Trials and the prologue build against it

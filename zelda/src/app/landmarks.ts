@@ -284,6 +284,8 @@ class LandmarksImpl implements LandmarksDev {
       out.set(x, y, z);
     };
     consider(out.x, out.y, out.z, name);
+    const gate = new THREE.Vector3();
+    if (this.spireGate(pp, 60, gate)) consider(gate.x, gate.y, gate.z, "Gloam Spire");
     for (let i = 0; i < this.towers.length; i++) {
       if (!this.lit[i]) continue;
       const f = this.towers[i].front;
@@ -296,6 +298,15 @@ class LandmarksImpl implements LandmarksDev {
       if (w && d) consider(w.pos.x, this.world.heightAt(w.pos.x, w.pos.z), w.pos.z, d.name);
     }
     return name;
+  }
+
+  /** The mouth of the Spire arena, outside the Warden's wake ring, when `p` is up there with the barrier down. */
+  spireGate(p: { x: number; y: number; z: number }, reach: number, out: THREE.Vector3): boolean {
+    const a = this.spire.arena;
+    if (!this.barrier || Math.hypot(p.x - a.x, p.z - a.z) > reach || Math.abs(p.y - a.y) > 8) return false;
+    const x = a.x + 2.5, z = a.z + a.r + 3.5; // beside the lore stone, between the two south braziers
+    out.set(x, this.world.heightAt(x, z), z);
+    return true;
   }
 
   checkpoint(out: THREE.Vector3): THREE.Vector3 {
