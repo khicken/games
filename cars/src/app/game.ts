@@ -792,6 +792,9 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     audio?.setMuted(false);
     audio?.setVolume(cur.master, cur.music);
   };
+  // Static meshes drop their arrays once uploaded, so a restored WebGL context cannot be filled again.
+  const onRestored = () => location.reload();
+  canvas.addEventListener("webglcontextrestored", onRestored);
   window.addEventListener("resize", onResize);
   document.addEventListener("visibilitychange", onHide);
   view.resize();
@@ -884,6 +887,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       cancelAnimationFrame(raf);
       hostHidden(false);
       window.removeEventListener("resize", onResize);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
       document.removeEventListener("visibilitychange", onHide);
       clearRacers();
       mesh?.dispose();
