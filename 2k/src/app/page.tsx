@@ -242,10 +242,16 @@ export default function Page() {
     g.setCoachSpot(spot);
   }, [kind, tutIdx, screen, tutModal]);
 
+  const lastStart = useRef<{ m: Matchup; k: Kind }>({ m: defaultMatchup(), k: "exhibition" });
+
   const applySettings = useCallback((s: Settings) => {
     setSettings(s);
     save(SKEY, s);
     gameRef.current?.setSettings(s);
+    // Restart, Rematch and the next game start from the matchup, so it follows the settings
+    const follow = (m: Matchup): Matchup => ({ ...m, difficulty: s.difficulty, quarterMinutes: s.quarterMinutes });
+    setMatch(follow);
+    lastStart.current.m = follow(lastStart.current.m);
   }, []);
 
   const changeMatch = useCallback((m: Matchup) => {
@@ -258,8 +264,6 @@ export default function Page() {
       save(SKEY, n);
     }
   }, []);
-
-  const lastStart = useRef<{ m: Matchup; k: Kind }>({ m: defaultMatchup(), k: "exhibition" });
 
   const startMatch = useCallback(async (m: Matchup, k: Kind = "exhibition") => {
     const g = gameRef.current;
@@ -620,10 +624,7 @@ export default function Page() {
         <OverlayScreen title="Settings" eyebrow="Game options" onBack={() => setOverlay(null)} device={device} family={family}>
           <SettingsPanel
             value={settings}
-            onChange={(s) => {
-              applySettings(s);
-              setMatch((m) => ({ ...m, difficulty: s.difficulty, quarterMinutes: s.quarterMinutes }));
-            }}
+            onChange={applySettings}
           />
         </OverlayScreen>
       )}
