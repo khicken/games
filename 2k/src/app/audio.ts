@@ -87,6 +87,9 @@ function build(): AudioPlus {
   if (!AC) return NOOP;
   const ctx = new AC({ latencyHint: "interactive" });
   void ctx.resume().catch(() => {});
+  // the audio clock keeps running in a hidden tab: stop it there
+  const onVis = () => void (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
+  document.addEventListener("visibilitychange", onVis);
 
   // --- mixer ------------------------------------------------------------------------------------------------------
   const m = masterChain(ctx, ctx.destination);
@@ -735,6 +738,7 @@ function build(): AudioPlus {
     },
     dispose() {
       closed = true;
+      document.removeEventListener("visibilitychange", onVis);
       safe(() => {
         music.dispose();
         crowd.dispose();
