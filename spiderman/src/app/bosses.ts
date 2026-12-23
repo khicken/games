@@ -19,6 +19,7 @@ export const bossText = (name: BossName, phase: number) => {
   return phase >= 3 ? d.phase3 : phase === 2 ? d.phase2 : d.intro;
 };
 
+const RING_WARN = 0.5; // seconds of spider-sense before the ring a boss releases as he recovers
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const turn = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -646,7 +647,10 @@ export function createBosses(ctx: CombatCtx) {
         }
         break;
       case "recover":
-        if (B.t < dt * 1.5) {
+        if (B.t < dt * 1.5) ctx.warn(B.threat, ctx.now() + RING_WARN);
+        if (B.t >= RING_WARN && !B.hurtDone) {
+          B.hurtDone = true;
+          ctx.unwarn(B.threat);
           ctx.ring(_w.copy(B.pos).setY(B.floorY), 14, 7, 6, 3, 2.2, 1);
           ctx.events.push({ type: "sfx", name: "bigLand" });
         }
@@ -970,7 +974,12 @@ export function createBosses(ctx: CombatCtx) {
         }
         break;
       case "recover":
-        if (B.t < dt * 1.5) ctx.ring(_w.copy(B.pos).setY(B.floorY), 14, 6, 6, 1, 2.6, 4);
+        if (B.t < dt * 1.5) ctx.warn(B.threat, ctx.now() + RING_WARN);
+        if (B.t >= RING_WARN && !B.hurtDone) {
+          B.hurtDone = true;
+          ctx.unwarn(B.threat);
+          ctx.ring(_w.copy(B.pos).setY(B.floorY), 14, 6, 6, 1, 2.6, 4);
+        }
         if (B.t > 0.9) set("move");
         break;
     }
