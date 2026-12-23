@@ -487,7 +487,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       const hold = input.held("rewind") && !net && race?.phase === "racing";
       if (hold && !rewinding) audio?.sfx("rewind");
       rewinding = hold;
-    }
+    } else if (state !== "paused") rewinding = false;
 
     // Online races do not stop for one player's pause menu.
     const live = state !== "paused" || !!net;
