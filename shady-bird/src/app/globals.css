@@ -127,7 +127,7 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
 .sp-role-mark .face { fill: var(--cream); } .sp-role-mark .mask { fill: var(--ink); } .sp-role-mark .beak { fill: var(--orange); stroke-width: 2.5; } .cuckoo .sp-role-mark .mask ~ .eye { stroke: var(--cream); }
 .sp-role.chip { display: inline-flex; flex: none; gap: 6px; padding: 3px 10px 3px 4px; white-space: nowrap; box-shadow: none; animation: none; }
 .sp-role.chip .sp-role-mark { width: 30px; height: 30px; } .sp-role.chip small { font: 700 13px/1 var(--body); } .sp-role.chip b { font-size: 21px; } .sp-role.chip b i { font-size: 17px; }
-@media (prefers-reduced-motion: no-preference) { .sp-role.intro { z-index: 2; animation: sp-role-in .45s cubic-bezier(.3, 0, .2, 1); } @keyframes sp-role-in { from { translate: calc(50vw - 50% - 14px) 38vh; scale: 1.7; } } }
+@media (prefers-reduced-motion: no-preference) { .sp-role.intro { animation: sp-role-in .45s cubic-bezier(.3, 0, .2, 1); } @keyframes sp-role-in { 99% { z-index: 2; } from { z-index: 2; translate: calc(50vw - 50% - 14px) 38vh; scale: 1.7; } } }
 .sp-panel-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .sp-roost > .in-roost { grid-area: role; justify-self: end; align-self: center; }
 .sp-result > .in-result { position: absolute; left: calc(14px + var(--sl)); top: calc(14px + var(--st)); }
@@ -272,4 +272,16 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
 @media (max-height: 500px) and (min-width: 701px) {
   .sp-result { gap: 10px; } .sp-crate { width: 84px; } .sp-out h1 { font-size: 32px; } .sp-out p { font-size: 21px; margin-top: 4px; } .sp-tally { gap: 8px; } .sp-tally li { padding: 5px 16px; } .sp-tally li > .sp-bird { width: 32px; }
   .sp-players ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; align-content: start; } .sp-players li { gap: 4px; font-size: 13px; min-height: 34px; } .sp-players li .sp-bird { width: 26px; } .sp-players, .sp-code { width: 320px; } .sp-players li small, .sp-players .sp-stamp { display: none; }
+}
+/* ---------- short screens: the hint and the job list stay off the badge and the buttons ---------- */
+@media (max-height: 500px) {
+  .sp-jobs ul { max-height: 20vh; overflow: auto; pointer-events: auto; touch-action: pan-y; }
+  .sp-hint { top: calc(10px + var(--st)); bottom: auto; left: calc(50% + 56px); width: max-content; max-width: calc(100vw - 350px); white-space: normal; }
+  body:has(.sp-alert) .sp-hint { top: calc(96px + var(--st)); }
+}
+@media (max-height: 500px) and (max-width: 700px) {
+  .sp-role:not(.chip) { max-width: 164px; grid-template-columns: 32px minmax(0, 1fr); } .sp-role:not(.chip) .sp-role-mark { width: 32px; height: 32px; } .sp-role b { font-size: 23px; }
+  .sp-hud-top { position: absolute; top: calc(10px + var(--st)); left: calc(226px + var(--sl)); right: calc(124px + var(--sr)); width: auto; }
+  .sp-spirit-chat { left: calc(226px + var(--sl)); right: calc(128px + var(--sr)); width: auto; height: 190px; bottom: calc(14px + var(--sb)); }
+  body:has(.sp-alert) .sp-hint { top: calc(150px + var(--st)); left: calc(226px + var(--sl)); transform: none; max-width: 234px; }
 }
