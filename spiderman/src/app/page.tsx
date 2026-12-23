@@ -147,8 +147,10 @@ export default function SpidermanPage() {
       prev = bits;
       if (was < 0) return;
       const hit = (i: number) => (bits & (1 << i)) !== 0 && (was & (1 << i)) === 0;
-      const at = document.activeElement as HTMLElement | null;
       const section = document.querySelector("section");
+      // A closed panel leaves the focus on the page body, where the pad can do nothing: put it back on the menu.
+      if (!section && document.activeElement === document.body) (opener ?? document.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
+      const at = document.activeElement as HTMLElement | null;
       const inPanel = !!section && (at === document.body || section.contains(at));
       const step = hit(12) || hit(14) ? -1 : hit(13) || hit(15) ? 1 : 0;
       if (hit(9)) playRef.current();
