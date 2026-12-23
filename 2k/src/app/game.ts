@@ -359,6 +359,11 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
 
   const onResize = () => render.resize();
   window.addEventListener("resize", onResize);
+  // during play Tab shows the controls card; moving focus would leave the window and drop the held keys
+  const onTab = (e: KeyboardEvent) => {
+    if (e.code === "Tab" && mode === "match" && !paused) e.preventDefault();
+  };
+  window.addEventListener("keydown", onTab);
   raf = requestAnimationFrame(frame);
 
   // dev-only handle for test scripts (playwright): live sim, camera rig and renderer
@@ -483,6 +488,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       disposed = true;
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("keydown", onTab);
       dropMatch();
       arena?.dispose();
       players.dispose();
