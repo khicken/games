@@ -25,6 +25,7 @@ export const POWER = {
   uPAll: { value: new THREE.Vector4(0, 0, NEVER, 190) },
   uPMap: { value: tex },
   uPRect: { value: new THREE.Vector4(X0, Z0, 1 / (W * CELL), 1 / (H * CELL)) },
+  uPLamp: { value: new THREE.Vector4() }, // the hero's lamp in the dark: world position, strength
 };
 
 export const HEIGHT_RATE = 120; // metres of wall the light climbs per second
@@ -82,6 +83,16 @@ export function isWoken(x: number, z: number) {
 
 export const PW_GLSL = /* glsl */ `
 uniform float uPT; uniform vec4 uPCut; uniform vec4 uPAll; uniform sampler2D uPMap; uniform vec4 uPRect;
+uniform vec4 uPLamp;
+// How squarely a face takes the moon. It comes from one side, so the two faces at a corner never match.
+float pwMoon(vec3 n) { return clamp(0.4 - 0.55 * n.x + 0.16 * n.z + 0.5 * max(n.y, 0.0), 0.07, 1.0); }
+// The warm pool the hero carries. Its size tells how near the next wall is.
+float pwLamp(vec3 w, vec3 n) {
+  vec3 to = uPLamp.xyz - w;
+  float d = length(to);
+  float k = max(1.0 - d / 34.0, 0.0);
+  return uPLamp.w * k * k * (0.3 + 0.7 * max(dot(n, to / max(d, 0.001)), 0.0));
+}
 float pwH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 // x: city grid still on, y: woken by the player, z: the bright front of a wave, w: dead
 float pwArc = 0.0; // the blue-white spit of a square about to go out
@@ -154,7 +165,7 @@ const pars = (s: Shader) => {
 };
 
 function facade(m: THREE.Material) {
-  after(m, "facade4-wake", (s) => {
+  after(m, "facade5-wake", (s) => {
     worldVaryings(s);
     pars(s);
     let f = s.fragmentShader;
@@ -187,8 +198,16 @@ function facade(m: THREE.Material) {
       f,
       "fcAmb += nightK * (vec3(0.03, 0.035, 0.05) + vec3(0.14, 0.09, 0.045) * (1.0 - smoothstep(2.0, 14.0, vFcD.w)));",
       `fcAmb += nightK * (vec3(0.03, 0.035, 0.05) + vec3(0.14, 0.09, 0.045) * (1.0 - smoothstep(2.0, 14.0, vFcD.w)));
-  // Dead streets keep a little moonlight, enough to read the walls.
-  fcAmb = mix(fcAmb, fcAmb * vec3(0.5, 0.8, 1.6) + vec3(0.006, 0.011, 0.024), pw.w);
+  // Dead streets stand in moonlight: one side bright, one in shadow, the tops paler than the feet.
+  if (pw.w > 0.0) {
+    float lampK = pwLamp(vPW, vPN);
+    float moon = pwMoon(vPN) * (0.55 + 0.75 * vFcD.z) * (1.0 - 0.8 * min(lampK * 2.0, 1.0));
+    fcAmb = mix(fcAmb, fcAmb * vec3(0.4, 0.7, 1.4) + vec3(0.04, 0.075, 0.17) * moon, pw.w);
+    fcE += pw.w * vec3(0.004, 0.009, 0.022) * moon;
+    // Moon haze behind: each near building stands dark against the paler ones further off.
+    fcE += pw.w * vec3(0.01, 0.022, 0.058) * smoothstep(50.0, 420.0, distance(vPW.xz, cameraPosition.xz));
+    fcE += pw.w * vec3(1.0, 0.4, 0.07) * (diffuseColor.rgb * 1.7 + 0.05) * lampK;
+  }
   // Woken walls glow from the street up.
   fcAmb += pw.y * vec3(0.42, 0.19, 0.055) * (0.4 + 0.6 * (1.0 - smoothstep(0.0, 70.0, vFcD.w)));
   fcE += vec3(1.0, 0.62, 0.2) * pw.z * pw.z * 0.32 + vec3(0.03, 0.07, 0.2) * pwArc;`,
@@ -207,7 +226,13 @@ function ground(m: THREE.MeshStandardMaterial, key: string) {
       "totalEmissiveRadiance += vec3(1.0, 0.68, 0.38) * gL * gNight * (diffuseColor.rgb * 1.5 + 0.06 + 0.3 * gWet * gL);",
       `totalEmissiveRadiance += vec3(1.0, 0.68, 0.38) * gL * (0.35 * pw.x + 1.25 * pw.y) * (diffuseColor.rgb * 1.5 + 0.06 + 0.3 * gWet * gL);
   totalEmissiveRadiance += pw.y * (diffuseColor.rgb * vec3(0.6, 0.32, 0.12) + vec3(0.028, 0.012, 0.002));
-  totalEmissiveRadiance += vec3(1.0, 0.55, 0.14) * pw.z * pw.z * 0.6 + vec3(0.12, 0.28, 0.8) * pwArc;`,
+  totalEmissiveRadiance += vec3(1.0, 0.55, 0.14) * pw.z * pw.z * 0.6 + vec3(0.12, 0.28, 0.8) * pwArc;
+  // The dead street ahead keeps its paint and kerbs in the moon, and catches the lamp passing over.
+  if (pw.w > 0.0) {
+    totalEmissiveRadiance += pw.w * (diffuseColor.rgb * vec3(0.13, 0.23, 0.5) + vec3(0.002, 0.004, 0.011));
+    float pool = max(1.0 - distance(gw, uPLamp.xz) / 34.0, 0.0);
+    totalEmissiveRadiance += pw.w * uPLamp.w * pool * pool * vec3(1.0, 0.5, 0.14) * (diffuseColor.rgb * 0.7 + 0.012);
+  }`,
     );
     s.fragmentShader = f;
   });
@@ -227,6 +252,22 @@ if (vColor.r > 0.65 && vColor.b - vColor.r > 0.07) diffuseColor.rgb = vec3(0.075
 
 function solid(m: THREE.Material, key: string) {
   after(m, key, (s) => {
+    worldVaryings(s);
+    pars(s);
+    // Roofs, parapets and cornices: the paler tops draw each building's outline.
+    s.fragmentShader = must(
+      s.fragmentShader,
+      "#include <emissivemap_fragment>",
+      `#include <emissivemap_fragment>
+{
+  vec4 pw = pwAt(vPW);
+  if (pw.w > 0.0) {
+    float lampK = pwLamp(vPW, vPN);
+    vec3 moon = (diffuseColor.rgb * vec3(0.17, 0.3, 0.66) + vec3(0.012, 0.024, 0.055)) * pwMoon(vPN) * (1.0 - 0.8 * min(lampK * 2.0, 1.0));
+    totalEmissiveRadiance += pw.w * (moon + vec3(1.0, 0.4, 0.07) * (diffuseColor.rgb * 1.4 + 0.04) * lampK);
+  }
+}`,
+    );
     s.fragmentShader = must(s.fragmentShader, "float sSnow = smoothstep(", "float sSnow = 0.0 * smoothstep(");
     s.fragmentShader = must(s.fragmentShader, "#include <color_fragment>", "#include <color_fragment>\n" + NO_SNOW);
   });

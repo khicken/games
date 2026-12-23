@@ -164,8 +164,11 @@ export function createGreatLamp(scene: THREE.Scene, glow: THREE.Texture) {
       brassMat.emissiveIntensity = on * 0.35;
       big.material.opacity = on * (lit >= 0 ? 1 : 0.45);
       big.scale.setScalar(lit >= 0 ? 150 + 240 * Math.exp(-lit * 1.3) : 110);
-      ember.material.opacity = (1 - on) * (0.55 + 0.15 * Math.sin(t * 7.3));
-      beamU.uOn.value = lit >= 0 ? Math.min(1, lit / 0.7) * (0.55 + 0.45 * Math.exp(-lit * 0.6)) : 0;
+      // Dead, it still calls: a flame and a thin slow-breathing shaft, the one warm thing far off.
+      const call = 0.5 + 0.5 * Math.sin(t * 2.4);
+      ember.material.opacity = (1 - on) * (0.8 + 0.2 * call);
+      ember.scale.setScalar(48 + 26 * call);
+      beamU.uOn.value = lit >= 0 ? Math.min(1, lit / 0.7) * (0.55 + 0.45 * Math.exp(-lit * 0.6)) : (1 - on) * (0.2 + 0.12 * call);
       beam.visible = beamU.uOn.value > 0;
       ringU.uOn.value = lit >= 0 ? Math.exp(-lit * 0.75) : 0;
       ring.visible = ringU.uOn.value > 0.02;

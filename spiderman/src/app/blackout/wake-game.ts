@@ -262,6 +262,18 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
     view.camera.lookAt(flat);
   };
 
+  const seen = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+  /** Turns the camera about the vertical until `at` is within a quarter of the half width from the middle. */
+  const keepNear = (at: THREE.Vector3, k: number) => {
+    const cam = view.camera;
+    cam.updateMatrixWorld();
+    cam.worldToLocal(seen.copy(at));
+    const a = Math.atan2(seen.x, -seen.z);
+    const max = Math.atan(0.25 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect);
+    if (Math.abs(a) > max) cam.rotateOnWorldAxis(UP, -(a - Math.sign(a) * max) * k);
+  };
+
   /** The last shot: up and away, looking back at the lamp while the city wakes toward the camera. */
   const finaleCamera = (age: number) => {
     if (age > 8.4 && !home) {
@@ -458,8 +470,11 @@ export function startWake(canvas: HTMLCanvasElement, onHud: (h: WakeHud) => void
       finaleCamera(since);
       if (since > 0.6 && since < 10) focus.set(AVE, 0, LAMP.z + 200);
     }
+    // A narrow screen: in the blackout, turn so the figure never sits out at the edge.
+    if ((phase === "blackout" || phase === "dark") && window.innerWidth < window.innerHeight) keepNear(p, phase === "blackout" ? Math.min(1, since / 0.5) : 1);
     look.hero.root.visible = true;
     look.update(real, T, charge, cue, dark, view.camera);
+    POWER.uPLamp.value.set(p.x, p.y + 0.5, p.z, dark * (1 + 0.5 * charge));
     lamp.update(real, T, lampDead);
     view.setSpeed(frozen ? 0 : player.vel.length());
     view.frame(T, focus);
