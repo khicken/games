@@ -453,12 +453,20 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
   const states = new Map<string, import("./contracts").VehicleState>();
 
   let shown = 0;
+  let frameFailed = false;
   function frame(at: number) {
     raf = requestAnimationFrame(frame);
     // The frame's own time sits on the screen's refresh, so a late callback cannot make a capped screen look fast.
     auto.screen((at - shown) / 1000);
     shown = at;
-    step();
+    try {
+      step();
+    } catch (e) {
+      // Whatever broke, the picture goes on, or the game looks dead. Say it once, not 60 times a second.
+      if (!frameFailed) console.error("frame:", e);
+      frameFailed = true;
+      if (!compiling && !document.hidden) view.render();
+    }
   }
 
   function step() {
