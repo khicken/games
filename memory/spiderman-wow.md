@@ -23,9 +23,12 @@ Open http://localhost:3149/spiderman/blackout.
 1. Sunset, on a crane arm over 6th Avenue. The great lamp stands at the end of the street.
 2. About 11 s after the first press the lamp goes out and the dark runs down the avenue (slow motion, the
    camera lifts to show it).
-3. A release on a gold line throws light up the street. It stays lit. About 6 good releases reach the lamp.
+3. A release on a gold line throws light up the street. It stays lit. The lamp needs at least 4 of these,
+   and it usually takes 6 to 10 to get there. A player who arrives with fewer is sent back down the street.
 4. The lamp wakes, the city lights, the title shows, and the camera comes down to the hero on the crane.
    After that the player swings freely. "Again" (or R) restarts.
+
+With good timing the lamp wakes about 33 to 36 s in, and free swinging starts at about 45 s.
 
 Holding the button swings and changes lines by itself, after the gold window, and throws no light.
 
@@ -39,8 +42,30 @@ Holding the button swings and changes lines by itself, after the gold window, an
 
 ## Frame times
 
-FRAME_TIMES
+Whole minute, dev server, Chrome, RTX 3060. Milliseconds. CPU throttling does not slow the GPU.
+
+| Run | Average | p95 | p99 | Worst | Frames over 34 ms |
+|---|---|---|---|---|---|
+| 1280x720, vsync | 16.7 | 16.8 | 16.8 | 50 | 1 of 3131 |
+| 1280x720, CPU 4x slower | 16.8 | 16.8 | 16.8 | 150 | 3 of 2891 |
+| 1280x720, frame cap off | 2.0 | 4.9 | 10.6 | 91 | 12 of 23548 |
+| 390x844 phone emulation, CPU 4x slower | 16.8 | 16.8 | 16.8 | 133 | 2 of 2841 |
+
+## Checks
+
+- Timed releases by script, with real mouse and real touch events, at 1280x720, 390x844 and 844x390: the
+  whole minute, the drag to look, and "Again" work.
+- Holding only: no light in 70 s.
+- Tapping without looking, 40 s each: every 0.5 s gives 1 good release of 60, every 0.9 s gives 3 of 38.
+- Sound: peak 0.90 of full scale.
 
 ## Known faults
 
-KNOWN_FAULTS
+- Tapping blind about every 1.6 s can finish (8 good releases of 22).
+- A player who only holds never finishes. They circle the great lamp in the dark with the hint on screen.
+- Before the first good release in the dark the screen is very dark, and the camera can pass close to walls.
+- On a portrait phone the hero can sit near the screen edge while the camera shows the blackout.
+- The first press can give one long frame (50 to 150 ms).
+- Not tested: a real phone, iOS Safari, a weak GPU, and a person's own timing (the script reads the game
+  state to know when the line is gold).
+- Nobody has listened to the sound. Only its level was measured.
