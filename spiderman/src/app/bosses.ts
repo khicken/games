@@ -907,7 +907,10 @@ export function createBosses(ctx: CombatCtx) {
           const next = seq[B.seq % seq.length];
           B.seq++;
           set(next);
-          if (next === "blast") B.t = B.phase === 3 ? 0.2 : 0;
+          if (next === "blast") {
+            B.t = B.phase === 3 ? 0.2 : 0;
+            ctx.warn(B.threat, ctx.now() + 0.6 - B.t + d / 24); // fires at 0.6, flies at 24 m/s
+          }
           if (next === "quake" || next === "quake2") ctx.warn(B.threat, ctx.now() + 0.9 + 0.3);
           if (next === "beam") {
             const a = Math.atan2(_v.x, _v.z);
