@@ -65,6 +65,7 @@ export function createSession(o: {
   let stepT = 0;
   let fixPanel: string | null = null;
   let fixAt = 0;
+  let fixStill = false; // the stick was let go after the fix began, so a new push cancels
   let jobAt = 0;
   let dirty = true;
   let lastPhase = "";
@@ -215,7 +216,7 @@ export function createSession(o: {
     else if (c.kind === "hatch") act({ t: "hatch", to: hud.me?.hatch ? null : c.id });
     else if (c.kind === "job" && hud.me?.role === "cuckoo") { faking = true; act({ t: "jobStart", station: c.station.id }); toast("The others see you work for 20 s, or until you move."); }
     else if (c.kind === "job") { act({ t: "jobStart", station: c.station.id }); hud.job = c.station; jobAt = performance.now(); hooks.sound("jobOpen"); }
-    else if (c.kind === "fix") { fixPanel = c.panel; fixAt = performance.now(); act({ t: "fix", panel: c.panel, on: true }); }
+    else if (c.kind === "fix") { fixPanel = c.panel; fixAt = performance.now(); fixStill = false; act({ t: "fix", panel: c.panel, on: true }); }
     dirty = true;
   }
 
@@ -252,7 +253,10 @@ export function createSession(o: {
       const free = s && roams() && !hud.job && !hud.me?.hatch && !fixPanel;
       const len = Math.hypot(stick.x, stick.z);
       speed = 0;
-      if (fixPanel && len > 0.3) stopFix();
+      if (fixPanel) {
+        if (len <= 0.3) fixStill = true;
+        else if (fixStill) stopFix();
+      }
       if (free && len > 0.1) {
         speed = s.settings.speed * Math.min(1, len);
         step.x = (stick.x / len) * speed * dt;
