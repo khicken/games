@@ -103,7 +103,7 @@ function build(ac: BaseAudioContext, opts: AudioOpts): AudioPlus {
   const handleOne = (e: GameEvent) => {
     switch (e.type) {
       case "bossWake": bossFlag = true; break;
-      case "bossDefeated": bossFlag = false; break;
+      case "bossDefeated": case "died": bossFlag = false; break;
       case "thunder": amb.thunder(e.delay, pan(e.pos.x, e.pos.z)); return;
       case "say": voice.say(e); return;
       case "dawn": amb.chirpNow(4); break;
@@ -284,6 +284,12 @@ function build(ac: BaseAudioContext, opts: AudioOpts): AudioPlus {
     },
     menuMusic(on) {
       st.menu = on;
+      // the title ends the run: its boss and ending music must not follow into the next one
+      if (on) {
+        bossFlag = false;
+        st.boss = 0;
+        st.ending = false;
+      }
     },
     suspend(on) {
       safe(() => {
