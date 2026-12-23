@@ -33,7 +33,7 @@ export type Hud = {
   now: number; // server ms, for countdowns
 };
 export type SessionHooks = {
-  sound(name: string, at?: { x: number; z: number }): void;
+  sound(name: string, opts?: { x?: number; z?: number; voice?: number }): void;
   act(slot: number, a: "peck" | "flap" | "bag" | "startle" | "cheer"): void;
   puff(x: number, z: number, kind: "feathers" | "poof" | "sparkle"): void;
   shake(n: number): void;
@@ -105,6 +105,10 @@ export function createSession(o: {
   const spirit = () => !!hud.me && !hud.me.alive;
   const roams = () => hud.state?.phase === "lobby" || hud.state?.phase === "play";
 
+  const react = (a: "startle" | "flap") => { for (const b of frame.birds) hooks.act(b.slot, a); };
+  // A bird sounds like it looks, so a disguise changes the voice too. Never pick a voice by who the bird is.
+  const voiceOf = (slot: number) => hud.state?.players.find((p) => p.slot === (disguise.get(slot) ?? slot))?.look.color;
+
   function onState(s: PublicState) {
     const prev = hud.state;
     hud.state = s;
@@ -120,7 +124,9 @@ export function createSession(o: {
       lastPhase = s.phase;
     }
     if (s.trouble && !prev?.trouble) hooks.sound("trouble");
-    if (!s.trouble && prev?.trouble && s.phase === "play") { hooks.sound("fixed"); const who = s.fixedBy.map((i) => s.players.find((p) => p.slot === i)?.name).filter(Boolean); toast(who.length ? `${who.join(" and ")} fixed the emergency.` : "Emergency fixed."); }
+    // The whole town hears about an emergency and its end, so every bird reacts, whoever it is.
+    if (s.trouble && prev && !prev.trouble) react("startle");
+    if (!s.trouble && prev?.trouble && s.phase === "play") { react("flap"); hooks.sound("fixed"); const who = s.fixedBy.map((i) => s.players.find((p) => p.slot === i)?.name).filter(Boolean); toast(who.length ? `${who.join(" and ")} fixed the emergency.` : "Emergency fixed."); }
     if (prev && s.players.length > prev.players.length) hooks.sound("join");
   }
 
@@ -166,7 +172,7 @@ export function createSession(o: {
       else if (m.t === "state") onState(m.state);
       else if (m.t === "me") hud.me = m.me;
       else if (m.t === "ev") onEvent(m.ev);
-      else if (m.t === "chat") { hud.chat = [...hud.chat.slice(-59), { id: ++uid, slot: m.slot, text: m.text, ghost: m.ghost }]; hooks.sound("coo"); }
+      else if (m.t === "chat") { hud.chat = [...hud.chat.slice(-59), { id: ++uid, slot: m.slot, text: m.text, ghost: m.ghost }]; hooks.sound("coo", { voice: voiceOf(m.slot) }); }
       else if (m.t === "signal") hooks.signal(m.from, m.data);
       else if (m.t === "bye") hud.bye = m.why;
       // A hidden tab draws no frames, but its microphone must still stop when its bird is bagged.

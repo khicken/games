@@ -69,11 +69,11 @@ export default function AudioLab() {
       <h1>Audio lab, slot {slot}</h1>
       <p>
         {SOUND_NAMES.map((n) => (
-          <button key={n} style={button} onClick={() => unlock().play(n, { slot })}>{n}</button>
+          <button key={n} style={button} onClick={() => unlock().play(n, { voice: slot })}>{n}</button>
         ))}
       </p>
       <p>
-        Coo by slot: {Array.from({ length: 10 }, (_, i) => <button key={i} style={button} onClick={() => unlock().play("coo", { slot: i })}>{i}</button>)}
+        Coo by slot: {Array.from({ length: 10 }, (_, i) => <button key={i} style={button} onClick={() => unlock().play("coo", { voice: i })}>{i}</button>)}
         <button style={button} onClick={() => { const s = unlock(); s.setListener(0, 0); s.play("coo", { x: 8, z: 0 }); }}>coo 8 m east</button>
       </p>
       <p>

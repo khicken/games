@@ -4,7 +4,7 @@ import { AMBIENT_EVENTS, DEFS, SOUND_NAMES, renderBed, renderEvent, renderSound,
 
 export { SOUND_NAMES, type SoundName };
 
-export type PlayOpts = { x?: number; z?: number; slot?: number }; // slot picks the coo voice
+export type PlayOpts = { x?: number; z?: number; voice?: number }; // voice picks the coo: the color of the bird as it looks
 export interface Sound {
   unlock(): void; // call in a user gesture
   play(name: SoundName, opts?: PlayOpts): void;
@@ -187,7 +187,7 @@ export function createSound(): Sound {
         }
         const takes = DEFS[name].takes ?? 1;
         let take = 0;
-        if (name === "coo") take = (((opts?.slot ?? 0) % 10) + 10) % 10 * 2 + (Math.random() < 0.5 ? 0 : 1);
+        if (name === "coo") take = (((opts?.voice ?? 0) % 10) + 10) % 10 * 2 + (Math.random() < 0.5 ? 0 : 1);
         else if (takes > 1) {
           take = Math.floor(Math.random() * takes);
           if (take === lastTake[name]) take = (take + 1) % takes;

@@ -398,7 +398,11 @@ export function createViewWith(canvas: HTMLCanvasElement, q: Quality, createBird
         renderer.autoClear = true;
       }
     },
-    act(slot, a) { birds[slot]?.bird.play(a); },
+    act(slot, a) {
+      const s = birds[slot];
+      // A bird out of sight does not move, so a reaction of the moment would play late.
+      if (s && (s.show > 0 || (a !== "startle" && a !== "flap"))) s.bird.play(a);
+    },
     puff(x, z, kind) {
       if (open < 0.5 && map && !inSight(x, z, lastX, lastZ)) return;
       tint.set(kind === "sparkle" ? "#ffd97a" : "#e9edf2");
