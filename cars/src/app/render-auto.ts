@@ -15,6 +15,7 @@ const FAST_FRAMES = 5; // this many prove it, in a row or not: a slow computer s
 
 export function createAutoQuality() {
   let level = 0, before = 0; // before: fps that caused the first step
+  let helped = false; // a lowered measurement beat it, so drawing less does something here
   let t = -SETTLE, frames = 0, busy = 0, slow = 0, locked = 0;
   let capped = false; // every step gained nothing with an idle main thread: a frame cap, not a slow computer
   // Until the screen has shown fast frames (game.ts draws nothing for a moment while a map loads), a low rate may be its cap.
@@ -46,7 +47,8 @@ export function createAutoQuality() {
       if (t < SPELL) return false;
       const fps = frames / t, load = busy / t;
       t = frames = busy = 0;
-      locked = Math.abs(fps - before) < SAME && load < 0.4 ? locked + 1 : 0;
+      if (level && fps >= before + SAME) helped = true;
+      locked = !helped && Math.abs(fps - before) < SAME && load < 0.4 ? locked + 1 : 0;
       slow = fps < SLOW_FPS ? slow + 1 : 0;
       if (slow < SPELLS) return false;
       if (level === AUTO_LEVELS) {

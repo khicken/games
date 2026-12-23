@@ -144,6 +144,12 @@ const ok = (c: boolean, msg: string) => { console.log((c ? "PASS " : "FAIL ") + 
   for (let t = 0; t < 20; t += 0.28) if (c.frame(0.28, 0.005)) crawl.push(c.level);
   ok(crawl.join() === "1,2", `a 4 fps computer takes both steps within 20 s (${crawl})`);
   ok(play(createAutoQuality(), 120, 1000 / 30, 5) === "" && play(createAutoQuality(), 120, 25, 5) === "", "a screen capped at 30 or 40 fps is never lowered");
+  const gpu = fresh();
+  const kept: number[] = [];
+  play(gpu, 18, 1000 / 35, 5, kept);
+  play(gpu, 20, 1000 / 44, 5, kept);
+  play(gpu, 60, 1000 / 35, 5, kept);
+  ok(kept.join() === "1,2", `a slow GPU that gained keeps the lower quality in a heavier stretch (${kept})`);
   ok(play(fresh(), 120, 1000 / 30, 5) === "1,2,0" && play(fresh(), 120, 25, 5) === "1,2,0", "a 30 or 40 fps limiter gets its quality back, once");
 }
 console.log(fails ? `${fails} FAILED` : "all passed");
