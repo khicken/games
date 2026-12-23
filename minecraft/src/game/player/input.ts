@@ -106,10 +106,7 @@ export function createInput(canvas: HTMLElement): InputApi {
       api.leftClicks = 0;
       api.rightClicks = 0;
     },
-    requestLock() {
-      lockAt = performance.now();
-      tryLock();
-    },
+    requestLock: () => startLock(false),
     get lockPending() {
       return !locked() && performance.now() - lockAt < LOCK_RETRY_MS;
     },
@@ -250,7 +247,7 @@ export function createInput(canvas: HTMLElement): InputApi {
     if (!enabled) return;
     e.preventDefault();
     if (!locked()) {
-      api.requestLock();
+      startLock(true);
       // Vanilla: the click that grabs the mouse does not attack or use.
       if (!lockFailed) return;
     }
@@ -274,11 +271,20 @@ export function createInput(canvas: HTMLElement): InputApi {
   const LOCK_RETRY_MS = 1600;
   let lockAt = -Infinity;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
+  // True when this browser cannot lock at all, so clicks must play without it. A refusal of our own request
+  // (no user gesture yet, or just after Escape) does not prove that: only a refused click does, before any lock worked.
   let lockFailed = false;
+  let lockWorked = false;
+  let byClick = false;
   const lockFail = () => {
-    lockFailed = true;
+    if (byClick && !lockWorked) lockFailed = true;
     retryLock();
   };
+  function startLock(click: boolean) {
+    byClick = click;
+    lockAt = performance.now();
+    tryLock();
+  }
   function tryLock() {
     lockTimer = undefined;
     if (locked() || !enabled) return;
@@ -296,6 +302,10 @@ export function createInput(canvas: HTMLElement): InputApi {
   let wasLocked = false;
   function onLockChange() {
     const now = locked();
+    if (now) {
+      lockWorked = true;
+      lockFailed = false;
+    }
     if (wasLocked && !now && enabled) emit("pause");
     wasLocked = now;
   }
