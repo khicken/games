@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { EnemyKind, EnemyState, EnemiesV2, FrameCtx, GameEvent, Look, Quality, QualityPreset, Shot, Strike, ThreadAnchor, V3, World } from "./contracts";
-import { CAMPS, COUNTER, ENEMY, LANDMARKS, PLAYER_SPAWN, PROLOGUE, QUALITY, SWORD, TELL, THREAD, WAYSTONES } from "./contracts";
+import { CAMPS, COUNTER, ENEMY, LANDMARKS, PLAYER, PLAYER_SPAWN, PROLOGUE, QUALITY, SWORD, TELL, THREAD, WAYSTONES } from "./contracts";
 import { hitstopFor } from "./combat-events";
 import { newEnemyState } from "./state";
 import { alert, animate, giveUp, newRt, resetAttack, v3, wispHand } from "./enemy-brain";
@@ -622,6 +622,16 @@ export function createEnemies(scene: THREE.Scene, world: World, look: Look, qual
           a.pos.x = p.x + (dx / d) * rr;
           a.pos.z = p.z + (dz / d) * rr;
         }
+      }
+    }
+
+    // the Warden does not give way, so Wren does: no standing inside it
+    if (bossId >= 0 && list[bossId].alive && ctx.player.mode !== "dead") {
+      const boss = list[bossId], rr = ENEMY.warden.radius + PLAYER.radius;
+      const dx = p.x - boss.pos.x, dz = p.z - boss.pos.z, d = Math.hypot(dx, dz);
+      if (d < rr && Math.abs(p.y - boss.pos.y) < 3) {
+        p.x = boss.pos.x + (d > 1e-3 ? dx / d : 0) * rr;
+        p.z = boss.pos.z + (d > 1e-3 ? dz / d : 1) * rr;
       }
     }
 
