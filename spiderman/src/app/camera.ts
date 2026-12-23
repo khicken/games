@@ -47,6 +47,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
   let shoulder = 0.55;
   let colDist = 0;
   let colReady = false;
+  let hutLift = 0;
   let lastMode: PlayerMode = "ground";
   let kickT = 1;
   let lastHeading = 0;
@@ -202,8 +203,13 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
       if (len > 1e-3) {
         dir.divideScalar(len);
         let wall = raycast(city, focus, dir, len + 0.4);
-        if (wall >= 0 && wall < COL_MIN + 0.4) {
-          want.addScaledVector(UP, COL_MIN + 0.4 - wall);
+        // Something close behind the hero lifts the camera over him: a wall at once, a roof hut eased.
+        const close = castDrawn(focus, dir, len + 0.4);
+        const hutGoal = close >= 0 && close < COL_MIN + 0.4 ? COL_MIN + 0.4 - close : 0;
+        hutLift = colReady ? hutLift + (hutGoal - hutLift) * (1 - Math.exp(-6 * dt)) : hutGoal;
+        const lift = Math.max(hutLift, wall >= 0 && wall < COL_MIN + 0.4 ? COL_MIN + 0.4 - wall : 0);
+        if (lift > 0.001) {
+          want.addScaledVector(UP, lift);
           dir.copy(want).sub(focus);
           len = dir.length();
           dir.divideScalar(len);
