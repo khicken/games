@@ -38,6 +38,7 @@ class FakeCtx {
   createDynamicsCompressor() {
     return Object.assign(new Node(), { threshold: new Param(), knee: new Param(), ratio: new Param(), attack: new Param(), release: new Param() });
   }
+  createWaveShaper() { return Object.assign(new Node(), { curve: null as Float32Array | null }); }
   createPanner() {
     return Object.assign(new Node(), { panningModel: "", distanceModel: "", refDistance: 1, maxDistance: 1, rolloffFactor: 1, positionX: new Param(0), positionY: new Param(0), positionZ: new Param(0) });
   }

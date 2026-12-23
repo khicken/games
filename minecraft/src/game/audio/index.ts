@@ -50,6 +50,16 @@ const HOSTILE = new Set([
 ]);
 const BLOCK_ENTITY = new Set(["generic.explode", "tnt.primed", "minecart.riding", "minecart.inside", "item_frame", "painting", "leash_knot", "armor_stand"]);
 
+// The limiter's attack lets an explosion's first spike through. Peaks above -3.5 dBFS are rounded off to end below
+// -2.3 dBFS, which leaves room for the true peak to stay under -1; everything quieter passes unchanged.
+function peakCurve(): Float32Array<ArrayBuffer> {
+  const knee = 0.667, room = 0.766 - knee;
+  return Float32Array.from({ length: 2049 }, (_, i) => {
+    const x = i / 1024 - 1, a = Math.abs(x);
+    return a <= knee ? x : Math.sign(x) * (knee + room * Math.tanh((a - knee) / room));
+  });
+}
+
 // Vanilla SoundSource from the sound event name.
 export function soundCategory(name: string): string {
   if (name.startsWith("ui.")) return "master";
@@ -459,7 +469,9 @@ export function createAudio(): GameAudio {
         limiter.ratio.value = 20;
         limiter.attack.value = 0.002;
         limiter.release.value = 0.2;
-        master.connect(limiter).connect(ctx.destination);
+        const peaks = ctx.createWaveShaper();
+        peaks.curve = peakCurve();
+        master.connect(limiter).connect(peaks).connect(ctx.destination);
         music = createMusic(ctx, musicBus, pack);
         biomeAmb = createBiomeAmbient({
           ctx,
