@@ -170,7 +170,7 @@ ok("a rules <= 9 words", [plan.teach.rule, plan.test.rule, plan.bonus.rule].ever
   let hints = 0, o: GameEvent[];
   o = m.step(home, 89); hints += o.filter((e) => e.type === "toast").length;
   ok("i no hint at 89 s", hints === 0);
-  o = m.step(home, 2); hints += o.filter((e) => e.type === "toast" && e.text === "Hold F to aim, release to shoot.").length;
+  o = m.step(home, 2); hints += o.filter((e) => e.type === "toast" && e.text === "Hold the bow to aim, release to shoot.").length;
   m.step(home, 100);
   ok("i teach hint after 90 s once", hints === 1);
   for (const t of plan.teach.targets) m.onEvent(arrow(t.id));

@@ -74,7 +74,7 @@ export const LORE_LINES: readonly string[] = [
   "Hold the shield just before a hit lands to parry.",
   "Jump in mid-air to glide.",
   "Rest at a lit beacon to save and heal.",
-  "Press M to open the map and pick a place to track.",
+  "Open the map and pick a place to track.",
   "Light the 4 beacons to open the Gloam Spire.",
   "Before the Gloam, the four beacons sang to one another across the water.",
   "The Mirebrook millers ground barley by day and moonlight by night.",
