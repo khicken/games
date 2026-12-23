@@ -268,6 +268,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
         containerOpen = false;
         ui.container(null);
         resume();
+        saveNow(true);
         return;
       case "player_hurt":
         ui.hurt();
@@ -909,7 +910,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   let saveError: unknown;
 
   // Resolves to false when something could not be written.
-  async function save(): Promise<boolean> {
+  async function save(spread = false): Promise<boolean> {
     if (net?.role === "client") return true;
     try {
       meta.lastPlayed = Date.now();
@@ -926,7 +927,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       meta.systems = systems.save();
       meta.gameMode = player.gameMode;
       net?.beforeSave?.(meta);
-      await Promise.all([world.save(), saveEntities(meta.id, dim, entities.save()), saveMeta(meta)]);
+      await Promise.all([world.save(spread), saveEntities(meta.id, dim, entities.save()), saveMeta(meta)]);
       saveFailing = false;
       return true;
     } catch (err) {
@@ -941,11 +942,12 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   const onResize = () => renderer.resize(window.innerWidth, window.innerHeight);
   window.addEventListener("resize", onResize);
   // Closing or reloading the tab would otherwise drop everything since the last 30 s autosave.
-  const onLeave = () => {
+  function saveNow(spread = false) {
     if (disposed || contextLost || phase !== "playing") return;
     saveAt = performance.now() + AUTOSAVE_MS;
-    void save();
-  };
+    void save(spread);
+  }
+  const onLeave = () => saveNow();
   const onVisibility = () => {
     if (document.visibilityState === "hidden") onLeave();
   };
@@ -980,6 +982,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       debugOn = on;
     },
     setPaused(p: boolean) {
+      if (p && !paused) saveNow();
       paused = p;
       audio.setPaused(p);
       if (p) input.enabled = false;
@@ -1040,7 +1043,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       player.teleport(sx, sy, sz);
       resume();
     },
-    save,
+    save: () => save(),
     // Resolves to false when the player stays because the world could not be saved.
     async quit() {
       meta.icon = worldIcon() ?? meta.icon;

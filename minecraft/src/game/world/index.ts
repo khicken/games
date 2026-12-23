@@ -91,6 +91,7 @@ const now = () => (typeof performance !== "undefined" ? performance.now() : Date
 // Unloaded chunks whose save failed, per world and dimension: their only copy, written again by the next save().
 // Outside createWorld because a change of dimension replaces the world.
 const unsaved = new Map<string, Map<number, ChunkData>>();
+const SPREAD_BATCH = 12;
 
 export function createWorld(opts: WorldOpts): World {
   const { seed, dim, worldId, behaviors } = opts;
@@ -560,9 +561,15 @@ export function createWorld(opts: WorldOpts): World {
       const c = store.get(Math.floor(x) >> 4, Math.floor(z) >> 4);
       return !!c && isReady(c);
     },
-    async save() {
+    async save(spread) {
       const jobs: Promise<unknown>[] = [...writing]; // one already under way may still fail
-      for (const c of store.chunks.values()) if (c.modified) jobs.push(persist(c));
+      const dirty = [...store.chunks.values()].filter((c) => c.modified);
+      // Hundreds of chunks copied in one task hitch the picture. Block entities go first, so an open chest matches the inventory.
+      if (spread) dirty.sort((a, b) => Math.sign(b.be.size) - Math.sign(a.be.size));
+      for (let i = 0; i < dirty.length; i++) {
+        if (spread && i && i % SPREAD_BATCH === 0) await new Promise((r) => setTimeout(r));
+        if (dirty[i].modified) jobs.push(persist(dirty[i])); // an unload or another save may have taken it meanwhile
+      }
       for (const [key, data] of failed) {
         failed.delete(key);
         jobs.push(write(key, data));

@@ -620,7 +620,7 @@ export interface WorldApi {
   loadedChunks(): number;
   pendingChunks(): number;
   ready(x: number, z: number): boolean; // spawn area generated and lit
-  save(): Promise<void>;
+  save(spread?: boolean): Promise<void>; // spread: a save during play, written over several tasks
   dispose(): void;
 }
 
