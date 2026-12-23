@@ -283,6 +283,9 @@ body {
 }
 .hm-root[data-reduce="1"] .hm-banner, .hm-root[data-reduce="1"] .hm-banner-rule, .hm-root[data-reduce="1"] .hm-toast,
 .hm-root[data-reduce="1"] .hm-lore-line, .hm-root[data-reduce="1"] .hm-credits-roll { animation: none !important; }
+/* without the roll the names would sit below the screen: show them from the top and let the player scroll */
+.hm-root[data-reduce="1"] .hm-credits-view { overflow-y: auto; }
+.hm-root[data-reduce="1"] .hm-credits-roll { padding-top: 16vh !important; }
 @keyframes hm-spin { to { transform: rotate(360deg); } }
 .hm-btn.dark { background: linear-gradient(90deg, rgb(8 25 28 / 0.55), rgb(8 25 28 / 0.15)); color: var(--color-parchment-hi); border-color: rgb(232 199 102 / 0.28); box-shadow: none; }
 .hm-btn.dark:hover, .hm-btn.dark:focus-visible, .hm-btn.dark[data-focus="1"] { background: linear-gradient(90deg, rgb(31 90 94 / 0.7), rgb(31 90 94 / 0.15)); color: var(--color-foil); border-color: rgb(232 199 102 / 0.6); }

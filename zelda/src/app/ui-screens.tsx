@@ -171,6 +171,14 @@ export function DeathScreen({ where, cause, onContinue, device }: { where: strin
 
 export function EndingScreen({ stats, onFree, onChoose }: { stats: EndStats; onFree(): void; onChoose(c: "keeper" | "sky"): void }) {
   const [chosen, setChosen] = useState(false);
+  // a key still held from the choice (or from "Roll the credits") must not press the next button that takes focus
+  useEffect(() => {
+    const swallow = (e: KeyboardEvent) => {
+      if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+    };
+    window.addEventListener("keydown", swallow, true);
+    return () => window.removeEventListener("keydown", swallow, true);
+  }, []);
   if (!chosen)
     return (
       <div className="safe hm-parchment-dark absolute inset-0 flex flex-col items-center justify-center text-center" data-testid="ending-choice">
@@ -230,11 +238,35 @@ function EndingPage({ stats, onFree }: { stats: EndStats; onFree(): void }) {
   );
 }
 
+const CREDITS_SKIP_MS = 2000;
+const SKIP_KEYS: readonly string[] = ["Enter", "NumpadEnter", "Space", "Escape"];
+
 function CreditsRoll({ onDone }: { onDone(): void }) {
+  const [canSkip, setCanSkip] = useState(false);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const t0 = performance.now();
+    const timer = setTimeout(() => setCanSkip(true), CREDITS_SKIP_MS);
+    const onKey = (e: KeyboardEvent) => {
+      if (!SKIP_KEYS.includes(e.code)) return;
+      e.preventDefault();
+      e.stopPropagation(); // the key that leaves the credits must not also jump or open the book
+      if (!e.repeat && performance.now() - t0 >= CREDITS_SKIP_MS) done.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, []);
   return (
     <div className="absolute inset-0 hm-fade" style={{ background: "rgb(8 25 28 / 0.82)" }} data-testid="credits-roll">
-      <div className="hm-scroll absolute inset-0 overflow-hidden" style={{ maskImage: "linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent)", WebkitMaskImage: "linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent)" }}>
-        <div className="hm-credits-roll flex flex-col items-center text-center" style={{ paddingTop: "100vh", ["--hm-roll-t" as string]: "30s" }} onAnimationEnd={onDone}>
+      <div className="hm-scroll hm-credits-view absolute inset-0 overflow-hidden" style={{ maskImage: "linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent)", WebkitMaskImage: "linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent)" }}>
+        <div className="hm-credits-roll flex flex-col items-center text-center" style={{ paddingTop: "100vh", ["--hm-roll-t" as string]: "30s" }} onAnimationEnd={(e) => {
+          // the capital's ink strokes end their own animations first, and those events bubble up to here
+          if (e.target === e.currentTarget) onDone();
+        }}>
           <IlluminatedCapital letter="H" size="6rem" />
           <div className="font-display hm-foil" style={{ fontSize: "3rem", fontWeight: 600, letterSpacing: "0.14em", marginTop: "0.8rem" }}>HOLLOWMERE</div>
           <Rule color="var(--color-gold)" style={{ width: "18rem", margin: "1rem 0 2.5rem" }} />
@@ -250,9 +282,14 @@ function CreditsRoll({ onDone }: { onDone(): void }) {
           <p className="font-display italic" style={{ fontSize: "1.6rem", color: "var(--color-parchment)", marginTop: "1rem", marginBottom: "50vh" }}>Thank you for carrying the light.</p>
         </div>
       </div>
-      <button className="hm-btn dark absolute" style={{ width: "auto", right: "max(1.6rem, env(safe-area-inset-right))", bottom: "max(1.4rem, env(safe-area-inset-bottom))" }} data-nav="item" autoFocus onClick={onDone} data-testid="skip-credits">
-        <Lozenge />Explore freely
-      </button>
+      {/* .hm-btn is position: relative, so the corner placement lives on a wrapper */}
+      {canSkip && (
+        <div className="absolute" style={{ right: "max(1.6rem, env(safe-area-inset-right))", bottom: "max(1.4rem, env(safe-area-inset-bottom))" }}>
+          <button className="hm-btn dark hm-fade" style={{ width: "auto" }} data-nav="item" autoFocus onClick={onDone} data-testid="skip-credits">
+            <Lozenge />Explore freely
+          </button>
+        </div>
+      )}
     </div>
   );
 }
