@@ -231,7 +231,7 @@ export default function SpidermanPage() {
             <div key={screen} className="panel-in flex shrink-0 flex-col">
               {screen === "title" ? (
                 <h1
-                  className="logo mb-10 font-cond text-[clamp(4rem,13vw,8.5rem)] font-black uppercase italic leading-[0.82] tracking-[-0.02em]"
+                  className="logo mb-10 font-cond text-[clamp(4rem,13vw,8.5rem)] font-black uppercase italic leading-[0.82] tracking-[-0.02em] [@media(max-height:480px)]:mb-4 [@media(max-height:480px)]:text-[4.5rem]"
                   data-text={"Spider\nMan"}
                 >
                   Spider
