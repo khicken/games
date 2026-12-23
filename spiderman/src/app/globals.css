@@ -139,6 +139,12 @@ body {
   to { transform: scale(1.1); opacity: 1; }
 }
 
+/* Gamepad and keyboard focus inside a menu panel. */
+section :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 input[type="range"].slider {
   appearance: none;
   height: 4px;

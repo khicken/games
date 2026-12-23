@@ -129,22 +129,47 @@ export default function SpidermanPage() {
     if (screen === "playing" || !ready) return;
     let raf = 0;
     let prev = -1;
+    let opener: HTMLElement | null = null; // the menu button that opened the panel
     const poll = () => {
       raf = requestAnimationFrame(poll);
       let gp: Gamepad | null = null;
       for (const g of navigator.getGamepads?.() ?? []) if (g?.connected && g.mapping === "standard") gp = g;
       if (!gp) return;
       let bits = 0;
-      for (const i of [0, 1, 9, 12, 13]) if (gp.buttons[i]?.pressed) bits |= 1 << i;
+      for (const i of [0, 1, 9, 12, 13, 14, 15]) if (gp.buttons[i]?.pressed) bits |= 1 << i;
       const was = prev;
       prev = bits;
       if (was < 0) return;
       const hit = (i: number) => (bits & (1 << i)) !== 0 && (was & (1 << i)) === 0;
+      const at = document.activeElement as HTMLElement | null;
+      const section = document.querySelector("section");
+      const inPanel = !!section && (at === document.body || section.contains(at));
+      const step = hit(12) || hit(14) ? -1 : hit(13) || hit(15) ? 1 : 0;
       if (hit(9)) playRef.current();
-      else if (hit(1)) setPanel(null);
-      else if (hit(0)) (document.activeElement as HTMLElement | null)?.click();
-      else if (hit(12) || hit(13))
-        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: hit(12) ? "ArrowUp" : "ArrowDown", bubbles: true }));
+      else if (hit(1)) {
+        setPanel(null);
+        opener?.focus();
+      } else if (hit(0)) {
+        at?.click();
+        if (!inPanel) {
+          opener = at;
+          // The panel renders after the click. Its first control is Back, so start on the next one.
+          setTimeout(() => {
+            const list = document.querySelectorAll<HTMLElement>("section button:not(:disabled), section input");
+            (list[1] ?? list[0])?.focus();
+          });
+        }
+      } else if (step && inPanel) {
+        if (at instanceof HTMLInputElement && (hit(14) || hit(15))) {
+          if (step > 0) at.stepUp();
+          else at.stepDown();
+          at.dispatchEvent(new Event("input", { bubbles: true }));
+        } else {
+          const list = [...section!.querySelectorAll<HTMLElement>("button:not(:disabled), input")];
+          const i = list.indexOf(at!);
+          list[i < 0 ? 0 : (i + step + list.length) % list.length]?.focus();
+        }
+      } else if (hit(12) || hit(13)) at?.dispatchEvent(new KeyboardEvent("keydown", { key: hit(12) ? "ArrowUp" : "ArrowDown", bubbles: true }));
     };
     raf = requestAnimationFrame(poll);
     return () => cancelAnimationFrame(raf);
