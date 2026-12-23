@@ -58,6 +58,7 @@ export function App() {
   const bookTabRef = useRef(bookTab);
   bookTabRef.current = bookTab;
   const resumeRef = useRef<() => void>(() => {});
+  const closeReadRef = useRef(() => {});
 
   const ui = (cue: "move" | "ok" | "back" | "open" | "close" | "error") => {
     try {
@@ -130,6 +131,12 @@ export function App() {
     const offNav = game.input.onNav((d) => onNavRef.current(d));
     const onKey = (e: KeyboardEvent) => {
       keyAt.current = performance.now();
+      // the lore panel's Close button shows E; stop the key here, or the game reads it and opens the stone again
+      if (e.code === "KeyE" && !e.repeat && screenRef.current === "play" && readRef.current) {
+        e.stopPropagation();
+        closeReadRef.current();
+        return;
+      }
       if ((e.code === "KeyM" || e.code === "KeyP") && !e.repeat && screenRef.current === "paused" && !readRef.current && performance.now() - resumeAt.current > 200) {
         const t = e.target as HTMLElement | null;
         if (t && /^(input|textarea|select)$/i.test(t.tagName)) return;
@@ -274,6 +281,7 @@ export function App() {
     setRead(null);
     resume();
   };
+  closeReadRef.current = closeRead;
 
   const onTrack = (t: TrackTarget) => {
     const g = gameRef.current as GameV2 | null;
