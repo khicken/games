@@ -186,7 +186,14 @@ function patchLights() {
   for (const sh of Object.values(THREE.ShaderLib)) if ("hemisphereLights" in sh.uniforms) Object.assign(sh.uniforms, extra);
 }
 
-export function createRender(canvas: HTMLCanvasElement) {
+// Changes for the blackout mode. The main game passes none.
+export type RenderTune = {
+  sunAzim?: number;
+  preset?: Partial<(typeof QUALITIES)[Quality]> & { samples?: number; bloomLevels?: number };
+  bloom?: { strength: number; threshold: number }; // read each frame
+};
+
+export function createRender(canvas: HTMLCanvasElement, tune: RenderTune = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   patchToneMapping(renderer);
   patchFog();
@@ -197,7 +204,9 @@ export function createRender(canvas: HTMLCanvasElement) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2000);
 
-  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - sunElevation(SPAWN_CLOCK)), THREE.MathUtils.degToRad(SUN_AZIM));
+  const sunAzim = tune.sunAzim ?? SUN_AZIM;
+  const preset = (q: Quality) => ({ ...QUALITIES[q], samples: SAMPLES[q], bloomLevels: BLOOM_LEVELS[q], ...tune.preset });
+  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - sunElevation(SPAWN_CLOCK)), THREE.MathUtils.degToRad(sunAzim));
   const lightDir = sunDir.clone();
   const moonDir = sunDir.clone().negate();
   const skyParams = { turbidity: 6, rayleigh: 3, mieCoefficient: 0.003, mieDirectionalG: 0.86, cloudCoverage: 0.3 };
@@ -295,8 +304,8 @@ export function createRender(canvas: HTMLCanvasElement) {
     ao?.dispose();
     ssr?.dispose();
     post = ao = ssr = null;
-    if (!QUALITIES[quality].post) return;
-    post = new Post({ samples: SAMPLES[quality], bloomLevels: BLOOM_LEVELS[quality] });
+    if (!preset(quality).post) return;
+    post = new Post({ samples: preset(quality).samples, bloomLevels: preset(quality).bloomLevels });
     post.glow = sunGlow;
     if (quality === "high") {
       ao = new Ao();
@@ -332,7 +341,7 @@ export function createRender(canvas: HTMLCanvasElement) {
 
   const setQuality = (q: Quality) => {
     quality = q;
-    const Q = QUALITIES[q];
+    const Q = preset(q);
     renderer.setPixelRatio(Q.pixelRatio > 1 ? Math.min(window.devicePixelRatio, Q.pixelRatio) : Q.pixelRatio);
     renderer.shadowMap.enabled = Q.shadow > 0;
     sun.castShadow = Q.shadow > 0;
@@ -431,7 +440,7 @@ export function createRender(canvas: HTMLCanvasElement) {
     clock = h;
     K.sample(h, keyVal);
     const e = sunElevation(h);
-    sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - e), THREE.MathUtils.degToRad(SUN_AZIM + (h - SPAWN_CLOCK) * 15));
+    sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - e), THREE.MathUtils.degToRad(sunAzim + (h - SPAWN_CLOCK) * 15));
     moonDir.copy(sunDir).negate();
     if (moonDir.y < 0.05) moonDir.y = 0.05;
     moonDir.normalize();
@@ -496,7 +505,7 @@ export function createRender(canvas: HTMLCanvasElement) {
     out.copy(lx).multiplyScalar(Math.round(u / texel) * texel).addScaledVector(ly, Math.round(v / texel) * texel).addScaledVector(lightDir, w);
 
   const frame = (t: number, focus: THREE.Vector3) => {
-    const Q = QUALITIES[quality];
+    const Q = preset(quality);
     time = t;
     WATER.time.value = t % 3600;
     camera.getWorldDirection(fwd);
@@ -538,8 +547,8 @@ export function createRender(canvas: HTMLCanvasElement) {
       return;
     }
     const night1 = THREE.MathUtils.smoothstep(night, 0.3, 0.6);
-    post.bloomStrength = quality === "high" ? bloomK : bloomK * night1;
-    if (post.bloom) post.bloom.threshold = bloomT;
+    post.bloomStrength = tune.bloom ? tune.bloom.strength : quality === "high" ? bloomK : bloomK * night1;
+    if (post.bloom) post.bloom.threshold = tune.bloom ? tune.bloom.threshold : bloomT;
     post.speed = speed;
     post.update(renderer, camera, sunDir, time);
     post.renderScene(renderer, scene, camera);

@@ -364,11 +364,12 @@ function solidPatch(m: THREE.MeshStandardMaterial, noise: THREE.Texture, key: st
   return m;
 }
 
-export function createCity(seed = 7) {
+// `plain`: no hero names or brands on any sign (blackout mode).
+export function createCity(seed = 7, plain = false) {
   const r = rng(seed);
   const group = new THREE.Group();
   const time = { value: 0 };
-  const atlas = signAtlas(r);
+  const atlas = signAtlas(r, plain);
   const wu = atlas.white;
   const c: Ctx = {
     r,
@@ -422,7 +423,7 @@ export function createCity(seed = 7) {
   group.add(new THREE.Mesh(c.glow.build(), glowMat));
   const glowSmall = new THREE.Mesh(c.glowSmall.build(), glowMat);
   group.add(glowSmall);
-  const tickerTex = tickerTexture();
+  const tickerTex = tickerTexture(plain);
   group.add(new THREE.Mesh(c.ticker.build(), new THREE.MeshBasicMaterial({ map: tickerTex, vertexColors: true, toneMapped: false })));
   const iceMat = new THREE.MeshStandardMaterial({ color: "#d5e6f3", roughness: 0.06, metalness: 0.25 });
   group.add(shadowed(new THREE.Mesh(c.ice.build(), iceMat), false));

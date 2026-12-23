@@ -174,6 +174,11 @@ export type PlayerHooks = {
   floorAt?: (x: number, z: number) => number;
   // Colliders outside the city grid (room walls, roof doors).
   extraBoxes?: (x: number, z: number) => readonly Box[];
+  // The rest is for the blackout mode (src/app/blackout). The main game leaves it unset.
+  line?: (scene: THREE.Scene) => ReturnType<typeof createWebLine>; // what is drawn from the hand to the anchor
+  plain?: boolean; // no launch marker
+  released?: (manual: boolean, angle: number, swingTime: number) => void;
+  chainPast?: (angle: number, vy: number) => boolean; // when a held swing lets go by itself; that release has no burst
 };
 const ZIP_RANGE = 60;
 
@@ -309,7 +314,7 @@ export function createPlayer(scene: THREE.Scene, city: City, hero: Hero, spawn: 
   const sfx = (name: Sfx, volume?: number) => events.push({ type: "sfx", name, volume });
   const shake = (strength: number) => events.push({ type: "shake", strength });
 
-  const webLine = createWebLine(scene);
+  const webLine = (hooks.line ?? createWebLine)(scene);
   const ZERO = new THREE.Vector3();
   const marker = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.32),
@@ -674,6 +679,7 @@ export function createPlayer(scene: THREE.Scene, city: City, hero: Hero, spawn: 
     diveCheckT = 0.25;
     if (!ropeLive) return;
     const ang = pastBottom();
+    hooks.released?.(manual, ang, swingT);
     const flat = Math.hypot(v.x, v.z);
     if (wish.lengthSq() > 0 && flat > 1) {
       tmp.set(v.x / flat, 0, v.z / flat).lerp(wish, 0.35);
@@ -1475,7 +1481,7 @@ export function createPlayer(scene: THREE.Scene, city: City, hero: Hero, spawn: 
     if (inp.released.has("swing") && mode === "swing") release(true, false);
     // Hold to chain: past the boost peak the held web lets go, and the next web fires once an anchor is in reach.
     const chain = inp.chain && swingHeld && swingRetry <= 0;
-    if (chain && mode === "swing" && ropeLive && swingT > 0.35 && pastBottom() > CHAIN_REL * DEG) release(true, false, 2);
+    if (chain && mode === "swing" && ropeLive && swingT > 0.35 && (hooks.chainPast ? hooks.chainPast(pastBottom(), v.y) : pastBottom() > CHAIN_REL * DEG)) release(!hooks.chainPast, false, 2);
     else if (chain && (mode === "air" || mode === "wings") && sinceRelease > CHAIN_GAP && (v.y < CHAIN_APEX || sinceRelease > CHAIN_WAIT || avoidK > 0)) tryAttach(mode);
     else if (chain && mode === "ground" && canSwing(mode)) tryAttach(mode);
 
@@ -1652,7 +1658,7 @@ export function createPlayer(scene: THREE.Scene, city: City, hero: Hero, spawn: 
     webLine.update(dt, handPos, dashing ? dashTo : anchor, dashing ? ZERO : anchorN, webGrow, taut, webOn, camPos);
     webLine.preview(aimOk() && mode !== "zip" && mode !== "launch" ? pickP : null, aim.kind === "aim" ? "aim" : "auto");
 
-    marker.visible = hasPrompt && mode !== "launch";
+    marker.visible = !hooks.plain && hasPrompt && mode !== "launch";
     if (marker.visible) {
       marker.position.copy(promptCorner).addScaledVector(UP, 0.9 + Math.sin(t * 4) * 0.08);
       marker.rotation.y = t * 2;

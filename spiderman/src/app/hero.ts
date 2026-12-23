@@ -106,13 +106,15 @@ function springs() {
   return { om, ze };
 }
 
-export function createHero() {
+// `plain` gives each body part its own material in place of the painted suits (blackout mode).
+export function createHero(plain?: (part: PartKey) => THREE.Material) {
   const root = new THREE.Group();
   const pivot = new THREE.Group();
   root.add(pivot);
 
-  const mats = {} as Record<PartKey, ReturnType<typeof suitMaterial>>;
-  for (const part of Object.keys(PARTS) as PartKey[]) mats[part] = suitMaterial();
+  const suits = {} as Record<PartKey, ReturnType<typeof suitMaterial>>;
+  const mats = {} as Record<PartKey, { m: THREE.Material }>;
+  for (const part of Object.keys(PARTS) as PartKey[]) mats[part] = plain ? { m: plain(part) } : (suits[part] = suitMaterial());
 
   const joint = (parent: THREE.Object3D, x: number, y: number, z: number) => {
     const j = new THREE.Object3D();
@@ -218,12 +220,14 @@ export function createHero() {
 
   const setSuit = (name: SuitName) => {
     const suit = suitNow(name);
-    for (const key of Object.keys(mats) as PartKey[]) mats[key].apply(suit, key);
+    for (const key of Object.keys(suits) as PartKey[]) suits[key].apply(suit, key);
     wingMat.map = suit.wing;
     wingMat.needsUpdate = true;
   };
-  setSuit("miles");
-  warmSuits();
+  if (!plain) {
+    setSuit("miles");
+    warmSuits();
+  }
 
   const { om, ze } = springs();
   const cur = new Float32Array(NCH);
@@ -319,7 +323,7 @@ export function createHero() {
     for (let i = 0; i < 2; i++) {
       const fist = THREE.MathUtils.clamp(cur[i === 0 ? CH.fistL : CH.fistR], 0, 1);
       palms[i].scale.set(1 + 0.3 * fist, 1 - 0.46 * fist, 1 + 0.05 * fist);
-      const thwip = THREE.MathUtils.clamp(cur[i === 0 ? CH.thwipL : CH.thwipR], 0, 1);
+      const thwip = plain ? 0 : THREE.MathUtils.clamp(cur[i === 0 ? CH.thwipL : CH.thwipR], 0, 1);
       const peace = THREE.MathUtils.clamp(cur[i === 0 ? CH.peaceL : CH.peaceR], 0, 1);
       for (let f = 0; f < 3; f++) {
         const e = (f === 0 ? Math.max(thwip, peace) : f === 1 ? peace : thwip) * fist;
@@ -347,7 +351,7 @@ export function createHero() {
 
   const handWorld = (hand: "L" | "R", out: THREE.Vector3) => grips[hand === "L" ? 0 : 1].getWorldPosition(out);
 
-  return { root, animate, handWorld, setSuit };
+  return { root, animate, handWorld, setSuit, spine, head };
 }
 
 export type Hero = ReturnType<typeof createHero>;

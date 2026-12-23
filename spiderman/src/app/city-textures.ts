@@ -248,7 +248,14 @@ export function shopTexture(r: R) {
 
 export type Atlas = { tex: THREE.CanvasTexture; white: [number, number]; whiteRect: [number, number, number, number]; billboards: [number, number, number, number][]; neon: [number, number, number, number][]; tall: [number, number, number, number][]; blades: [number, number, number, number][]; flake: [number, number, number, number]; cnBlades: [number, number, number, number][]; cnSigns: [number, number, number, number][] };
 
-export function signAtlas(r: R): Atlas {
+// Words replaced on signs in the blackout mode, which uses no hero names or brands.
+const PLAIN: Record<string, string> = {
+  "DAILY BUGLE": "THE EVENING POST", "SPIDER-MAN:": "TONIGHT:", "HERO OR MENACE?": "CLEAR SKIES",
+  R: "V", ROXXON: "VOLTA", "SPIDER-MAN": "NEIGHBOURS", WICKED: "BRIGHT", GOOD: "SIDE", "THE MUSICAL": "A REVUE",
+  "THE NUTCRACKER": "THE GLASS SWAN", "NOW PLAYING ON BROADWAY": "NOW PLAYING UPTOWN",
+};
+
+export function signAtlas(r: R, plain = false): Atlas {
   const S = 2048, SH = 2560;
   const [c, g] = canvas(S, SH);
   g.fillStyle = "#000";
@@ -260,7 +267,7 @@ export function signAtlas(r: R): Atlas {
     g.fillStyle = col;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(s, x, y, maxW);
+    g.fillText((plain && PLAIN[s]) || s, x, y, maxW);
   };
   const lin = (x: number, y: number, w: number, h: number, a: string, b: string, vertical = true) => {
     const gr = vertical ? g.createLinearGradient(0, y, 0, y + h) : g.createLinearGradient(x, 0, x + w, 0);
@@ -644,14 +651,19 @@ export function signAtlas(r: R): Atlas {
   return { tex: t, white, whiteRect: [white[0], white[1], white[0], white[1]], billboards, neon, tall, blades, flake, cnBlades, cnSigns };
 }
 
-export function tickerTexture() {
+export function tickerTexture(plain = false) {
   const [c, g] = canvas(2048, 64);
   g.fillStyle = "#050505";
   g.fillRect(0, 0, 2048, 64);
   g.font = `800 40px "Arial Black", Impact, Helvetica, sans-serif`;
   g.textBaseline = "middle";
   g.fillStyle = "#ffb52e";
-  g.fillText("BREAKING: SPIDER-MAN SPOTTED OVER MIDTOWN  •  SNOW THROUGH THE WEEKEND  •  HAPPY HOLIDAYS NEW YORK  •  ROXXON STOCK FALLS 4%  •  ", 10, 34, 2030);
+  g.fillText(
+    plain
+      ? "TONIGHT: LAMP FESTIVAL ON THE PARK  •  CLEAR SKIES  •  THE GREAT LAMP IS LIT AT DUSK  •  "
+      : "BREAKING: SPIDER-MAN SPOTTED OVER MIDTOWN  •  SNOW THROUGH THE WEEKEND  •  HAPPY HOLIDAYS NEW YORK  •  ROXXON STOCK FALLS 4%  •  ",
+    10, 34, 2030,
+  );
   const t = tex(c, true, 4);
   return t;
 }
