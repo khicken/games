@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import type { Device } from "./contracts";
-import { Back, Brake, Camera, Fwd, Gamepad, Gas, Gears, Handbrake, Keyboard, Pause, Rewind, Tilt, Touch, Wheel } from "./ui-icons";
+import { Back, Brake, Camera, Eye, Fwd, Gamepad, Gas, Gears, Handbrake, Keyboard, Pause, Rewind, Road as RoadIcon, Volume, Tilt, Touch, Wheel } from "./ui-icons";
 import { Key, Segmented, cx } from "./ui-kit";
 import { useNavRoot } from "./ui-nav";
 import { askTilt, type SteerMode } from "./ui-touch";
@@ -47,7 +47,7 @@ export function ShiftKeys({ device }: { device: Device }) {
 const Rev = () => <span className="num grid h-6 w-6 place-items-center rounded-[3px] border border-current text-sm not-italic leading-none">R</span>;
 const Note = ({ children }: { children: ReactNode }) => <span className="text-sm text-mute">{children}</span>;
 
-type Bind = { icon: ReactNode; label: string; keys: ReactNode; pad: ReactNode };
+type Bind = { icon: ReactNode; label: string; keys: ReactNode; pad: ReactNode }; // pad: null, no button for it
 const BINDS: Bind[] = [
   { icon: <Gas />, label: "Gas", keys: <><Key>W</Key><Key>↑</Key></>, pad: <Pad b="RT" /> },
   { icon: <Brake />, label: "Brake", keys: <><Key>S</Key><Key>↓</Key></>, pad: <Pad b="LT" /> },
@@ -57,6 +57,9 @@ const BINDS: Bind[] = [
   { icon: <Gears />, label: "Shift", keys: <ShiftKeys device="keys" />, pad: <ShiftKeys device="pad" /> },
   { icon: <Camera />, label: "Camera", keys: <Key>C</Key>, pad: <Pad b="RB" /> },
   { icon: <Rewind />, label: "Rewind", keys: <Key>R</Key>, pad: <Pad b="Y" c={PAD_Y} /> },
+  { icon: <RoadIcon />, label: "Reset to road", keys: <Key wide>Backspace</Key>, pad: null },
+  { icon: <Eye />, label: "Look back", keys: <Key>B</Key>, pad: <Pad b="LB" /> },
+  { icon: <Volume />, label: "Horn", keys: <Key>H</Key>, pad: null },
   { icon: <Pause />, label: "Pause", keys: <Key wide>Esc</Key>, pad: <Pad b="≡" /> },
 ];
 
@@ -227,7 +230,7 @@ export function ControlsBody({ device, steer, manual, onSteer }: { device: Devic
         </>
       ) : (
         <div className="grid grid-cols-2 gap-x-6">
-          {BINDS.map((b) => (
+          {BINDS.filter((b) => d !== "pad" || b.pad).map((b) => (
             <div key={b.label} title={b.label} className="flex h-[clamp(2.25rem,6.5vh,2.75rem)] items-center gap-3 border-b border-line">
               <span className="w-6 text-xl text-mute">{b.icon}</span>
               <span className="ml-auto flex items-center gap-1.5">{d === "pad" ? b.pad : b.keys}</span>
