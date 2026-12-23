@@ -130,6 +130,7 @@ export function createAudio(): Audio {
 
   const live = new Map<Sfx, { end: number; g: GainNode }[]>();
   const last = new Map<string, number>();
+  const lastTake = new Map<string, number>();
   let scrape: { g: GainNode; src: AudioBufferSourceNode; until: number } | null = null;
 
   function play(name: Sfx, volume: number, at?: THREE.Vector3) {
@@ -143,7 +144,12 @@ export function createAudio(): Audio {
     if (t - (last.get(key) ?? -1) < gap) return;
     if (ai && (name === "backfire" || name === "blowoff")) volume *= 0.45;
     const d = SFX[name];
-    const k = name === "horn" ? Math.max(0, HORN_CARS.indexOf(playerCar)) : name === "impact" ? (volume > 0.5 ? 2 : 0) + Math.floor(Math.random() * 2) : Math.floor(Math.random() * d.n);
+    let k = name === "horn" ? Math.max(0, HORN_CARS.indexOf(playerCar)) : name === "impact" ? (volume > 0.5 ? 2 : 0) + Math.floor(Math.random() * 2) : Math.floor(Math.random() * d.n);
+    // two takes per hit strength: the same one twice in a row sounds like a machine
+    if (name === "impact") {
+      if (k === lastTake.get(key)) k ^= 1;
+      lastTake.set(key, k);
+    }
     const buf = bank.get(`${name}:${k}`) ?? bank.get(`${name}:0`);
     if (!buf) return;
     last.set(key, t);
