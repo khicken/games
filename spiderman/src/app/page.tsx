@@ -66,8 +66,14 @@ export default function SpidermanPage() {
     setTouch(window.matchMedia("(pointer: coarse)").matches);
     let id = 0;
     const timers = new Set<ReturnType<typeof setTimeout>>();
+    let bossBanner = 0; // until when "<boss> DEFEATED" shows; the banners it earns wait for it
     const onEvent = (e: UiEvent) => {
       if (e.type === "autoQuality") return setAutoQuality(e.quality);
+      if (e.type === "toast") {
+        const wait = bossBanner - performance.now();
+        if (wait > 0 && (e.title === "LEVEL UP" || e.title === "NEW BOSS")) return void timers.add(setTimeout(() => onEvent(e), wait));
+        if (e.title.endsWith(" DEFEATED")) bossBanner = performance.now() + POP_MS.toast;
+      }
       const tok = e.type === "toast" ? TOKEN_TOAST.exec(e.title) : null;
       const pop = (tok && e.type === "toast" ? { type: "token", amount: Number(tok[1]), reason: e.text ?? "", id: ++id } : { ...e, id: ++id }) as Pop;
       setPops((list) => [...list.filter((p) => p.type !== pop.type || pop.type === "xp").slice(-6), pop]);

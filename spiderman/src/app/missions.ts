@@ -1072,7 +1072,8 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
         mark(b.pos.x, b.pos.z, "boss", def.name);
         if (!nearby && flatTo(b.pos.x, b.pos.z) < 150) nearby = { title: def.name, text: `Swing to ${def.place}`, target: at(b.pos, 2) };
       }
-      if (b.state === "active") {
+      // The boss stays in the world while he falls, but the fight is over: no objective.
+      if (b.state === "active" && combat.hud().boss) {
         const far = flatTo(b.pos.x, b.pos.z) > 160;
         boss = { title: def.name, text: far ? "Return to the fight" : bossText(b.name, combat.hud().boss?.phase ?? 1), target: at(b.pos, 2) };
       }

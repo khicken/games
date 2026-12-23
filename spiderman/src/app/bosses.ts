@@ -1340,7 +1340,7 @@ export function createBosses(ctx: CombatCtx) {
     active: () => B.active,
     done: (id: number) => done.has(id),
     hud: (): HudState["boss"] => {
-      if (!B.active || !B.name) return null;
+      if (!B.active || !B.name || B.st === "defeat") return null;
       const def = BOSSES[B.name];
       return { name: def.name, title: def.title, health: B.hp / 100, phase: B.phase, phases: 3 };
     },
