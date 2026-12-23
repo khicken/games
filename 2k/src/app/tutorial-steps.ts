@@ -28,7 +28,7 @@ export type Step = {
   part: Part;
   title: string;
   prompt: PromptBit[];
-  tip: string;
+  tip: string | PromptBit[];
   goal: number;
   unit: "sec" | "count";
   spot?: V3; // tutorial floor target (Game.setCoachSpot), attack-relative: +x toward the basket the user attacks
@@ -135,7 +135,7 @@ export const STEPS: Step[] = [
     title: "Pass",
     prompt: ["Point ", { a: "move" }, " at a teammate and press ", { a: "pass" }],
     startAt: { x: COURT.rimX - 7.6, y: 0, z: 0 },
-    tip: "The pass goes to the teammate in the direction you push. Hold the icon button to pick a man by his button.",
+    tip: ["The pass goes to the teammate in the direction you push. Hold ", { a: "icon" }, " to pick a man by his button."],
     goal: 2,
     unit: "count",
     event(e, c) {

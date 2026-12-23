@@ -243,7 +243,14 @@ export function Hud({ h, home, away, family, shotMeter = true, coach = false, qu
       ps.seen = now;
       return;
     }
-    if (prompt && now - ps.since < 2200 && !cand?.urgent) return;
+    // "Go get the rebound" is wrong the moment the ball is no longer loose: drop it without the minimum hold
+    const stale = prompt?.id === "reb" && h.coach?.ballMode !== "loose";
+    if (stale && !cand) {
+      setPrompt(null);
+      ps.hidAt = now;
+      return;
+    }
+    if (prompt && now - ps.since < 2200 && !cand?.urgent && !stale) return;
     if (!cand) {
       if (prompt && now - ps.seen > 500) {
         setPrompt(null);

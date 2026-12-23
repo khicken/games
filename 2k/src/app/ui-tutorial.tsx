@@ -127,7 +127,7 @@ export function TutorialCoach({
             ))}
           </span>
           <span className="ml-auto flex items-center gap-1.5 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-mute">
-            <Glyph act="pause" device={device} family={family} /> Skip
+            <Glyph act="pause" device={device} family={family} /> Menu to skip
           </span>
         </div>
         <div className="flex items-center gap-4 px-4 py-3">
@@ -146,7 +146,7 @@ export function TutorialCoach({
                 <Parts parts={c && step.alt?.(c) ? step.alt(c)! : step.prompt} device={device} family={family} />
               </span>
             )}
-            {!done && <span className="text-[0.82rem] leading-snug text-ink/80">{step.tip}</span>}
+            {!done && <span className="text-[0.82rem] leading-snug text-ink/80">{typeof step.tip === "string" ? step.tip : <Parts parts={step.tip} device={device} family={family} />}</span>}
           </div>
           <div className="grid h-[4.2rem] w-[4.2rem] flex-none place-items-center self-start">
             {done ? (
