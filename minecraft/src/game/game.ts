@@ -383,13 +383,29 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     return y + 1;
   }
 
+  // Not a slot or a ledge: no ground next to it is 3 or more blocks higher or lower. Trees and plants are not ground.
+  function level(x: number, y: number, z: number): boolean {
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      let top = world.topY(x + dx, z + dz);
+      for (; top > MIN_Y; top--) {
+        const def = blockDef(world.getBlock(x + dx, top, z + dz));
+        if (def.name === "water" || def.name === "lava" || (def.solid && !def.tags?.includes("logs") && !def.tags?.includes("leaves"))) break;
+      }
+      if (Math.abs(top + 1 - y) >= 3) return false;
+    }
+    return true;
+  }
+
   function safeSpot(x: number, z: number): [number, number, number] {
-    for (let r = 0; r <= 32; r++) {
-      for (let dx = -r; dx <= r; dx++) {
-        for (let dz = -r; dz <= r; dz++) {
-          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-          const y = standable(x + dx, z + dz);
-          if (Number.isFinite(y) && world.ready(x + dx, z + dz)) return [x + dx, y, z + dz];
+    // Only a world choosing its first spawn asks for level ground, so a saved spawn never moves.
+    for (const flat of !hasSave && worldSpawn.y === 80 ? [true, false] : [false]) {
+      for (let r = 0; r <= 32; r++) {
+        for (let dx = -r; dx <= r; dx++) {
+          for (let dz = -r; dz <= r; dz++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+            const y = standable(x + dx, z + dz);
+            if (Number.isFinite(y) && world.ready(x + dx, z + dz) && (!flat || level(x + dx, y, z + dz))) return [x + dx, y, z + dz];
+          }
         }
       }
     }
