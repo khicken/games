@@ -20,7 +20,6 @@ export type Ctx = {
   ticker: Bucket;
   bulbs: Bulbs;
   boxes: Box[];
-  camBoxes: Box[]; // drawn solids that block the camera only, not the player
   roofSpots: THREE.Vector3[];
   streetSpots: THREE.Vector3[];
   landmarks: { name: string; pos: THREE.Vector3 }[];
@@ -219,7 +218,6 @@ function acUnits(c: Ctx, x0: number, x1: number, z0: number, z1: number, y: numb
 }
 
 function bulkhead(c: Ctx, x: number, z: number, y: number, col: Col) {
-  c.camBoxes.push({ minX: x - 1.7, maxX: x + 1.7, minZ: z - 1.9, maxZ: z + 1.9, maxY: y + 3.65, minY: y }); // 0.4 over the cap: a camera just above it cannot see the hero
   box(c.solid, x, y + 1.6, z, 3.2, 3.2, 3.6, col);
   c.solid.quad(x - 1.7, y + 3.25, z + 1.9, x + 1.7, y + 3.25, z + 1.9, x + 1.7, y + 3.25, z - 1.9, x - 1.7, y + 3.25, z - 1.9, [0, 0, 1, 1], SNOW);
 }

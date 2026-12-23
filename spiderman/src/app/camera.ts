@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { City } from "./city";
 import type { PlayerMode } from "./contracts";
-import { raycast, rayBox } from "./player";
+import { raycast } from "./player";
 
 const UP = new THREE.Vector3(0, 1, 0);
 export const FOV_BASE = 60;
@@ -47,7 +47,6 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
   let shoulder = 0.55;
   let colDist = 0;
   let colReady = false;
-  let hutLift = 0;
   let lastMode: PlayerMode = "ground";
   let kickT = 1;
   let lastHeading = 0;
@@ -71,21 +70,6 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
   const right = new THREE.Vector3();
   const dir = new THREE.Vector3();
   const tmp = new THREE.Vector3();
-
-  // Drawn solids the player passes through (roof huts). The camera stops at them too.
-  const castDrawn = (o: THREE.Vector3, d: THREE.Vector3, maxT: number) => {
-    let best = -1;
-    for (const b of city.camBoxes) {
-      const t = rayBox(o, d, b);
-      if (t >= 0 && t <= maxT && (best < 0 || t < best)) best = t;
-    }
-    return best;
-  };
-  const cast = (o: THREE.Vector3, d: THREE.Vector3, maxT: number) => {
-    const wall = raycast(city, o, d, maxT);
-    const hut = castDrawn(o, d, maxT);
-    return hut >= 0 && (wall < 0 || hut < wall) ? hut : wall;
-  };
 
   const rig = {
     get yaw() {
@@ -202,30 +186,19 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
       let len = dir.length();
       if (len > 1e-3) {
         dir.divideScalar(len);
-        let wall = raycast(city, focus, dir, len + 0.4);
-        // Something close behind the hero lifts the camera over him: a wall at once, a roof hut eased.
-        const close = castDrawn(focus, dir, len + 0.4);
-        const hutGoal = close >= 0 && close < COL_MIN + 0.4 ? COL_MIN + 0.4 - close : 0;
-        hutLift = colReady ? hutLift + (hutGoal - hutLift) * (1 - Math.exp(-6 * dt)) : hutGoal;
-        const lift = Math.max(hutLift, wall >= 0 && wall < COL_MIN + 0.4 ? COL_MIN + 0.4 - wall : 0);
-        if (lift > 0.001) {
-          want.addScaledVector(UP, lift);
+        let hit = raycast(city, focus, dir, len + 0.4);
+        if (hit >= 0 && hit < COL_MIN + 0.4) {
+          want.addScaledVector(UP, COL_MIN + 0.4 - hit);
           dir.copy(want).sub(focus);
           len = dir.length();
           dir.divideScalar(len);
-          wall = raycast(city, focus, dir, len + 0.4);
+          hit = raycast(city, focus, dir, len + 0.4);
         }
-        // A wall pulls the camera in at once. The hero walks through roof huts, so those only ease it in.
-        const hut = castDrawn(focus, dir, len + 0.4);
-        const atHut = hut >= 0 && (wall < 0 || hut < wall);
-        const hit = atHut ? hut : wall;
-        const soft = Math.max(COL_MIN, hit - 0.4);
-        // A hut closer than COL_MIN still takes the camera to its near side, eased, not inside it.
-        const goal = hit < 0 ? len : atHut ? Math.min(soft, Math.max(0.3, hit - 0.2)) : soft;
-        const hard = wall >= 0 ? Math.max(0.3, wall - 0.2) : len;
+        const goal = hit >= 0 ? Math.max(COL_MIN, hit - 0.4) : len;
+        const hard = hit >= 0 ? Math.max(0.3, hit - 0.2) : len;
         if (!colReady) colDist = goal;
         colReady = true;
-        colDist += (goal - colDist) * (1 - Math.exp(-(goal < colDist ? (atHut ? 6 : 18) : 4) * dt));
+        colDist += (goal - colDist) * (1 - Math.exp(-(goal < colDist ? 18 : 4) * dt));
         if (hit < 0 && near) colDist = Math.max(colDist, len - (1 - wallBlend) * 4);
         colDist = Math.min(colDist, hard, len);
         want.copy(focus).addScaledVector(dir, colDist);
@@ -285,7 +258,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
     const len = dir.length();
     if (len > 1e-3) {
       dir.divideScalar(len);
-      const hit = cast(focus, dir, len + 0.4);
+      const hit = raycast(city, focus, dir, len + 0.4);
       freePos.copy(focus).addScaledVector(dir, hit >= 0 ? Math.max(0.3, Math.min(len, hit - 0.4)) : len);
     }
     if (freePos.y < 0.4) freePos.y = 0.4;
