@@ -112,6 +112,7 @@ const clampRd = (r: number) => Math.max(2, Math.min(MAX_RD, r | 0));
 const MAX_REQS = (2 * MAX_RD + 3) ** 2;
 // Mobs a survival player can make without a spawn egg: golems, the wither, infested blocks, portals, oozing, mob buckets.
 const SURVIVAL_MOBS = new Set(["iron_golem", "snow_golem", "wither", "silverfish", "zombified_piglin", "slime", "cod", "salmon", "pufferfish", "tropical_fish", "axolotl", "tadpole"]);
+const BEDS = BLOCKS.filter((b) => b?.name.endsWith("_bed")).map((b) => b.name);
 const MAX_BE_JSON = 64 * 1024;
 // Damage sources a client's own melee, sweep, mace smash or riptide can report. Others skip armor or invulnerability.
 const HIT_SOURCES = new Set<DamageSource>(["player", "mace", "trident"]);
@@ -1013,7 +1014,11 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         endRide(r, false);
         return;
       case "explode":
-        if (nearPos(r, m, 16) && !limited(r, "explode")) withPlayer(r, () => entsOf(r.dim)?.explode(m.x, m.y, m.z, Math.min(exempt(r) ? 8 : 5, +m.power || 0), !!m.fire));
+        if (!nearPos(r, m, 16) || limited(r, "explode")) return;
+        // A survival client only explodes a bed outside the overworld or a respawn anchor outside the nether, just after removing it.
+        if (!exempt(r) && !(r.dim !== "overworld" && BEDS.some((b) => r.guard.takeBreak(b, m.x, m.y, m.z, tick))) && !(r.dim !== "nether" && r.guard.takeBreak("respawn_anchor", m.x, m.y, m.z, tick)))
+          return r.guard.strike(performance.now(), 2);
+        withPlayer(r, () => entsOf(r.dim)?.explode(m.x, m.y, m.z, Math.min(exempt(r) ? 8 : 5, +m.power || 0), !!m.fire));
         return;
       case "open": {
         const at = m.at;
