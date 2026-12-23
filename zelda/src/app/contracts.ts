@@ -530,6 +530,7 @@ export interface ThreadAnchor {
   weight: 0 | 1 | 2 | 3; // 0 = fixed
   lit: boolean; // braziers and lamps: burning now
   enabled: boolean; // false hides it from aiming (collected, sunk, dead)
+  steep?: boolean; // cliff knot: a ride line between two of these carries Wren up however steep it is, at no stamina
 }
 
 export type ThreadUse = "ride" | "pull" | "bind" | "tether" | "carry" | "inert";
@@ -553,7 +554,7 @@ export interface ThreadState {
   aimAnchor: string | null; // anchor under the reticle now (HUD reticle snaps here)
   aimValid: boolean; // aimAnchor can pair with `pending` (or can be end 1)
   aimReason: "ok" | "far" | "none" | "pair" | "heavy"; // pair = these two anchors make no thread; heavy = weight 3 without Heavy Thread ("Too heavy")
-  ride: { on: boolean; line: number; pos: THREE.Vector3; vel: THREE.Vector3; t: number }; // player follows pos while on
+  ride: { on: boolean; line: number; pos: THREE.Vector3; vel: THREE.Vector3; t: number; steep?: boolean }; // player follows pos while on
   /** Movable anchors being pulled this frame: landmarks / enemies move their own objects toward `to` at `speed`. */
   pulls: readonly { anchor: string; to: V3; speed: number }[];
 }

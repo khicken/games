@@ -76,17 +76,19 @@ const RIDE_RANGE = 30, RIDE_RANGE_LONG = 40; // m from end 1 to end 2 of a ride
 const RIDE_END = 0.8; // m short of the far knot
 const RIDE_MIN_ENTRY = 4; // m/s
 const RIDE_SLOPE_FULL = 0.35; // downhill slope that reaches rideMax
+const STEEP_RISE = 6; // m of line that must be above the catch on a cliff line, so a ride there is always a climb
+const STEEP_OUT = 1.2; // m Wren hangs off a cliff line, away from the rock it lies on (she and the lens were inside it)
 
 export interface RideRun { s: number; dir: 1 | -1; v: number }
 
 /** One ride step along the straight a->b line. True when the far end is reached. */
-export function rideStep(r: RideRun, a: V3, b: V3, dt: number, exhausted: boolean): boolean {
+export function rideStep(r: RideRun, a: V3, b: V3, dt: number, exhausted: boolean, steep = false): boolean {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
   const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (len < 2 * RIDE_END) return true;
   const h = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
   let slope = (r.dir * dy) / h;
-  if (slope > THREAD.rideUpMaxSlope || (slope > 0.02 && exhausted)) {
+  if (!steep && (slope > THREAD.rideUpMaxSlope || (slope > 0.02 && exhausted))) {
     r.dir = r.dir > 0 ? -1 : 1;
     r.v = 0;
     slope = -slope;
@@ -182,7 +184,7 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
   for (let i = 0; i < BURN_SLOTS; i++) burns.push({ anchor: null, left: 0, tick: 0 });
   const touchCool = new Float32Array(ENEMY_MAX);
 
-  const ride = { on: false, line: -1, pos: new THREE.Vector3(), vel: new THREE.Vector3(), t: 0 };
+  const ride = { on: false, line: -1, pos: new THREE.Vector3(), vel: new THREE.Vector3(), t: 0, steep: false };
   const run: RideRun = { s: 0, dir: 1, v: 0 };
   let rideLine: Live | null = null;
   let rideTime = 0;
@@ -400,6 +402,8 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
     for (const l of lines) {
       if (l.use !== "ride") continue;
       lineToBody(l.ea.pos, l.eb.pos, pl.pos.x, pl.pos.y + BODY_LO, pl.pos.y + BODY_HI, pl.pos.z, seg);
+      const ya = l.ea.pos.y, yb = l.eb.pos.y;
+      if (l.ea.steep && l.eb.steep && Math.max(ya, yb) - (ya + (yb - ya) * seg.t) < STEEP_RISE) continue;
       if (seg.d <= bestD) { best = l; bestD = seg.d; bestT = seg.t; }
     }
     if (!best) return;
@@ -415,6 +419,9 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
     const ahead = dir > 0 ? len - run.s : run.s;
     if (ahead < RIDE_END + 1.5) dir = dir > 0 ? -1 : 1;
     if (h > 0.01 && (dir * ty) / h > THREAD.rideUpMaxSlope) dir = dir > 0 ? -1 : 1;
+    const steep = !!(best.ea.steep && best.eb.steep);
+    if (steep) dir = ty > 0 ? 1 : -1; // cliff lines only go up
+    ride.steep = steep;
     run.dir = dir;
     const along = Math.abs(pl.vel.x * tx + pl.vel.y * ty + pl.vel.z * tz);
     run.v = Math.min(THREAD.rideMax, Math.max(RIDE_MIN_ENTRY, along));
@@ -441,6 +448,13 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
     ride.t = t;
     const u = Math.min(1, Math.abs(run.s - hangS0) / HANG_EASE);
     ride.pos.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - RIDE_DIP - RIDE_HANG + hangOff * (1 - u * u), a.z + (b.z - a.z) * t);
+    if (l.ea.steep && l.eb.steep) {
+      // out from the rock along the way, back onto it over the last meters so the ride ends where Wren can climb
+      const up = b.y > a.y ? 1 : -1, hx = (b.x - a.x) * up, hz = (b.z - a.z) * up, h = Math.hypot(hx, hz);
+      const left = (run.dir > 0 ? len - run.s : run.s) - RIDE_END;
+      const out = STEEP_OUT * Math.min(1, Math.max(0, left / 2.5));
+      if (h > 0.01) { ride.pos.x -= (hx / h) * out; ride.pos.z -= (hz / h) * out; }
+    }
     if (world.heightAt) {
       const g = world.heightAt(ride.pos.x, ride.pos.z) + 0.05;
       if (ride.pos.y < g) ride.pos.y = g;
@@ -658,7 +672,7 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
         rideTime += dt;
         if (ctx.input.btn.jump.pressed && rideTime > 0.12) exitRide(true, true);
         else {
-          const ended = rideStep(run, rideLine.ea.pos, rideLine.eb.pos, dt, ctx.player.exhausted);
+          const ended = rideStep(run, rideLine.ea.pos, rideLine.eb.pos, dt, ctx.player.exhausted, ride.steep);
           placeRider();
           if (ended) exitRide(true, false);
         }

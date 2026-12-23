@@ -593,7 +593,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: Look, quali
         state.sprinting = false;
         const hs = Math.hypot(v.x, v.z);
         if (hs > 0.3) state.yaw = turnToward(state.yaw, Math.atan2(v.x, v.z), 8 * dt);
-        if (v.y > 0) {
+        if (v.y > 0 && !ride.steep) {
           state.stamina -= THREAD.rideUpCost * dt;
           staminaIdle = 0;
         }

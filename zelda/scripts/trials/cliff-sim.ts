@@ -90,27 +90,22 @@ check("a 3 knots, 6 rings", plan.test.geometry.knots.length === 3 && plan.bonus.
   m.step(inp(k[1].x, k[1].y, k[1].z, { mode: "ride" }), 0.016);
   const o = m.step(inp(k[0].x, plan.test.geometry.baseY, k[0].z + 5, { grounded: true, mode: "ground" }), 0.016);
   const s = m.snapshot();
-  check("c fall keeps the test, back to knot 1", s.phase === "test" && s.rides === 1 && s.teachDone && o.some((e) => e.type === "toast" && e.text === "You fell. Back to the last knot."), JSON.stringify(s));
-  // the respawn request carries a standing point next to the last knot reached, facing the next knot
+  check("c fall keeps the test and the ride made, back to the ledge", s.phase === "test" && s.rides === 1 && s.teachDone && o.some((e) => e.type === "toast" && e.text === "Back to the ledge."), JSON.stringify(s));
+  // the respawn request stands Wren on the lip, facing the knots
   const rp = o.find((e) => e.type === "trialRespawn") as Extract<GameEvent, { type: "trialRespawn" }> | undefined;
-  const ground = (x: number, z: number) => world.heightAt(x, z);
-  const dK = rp ? Math.hypot(rp.pos.x - k[1].x, rp.pos.z - k[1].z) : -1;
-  const want = rp ? Math.atan2(k[2].x - rp.pos.x, k[2].z - rp.pos.z) : 0;
+  const L = plan.teach.geometry.ledge;
+  const want = rp ? Math.atan2(k[0].x - L.x, k[0].z - L.z) : 0;
   const yawErr = rp ? Math.abs(Math.atan2(Math.sin(rp.yaw - want), Math.cos(rp.yaw - want))) : 9;
-  check("c fall sends trialRespawn at knot 1 (<= 2 m, on the ground, facing knot 2)",
-    !!rp && dK <= 2 && Math.abs(rp.pos.y - ground(k[1].x, k[1].z)) <= 2 && yawErr < 0.05,
-    rp ? `d ${dK.toFixed(2)} y ${rp.pos.y.toFixed(2)} ground ${ground(k[1].x, k[1].z).toFixed(2)} yawErr ${yawErr.toFixed(3)}` : "no trialRespawn");
+  check("c fall sends trialRespawn at the ledge, facing the knots",
+    !!rp && Math.hypot(rp.pos.x - L.x, rp.pos.z - L.z) < 0.01 && Math.abs(rp.pos.y - L.y) < 0.01 && yawErr < 0.05,
+    rp ? `y ${rp.pos.y.toFixed(2)} yawErr ${yawErr.toFixed(3)}` : "no trialRespawn");
   check("c progress after the fall counts ride 1", o.some((e) => e.type === "trialProgress" && e.value === 2));
-  // a fall in the first ride (never reached knot 1) goes back to knot 0, the foot
+  // the glide lesson ends over the sea: swimming with no ride yet also goes back to the ledge
   {
     const m3 = createCliffMachine(plan, { claimed: new Set() });
     m3.start(); doTeach(m3);
-    m3.step(inp(k[0].x, k[0].y, k[0].z, { grounded: true, mode: "ground" }), 0.016);
-    m3.onRide();
-    m3.step(inp(k[0].x, k[0].y + 3, k[0].z, { mode: "ride" }), 0.016);
-    const o3 = m3.step(inp(k[0].x, plan.test.geometry.baseY - 6, k[0].z + 5, { grounded: true, mode: "ground" }), 0.016);
-    const r3 = o3.find((e) => e.type === "trialRespawn") as Extract<GameEvent, { type: "trialRespawn" }> | undefined;
-    check("c fall on ride 1 sends trialRespawn at knot 0, rides 0", !!r3 && Math.hypot(r3.pos.x - k[0].x, r3.pos.z - k[0].z) <= 2 && m3.snapshot().rides === 0);
+    const o3 = m3.step(inp(k[0].x, 0, k[0].z + 5, { mode: "swim" }), 0.016);
+    check("c swimming after the glide lesson goes back to the ledge, test kept", o3.some((e) => e.type === "trialRespawn") && m3.snapshot().phase === "test" && m3.snapshot().rides === 0);
   }
   // death is not a knot respawn: the death screen respawns at the checkpoint
   {

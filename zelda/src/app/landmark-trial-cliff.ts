@@ -24,7 +24,6 @@ const GLIDE_HOLD = 0.5;
 const LEAVE_R = 200;
 const TEST_STEPS = 5;
 const KNOT_POST_H = 1.4; // knot anchor height above the ground (plan geometry)
-const KNOT_REACH = 3; // m: a knot counts as reached (fall checkpoint) once Wren got this close to it
 
 export interface Updraft { x: number; z: number; r: number }
 const updrafts: Updraft[] = [];
@@ -67,7 +66,7 @@ export const CLIFF_RULES = {
 } as const;
 export const CLIFF_HINTS = {
   teach: "Walk off the ledge. {glide} in midair.",
-  test: "{thread} on two knots. Jump onto it.",
+  test: "{thread} on two knots. Catch the line low down.",
   bonus: "Hold forward while gliding to fly through each ring.",
 } as const;
 
@@ -251,17 +250,22 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
   // teach
   let launched = false, peakY = 0, glideT = 0, tipShown = false;
   // test
-  let rides = 0, climbed = false, checkY = -Infinity, lastY = 0, knotAt = 0; // knotAt: highest knot reached
+  let rides = 0, climbed = false, checkY = -Infinity, lastY = 0;
   // bonus
   let bProg = 0, bLeft = false, havePrev = false, pvx = 0, pvy = 0, pvz = 0;
 
   const setPhase = (p: CliffPhase) => { phase = p; opts.onPhase?.(p); };
   const resetTeach = () => { launched = false; peakY = 0; glideT = 0; tipShown = false; };
-  const resetTest = () => { rides = 0; climbed = false; checkY = S.baseY - 8; knotAt = 0; };
+  const resetTest = () => { rides = 0; climbed = false; checkY = S.baseY - 8; };
   const resetBonus = () => { bProg = 0; bLeft = false; havePrev = false; };
   const resetIdle = () => { idleT = 0; hinted = false; };
   const resetAll = () => { resetTeach(); resetTest(); resetBonus(); resetIdle(); };
   const rule = (text: string): GameEvent => ({ type: "trialRule", trial: 0, text });
+  // The knots stand on a sheer face over the sea, so the only footing to come back to is the lip itself.
+  const toLedge = (): GameEvent => ({
+    type: "trialRespawn", beacon: 0, pos: { ...T.ledge },
+    yaw: Math.atan2(S.knots[0].x - T.ledge.x, S.knots[0].z - T.ledge.z),
+  });
   const bonusOpen = () => (phase === "bonus" || phase === "done") && !claimed.has(BONUS_ID);
 
   const testSteps = () => rides === 0 ? 0 : Math.min(rides, 2) + (climbed ? 1 : 0);
@@ -335,6 +339,11 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
       const gliding = inp.mode === "glide" || inp.gliding === true;
 
       if (phase === "teach") {
+        if (launched && inp.mode === "swim") {
+          resetTeach();
+          out.push(toLedge(), { type: "toast", text: "Back to the ledge." });
+          return out;
+        }
         const dx = p.x - T.ledge.x, dz = p.z - T.ledge.z;
         const near = dx * dx + dz * dz <= (T.r + 10) * (T.r + 10);
         if (!launched) {
@@ -359,31 +368,18 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
 
       if (phase === "test") {
         if (inp.mode === "ride") checkY = Math.max(checkY, p.y);
-        for (let i = knotAt + 1; i < S.knots.length && i <= rides; i++) {
-          const kk = S.knots[i];
-          if ((p.x - kk.x) ** 2 + (p.y - kk.y) ** 2 + (p.z - kk.z) ** 2 <= KNOT_REACH * KNOT_REACH) knotAt = i;
+        const lost = inp.mode === "swim" || inp.mode === "dead" || (rides > 0 && inp.grounded && p.y < checkY - 4);
+        if (lost && inp.mode === "dead") {
+          if (rides > 0) { resetIdle(); resetTest(); } // death respawns at the checkpoint (onDied)
+          return out;
         }
-        const lost = inp.mode === "swim" || inp.mode === "dead" || (inp.grounded && p.y < checkY - 4);
-        if (lost && rides > 0) {
+        if (lost) {
           resetIdle();
-          if (inp.mode === "dead") { resetTest(); return out; } // death respawns at the checkpoint (onDied)
-          // back to the highest knot Wren reached: knot k is reached by ride k (knot 0 is the foot)
-          const kn = S.knots, k = knotAt;
-          const at = kn[k], next = kn[Math.min(k + 1, kn.length - 1)], prev = kn[Math.max(k - 1, 0)];
-          // stand 1.2 m down-route of the post, facing the next knot (the last knot faces up the route too)
-          let bx = prev.x - at.x, bz = prev.z - at.z;
-          if (k === 0) { bx = at.x - next.x; bz = at.z - next.z; }
-          const bl = Math.hypot(bx, bz) || 1;
-          const fx = (k < kn.length - 1 ? next.x : at.x) - (at.x + (bx / bl) * 1.2), fz = (k < kn.length - 1 ? next.z : at.z) - (at.z + (bz / bl) * 1.2);
-          const pos = { x: at.x + (bx / bl) * 1.2, y: at.y - KNOT_POST_H, z: at.z + (bz / bl) * 1.2 };
-          rides = k;
           climbed = false;
-          checkY = pos.y;
-          out.push(
-            { type: "trialRespawn", beacon: 0, pos, yaw: Math.atan2(fx, fz) },
-            { type: "trialProgress", beacon: 0, value: 1 + testSteps(), total: TEST_STEPS },
-            { type: "toast", text: "You fell. Back to the last knot." },
-          );
+          checkY = S.baseY - 8;
+          // rides already made still count
+          out.push(toLedge(), { type: "trialProgress", beacon: 0, value: 1 + testSteps(), total: TEST_STEPS },
+            { type: "toast", text: "Back to the ledge." });
           return out;
         }
         if (rides >= 2 && !climbed && p.y >= S.climbY) {
@@ -649,7 +645,7 @@ export function buildCliffTrial(env: SiteEnv, tower: BeaconTower, sky: THREE.Gro
   const reg2 = env.reg as Registry & Partial<SiteRegistryV2>;
   if (typeof reg2.anchor === "function") {
     kn.forEach((k, i) => {
-      reg2.anchor!({ id: `cliff:knot${i}`, kind: "knot", pos: { x: k.x, y: k.y, z: k.z }, weight: 0, lit: false, enabled: true });
+      reg2.anchor!({ id: `cliff:knot${i}`, kind: "knot", pos: { x: k.x, y: k.y, z: k.z }, weight: 0, lit: false, enabled: true, steep: true });
     });
   }
 
