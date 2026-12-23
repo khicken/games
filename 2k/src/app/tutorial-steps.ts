@@ -170,10 +170,7 @@ export const STEPS: Step[] = [
     goal: 1,
     unit: "count",
     wait: (c) => (c.defense ? null : ["They inbound. Get ready to press ", { a: "switch" }]),
-    event(e, c) {
-      if (e.type === "userSwitch" && c.defense) return { add: 1, say: "Switched. Your ring moved to the new man.", tone: "good" };
-      return null;
-    },
+    // only the press counts: the game also switches by itself (back to your defender after a change of possession)
     press(_b, def, c) {
       if (def === "switch" && c.defense) return { add: 1, say: "Switched. Now guard the ball.", tone: "good" };
       return null;
