@@ -339,7 +339,8 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
       const gliding = inp.mode === "glide" || inp.gliding === true;
 
       if (phase === "teach") {
-        if (launched && inp.mode === "swim") {
+        // however she got into the water: a walk-off never counts as launched, and a jump can touch rock first
+        if (inp.mode === "swim") {
           resetTeach();
           out.push(toLedge(), { type: "toast", text: "Back to the ledge." });
           return out;
