@@ -767,7 +767,8 @@ export class Warden {
           const pa = Math.atan2(dx, dz);
           const a0 = angleDiff(pa, this.beamPrev), a1 = angleDiff(pa, this.beamYaw);
           const crossed = Math.abs(a0) < 0.6 && Math.abs(a1) < 0.6 && Math.sign(a0) !== Math.sign(a1);
-          const low = p.pos.y - ctx.world.heightAt(p.pos.x, p.pos.z) < 1.3;
+          // a full jump peaks at 1.31 m: clearing the beam (drawn at 0.9 m) needs feet over 0.9, a window of about 0.4 s
+          const low = p.pos.y - ctx.world.heightAt(p.pos.x, p.pos.z) < 0.9;
           if (!this.beamHit && crossed && low && d < ARENA_R + 2 && playerUp) {
             this.beamHit = true;
             this.zap(ctx, e, host, 6);
