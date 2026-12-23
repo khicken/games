@@ -24,6 +24,16 @@
 - CPU slowed 4x, production build: frame median 16.7 ms, p95 33 ms, worst 83 ms, 4 long tasks in 25 s.
   Do not measure speed on the dev server: React's dev code takes about a quarter of the CPU there.
 
+## Automatic graphics on slow computers (`auto-quality.ts`)
+
+- Only for players who never picked a quality (`autoQuality: true`, set on first launch). Saves made before this
+  have no flag and are never lowered: they all hold `quality: "high"`, picked or not.
+- Slow: in live play, the median frame of two 3 s windows in a row is over 37 ms (under 27 fps). Then Medium, or Low
+  if under 12 fps. One try at High again after 15 s at 55 fps. Not saved, so each visit measures again.
+- Software graphics, 1280x720, real match: median 950 to 233 ms, p95 983 to 267 ms. Still about 4 fps: not playable.
+- The older resolution scaling (`render.ts` `dyn`) is unchanged. It can hold a fast computer at 60% resolution for
+  minutes after slow start-up frames, or under a 30 Hz cap (seen the same before and after this change).
+
 ## Left
 - No season mode exists ("Exhibition season" is only a label).
 - Phone: there are no touch controls, so a match cannot be played. Menus and the tutorial court open.

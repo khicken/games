@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { createAI } from "./ai";
 import { createArena } from "./arena";
 import { createAudio } from "./audio";
+import { createAutoQuality } from "./auto-quality";
 import { createCamera } from "./camera";
 import type {
   AI, Arena, Audio, BroadcastCue, FinalReport, Game, GameCallbacks, GameEvent, HudSnapshot, Indicators, MatchSetup, MeterView,
-  PlayerData, ScreenPoint, ScreenTag, Settings, Sim, StatLine, TeamData, TeamSide,
+  PlayerData, Quality, ScreenPoint, ScreenTag, Settings, Sim, StatLine, TeamData, TeamSide,
 } from "./contracts";
 import { HUD_HZ, MAX_FRAME_DT, SIM_DT } from "./contracts";
 import { ALL_TEAMS } from "./data";
@@ -43,6 +44,10 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
   const fx = createFx(render.scene, cur.quality);
   let audio: Audio | null = null;
   let arena: Arena | null = null;
+  // automatic graphics for slow computers: `lowered` replaces the default quality, never one the player picked
+  const auto = createAutoQuality();
+  let lowered: Quality | null = null;
+  let drawn = cur.quality;
 
   let mode: Mode = "menu";
   let paused = false;
@@ -74,7 +79,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
   let coachSpot: { x: number; y: number; z: number } | null = null;
 
   function dressFor(home: TeamData, away: TeamData) {
-    if (!arena) arena = createArena(render, home, away, cur.quality);
+    if (!arena) arena = createArena(render, home, away, drawn);
     else arena.setTeams(home, away);
     players.setTeams(home, away);
   }
@@ -90,6 +95,16 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     endTimer = -1;
     beginPending = false;
     heldCues.length = 0;
+  }
+
+  function applyQuality() {
+    const q = (cur.autoQuality && lowered) || cur.quality;
+    if (q === drawn) return;
+    drawn = q;
+    render.setQuality(q);
+    arena?.setQuality(q);
+    players.setQuality(q);
+    fx.setQuality(q);
   }
 
   function menuSetup(home: TeamData, away: TeamData): MatchSetup {
@@ -277,9 +292,21 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
   function frame() {
     raf = requestAnimationFrame(frame);
     const now = performance.now();
-    const dt = Math.min(MAX_FRAME_DT, (now - last) / 1000);
+    const wall = now - last;
+    const dt = Math.min(MAX_FRAME_DT, wall / 1000);
     last = now;
     t += dt;
+
+    // only live play counts, timed on the wall clock (dt is capped)
+    if (mode !== "match" || !sim || paused || document.hidden || !cur.autoQuality) auto.pause();
+    else {
+      const q = auto.frame(wall);
+      if (q !== lowered) {
+        lowered = q;
+        applyQuality();
+        cb.lowered(q);
+      }
+    }
 
     const f = input.read(dt);
     if (mode === "match" && f.pause.pressed && !paused) cb.pause();
@@ -357,8 +384,13 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     }
   }
 
-  const onResize = () => render.resize();
+  const onResize = () => {
+    render.resize();
+    auto.pause();
+  };
   window.addEventListener("resize", onResize);
+  // no frames run while hidden: start measuring afresh on the way back
+  document.addEventListener("visibilitychange", auto.pause);
   // during play Tab shows the controls card; moving focus would leave the window and drop the held keys
   const onTab = (e: KeyboardEvent) => {
     if (e.code === "Tab" && mode === "match" && !paused) e.preventDefault();
@@ -408,6 +440,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       if (disposed) return;
       mode = "match";
       paused = false;
+      auto.pause();
       // a focused menu button would take Space (dribble move / hands up) as a click during the game
       if (typeof document !== "undefined") (document.activeElement as HTMLElement | null)?.blur?.();
       if (setup.mode === "practice" || setup.drill) {
@@ -430,14 +463,8 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       return paused;
     },
     setSettings(s) {
-      const q = s.quality !== cur.quality;
       cur = { ...s };
-      if (q) {
-        render.setQuality(cur.quality);
-        arena?.setQuality(cur.quality);
-        players.setQuality(cur.quality);
-        fx.setQuality(cur.quality);
-      }
+      applyQuality();
       rig.setMode(cur.camera);
       rig.setReplays?.(cur.replays ?? true);
       input.setVibration(cur.vibration);
@@ -488,6 +515,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       disposed = true;
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", auto.pause);
       window.removeEventListener("keydown", onTab);
       dropMatch();
       arena?.dispose();

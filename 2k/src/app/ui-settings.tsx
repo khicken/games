@@ -36,7 +36,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function SettingsPanel({ value, onChange, inGame }: { value: Settings; onChange: (s: Settings) => void; inGame?: boolean }) {
+export function SettingsPanel({ value, onChange, inGame, lowered }: { value: Settings; onChange: (s: Settings) => void; inGame?: boolean; lowered?: Quality | null }) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...value, [k]: v });
   return (
     <div className="grid grid-cols-2 gap-x-6 gap-y-5">
@@ -52,7 +52,8 @@ export function SettingsPanel({ value, onChange, inGame }: { value: Settings; on
       <div className="flex flex-col gap-5">
         <Group title="Presentation">
           <Picker label="Camera" value={value.camera} options={CAMS} onChange={(v) => set("camera", v)} wrap />
-          <Picker label="Graphics" value={value.quality} options={QUALS} onChange={(v) => set("quality", v)} />
+          {/* shows what is drawn; picking here ends the automatic quality for good */}
+          <Picker label="Graphics" value={(value.autoQuality && lowered) || value.quality} options={QUALS} onChange={(v) => onChange({ ...value, quality: v, autoQuality: false })} />
           <Toggle label="Player name tag" on={value.playerNames} onChange={(v) => set("playerNames", v)} />
           <Toggle label="Instant replays" on={value.replays ?? true} onChange={(v) => set("replays", v)} />
           <Toggle label="Controller vibration" on={value.vibration} onChange={(v) => set("vibration", v)} />

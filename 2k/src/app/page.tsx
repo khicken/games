@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Device, Difficulty, FinalReport, Game, GameEvent, HintMode, HudHandle, HudSnapshot, MatchSetup, PlayerData, Settings, TeamData, TeamSide } from "./contracts";
+import type { Device, Difficulty, FinalReport, Game, GameEvent, HintMode, HudHandle, HudSnapshot, MatchSetup, PlayerData, Quality, Settings, TeamData, TeamSide } from "./contracts";
 import { DEFAULT_SETTINGS } from "./contracts";
 import { ALL_TEAMS, topPlayers } from "./data";
 import { startGame } from "./game";
@@ -84,6 +84,7 @@ export default function Page() {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [match, setMatch] = useState<Matchup>(defaultMatchup);
+  const [lowered, setLowered] = useState<Quality | null>(null); // what a slow computer draws instead of the default
   const [featured, setFeatured] = useState<PlayerData | null>(null);
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
@@ -133,7 +134,7 @@ export default function Page() {
     if (!c) return;
     const saved = load<Settings>(SKEY);
     // first launch: no saved settings yet, so start new players on Rookie with coach tips on
-    const s0: Settings = saved ? { ...DEFAULT_SETTINGS, ...saved } : { ...DEFAULT_SETTINGS, difficulty: "rookie", hints: "first" };
+    const s0: Settings = saved ? { ...DEFAULT_SETTINGS, ...saved } : { ...DEFAULT_SETTINGS, difficulty: "rookie", hints: "first", autoQuality: true };
     const savedM = load<{ home: string; away: string; user: TeamSide | -1 }>(MKEY);
     const ob = readOnboarding();
     setNewbie(!ob.tutorialDone);
@@ -144,6 +145,7 @@ export default function Page() {
         hud: (h) => setHud(h),
         hudRef: () => hudRef.current,
         progress: (p) => setProgress(p),
+        lowered: (q) => setLowered(q),
         pause: () => openPause(),
         ended: (r) => {
           if (kindRef.current === "defense" && tutIdxRef.current !== null) {
@@ -556,6 +558,7 @@ export default function Page() {
           {brk && hud?.phase === "periodBreak" && !paused && !drill && <PeriodBreak r={brk.r} period={brk.period} />}
           {paused && (
             <PauseMenu
+              lowered={lowered}
               hud={hud}
               report={live}
               home={playing.home}
@@ -623,6 +626,7 @@ export default function Page() {
       {overlay === "settings" && (
         <OverlayScreen title="Settings" eyebrow="Game options" onBack={() => setOverlay(null)} device={device} family={family}>
           <SettingsPanel
+            lowered={lowered}
             value={settings}
             onChange={applySettings}
           />

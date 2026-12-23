@@ -151,6 +151,7 @@ export interface Settings {
   camera: CameraMode;
   shotMeter: boolean; // show the meter. With it off, timing still matters but the HUD shows only the result text.
   quality: Quality;
+  autoQuality?: boolean; // true: never picked a quality, so a slow computer may draw a lower one than `quality`
   master: number; // 0..1 volumes
   music: number;
   crowd: number;
@@ -1123,6 +1124,7 @@ export interface GameCallbacks {
   progress(p: number): void; // loading 0..1
   pause(): void; // the player pressed pause in game (Start/Esc): the UI opens its pause menu and calls game.pause(true)
   ended(r: FinalReport): void;
+  lowered(q: Quality | null): void; // a slow computer now draws this (null: the default again), for the settings menu
 }
 
 /** game.ts: export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings: Settings): Game */

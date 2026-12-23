@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { Device, FinalReport, HudPlayer, HudSnapshot, Settings, TeamData, TeamSide } from "./contracts";
+import type { Device, FinalReport, HudPlayer, HudSnapshot, Quality, Settings, TeamData, TeamSide } from "./contracts";
 import { BoxScore, Compare, LineScore } from "./ui-box";
 import { Glyph, Hints, type PadFamily } from "./ui-glyphs";
 import { Bar, Ovr, cx, fmtClock, vivid } from "./ui-kit";
@@ -22,6 +22,7 @@ type Props = {
   away: TeamData;
   settings: Settings;
   onSettings: (s: Settings) => void;
+  lowered: Quality | null;
   onResume: () => void;
   onQuit: () => void;
   onRestart: () => void;
@@ -156,7 +157,7 @@ export function PauseMenu(p: Props) {
           )}
           {tab === "settings" && (
             <div className="noscroll min-h-0 overflow-y-auto pb-2">
-              <SettingsPanel value={p.settings} onChange={p.onSettings} inGame />
+              <SettingsPanel value={p.settings} onChange={p.onSettings} lowered={p.lowered} inGame />
             </div>
           )}
         </div>
