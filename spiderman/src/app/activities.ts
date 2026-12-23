@@ -298,7 +298,8 @@ export function createActivities(scene: THREE.Scene, city: City) {
           break;
         }
       }
-      for (let k = pts.length; k < 3; k++) pts.push(giver.clone().add(_v.set(Math.cos(k * 2.1) * 14, 7, Math.sin(k * 2.1) * 14)));
+      // No roof triangle: hang them over the crossing in front of the giver, clear of the buildings.
+      for (let k = pts.length; k < 3; k++) pts.push(giver.clone().lerp(c, 0.7).add(_v.set(Math.cos(k * 2.1) * 14, 7, Math.sin(k * 2.1) * 14)));
     }
     reqs.push({ type, giver, yaw, dest, pts, drift, item: item("request", giver.x, giver.z) });
   }
