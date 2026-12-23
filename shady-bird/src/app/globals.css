@@ -227,10 +227,11 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
   .sp-map-body { grid-template-columns: 1fr; gap: 10px; } .sp-panel { padding: 14px 14px 16px; }
   .sp-roost { grid-template: "role" auto "head" auto "wires" auto "ballot" auto "chat" 1fr / minmax(0, 1fr); gap: 12px; padding: calc(12px + var(--st)) 10px calc(10px + var(--sb)); } .sp-roost h1 { font-size: 24px; } .sp-roost > header .sp-bird { width: 40px; } .sp-clock { min-width: 84px; padding: 5px 8px; } .sp-clock b { font-size: 28px; }
   .sp-wires { --perch: min(70px, 9vh); gap: 18px; } .sp-tag { padding: 6px 5px 4px; gap: 2px; } .sp-tag b { font-size: 14px; } .sp-percher .sp-stamp { font-size: 11px; padding: 1px 4px; } .sp-ballot { padding-top: 8px; gap: 7px; } .sp-ballot p { font-size: 18px; } .sp-ballot .sp-btn { padding: 4px 12px; font-size: 18px; min-height: 46px; }
-  .sp-roost .sp-chat { min-height: 0; padding: 10px 12px; gap: 8px; } .sp-quick { display: flex; flex-wrap: wrap; } .sp-quick button { flex: 1 0 auto; padding: 0 4px; font-size: 13px; }
+  .sp-roost .sp-chat { min-height: 0; padding: 10px 12px; gap: 8px; } .sp-quick { display: flex; flex-wrap: wrap; gap: 4px; } .sp-quick button { flex: 1 0 auto; padding: 0 4px; font-size: 13px; }
   .sp-result > .in-result { position: static; } .sp-out { flex-direction: column; text-align: center; gap: 8px; } .sp-crate { width: 130px; } .sp-out p { font-size: 23px; margin-top: 6px; } .sp-tally { grid-template-columns: minmax(0, 1fr); gap: 8px; } .sp-result { gap: 18px; padding-inline: 12px; }
   .sp-over-in { gap: 18px; } .sp-hint { bottom: calc(min(232px, 28vh) + var(--sb)); } .sp-toasts { bottom: calc(286px + var(--sb)); }
 }
+@media (max-width: 380px) { .sp-roost .sp-quick button { padding: 0 2px; font-size: 12px; } }
 /* ---------- phone sideways ---------- */
 @media (max-height: 500px) and (min-width: 701px) {
   .sp-menu-in { column-gap: 32px; grid-template-columns: 1fr 360px; align-content: start; } .sp-logo { max-width: 300px; } .sp-pitch { font-size: 21px; margin-top: 8px; } .sp-menu header { align-self: start; } .sp-menu-in { row-gap: 12px; grid-template-rows: auto 1fr; padding-block: calc(14px + var(--st)) calc(14px + var(--sb)); } .sp-logo { max-width: 250px; } .sp-how { padding: 9px 14px; } .sp-how li { font-size: 14px; } .sp-how h2 { font-size: 18px; margin-bottom: 4px; } .sp-perch { align-self: start; }
@@ -288,13 +289,14 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
   .sp-alert { gap: 8px; padding: 4px 8px; } .sp-alert strong { font-size: 30px; } .sp-alert b { font-size: 16px; } .sp-alert small, .sp-alert li { font-size: 12px; }
 }
 .sp-leave-row { display: flex; align-items: center; gap: 8px; border-top: 1.5px dashed #c9b88f; } .sp-leave-row .sp-leave { flex: 1; border: 0; }
-.sp-over footer { align-items: center; }
+.sp-over footer { align-items: center; } .sp-over footer .main { flex: 0 1 210px; min-width: 0; }
 /* narrow phone, cuckoo: two columns on the right, so that the walking thumb has the left side, and the tip above them */
 @media (max-width: 500px) and (min-height: 501px) {
   .sp-hud.touch .sp-acts:not(:empty) { right: calc(16px + var(--sr)); grid-template: "mimic trouble" auto "bag ." 158px / auto 104px; }
   .touch .sp-act-label { display: block; max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
   body:has(.touch .sp-act) .sp-hint { bottom: calc(280px + var(--sb)); }
   body:has(.touch .sp-act) .sp-toasts { bottom: calc(328px + var(--sb)); }
+  body:has(.touch .sp-act) .sp-hops { top: auto; bottom: calc(328px + var(--sb)); width: max-content; max-width: calc(100vw - 20px); }
 }
 @media (max-width: 500px) and (min-height: 501px) and (max-height: 700px) {
   .sp-hud.touch .sp-acts:not(:empty) { grid-template-rows: auto 138px; row-gap: 8px; }
@@ -302,6 +304,7 @@ body { margin: 0; font: 500 15px/1.35 var(--body); -webkit-text-size-adjust: 100
   .touch .sp-acts:not(:empty) ~ .sp-use .sp-disc { width: 84px; height: 84px; }
   body:has(.touch .sp-act) .sp-hint { bottom: calc(250px + var(--sb)); }
   body:has(.touch .sp-act) .sp-toasts { bottom: calc(298px + var(--sb)); }
+  body:has(.touch .sp-act) .sp-hops { bottom: calc(298px + var(--sb)); }
 }
 /* very short: the alert needs the room of the tip */
 @media (max-height: 340px) { body:has(.sp-alert) .sp-hint { display: none; } .sp-alert small { display: none; } }
