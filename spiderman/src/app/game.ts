@@ -15,14 +15,15 @@ import { createPlayer, raycast, R, type PlayerHooks } from "./player";
 import { createCameraRig } from "./camera";
 import { createRender, QUALITIES, type Quality } from "./render";
 import { setSeason } from "./render-clock";
+import { createFrameWatch } from "./auto-quality";
 import { createWater, riverFloor } from "./water";
 import { createInteriors } from "./interiors";
 import { createFade } from "./interiors-fade";
 
 export { QUALITIES, type Quality };
 
-export type Settings = { quality: Quality; suit: SuitName; muted: boolean; volume: number; sensitivity: number; invertY: boolean; holdChain: boolean; fov: number };
-export type UiEvent = { type: "toast"; title: string; text?: string } | { type: "xp"; amount: number; reason: string } | { type: "penalty"; reason: string } | { type: "hurt"; amount: number };
+export type Settings = { quality: Quality; qualityPicked: boolean; suit: SuitName; muted: boolean; volume: number; sensitivity: number; invertY: boolean; holdChain: boolean; fov: number };
+export type UiEvent = { type: "toast"; title: string; text?: string } | { type: "xp"; amount: number; reason: string } | { type: "penalty"; reason: string } | { type: "hurt"; amount: number } | { type: "autoQuality"; quality: Quality };
 
 type Audio = ReturnType<typeof createAudio>;
 
@@ -197,6 +198,16 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   };
   applySettings(cur, true);
 
+  // Slow computers only, and only until the player picks a quality: first the low preset, then fewer pixels.
+  const watch = createFrameWatch();
+  let lowered = 0;
+  const lowerQuality = () => {
+    if (++lowered === 1) {
+      applySettings({ quality: "low" });
+      onEvent({ type: "autoQuality", quality: "low" });
+    } else view.setPixelRatio(0.6);
+  };
+
   const photo = createPhoto(view, rig, canvas, (n) => route([{ type: "sfx", name: n }]));
   photo.onChange((on) => {
     input.enabled = playing && !on;
@@ -225,7 +236,8 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    const real = Math.min((now - last) / 1000, 1 / 15);
+    const raw = (now - last) / 1000;
+    const real = Math.min(raw, 1 / 15);
     last = now;
     frames++;
     fpsT += real;
@@ -240,6 +252,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
     if (musicT <= 0) forcedMusic = null;
     const sim = playing && !photo.active;
     const dt = sim ? real * timeScale : 0;
+    if (sim && !cur.qualityPicked && lowered < 2 && watch.update(raw)) lowerQuality();
     if (!photo.active) clockT += real;
     if (clockT > 1) {
       clockT = 0;

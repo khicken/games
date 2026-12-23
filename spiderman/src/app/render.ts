@@ -564,6 +564,10 @@ export function createRender(canvas: HTMLCanvasElement) {
       return quality;
     },
     setQuality,
+    setPixelRatio(r: number) {
+      renderer.setPixelRatio(r);
+      resize();
+    },
     setClock,
     get night() {
       return night;

@@ -21,12 +21,14 @@ const POP_MS = { toast: 2800, penalty: 2800, xp: 1900, hurt: 700, token: 2200 } 
 const TOKEN_TOAST = /^\+(\d+) TOKENS?$/;
 
 function loadSettings(): Settings {
-  const s: Settings = { quality: "medium", suit: SUITS[0].id, muted: false, volume: 0.8, sensitivity: 1, invertY: false, holdChain: true, fov: FOV_BASE };
+  const s: Settings = { quality: "medium", qualityPicked: false, suit: SUITS[0].id, muted: false, volume: 0.8, sensitivity: 1, invertY: false, holdChain: true, fov: FOV_BASE };
   try {
     const q = localStorage.getItem("spiderman-quality");
     if (q && q in QUALITIES) s.quality = q as Quality;
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>;
     if (saved.quality && saved.quality in QUALITIES) s.quality = saved.quality;
+    // Saves from before the flag: any quality other than the default was a pick.
+    s.qualityPicked = saved.qualityPicked === true || !!q || s.quality !== "medium";
     if (SUITS.some((x) => x.id === saved.suit)) s.suit = saved.suit!;
     if (typeof saved.muted === "boolean") s.muted = saved.muted;
     if (typeof saved.invertY === "boolean") s.invertY = saved.invertY;
@@ -51,6 +53,7 @@ export default function SpidermanPage() {
   const [touch, setTouch] = useState(false);
   const [pops, setPops] = useState<Pop[]>([]);
   const [photo, setPhoto] = useState<Photo | null>(null);
+  const [autoQuality, setAutoQuality] = useState<Quality | null>(null); // shown in Settings, never saved
 
   const setScreen = (s: Screen) => {
     screenRef.current = s;
@@ -64,6 +67,7 @@ export default function SpidermanPage() {
     let id = 0;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const onEvent = (e: UiEvent) => {
+      if (e.type === "autoQuality") return setAutoQuality(e.quality);
       const tok = e.type === "toast" ? TOKEN_TOAST.exec(e.title) : null;
       const pop = (tok && e.type === "toast" ? { type: "token", amount: Number(tok[1]), reason: e.text ?? "", id: ++id } : { ...e, id: ++id }) as Pop;
       setPops((list) => [...list.filter((p) => p.type !== pop.type || pop.type === "xp").slice(-6), pop]);
@@ -215,7 +219,7 @@ export default function SpidermanPage() {
             </div>
             {panel && settings && (
               <div key={panel} className={`w-full ${panel === "map" ? "lg:max-w-[880px]" : "lg:max-w-[680px]"}`}>
-                {panel === "settings" && <SettingsPanel s={settings} set={update} onClose={() => setPanel(null)} wallet={wallet} />}
+                {panel === "settings" && <SettingsPanel s={autoQuality && !settings.qualityPicked ? { ...settings, quality: autoQuality } : settings} set={update} onClose={() => setPanel(null)} wallet={wallet} />}
                 {panel === "controls" && <ControlsPanel onClose={() => setPanel(null)} />}
                 {panel === "map" && hud && <MapPanel h={hud} onClose={() => setPanel(null)} />}
                 {panel === "journal" && hud && <JournalPanel h={hud} onClose={() => setPanel(null)} />}

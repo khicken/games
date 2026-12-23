@@ -246,7 +246,7 @@ export function SettingsPanel({ s, set, onClose, wallet }: { s: Settings; set: (
         {(Object.keys(QUALITIES) as Quality[]).map((q) => (
           <button
             key={q}
-            onClick={() => set({ quality: q })}
+            onClick={() => set({ quality: q, qualityPicked: true })}
             className={`cursor-pointer border-l-4 px-3 py-2 text-left transition-colors ${s.quality === q ? "border-spider bg-white/10" : "border-white/15 hover:bg-white/5"}`}
           >
             <div className="font-cond font-black uppercase italic">{QUALITIES[q].label}</div>
