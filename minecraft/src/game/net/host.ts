@@ -795,6 +795,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         r.f = m.f | 0;
         r.sw = m.sw | 0;
         r.lastMove = performance.now();
+        r.mover.stamp(num(m.at, 0, 1e12), r.lastMove);
         return;
       }
       case "equip":
@@ -1254,7 +1255,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     if (anim > 0 && (prevAnim === 0 || anim < prevAnim)) hostSw++;
     prevAnim = anim;
     const list: PlayerSnap[] = [{ id: 0, name: hostName, dim: g.dim, x: p.body.pos.x, y: p.body.pos.y, z: p.body.pos.z, yaw: p.yaw, pitch: p.pitch, f: hostFlags(), sw: hostSw, eq: hostEquip(), skin: hostLook.slim ? 1 : 0 }];
-    for (const r of remotes.values()) list.push({ id: r.num, name: r.name, dim: r.dim, x: r.pos.x, y: r.pos.y, z: r.pos.z, yaw: r.yaw, pitch: r.pitch, f: (r.f & ~F.hurt) | (r.hp.invulnerable > 10 ? F.hurt : 0), sw: r.sw, eq: r.eq, skin: r.skin });
+    for (const r of remotes.values()) list.push({ id: r.num, name: r.name, dim: r.dim, x: r.pos.x, y: r.pos.y, z: r.pos.z, yaw: r.yaw, pitch: r.pitch, f: (r.f & ~F.hurt) | (r.hp.invulnerable > 10 ? F.hurt : 0), sw: r.sw, eq: r.eq, skin: r.skin, at: r.ride.id === null ? r.mover.at() : undefined });
     return list;
   }
 
@@ -1404,7 +1405,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       }
       flushBlocks();
       const players = snapshot();
-      avatars.set(players, 0, g.dim);
+      avatars.set(players, 0, g.dim, g.ctx.tickAt);
       const tm = g.ctx.time;
       const playersMsg: HostMsg = { t: "players", list: players, at: g.ctx.tickAt ?? performance.now() };
       for (const r of remotes.values()) {

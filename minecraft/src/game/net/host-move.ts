@@ -3,9 +3,12 @@
 // moves until one acks that id, so moves already in flight cannot drag the player back or trigger more corrections.
 import type { Dim } from "../contracts";
 import { moveOk } from "./host-rules";
+import { OFFSET_CREEP } from "./interp";
 import type { HostMsg } from "./protocol";
 
 export const TP_RESEND_TICKS = 20;
+// The client's clock stopped against the host's (a sleeping computer): start the offset again.
+const CLOCK_JUMP_MS = 1000;
 
 type Tp = Extract<HostMsg, { t: "tp" }>;
 interface Pos {
@@ -26,6 +29,8 @@ export function createMover(pos: Pos, tick: number) {
   let free = false;
   let seq = 0;
   let wait: { msg: Tp; at: number } | null = null;
+  let offset: number | null = null; // host clock minus client clock, from the fastest arrival
+  let stamped: { x: number; y: number; z: number; at: number } | null = null;
 
   function teleport(x: number, y: number, z: number, dim: Dim, now: number): Tp {
     pos.set(x, y, z);
@@ -38,6 +43,21 @@ export function createMover(pos: Pos, tick: number) {
     teleport,
     get waiting() {
       return wait?.msg.id ?? 0;
+    },
+    // The host's ticks drift against the client's, so a snapshot can hold 0, 1 or 2 new moves. Timed by the host's
+    // tick, a steady walk then plays back fast and slow. sentAt: the client's tick time, null from an older client.
+    stamp(sentAt: number | null, now: number) {
+      let at = now;
+      if (sentAt !== null) {
+        const off = now - sentAt;
+        offset = offset === null || off < offset || off - offset > CLOCK_JUMP_MS ? off : offset + (off - offset) * OFFSET_CREEP;
+        at = sentAt + offset;
+      }
+      stamped = { x: pos.x, y: pos.y, z: pos.z, at };
+    },
+    // When the client was at the current position, on the host's clock. Nothing if the host has placed it since.
+    at(): number | undefined {
+      return stamped && stamped.x === pos.x && stamped.y === pos.y && stamped.z === pos.z ? stamped.at : undefined;
     },
     // A dimension change the host accepted: the first move there sets the position, and a teleport for the old one is moot.
     arrive(now: number) {

@@ -760,7 +760,9 @@ function createClient(t: Transport, hostId: string, welcome: WelcomeMsg, name: s
       if (inv && inv.version !== invVer && gained(p as unknown as PlayerState)) sendInv(now);
       syncHealth(p as unknown as PlayerState);
       steerVehicle(p.vehicle);
-      send({ t: "move", x: p.body.pos.x, y: p.body.pos.y, z: p.body.pos.z, yaw: p.yaw, pitch: p.pitch, f: flags(), sw, dim: g.dim, tp: tps.ack });
+      // Unordered, so one lost packet does not hold back the moves after it.
+      const move: ClientMsg = { t: "move", x: p.body.pos.x, y: p.body.pos.y, z: p.body.pos.z, yaw: p.yaw, pitch: p.pitch, f: flags(), sw, dim: g.dim, tp: tps.ack, at: g.ctx.tickAt };
+      t.sendFast(hostId, move);
       const eq = equip();
       const j = JSON.stringify(eq);
       if (j !== eqJson) {

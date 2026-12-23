@@ -6,7 +6,7 @@ const MAX_SAMPLES = 32;
 // A jump this far is a teleport: snap instead of sliding across the world.
 export const SNAP_DIST = 8;
 // The clock offset follows the fastest arrival, and creeps back up slowly so a clock drift cannot strand it.
-const OFFSET_CREEP = 0.002;
+export const OFFSET_CREEP = 0.002;
 
 export interface Pose {
   x: number;

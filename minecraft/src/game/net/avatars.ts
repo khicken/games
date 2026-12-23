@@ -11,7 +11,7 @@ import type { PlayerState } from "../player/state";
 import { rasterText } from "../ui/font";
 import { stackOf, useKindOf } from "./avatar-gear";
 import { createInterp, type Interp, type Pose } from "./interp";
-import { F, type PlayerSnap } from "./protocol";
+import { F, num, type PlayerSnap } from "./protocol";
 import { createCape, paintLook, type Cape, type Look } from "./skins";
 
 interface Avatar {
@@ -194,7 +194,7 @@ export function createAvatars(getCtx: () => GameCtx): Avatars {
           a.swing = 1;
         }
         if (s.f & F.hurt && !(a.snap.f & F.hurt)) a.hurt = 0.5;
-        a.interp.push(at ?? now, now, s);
+        a.interp.push(num(s.at, 0, 1e12) ?? at ?? now, now, s);
         a.snap = s;
       }
       for (const [id, a] of all)

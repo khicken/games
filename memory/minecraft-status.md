@@ -67,3 +67,30 @@ A screen or battery saver that holds the browser at 30 or 50 fps reads as slow, 
 
 ## Ideas
 - Upload the section draw-order textures only when they change (about 1 ms a frame at CPU 4x).
+
+# Host sees a guest walk evenly (2026-12-23)
+
+Fixes the second "Left" item of the guest performance check.
+
+## Cause
+- A snapshot was timed by the host's tick, but a guest's position in it is as old as its last `move`. The two tick clocks drift, so one tick holds 0, 1 or 2 new moves.
+- `move` went on the reliable ordered channel, so one lost packet held back every move after it.
+
+## Fix (additive, PROTOCOL still 3)
+- `move` has `at` (the guest's tick time). The host turns it into its own clock (`host-move.ts` `stamp`) and puts it on the guest's pose as `PlayerSnap.at`. Older guest: arrival time is used. Older host or viewer: ignores both.
+- `move` goes on the unordered channel (`sendFast`).
+- Movement checks and teleports are unchanged.
+
+## Numbers (dev build, two headless pages on one PC, guest holds W on a flat stone path, speed over 100 ms in blocks/s p5-p95; frozen = frames with no movement)
+| Case | Before | Time stamp only | Both |
+|---|---|---|---|
+| No added delay | 3.0-5.6, 9 of 219 frozen | 3.9-4.6, 0 frozen | 4.25-4.37, 0 frozen |
+| 40 ms + 0-40 ms jitter, 5% loss | 1.3-7.1, 56 of 280 frozen | 2.3-6.2, 32 of 354 | 4.1-4.5, 0 of 261 |
+
+The guest sees the host as before (4.2-4.45). Loss was simulated in the test (ordered channel: 200 ms late and holds back the rest; unordered: dropped). One run of each; frame time 16-25 ms (the PC was shared). Unit test: `tests/lan-move-clock.test.ts`.
+
+## Not tested
+Two real computers, a real network, the relay fallback (moves can now be dropped there), a third player, riding, an older peer against a newer one, the production build in a browser.
+
+## Known risk
+An action (place, use, hit) still goes on the ordered channel. After a lost packet it can arrive behind newer moves, so the host could rarely refuse one made at the edge of reach while moving away.

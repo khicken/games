@@ -41,6 +41,7 @@ export interface PlayerSnap {
   sw: number; // swing counter, a change starts a swing
   eq: Equip;
   skin: 0 | 1; // 0 Steve, 1 Alex
+  at?: number; // host clock in ms when this pose was true; without it, the message's `at`
 }
 
 export interface PlayerListEntry {
@@ -95,7 +96,7 @@ export interface EntSpawn {
 // Client to host.
 export type ClientMsg =
   | { t: "hello"; v: number; name: string; rd: number; tok?: string }
-  | { t: "move"; x: number; y: number; z: number; yaw: number; pitch: number; f: number; sw: number; dim: Dim; tp: number } // tp: last host teleport id applied
+  | { t: "move"; x: number; y: number; z: number; yaw: number; pitch: number; f: number; sw: number; dim: Dim; tp: number; at?: number } // tp: last host teleport id applied; at: sender's tick time in ms
   | { t: "equip"; eq: Equip }
   | { t: "center"; dim: Dim; cx: number; cz: number; r: number }
   | { t: "req"; dim: Dim; cx: number; cz: number }
