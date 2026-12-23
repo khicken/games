@@ -110,6 +110,11 @@ export default function TitanPage() {
   const [results, setResults] = useState<Results | null>(null);
   const [run, setRun] = useState(0);
   const runRef = useRef<RunStats & { dead: boolean; over: boolean }>(null!);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // A phone menu scrolls. A panel opened from further down must start at its top.
+  useEffect(() => {
+    if (touch) menuRef.current?.scrollTo(0, 0);
+  }, [panel, touch]);
 
   const setScreen = (s: Screen) => {
     screenRef.current = s;
@@ -414,6 +419,7 @@ export default function TitanPage() {
       {screen !== "playing" && (
         <div
           key={screen === "results" ? "results" : "menu"}
+          ref={menuRef}
           className={`grain absolute inset-0 overflow-y-auto ${screen === "pause" ? "bg-ink/55 backdrop-blur-sm" : ""}`}
         >
           <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_70%_40%,transparent_20%,rgba(40,0,0,0.55)_70%,rgba(0,0,0,0.9)_100%)]" />
@@ -513,7 +519,8 @@ export default function TitanPage() {
           </div>
           )}
           {screen === "title" && panel !== "characters" && (
-            <div className="fixed bottom-4 left-4 right-4 flex items-end justify-between gap-4 text-xs text-bone/50 sm:left-12 lg:left-16">
+            // On a phone the menu scrolls, so the footer follows it instead of lying over the buttons.
+            <div className={`flex items-end justify-between gap-4 text-xs text-bone/50 ${touch ? "touch-menu relative pb-3" : "fixed bottom-4 left-4 right-4 sm:left-12 lg:left-16"}`}>
               <Disclaimer />
               <a
                 href="https://www.kalebkim.com"
