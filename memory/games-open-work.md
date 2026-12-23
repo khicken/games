@@ -1,6 +1,6 @@
 # Open work for all games
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 The work moved to a different PC on this date. Six agents (one for each game except Minecraft) were stopped before they finished. This file tells you what they did and what is left.
 
@@ -51,11 +51,15 @@ Left:
 4. Not tested: a real gamepad, a real phone, a weak graphics chip.
 
 ## Zelda (HOLLOWMERE)
-Seen to work: the title, new journey, map, settings, credits, save and Continue, and the start up to the first climb. No console errors. All 41 secrets have different ids.
+Pushed on 2026-12-23, **not live**: the Vercel project is not connected to GitHub. Only Kaleb can connect it (Root Directory `zelda`, branch `main`). After that, check that kalebkim.com/zelda serves the new code.
+Done: the game pauses behind the turn-your-phone screen, and hints name the key, pad button or touch button in use (`zelda-status.md`).
 Left:
-1. Not confirmed: the test player did not climb the first rock at -81,290. This is probably the script and not the game. Do it by hand.
-2. Not tested: the beacons, bosses, death, the ending, a phone.
-3. `zelda/v2` contains only documents (design, audits, decisions). Do not delete it. Old saves must continue to load.
+1. Finish each beacon, the Warden and both endings with real inputs. Nobody has shown this yet.
+2. Find out if pointer lock breaks the stick on a touchscreen laptop.
+3. Fix the clear breaks that the design review found, and add the two missing heart shards. After a big hit, let the player move at 0.9 s.
+4. Build the moon prototype (first moment only) on `factory/zelda-wow`. Do not merge it until Kaleb says yes.
+5. Not tested: a real phone, a real gamepad, sound.
+6. `zelda/v2` contains only documents. Do not delete it. Old saves must continue to load.
 
 ## Minecraft
 The open lists are in `minecraft-sounds.md`, `minecraft-lan-audit.md`, `minecraft-lan-movement.md` and `minecraft-memory-leaks.md`. Kaleb has not yet said if the new gravel sounds are good.
