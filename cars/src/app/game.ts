@@ -15,6 +15,7 @@ import type { NetPlus } from "./net";
 import { createRace, type RacePlus } from "./race";
 import { createGhost, type Ghost } from "./race-ghost";
 import { createRender } from "./render";
+import { createAutoQuality } from "./render-auto";
 import { createScenery } from "./scenery";
 import { createTrack } from "./track";
 import { createTrackMesh } from "./track-mesh";
@@ -69,6 +70,14 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
   const input = createInput(canvas);
   let cur: Settings = { ...settings, assists: { ...settings.assists } };
   view.setQuality(cur.quality);
+  // Slow computers draw less during play (render-auto.ts). The settings stay, and a picked quality is left alone.
+  const auto = createAutoQuality();
+  function applyAuto() {
+    const level = cur.picked ? 0 : auto.level;
+    view.lite.post = view.lite.fx = level >= 1;
+    view.lite.scale = level >= 2 ? 0.75 : 1;
+    view.resize();
+  }
 
   let map: MapData | null = null;
   let track: Track | null = null;
@@ -433,7 +442,8 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
 
   function step() {
     const now = performance.now();
-    const dt = Math.min(1 / 30, (now - last) / 1000);
+    const wall = (now - last) / 1000;
+    const dt = Math.min(1 / 30, wall);
     last = now;
     t += dt;
     if (!track || !rig) {
@@ -652,6 +662,9 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
         pushHud();
       }
     }
+    // Only driving counts: not loading, shader builds, the menus, pause or a hidden tab.
+    if (cur.picked || state !== "race" || race?.phase !== "racing" || compiling || document.hidden) auto.pause();
+    else if (auto.frame(wall, (performance.now() - now) / 1000)) applyAuto();
   }
 
   // Labels over the other players' cars, so a friend in the same car and paint is easy to find.
@@ -801,6 +814,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
       const q = s.quality !== cur.quality;
       cur = { ...s, assists: { ...s.assists } };
       if (q) setQuality(s.quality);
+      applyAuto();
       if (me) me.v.assists = { ...cur.assists };
       if (rig) rig.mode = cur.camera;
       audio?.setVolume(cur.master, cur.music);
@@ -842,7 +856,7 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     void warm();
   }
 
-  if (process.env.NODE_ENV !== "production") (window as unknown as { __cars: unknown }).__cars = { api, view, get racers() { return racers; }, get race() { return race; }, input, get ghost() { return !!ghostModel?.group.visible; }, autopilot() { if (me && track) me.ai = createDriver(track, me.v, 1); } };
+  if (process.env.NODE_ENV !== "production") (window as unknown as { __cars: unknown }).__cars = { api, view, auto, get racers() { return racers; }, get race() { return race; }, input, get ghost() { return !!ghostModel?.group.visible; }, autopilot() { if (me && track) me.ai = createDriver(track, me.v, 1); } };
   return api;
 }
 

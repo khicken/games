@@ -8,7 +8,8 @@ import { Range, Segmented, Toggle, cx } from "./ui-kit";
 import { useNavRoot } from "./ui-nav";
 import type { SteerMode } from "./ui-touch";
 
-export type Settings = { quality: Quality; master: number; music: number; units: "kmh" | "mph"; assists: Assists; camera: CamMode; steer: SteerMode };
+// picked: the player chose the quality, so it is never lowered on its own.
+export type Settings = { quality: Quality; picked?: boolean; master: number; music: number; units: "kmh" | "mph"; assists: Assists; camera: CamMode; steer: SteerMode };
 
 export const DEFAULT_SETTINGS: Settings = {
   quality: "high",
@@ -109,7 +110,7 @@ export function SettingsPanel({ value, onChange, onClose, device = "keys", tab: 
                   <button
                     key={p.q}
                     type="button"
-                    onClick={() => set({ quality: p.q })}
+                    onClick={() => set({ quality: p.q, picked: true })}
                     data-on={p.q === value.quality ? "1" : undefined}
                     className={cx("nav glass flex h-[clamp(6rem,22vh,8.5rem)] flex-col justify-between rounded-[3px] p-3 text-left", p.q !== value.quality && "text-mute")}
                   >

@@ -11,7 +11,7 @@ Everything is procedural: three.js geometry, canvas and shader textures, and Web
 - Gamepad: RT and LT for gas and brake, left stick to steer, A handbrake, B and X shift, Y rewind, RB camera, LB look back, Start pause.
 - Phone or tablet: play in landscape. Steer on the left, gas, brake and handbrake on the right.
 - Online: press Online and send the invite link. Up to 8 players race in one room. The host picks the map and the AI count.
-- Graphics: Low runs on phones. Ultra needs a strong desktop GPU.
+- Graphics: Low runs on phones. Ultra needs a strong desktop GPU. Until you pick a preset, a slow computer draws less while you drive.
 
 Maps: Monaco, Nordschleife, Shuto C1 (Tokyo), San Francisco, Stelvio Pass, and Spa.
 
@@ -37,7 +37,7 @@ Online play uses WebRTC through public nostr signaling, with a public MQTT relay
 | src/app/scenery*.ts | Buildings, trees, water, landmarks, crowds, street lights |
 | src/app/cars.ts, vehicle*.ts | Car specs, tire model, drivetrain, assists, collisions |
 | src/app/car-*.ts | Procedural car bodies, wheels, paint and lights |
-| src/app/render*.ts, fx*.ts | Sky, shadows, weather, post effects, quality presets, particles, skid marks |
+| src/app/render*.ts, fx*.ts | Sky, shadows, weather, post effects, quality presets, automatic quality, particles, skid marks |
 | src/app/audio*.ts | Engine synthesis, effects, ambience, music |
 | src/app/net*.ts | Rooms, sync, interpolation, relay fallback |
 | src/app/race*.ts, ai.ts | Laps, standings, ghost, AI drivers |

@@ -5,6 +5,7 @@ import { createTrack } from "../src/app/track";
 import { createRace } from "../src/app/race";
 import { mockMap } from "./mock-map";
 import { createGhost } from "../src/app/race-ghost";
+import { createAutoQuality } from "../src/app/render-auto";
 
 const track = createTrack(mockMap());
 const L = track.length;
@@ -108,5 +109,32 @@ const ok = (c: boolean, msg: string) => { console.log((c ? "PASS " : "FAIL ") + 
   g2.pose(30.025, out, oq);
   const want = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 3.0025);
   ok(g2.best === 60 && Math.abs(out.x - 300.25) < 0.05 && oq.angleTo(want) < 0.002, `reload from storage and play back (x ${out.x.toFixed(2)}, ${(store.get("cars-ghost2-monaco-gt3")!.length / 1024).toFixed(0)} KB per min)`);
+}
+// Automatic quality for slow computers
+{
+  // Plays `secs` of frames, each `ms` long with `work` ms of main thread, and returns the levels passed through.
+  const play = (a: ReturnType<typeof createAutoQuality>, secs: number, ms: number, work: number, seen: number[] = []) => {
+    for (let t = 0; t < secs; t += ms / 1000) if (a.frame(ms / 1000, work / 1000)) seen.push(a.level);
+    return seen.join();
+  };
+  const good = createAutoQuality();
+  ok(play(good, 120, 1000 / 60, 6) === "" && play(good, 120, 20, 6) === "", "60 and 50 fps never lower the quality");
+  const stall = createAutoQuality();
+  let seen: number[] = [];
+  for (let i = 0; i < 10; i++) { play(stall, 8, 1000 / 60, 6, seen); stall.frame(0.9, 0.9); stall.frame(7, 7); }
+  ok(seen.length === 0, "stalls and a hidden tab do not count as slow");
+  const slow = createAutoQuality();
+  seen = [];
+  play(slow, 60, 50, 20, seen);
+  play(slow, 120, 1000 / 60, 6, seen);
+  play(slow, 60, 50, 20, seen);
+  ok(seen.join() === "1,2" && slow.level === 2, `a slow computer steps down once per level and stays (${seen})`);
+  ok(play(createAutoQuality(), 90, 50, 45) === "1" && play(createAutoQuality(), 90, 1000 / 30, 20) === "1,2", "a slow processor keeps full resolution, a slow GPU also loses some");
+  const crawl: number[] = [];
+  const c = createAutoQuality();
+  for (let t = 0; t < 20; t += 0.28) if (c.frame(0.28, 0.005)) crawl.push(c.level);
+  ok(crawl.join() === "1,2", `a 4 fps computer takes both steps within 20 s (${crawl})`);
+  const cap = createAutoQuality();
+  ok(play(cap, 120, 1000 / 30, 5) === "1,2,0", "a 30 Hz cap gets its quality back, once");
 }
 console.log(fails ? `${fails} FAILED` : "all passed");

@@ -248,6 +248,7 @@ export type FrameInfo = {
   maxE: number;
   bloom: number;
   threshold: number;
+  lite: boolean; // skip the costly screen passes
 };
 
 export class Post {
@@ -379,18 +380,19 @@ export class Post {
     const depth = this.scene.depthTexture!;
     const near = camera.near, far = camera.far;
 
-    if (this.aoA && this.aoB) {
+    const ao = f.lite ? null : this.aoA;
+    if (ao && this.aoB) {
       this.setView(m.ao.uniforms, camera);
-      blit(r, m.ao, this.aoA);
+      blit(r, m.ao, this.aoA!);
       const res = m.ao.uniforms.uRes.value as THREE.Vector2;
-      m.aoBlur.uniforms.tSrc.value = this.aoA.texture;
+      m.aoBlur.uniforms.tSrc.value = this.aoA!.texture;
       m.aoBlur.uniforms.uDir.value.set(1 / res.x, 0);
       blit(r, m.aoBlur, this.aoB);
       m.aoBlur.uniforms.tSrc.value = this.aoB.texture;
       m.aoBlur.uniforms.uDir.value.set(0, 1 / res.y);
-      blit(r, m.aoBlur, this.aoA);
+      blit(r, m.aoBlur, this.aoA!);
     }
-    const ssrOn = !!this.ssrT && (f.wet > 0.02 || t.prepass);
+    const ssrOn = !f.lite && !!this.ssrT && (f.wet > 0.02 || t.prepass);
     if (ssrOn) {
       const u = m.ssr.uniforms;
       this.setView(u, camera);
@@ -400,13 +402,13 @@ export class Post {
       u.uTime.value = f.time % 100;
       blit(r, m.ssr, this.ssrT);
     }
-    if (this.aoA || ssrOn) {
+    if (ao || ssrOn) {
       const u = m.resolve.uniforms;
       u.tColor.value = src;
       u.tDepth.value = depth;
-      u.tAO.value = this.aoA?.texture ?? null;
+      u.tAO.value = ao?.texture ?? null;
       u.tSSR.value = this.ssrT?.texture ?? null;
-      u.uAO.value = this.aoA ? 0.8 : 0;
+      u.uAO.value = ao ? 0.8 : 0;
       u.uSSR.value = ssrOn ? 1 : 0;
       u.uNear.value = near;
       u.uFar.value = far;
@@ -416,7 +418,7 @@ export class Post {
 
     _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const jump = this.hasPrev && camera.position.distanceToSquared(this.prevPos) > 400;
-    if (t.blur && this.hasPrev && !jump) {
+    if (t.blur && !f.lite && this.hasPrev && !jump) {
       const u = m.blur.uniforms;
       u.tColor.value = src;
       u.tDepth.value = depth;
@@ -476,8 +478,8 @@ export class Post {
     u.uExpo.value.set(f.key, f.minE, f.maxE);
     u.uAspect.value = camera.aspect;
     u.uTime.value = f.time % 1000;
-    u.uCA.value = t.lens ? 0.0015 + 0.02 * THREE.MathUtils.smoothstep(f.speed, 40, 90) : 0;
-    u.uDrops.value = t.lens ? f.drops : 0;
+    u.uCA.value = t.lens && !f.lite ? 0.0015 + 0.02 * THREE.MathUtils.smoothstep(f.speed, 40, 90) : 0;
+    u.uDrops.value = t.lens && !f.lite ? f.drops : 0;
     camera.getWorldDirection(_f);
     const facing = THREE.MathUtils.smoothstep(_f.dot(f.sunDir), 0.2, 0.8) * f.sunUp;
     u.uFlare.value.setRGB(facing, facing, facing);

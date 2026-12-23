@@ -136,14 +136,15 @@ export function createRender(canvas: HTMLCanvasElement) {
   const UP = new THREE.Vector3(0, 1, 0);
   const frameInfo = {
     dt: 0, time: 0, sunDir, sunUp: 1, wet: 0, speed: 0, drops: 0, focusDist: 5, showroom: false,
-    key: KEY, minE: 0.3, maxE: 3, bloom: 0, threshold: 1.5,
+    key: KEY, minE: 0.3, maxE: 3, bloom: 0, threshold: 1.5, lite: false,
   };
+  const lite = { post: false, fx: false, shadow: false, scale: 1 };
 
   const resize = () => {
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
     const T = TIER[quality];
-    const pr = Math.min(window.devicePixelRatio || 1, T.dpr);
+    const pr = Math.min(window.devicePixelRatio || 1, T.dpr) * lite.scale;
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     const W = Math.round(w * pr), H = Math.round(h * pr);
@@ -304,7 +305,7 @@ export function createRender(canvas: HTMLCanvasElement) {
       const l = cascades[i];
       // Outer cascades hold far casters only, so they redraw every other frame, staggered.
       l.shadow.autoUpdate = i === 0 || (Q.cascades > 3 ? i === 1 : false);
-      l.shadow.needsUpdate = l.shadow.autoUpdate || frames % 2 === i % 2 || l.shadow.map === null;
+      l.shadow.needsUpdate = l.shadow.autoUpdate || frames % (lite.shadow ? 4 : 2) === i % 2 || l.shadow.map === null;
       if (!l.shadow.needsUpdate) continue;
       const r = radii[i];
       center.copy(focus).addScaledVector(fwd, r * (i === 0 ? 0.3 : 0.6));
@@ -377,10 +378,11 @@ export function createRender(canvas: HTMLCanvasElement) {
     renderer.setRenderTarget(rt);
     renderer.setClearColor(0x000000, 1);
     renderer.clear();
-    if (T.softFx) camera.layers.disable(LAYER.fx);
+    const soft = T.softFx && !lite.fx;
+    if (soft) camera.layers.disable(LAYER.fx);
     LIGHT.soft.value = 0;
     renderer.render(scene, camera);
-    if (T.softFx) {
+    if (soft) {
       camera.layers.set(LAYER.fx);
       LIGHT.tDepth.value = rt.depthTexture;
       LIGHT.soft.value = 1;
@@ -400,7 +402,8 @@ export function createRender(canvas: HTMLCanvasElement) {
     fi.showroom = speed < 1;
     fi.drops = env.weather === "rain" && camDist > 3 && camDist < 14 ? 1 : 0;
     fi.maxE = maxE;
-    fi.bloom = QUALITY[quality].bloom ? bloomK : 0;
+    fi.bloom = QUALITY[quality].bloom && !lite.post ? bloomK : 0;
+    fi.lite = lite.post;
     fi.threshold = threshold;
     post.render(renderer, camera, fi);
     // After the main pass, so new cascade maps exist before the probe samples them.
@@ -426,6 +429,7 @@ export function createRender(canvas: HTMLCanvasElement) {
       return quality;
     },
     setQuality,
+    lite,
     setEnv,
     resize,
     frame,

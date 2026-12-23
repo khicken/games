@@ -47,6 +47,8 @@ function cleanSettings(raw: Partial<Settings>, base: Settings): Settings {
   const flag = (k: keyof Settings["assists"]) => (typeof a[k] === "boolean" ? a[k] : base.assists[k] ?? true);
   return {
     quality: pick(raw.quality, ["low", "medium", "high", "ultra"] as const, base.quality),
+    // A saved quality that differs from the detected one was chosen by hand, also by an older build.
+    picked: raw.picked === true || (raw.quality !== undefined && raw.quality !== base.quality),
     master: vol(raw.master, base.master),
     music: vol(raw.music, base.music),
     units: pick(raw.units, ["kmh", "mph"] as const, base.units),

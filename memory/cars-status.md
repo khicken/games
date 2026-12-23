@@ -33,16 +33,43 @@ network delay are not tested.
 
 The guest is not slower than the host. Snapshot handling is under 13 ms per second even at 4x.
 
+## Automatic quality (slow computers)
+Code: render-auto.ts. Only while driving, and only until the player presses a preset. Settings are not written.
+- Step 1 (under 48 fps for two 3 s spells): no soft particle pass, AO, reflections, blur, bloom or lens effects.
+- Step 2 (still slow, main thread under 70% busy): 75% of the pixels in each direction.
+- It never steps back up, so it cannot swing. A reload restores full quality. One exception: if both steps leave
+  a steady 30 fps and an idle main thread (30 Hz cap), the quality comes back and stays.
+- Switched at run time: nothing is rebuilt. Changing the preset mid-race froze the picture for 0.9 s, so it does not.
+- A saved quality that differs from the detected one counts as picked. An old save equal to the detected one
+  does not (it cannot be told apart).
+
+Monaco, 10 computer cars, CPU 4x slower, before then after (two rounds each, same match):
+| | Host | Guest |
+|---|---|---|
+| fps | 22 -> 33, 24 -> 31 | 29 -> 31, 24 -> 34 |
+| Main thread ms per frame | 32 -> 20, 29 -> 22 | 25 -> 20, 29 -> 18 |
+| p95 frame ms | 83 -> 67, 67 -> 50 | 67 -> 67, 67 -> 50 |
+
+The median stays at 33 ms (vsync). Unthrottled 80 s: 60 fps, no step. Picked High at 4x, 30 s: no step.
+4x for 180 s, then fast 60 s, then 4x again: steps at 8 s and 25 s, nothing else. Software GPU (preset Low,
+4 fps): steps at 8 s and 17 s, 5.7 fps after, with one 1.1 s gap at the second step (none seen on the real GPU).
+
+## Keys and finish line
+- Shift down is Q or Z. Ctrl did shift down, and Ctrl+W closed the tab. Checked in free drive with auto gears off.
+- Stelvio has a checkered line and a FINISH banner at the finish gate. The race ended at s 14046.5, gate 14046.3.
+  The car was hopped to 450 m before it, then drove over the line. Screenshots checked. Banner and hotels sit close
+  together, so it is small beyond 200 m.
+
 ## Left
-- A weak computer gets about 20-30 fps and nothing lowers the quality during a race. Cars has no adaptive
-  quality; adding it is a feature.
 - A hidden guest's own car stops for the others.
 - Single hitches of 100-200 ms seen on Nordschleife and Tokyo, no new shader. Not traced.
 - In relay-only mode, best lap times differed by about 0.1 s between the two screens.
 - Not tested: real Mac, real phone, real gamepad, more than two players, Ultra quality, long sessions.
   Time trial on the long road (Stelvio) finished, but its results screen was not checked.
+- Automatic quality: not tried on a real weak PC, laptop, phone or 30 Hz screen.
 
 ## Ideas
 - On Mac, a key let go while Cmd is down may stay pressed (no keyup is sent). Not reproducible on Windows.
-- Adaptive quality: lower render scale first, then shadows.
+- Each frame calls getProgram about 50 times (car glass is double sided and transparent; one material is used
+  both instanced and not). About a tenth of the CPU time at 4x. Not fixed.
 - In tilt mode held upright, the speedometer covers the brake pedal.
