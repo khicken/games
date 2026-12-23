@@ -67,7 +67,7 @@ export function createSession(o: {
   let fixAt = 0;
   let fixStill = false; // the stick was let go after the fix began, so a new push cancels
   let jobAt = 0;
-  let shut: Station | null = null; // a job closed unsolved
+  let shut: { x: number; z: number } | null = null; // where an unsolved job was closed
   let dirty = true;
   let lastPhase = "";
   let lastTick = -1;
@@ -82,8 +82,9 @@ export function createSession(o: {
     toastT = setTimeout(() => { hud.toast = null; dirty = true; }, 2600);
   };
   const send = (m: ClientMsg) => link.send(m);
-  // The room keeps the hammer up at a closed job until this bird moves, so report movement while it could show.
-  const flags = () => (speed > 0 || (shut && performance.now() - jobAt < 20_000 && dist(me, shut) < 2 * REACH) ? FLAG.moving : 0) | (spirit() ? FLAG.ghost : 0);
+  // The room keeps the hammer up at a closed job until this bird moves, so report movement until it does. After a
+  // step, report the truth: "moving" on a bird that stands still makes others see it overshoot.
+  const flags = () => (speed > 0 || (shut && performance.now() - jobAt < 20_000 && me.x === shut.x && me.z === shut.z) ? FLAG.moving : 0) | (spirit() ? FLAG.ghost : 0);
   // The room checks the distance, so it must know where this bird is now, not 50 ms ago.
   const act = (m: ClientMsg) => {
     if (!hud.me?.hatch) link.pos(me.x, me.z, me.yaw, flags());
@@ -252,7 +253,7 @@ export function createSession(o: {
         if (hud.job?.id === station) { hud.job = null; dirty = true; }
       }, Math.max(0, wait));
     },
-    closeJob() { if (hud.job) shut = hud.job; hud.job = null; dirty = true; },
+    closeJob() { if (hud.job) shut = { x: me.x, z: me.z };hud.job = null; dirty = true; },
     say(text: string) { if (text.trim()) send({ t: "chat", text: text.trim().slice(0, 120) }); },
     pos: me,
     now: () => link.serverNow(),
