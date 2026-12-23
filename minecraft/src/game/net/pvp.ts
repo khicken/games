@@ -270,7 +270,7 @@ export function createHostPvp(d: HostPvpDeps) {
       return id === "strength" ? Math.min(claimed, granted) : Math.max(claimed, granted);
     };
     const gm = r.proxy.gameMode;
-    return { id: r.num, name: r.name, dim: r.dim, pos: r.pos, yaw: r.yaw, f: r.f, gameMode: gm, dead: r.hp.dead || (r.f & F.dead) !== 0, held: remoteHeld(r), effect: level, player: r.proxy, remote: r };
+    return { id: r.num, name: r.name, dim: r.dim, pos: r.pos, yaw: r.yaw, f: r.f, gameMode: gm, dead: r.hp.dead, held: remoteHeld(r), effect: level, player: r.proxy, remote: r };
   }
 
   function fighter(id: number): HostFighter | null {

@@ -260,8 +260,12 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         return (r.f & F.sleep) !== 0;
       },
       set sleeping(_v: boolean) {},
+      // meleeAttack reads this so a blocked or ignored hit does not push.
+      get invulnerable() {
+        return r.hp.invulnerable;
+      },
       get dead() {
-        return r.hp.dead || (r.f & F.dead) !== 0;
+        return r.hp.dead;
       },
       spawn: { ...worldSpawnOf() },
       effects: [],
@@ -523,13 +527,13 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         if (hit === g.player) {
           if (d === g.dim && !g.player.dead && g.player.gameMode !== "spectator" && g.player.gameMode !== "creative") return g.player;
         } else {
-          for (const r of remotes.values()) if (r.proxy === hit && r.dim === d && !(r.f & F.dead) && r.proxy.gameMode !== "spectator" && r.proxy.gameMode !== "creative") return r.proxy;
+          for (const r of remotes.values()) if (r.proxy === hit && r.dim === d && !r.hp.dead && r.proxy.gameMode !== "spectator" && r.proxy.gameMode !== "creative") return r.proxy;
         }
       }
       const near: Candidate<PlayerApi>[] = [];
       const host = g.player;
       if (d === g.dim) near.push({ who: host, pos: host.body.pos, ok: !host.dead && host.gameMode !== "spectator" && host.gameMode !== "creative" });
-      for (const r of remotes.values()) if (r.dim === d) near.push({ who: r.proxy, pos: r.pos, ok: !(r.f & F.dead) && r.proxy.gameMode !== "spectator" && r.proxy.gameMode !== "creative" });
+      for (const r of remotes.values()) if (r.dim === d) near.push({ who: r.proxy, pos: r.pos, ok: !r.hp.dead && r.proxy.gameMode !== "spectator" && r.proxy.gameMode !== "creative" });
       return nearestTargetable(near, e.body.pos);
     };
   }
@@ -955,13 +959,13 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       }
       case "dropxp":
         if (!nearPos(r, m, 16) || limited(r, "drop")) return;
-        if (!r.guard.dropXp(m.n | 0, m.x, m.y, m.z, tick, r.hp.dead || (r.f & F.dead) !== 0, r.proxy.xpLevel, exempt(r))) return r.guard.strike(performance.now(), 5);
+        if (!r.guard.dropXp(m.n | 0, m.x, m.y, m.z, tick, r.hp.dead, r.proxy.xpLevel, exempt(r))) return r.guard.strike(performance.now(), 5);
         withPlayer(r, () => entsOf(r.dim)?.dropXp(Math.min(10000, m.n | 0), m.x, m.y, m.z));
         return;
       case "hit": {
         // Clients forward only hits their own player deals (melee, sweep, riptide); all are in reach.
         const target = entsOf(r.dim)?.get(m.id);
-        if (!target || !canReach(r, target) || limited(r, "hit")) return;
+        if (r.hp.dead || !target || !canReach(r, target) || limited(r, "hit")) return;
         const source: DamageSource = HIT_SOURCES.has(m.source) ? m.source : "player";
         r.lastHit = { id: m.id, tick, mace: source === "mace" };
         withPlayer(r, () => {
@@ -1280,14 +1284,14 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     if (anim > 0 && (prevAnim === 0 || anim < prevAnim)) hostSw++;
     prevAnim = anim;
     const list: PlayerSnap[] = [{ id: 0, name: hostName, dim: g.dim, x: p.body.pos.x, y: p.body.pos.y, z: p.body.pos.z, yaw: p.yaw, pitch: p.pitch, f: hostFlags(), sw: hostSw, eq: hostEquip(), skin: hostLook.slim ? 1 : 0 }];
-    for (const r of remotes.values()) list.push({ id: r.num, name: r.name, dim: r.dim, x: r.pos.x, y: r.pos.y, z: r.pos.z, yaw: r.yaw, pitch: r.pitch, f: (r.f & ~F.hurt) | (r.hp.invulnerable > 10 ? F.hurt : 0), sw: r.sw, eq: r.eq, skin: r.skin, at: r.ride.id === null ? r.mover.at() : undefined });
+    for (const r of remotes.values()) list.push({ id: r.num, name: r.name, dim: r.dim, x: r.pos.x, y: r.pos.y, z: r.pos.z, yaw: r.yaw, pitch: r.pitch, f: (r.f & ~(F.hurt | F.dead)) | (r.hp.dead ? F.dead : 0) | (r.hp.invulnerable > 10 ? F.hurt : 0), sw: r.sw, eq: r.eq, skin: r.skin, at: r.ride.id === null ? r.mover.at() : undefined });
     return list;
   }
 
   // Vanilla takeXpDelay: one orb per player every 2 ticks.
   const xpAt = new WeakMap<Remote, number>();
   function pickups(r: Remote, ents: EntityApi) {
-    if ((r.f & F.dead) || r.proxy.gameMode === "spectator") return;
+    if (r.hp.dead || r.proxy.gameMode === "spectator") return;
     const near: Entity[] = [];
     ents.near(r.pos.x, r.pos.y + 0.9, r.pos.z, 2.2, near);
     for (const e of near) {
