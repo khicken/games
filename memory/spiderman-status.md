@@ -6,6 +6,19 @@
 2. A timed-out race never showed "RACE FAILED": the cache signal, crime or getaway banner replaced it in the same moment.
    All three now wait 3 s.
 
+## Small fixes, 23 Dec (branch factory/spiderman-fixes)
+From the playtest and three code reviews. The full list with what is still open: `memory/spiderman-review.md`.
+- Fixed: Holiday Lights fuse in a building; gamepad in menu panels, pad names on tutorial and tips, hold d-pad left
+  to skip; tutorial door marker under an objective; photos through buildings; title at 844x390; "Car escaped" for an
+  unjoined chase; boss bar, objective and banner order at defeat; hold R ends a challenge or race; Shocker blast
+  warning; takedown prompt and shots after going down; swing ring and spider-sense every frame; frame loop guard;
+  audio in a hidden tab; refused mouse lock; texts, double XP and double cheer.
+- One thrown error did not freeze the game (the next frame was already requested). A module that threw every frame
+  did: 0 renders in 500 ms before, 31 after.
+- Reach check (fuses, givers, cats, pizza, balloons, birds, drones, rings, caches, photo points, backpacks, races):
+  only the one fuse was inside a building.
+- Not proved: real gamepad, phone, browser pointer lock, sound by ear. HUD prompts still show keys on a gamepad.
+
 ## Coordinator batch, 23 Dec (headless Chrome, 960x540)
 - Camera no longer turns while A, D or a sideways stick is held (3 s of D: 314 degrees before, 0 after). Forward movement
   and leftover momentum still turn it. Pitch still settles.
@@ -49,4 +62,3 @@ and the hero is in view at the spawn in portrait.
 - Touch controls, or block Play on phones with a clear message.
 - Other drawn roof parts with no collider (office plant boxes, AC units) may hide the hero or be walked through. Not reproduced.
 - Any new banner replaces the one before it (for example NEW BOSS after RACE COMPLETE). A short queue would fix this.
-- Holding R during a race goes to the spawn roof and the race timer keeps running.
