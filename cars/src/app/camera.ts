@@ -48,6 +48,7 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, track: Track): 
     const g = track.ground(p.x, p.y, p.z, hint < 0 ? s : hint, hit);
     hint = g.s;
     if (p.y < g.y + 0.4) p.y = g.y + 0.4;
+    if (g.tunnel && p.y > g.y + 4.2) p.y = g.y + 4.2; // under the roof, also next to the walls
     vel.set(0, 0, 0);
     track.barrier(p, vel, 0.35, g.s);
   }
