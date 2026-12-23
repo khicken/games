@@ -27,6 +27,13 @@ const RAISE_MS = 10000;
 // A drop this soon after a raise means the raise was too much, so the next one waits longer.
 const UNDONE_MS = 30000;
 
+// The screen refresh from the first frame gaps. Not the smallest one: a browser can deliver early frames
+// back to back. Slower than 30 Hz is not a screen limit, so that and no usable reading count as 60 Hz.
+export function screenRefreshMs(gaps: number[]): number {
+  const ms = gaps.filter((g) => g >= 2).sort((a, b) => a - b)[2];
+  return ms < 1000 / 30 + 1 ? ms : 1000 / 60;
+}
+
 export function createGovernor() {
   let level = 0;
   let hold = START_MS;

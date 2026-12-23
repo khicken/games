@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createGovernor, LEVELS } from "../src/game/render/governor";
+import { createGovernor, LEVELS, screenRefreshMs } from "../src/game/render/governor";
 import { DEFAULT_SETTINGS, mergeSettings, patchSettings } from "../src/game/ui/settings";
 
 type Gov = ReturnType<typeof createGovernor>;
@@ -137,4 +137,13 @@ test("a slow computer is still caught on a fast screen", () => {
   const g = createGovernor();
   for (let t = 0; t < 30000; t += 33) g.frame(33, 4, 120, 1000 / 144);
   assert.ok(g.level >= 1);
+});
+
+test("the screen refresh reading ignores frames delivered back to back", () => {
+  const at = (first: number[], gap: number) => screenRefreshMs([...first, ...Array(12 - first.length).fill(gap)]);
+  assert.equal(at([0.03], 1000 / 72), 1000 / 72); // seen in a production build
+  assert.equal(at([0.03, 4], 16.7), 16.7);
+  assert.equal(at([], 1000 / 30), 1000 / 30);
+  assert.equal(at([], 80), 1000 / 60); // too slow to be a screen
+  assert.equal(screenRefreshMs(Array(12).fill(0.03)), 1000 / 60);
 });

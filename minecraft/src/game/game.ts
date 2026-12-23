@@ -19,7 +19,7 @@ import { attackReady, attackStats, attackStrength } from "./player/stats";
 import { createTouchControls, isTouchDevice } from "./player/touch";
 import { CAVE_CULL } from "./render/cave-cull";
 import { createRenderer } from "./render";
-import { createGovernor, LEVELS } from "./render/governor";
+import { createGovernor, LEVELS, screenRefreshMs } from "./render/governor";
 import { createSystems } from "./systems";
 import { uiBridge, type Toast } from "./systems/ui-bridge";
 import { runCommand, setGameMode } from "./ui/commands";
@@ -615,19 +615,16 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   let drawnAt = 0;
   // The screen's refresh, read before anything heavy runs: a 30 Hz screen or battery saver is not a slow computer.
   const PROBES = 12;
-  let probes = 0, probeAt = 0, probeMin = Infinity, refreshMs = 1000 / 60;
+  const gaps: number[] = [];
+  let probeAt = 0, refreshMs = 1000 / 60;
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
     if (contextLost) return;
-    if (probes < PROBES) {
-      if (probeAt) {
-        probeMin = Math.min(probeMin, now - probeAt);
-        probes++;
-      }
+    if (gaps.length < PROBES) {
+      if (probeAt) gaps.push(now - probeAt);
       probeAt = now;
-      // Slower than 30 Hz is not a screen limit.
-      if (probes === PROBES && probeMin > 0 && probeMin < 1000 / 30 + 1) refreshMs = probeMin;
-      if (probes < PROBES) return;
+      if (gaps.length < PROBES) return;
+      refreshMs = screenRefreshMs(gaps);
     }
     const cap = settings.maxFps ?? 260;
     if (cap < 260 && now - drawnAt < 1000 / cap - 2) return;
