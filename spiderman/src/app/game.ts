@@ -228,15 +228,18 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   });
 
   const onResize = () => view.resize();
-  // A refused pointer lock: say so, and let a click retry without also attacking. After two refused retries the
-  // clicks go to the game again, so it stays playable where the lock never works.
+  // A refused pointer lock: say so, and let a click retry without also attacking. After two refused retries only a
+  // click 5 s after the last refusal retries, so the game stays playable where the lock never works.
   let refused = 0;
+  let refusedAt = 0;
   const onLockError = () => {
     if (!playing || photo.active) return;
+    refusedAt = performance.now();
     if (++refused <= 2) onEvent({ type: "toast", title: "CLICK TO LOOK AROUND" });
   };
   const onRelock = (e: MouseEvent) => {
-    if (!playing || photo.active || !refused || refused > 2 || document.pointerLockElement === canvas) return;
+    if (!playing || photo.active || !refused || document.pointerLockElement === canvas) return;
+    if (refused > 2 && performance.now() - refusedAt < 5000) return;
     e.stopPropagation();
     canvas.requestPointerLock()?.catch?.(() => {});
   };
