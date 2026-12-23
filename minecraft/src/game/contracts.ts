@@ -702,6 +702,7 @@ export interface RendererApi {
   setTime(dayTicks: number): void; // 0..23999
   setWeather(rain: number, thunder: number): void; // 0..1
   setRenderDistance(chunks: number): void;
+  setPixelScale(k: number): void; // on top of the quality preset's pixel ratio
   setOptions(o: { fov: number; quality: Quality; clouds: boolean; brightness: number; biomeBlend?: number; particles?: "all" | "decreased" | "minimal" }): void;
   setOutline(hit: RaycastHit | null, boxes: Aabb[] | null): void;
   setBreak(hit: RaycastHit | null, progress: number): void;

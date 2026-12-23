@@ -19,6 +19,7 @@ import { attackReady, attackStats, attackStrength } from "./player/stats";
 import { createTouchControls, isTouchDevice } from "./player/touch";
 import { CAVE_CULL } from "./render/cave-cull";
 import { createRenderer } from "./render";
+import { createGovernor, LEVELS } from "./render/governor";
 import { createSystems } from "./systems";
 import { uiBridge, type Toast } from "./systems/ui-bridge";
 import { runCommand, setGameMode } from "./ui/commands";
@@ -69,6 +70,7 @@ const TICK = 1 / 20;
 const MAX_TICKS = 4;
 const AUTOSAVE_MS = 30000;
 const SPAWN_R = 3;
+let toldLowered = false; // said once per page
 const LOAD_TIMEOUT_MS = 20000;
 const FURNACE_LIKE = new Set(["furnace", "lit_furnace", "blast_furnace", "lit_blast_furnace", "smoker", "lit_smoker", "brewing_stand", "hopper"]);
 const FACING = ["north (Towards negative Z)", "east (Towards positive X)", "south (Towards positive Z)", "west (Towards negative X)"];
@@ -80,6 +82,13 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   uiBridge.toast = (t) => ui.toast?.(t);
   uiBridge.credits = () => ui.credits?.();
   let settings = opts.settings;
+  // Automatic quality for slow computers. It only limits what is loaded and drawn; the settings are not changed.
+  const governor = createGovernor(LEVELS.length - 1);
+  const viewDistance = () => Math.min(settings.renderDistance, LEVELS[governor.level].renderDistance);
+  function applyLevel() {
+    renderer.setPixelScale(LEVELS[governor.level].pixelScale);
+    renderer.setRenderDistance(viewDistance());
+  }
   const ownAudio = !opts.audio;
   const audio = opts.audio ?? createAudio();
   const input = createInput(canvas);
@@ -315,7 +324,8 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   function applySettings() {
     const quality: Quality = touch ? "low" : settings.graphics !== "fast" ? "high" : "medium";
     renderer.setOptions({ fov: settings.fov, quality, clouds: settings.clouds, brightness: settings.brightness, biomeBlend: settings.biomeBlend, particles: settings.particles });
-    renderer.setRenderDistance(settings.renderDistance);
+    if (!settings.autoQuality) governor.reset();
+    applyLevel();
     audio.setVolume(settings.master, settings.volumes?.music ?? settings.music, 1);
     if (settings.volumes) audio.setCategories(settings.volumes);
     if (settings.keys) setKeyBinds(settings.keys, { sneak: !!settings.toggleSneak, sprint: !!settings.toggleSprint });
@@ -442,7 +452,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
 
   // Vanilla-style spawn area: a fixed chunk square that must be generated, lit and meshed before play.
   function spawnArea() {
-    const r = Math.min(SPAWN_R, settings.renderDistance);
+    const r = Math.min(SPAWN_R, viewDistance());
     const tcx = Math.floor(target.x) >> 4, tcz = Math.floor(target.z) >> 4;
     let gen = 0, lit = 0, meshed = 0;
     for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
@@ -595,7 +605,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     last = now;
     try {
       if (runTicks(dt)) return;
-      world.update(chunkCenter.x, chunkCenter.z, settings.renderDistance);
+      world.update(chunkCenter.x, chunkCenter.z, viewDistance());
     } catch (err) {
       console.error(err);
     }
@@ -609,6 +619,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     const cap = settings.maxFps ?? 260;
     if (cap < 260 && now - drawnAt < 1000 / cap - 2) return;
     drawnAt = now;
+    const frameMs = now - last;
     const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
     frames++;
@@ -623,9 +634,10 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     }
     try {
       if (phase === "loading") {
+        governor.pause();
         chunkCenter.x = target.x;
         chunkCenter.z = target.z;
-        world.update(target.x, target.z, settings.renderDistance);
+        world.update(target.x, target.z, viewDistance());
         renderer.camera.position.set(target.x, Number.isFinite(target.y) ? target.y + 1.6 : 100, target.z);
         renderer.render(dt);
         if (now - hudAt > 100) {
@@ -650,7 +662,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
         chunkCenter.x = player.body.pos.x;
         chunkCenter.z = player.body.pos.z;
       }
-      world.update(chunkCenter.x, chunkCenter.z, settings.renderDistance);
+      world.update(chunkCenter.x, chunkCenter.z, viewDistance());
       const p3 = performance.now();
       renderer.setTime(time.day * DAY_TICKS + time.dayTime);
       renderer.setWeather(time.rain, time.thunder);
@@ -682,6 +694,18 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       if (now > saveAt) {
         saveAt = now + AUTOSAVE_MS;
         void save();
+      }
+      // Only play counts: not menus, chat, other screens, death or pause.
+      if (!settings.autoQuality || paused || !input.enabled || document.hidden) governor.pause();
+      else {
+        const before = governor.level;
+        if (governor.frame(frameMs, performance.now() - p0, cap) !== before) {
+          applyLevel();
+          if (governor.level > before && !toldLowered) {
+            toldLowered = true;
+            ui.actionBar?.("Lowered graphics to keep the game smooth");
+          }
+        }
       }
     } catch (err) {
       console.error(err);
@@ -1051,7 +1075,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       block: (x: number, y: number, z: number) => blockDef(world.getBlock(x, y, z)).name,
       fps: () => fps,
       caveCull: CAVE_CULL,
-      prof: () => ({ fps, ...prof, ...renderer.stats?.(), calls: renderer.renderer.info.render.calls, tris: renderer.renderer.info.render.triangles, loaded: world.loadedChunks(), pending: world.pendingChunks() }),
+      prof: () => ({ fps, level: governor.level, ...prof, ...renderer.stats?.(), calls: renderer.renderer.info.render.calls, tris: renderer.renderer.info.render.triangles, loaded: world.loadedChunks(), pending: world.pendingChunks() }),
     };
   }
 

@@ -1,0 +1,108 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createGovernor } from "../src/game/render/governor";
+import { DEFAULT_SETTINGS, mergeSettings, patchSettings } from "../src/game/ui/settings";
+
+type Gov = ReturnType<typeof createGovernor>;
+
+// Feeds `ms` of frames that each take `frame` ms, with `work` ms of main thread time.
+function run(g: Gov, ms: number, frame: number, work = 4, cap = 120) {
+  for (let t = 0; t < ms; t += frame) g.frame(frame, work, cap);
+  return g.level;
+}
+
+test("60 fps never changes anything", () => {
+  assert.equal(run(createGovernor(3), 120000, 16.7), 0);
+});
+
+test("slow for about 3 s drops one step, not before", () => {
+  const g = createGovernor(3);
+  assert.equal(run(g, 7500, 33), 0); // 5 s start delay, then under 3 s slow
+  assert.equal(run(g, 2000, 33), 1);
+});
+
+test("stays slow: one step at a time, down to the last", () => {
+  const g = createGovernor(3);
+  assert.equal(run(g, 9500, 33), 1);
+  assert.equal(run(g, 3000, 33), 1); // settling after the change
+  assert.equal(run(g, 5000, 33), 2);
+  assert.equal(run(g, 60000, 33), 3);
+});
+
+test("a computer at 3 fps is still caught", () => {
+  assert.ok(run(createGovernor(3), 20000, 340, 40) >= 1);
+});
+
+test("single stalls and short slow spells are ignored", () => {
+  const g = createGovernor(3);
+  run(g, 6000, 16.7);
+  for (let i = 0; i < 30; i++) {
+    g.frame(600, 500, 120);
+    run(g, 1500, 16.7);
+  }
+  assert.equal(g.level, 0);
+  run(g, 1900, 40);
+  assert.equal(run(g, 5000, 16.7), 0);
+});
+
+test("a suspended page does not count", () => {
+  const g = createGovernor(3);
+  for (let i = 0; i < 100; i++) g.frame(60000, 4, 120);
+  assert.equal(g.level, 0);
+});
+
+test("a low frame cap is not a slow computer", () => {
+  assert.equal(run(createGovernor(3), 60000, 1000 / 30, 4, 30), 0);
+  // cap 40 on a 60 Hz screen draws every other refresh
+  assert.equal(run(createGovernor(3), 60000, 1000 / 30, 4, 40), 0);
+});
+
+test("time in menus restarts the count", () => {
+  const g = createGovernor(3);
+  for (let i = 0; i < 20; i++) {
+    run(g, 7000, 33);
+    g.pause();
+  }
+  assert.equal(g.level, 0);
+});
+
+test("headroom raises the level again, without headroom it stays", () => {
+  const g = createGovernor(3);
+  run(g, 9500, 33);
+  assert.equal(run(g, 60000, 16.7, 14), 1); // on the cap, but the main thread is busy
+  assert.equal(run(g, 15000, 16.7, 4), 0);
+});
+
+test("no oscillation: each failed raise makes the next one wait longer", () => {
+  const g = createGovernor(3);
+  let changes = 0, last = 0;
+  // Fast at level 1, slow at level 0.
+  for (let t = 0; t < 600000; ) {
+    const frame = g.level === 0 ? 33 : 16.7;
+    g.frame(frame, 4, 120);
+    t += frame;
+    if (g.level !== last) changes++, (last = g.level);
+  }
+  assert.ok(changes <= 7, `${changes} changes in 10 minutes`);
+});
+
+test("reset goes back to the player's settings", () => {
+  const g = createGovernor(3);
+  run(g, 9500, 33);
+  g.reset();
+  assert.equal(g.level, 0);
+});
+
+test("a graphics setting picked by hand turns it off for good", () => {
+  assert.equal(patchSettings(DEFAULT_SETTINGS, { sensitivity: 1, maxFps: 30 }).autoQuality, true);
+  const picked = patchSettings(DEFAULT_SETTINGS, { renderDistance: 16 });
+  assert.equal(picked.autoQuality, false);
+  assert.equal(patchSettings(picked, { renderDistance: 12 }).autoQuality, false);
+  assert.equal(mergeSettings(picked).autoQuality, false);
+});
+
+test("settings saved before this: a changed graphics setting counts as picked", () => {
+  assert.equal(mergeSettings({ master: 0.5 }).autoQuality, true);
+  assert.equal(mergeSettings({ renderDistance: 12, graphics: "fancy" }).autoQuality, true);
+  assert.equal(mergeSettings({ graphics: "fabulous" }).autoQuality, false);
+});

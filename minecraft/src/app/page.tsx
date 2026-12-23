@@ -19,7 +19,7 @@ import { generalRows, itemRows, mobRows } from "../game/systems/features/stats";
 import { AdvancementsScreen } from "../game/ui/advancements-screen";
 import { CreditsScreen } from "../game/ui/credits-screen";
 import { TOAST_MS, Toasts, type ToastEntry } from "../game/ui/toasts";
-import { mergeSettings, setActiveKeys, setActiveSettings } from "../game/ui/settings";
+import { mergeSettings, patchSettings, setActiveKeys, setActiveSettings } from "../game/ui/settings";
 import { createWorldMeta, listWorlds, loadMeta, saveMeta, type WorldMeta } from "../game/world/save";
 import { HideWhileSigning, SignEditScreen } from "../game/ui/sign-screen";
 import { ConnectingScreen, DirectConnectScreen, DisconnectedScreen, MultiplayerScreen, OpenToLanScreen, PlayerListOverlay } from "../game/ui/multiplayer";
@@ -165,7 +165,7 @@ export default function Page() {
 
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((s) => {
-      const next = { ...s, ...patch };
+      const next = patchSettings(s, patch);
       writeSettings(next);
       gameRef.current?.setSettings(next);
       audioRef.current?.setVolume(next.master, next.volumes.music, 1);

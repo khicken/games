@@ -14,6 +14,7 @@ export interface Settings {
   graphics: "fast" | "fancy" | "fabulous";
   smoothLighting: boolean;
   maxFps: number; // 10..260, 260 = Unlimited
+  autoQuality: boolean; // lower quality on a slow computer; off once the player picks a graphics setting
   fovEffects: number; // 0..1
   particles: "all" | "decreased" | "minimal";
   entityShadows: boolean;
@@ -79,6 +80,7 @@ export const DEFAULT_SETTINGS: Settings = {
   graphics: "fancy",
   smoothLighting: true,
   maxFps: 120,
+  autoQuality: true,
   fovEffects: 1,
   particles: "all",
   entityShadows: true,
@@ -104,12 +106,21 @@ export const DEFAULT_SETTINGS: Settings = {
   biomeBlend: 2,
 };
 
+// Settings that, once picked by hand, are never lowered automatically.
+const QUALITY_KEYS = ["renderDistance", "graphics", "clouds", "cloudMode", "particles"] as const;
+
+export function patchSettings(s: Settings, patch: Partial<Settings>): Settings {
+  return { ...s, ...patch, ...(QUALITY_KEYS.some((k) => k in patch) ? { autoQuality: false } : {}) };
+}
+
 // Merges a stored object over the defaults, so settings saved by older builds gain new fields.
 export function mergeSettings(raw: unknown): Settings {
   const o = (raw && typeof raw === "object" ? raw : {}) as Partial<Settings>;
   return {
     ...DEFAULT_SETTINGS,
     ...o,
+    // Saved before autoQuality existed: a changed graphics setting was picked by hand.
+    autoQuality: o.autoQuality ?? QUALITY_KEYS.every((k) => o[k] === undefined || o[k] === DEFAULT_SETTINGS[k]),
     volumes: { ...DEFAULT_SETTINGS.volumes, ...(o.volumes ?? {}) },
     keys: { ...DEFAULT_KEYS, ...(o.keys ?? {}) },
   };

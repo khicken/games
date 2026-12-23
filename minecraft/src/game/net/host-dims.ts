@@ -27,6 +27,7 @@ function stubRenderer(): RendererApi {
     setTime: noop,
     setWeather: noop,
     setRenderDistance: noop,
+    setPixelScale: noop,
     setOptions: noop,
     setOutline: noop,
     setBreak: noop,

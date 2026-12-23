@@ -93,6 +93,7 @@ export function createRenderer(canvas: HTMLCanvasElement, world: WorldApi, chest
   let dayTicks = 6000, lastDayTicks = 6000, days = 0;
   let rain = 0, thunder = 0, flash = 0;
   let renderDistance = QUALITY.medium.renderDistance;
+  let pixelScale = 1;
   let quality: Quality = "medium";
   let cloudsOn = true;
   let gamma = 0.5;
@@ -120,7 +121,7 @@ export function createRenderer(canvas: HTMLCanvasElement, world: WorldApi, chest
   function applyQuality() {
     const preset = QUALITY[quality];
     const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    renderer.setPixelRatio(Math.min(dpr, preset.pixelRatio));
+    renderer.setPixelRatio(Math.min(dpr, preset.pixelRatio) * pixelScale);
     renderer.setSize(width, height);
     particles.setBudget(preset.particles);
     weather.setRadius(preset.weatherRadius);
@@ -134,6 +135,12 @@ export function createRenderer(canvas: HTMLCanvasElement, world: WorldApi, chest
     clouds.setRange(renderDistance * 16);
     camera.far = Math.max(512, renderDistance * 32 + 64);
     camera.updateProjectionMatrix();
+  }
+
+  function setPixelScale(k: number) {
+    if (k === pixelScale) return;
+    pixelScale = k;
+    applyQuality();
   }
 
   function setDim(d: Dim) {
@@ -387,6 +394,7 @@ export function createRenderer(canvas: HTMLCanvasElement, world: WorldApi, chest
     flash() { flash = 1; },
     setWeather(r: number, t: number) { rain = Math.max(0, Math.min(1, r)); thunder = Math.max(0, Math.min(1, t)); },
     setRenderDistance,
+    setPixelScale,
     setOptions,
     setOutline: (hit: RaycastHit | null, boxes: Aabb[] | null) => overlays.setOutline(hit, boxes),
     setBreak: (hit: RaycastHit | null, progress: number) => overlays.setBreak(hit, progress),
