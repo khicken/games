@@ -249,14 +249,20 @@ export function deadBall(ctx: Ctx, reason: DeadReason, timer: number, r: Restart
     x.passing = false;
     x.contestAt = -1;
     x.oopAt = -1;
-    if (x.shot.on && !x.shot.released) {
-      x.shot.on = false;
-      p.meter.active = false;
-      if (isShotAction(p.action)) setAction(ctx, s, "idle", 0);
-    }
+    cancelShot(ctx, s);
     x.spotOn = false;
   }
   prepareSpots(ctx, r);
+}
+
+/** A shot or dunk still in the hands when play stops never leaves them. */
+function cancelShot(ctx: Ctx, s: number): void {
+  const x = ctx.px[s];
+  const p = ctx.players[s];
+  if (!x.shot.on || x.shot.released) return;
+  x.shot.on = false;
+  p.meter.active = false;
+  if (isShotAction(p.action)) setAction(ctx, s, "idle", 0);
 }
 
 /** Choose who walks to which spot for the coming restart. */
@@ -939,9 +945,10 @@ export function endPeriod(ctx: Ctx): void {
   if (!ctx.buzzed) emit(ctx, { type: "buzzer", kind: over ? "game" : "period" });
   ctx.buzzed = false;
   emit(ctx, { type: "periodEnd", period: st.period, score: [st.score[0], st.score[1]] });
-  for (const x of ctx.px) {
-    x.spotOn = false;
-    x.passing = false;
+  for (let s = 0; s < 10; s++) {
+    ctx.px[s].spotOn = false;
+    ctx.px[s].passing = false;
+    cancelShot(ctx, s);
   }
   if (ctx.ball.mode !== "dead") {
     ctx.ball.mode = "dead";
