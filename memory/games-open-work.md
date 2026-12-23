@@ -43,10 +43,12 @@ Left:
 2. Not tested: missions, pause and restart, a long session, a phone.
 
 ## 2K (HOOPS)
-Seen to work: the menus, team select, pause, resize, and a full game to the final box score, with no console errors. 24 simulated games ended correctly, and one of them went to overtime.
+Done (23 Dec): the black blocks and white glare over the stands are fixed. Overtime, the tutorial, practice, out of bounds and a fake gamepad showed no fault. Details in `2k-status.md`.
 Left:
-1. Possible fault, not confirmed: in 20 simulated games, a check for a ball or player out of bounds gave a few finds, most of them on loose balls after a miss.
-2. Not tested: overtime on the screen, the tutorial, season, practice, a gamepad, a phone.
+1. A blind playtest of a full match, then small fixes from the design review (buzzer shot, dunk camera, tutorial drills, lower graphics on slow computers only).
+2. A flying-dunk prototype on branch `factory/2k-wow`. It stays off `main` until Kaleb has played it and said yes.
+3. Waiting for Kaleb: touch controls. A phone cannot play a match.
+4. Not tested: a real gamepad, a real phone, a weak graphics chip.
 
 ## Zelda (HOLLOWMERE)
 Seen to work: the title, new journey, map, settings, credits, save and Continue, and the start up to the first climb. No console errors. All 41 secrets have different ids.

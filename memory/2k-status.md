@@ -5,6 +5,9 @@
   shader in `arena-bowl.ts` did `pow()` on a value that MSAA can push just below 0, giving NaN; bloom spread it.
   RTX 3060, D3D11: about 60 NaN texels in every practice frame before, 0 after (20 frames each, practice and intro).
 
+- A check then found rare leftover blocks in match play (3 of 4662 frames): the same value could also go above 1.
+  Now clamped to 0..1. 12,500 match frames after: 0 bad.
+
 ## Works
 - 100 simulated games (3 min quarters): all ended, 8 in overtime.
 - Out of bounds: no fault. All 147 calls came when the ball touched the floor outside. Balls over the line in the
