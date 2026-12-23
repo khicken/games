@@ -1372,6 +1372,8 @@ export function createBosses(ctx: CombatCtx) {
     },
     onPlayerDown: () => {
       if (!B.active || B.st === "defeat" || B.st === "beaten") return;
+      B.takedown = false;
+      B.hits = 0;
       set(B.name === "kingpin" ? (B.phase === 1 ? "idle" : "stalk") : B.name === "shocker" ? "move" : B.name === "rhino" ? "stalk" : "recover");
     },
     setDetail: (level: number) => {

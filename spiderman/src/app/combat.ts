@@ -1658,6 +1658,11 @@ export function createCombat(scene: THREE.Scene, city: City, civilians?: Civilia
     invuln = 2.5;
     for (const e of enemies) if (e.active) e.cd = Math.max(e.cd, 2);
     bosses.onPlayerDown();
+    for (const pr of projs)
+      if (pr.active && pr.hostile) {
+        pr.active = false;
+        unwarn(pr.threat);
+      }
     events.push({ type: "toast", title: "BACK ON YOUR FEET", text: "Health restored" }, { type: "sfx", name: "heal" });
   };
 
