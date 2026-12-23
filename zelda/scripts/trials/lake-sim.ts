@@ -126,7 +126,7 @@ const bonusPath = solve(LAKE_MODEL.bonus, true).path;
   const m = createLakeMachine(plan);
   m.start();
   const ev = m.step({ player: { x: 100 + 500, z: 200 } }, 0.1);
-  ok(types(ev).join() === "trialFail" && m.snapshot().phase === "idle", "walking away fails and resets");
+  ok(types(ev).join() === "trialFail,toast" && m.snapshot().phase === "idle", "walking away fails and resets");
 }
 
 // reload

@@ -20,7 +20,7 @@ const HINT_AFTER = 90;
 const BONUS_GLIMMERS = 50;
 const BONUS_ID = "cliff-bonus";
 const GLIDE_HOLD = 0.5;
-// m from the ledge. The route lies within 80 m; a long glide can land farther, so it only counts on foot or in water.
+// m from both the pedestal and the ledge. The route lies within 80 m; a long glide lands farther, so only footing counts.
 const LEAVE_R = 200;
 const TEST_STEPS = 5;
 const KNOT_POST_H = 1.4; // knot anchor height above the ground (plan geometry)
@@ -319,7 +319,8 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
       const p = inp.pos;
       lastY = p.y;
       if (phase === "idle") return out;
-      if ((phase === "teach" || phase === "test") && (inp.grounded || inp.mode === "swim") && Math.hypot(p.x - T.ledge.x, p.z - T.ledge.z) > LEAVE_R) {
+      if ((phase === "teach" || phase === "test") && (inp.grounded || inp.mode === "swim")
+        && Math.min(Math.hypot(p.x - T.ledge.x, p.z - T.ledge.z), Math.hypot(p.x - S.plinth.x, p.z - S.plinth.z)) > LEAVE_R) {
         resetAll();
         setPhase("idle");
         return [{ type: "trialFail", beacon: 0 }, { type: "toast", text: "You left the arena." }];
