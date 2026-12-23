@@ -239,7 +239,7 @@ export interface Render {
   readonly night: number; // 0..1 from the hour
   readonly wet: number; // 0..1 road wetness from the weather
   resize(): void;
-  frame(dt: number, focus: THREE.Vector3, speed: number): void; // shadow camera, weather particles follow focus
+  frame(dt: number, focus: THREE.Vector3, speed: number, roof?: boolean): void; // shadow camera, weather particles follow focus; roof: in a tunnel
   render(): void;
   stats(): { fps: number; ms: number; calls: number; tris: number };
   dispose(): void;

@@ -26,10 +26,10 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 const RAIN_FRAG = /* glsl */ `
-uniform vec3 uColor; uniform float uAlpha;
+uniform vec3 uColor; uniform float uAlpha; uniform float uShow;
 varying float vA; varying float vX;
 void main() {
-  float a = (1.0 - abs(vX) * 2.0) * vA * uAlpha;
+  float a = (1.0 - abs(vX) * 2.0) * vA * uAlpha * uShow;
   if (a < 0.003) discard;
   gl_FragColor = vec4(uColor, a);
 }`;
@@ -52,13 +52,13 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(center + vec3(position.x, 0.0, position.y) * s * 2.0, 1.0);
 }`;
 const SPLASH_FRAG = /* glsl */ `
-uniform vec3 uColor;
+uniform vec3 uColor; uniform float uShow;
 varying vec2 vP; varying float vPh;
 void main() {
   float d = length(vP);
   float ring = smoothstep(0.3, 0.0, abs(d - 0.7)) * (1.0 - vPh) * (1.0 - vPh);
   if (ring < 0.01) discard;
-  gl_FragColor = vec4(uColor, ring * 0.3);
+  gl_FragColor = vec4(uColor, ring * 0.3 * uShow);
 }`;
 
 const SNOW_VERT = /* glsl */ `
@@ -79,12 +79,12 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const SNOW_FRAG = /* glsl */ `
-uniform vec3 uColor; varying float vA;
+uniform vec3 uColor; uniform float uShow; varying float vA;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   float a = smoothstep(0.5, 0.1, d) * vA;
   if (a < 0.01) discard;
-  gl_FragColor = vec4(uColor, a * 0.9);
+  gl_FragColor = vec4(uColor, a * 0.9 * uShow);
 }`;
 
 function seeds(n: number) {
@@ -109,6 +109,7 @@ export function createWeather() {
     uCamVel: { value: new THREE.Vector3() },
     uBox: { value: BOX },
     uTime: { value: 0 },
+    uShow: { value: 1 }, // fades out under a roof
   };
   const rainColor = { value: new THREE.Color() };
   const rainMat = new THREE.ShaderMaterial({
@@ -123,7 +124,7 @@ export function createWeather() {
   const splashMat = new THREE.ShaderMaterial({
     vertexShader: SPLASH_VERT,
     fragmentShader: SPLASH_FRAG,
-    uniforms: { uFocus: { value: new THREE.Vector3() }, uGround: { value: 0 }, uTime: shared.uTime, uColor: rainColor },
+    uniforms: { uFocus: { value: new THREE.Vector3() }, uGround: { value: 0 }, uTime: shared.uTime, uShow: shared.uShow, uColor: rainColor },
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -169,7 +170,11 @@ export function createWeather() {
       budget = particles;
       apply();
     },
-    update(dt: number, t: number, camera: THREE.Camera, focus: THREE.Vector3, height: number) {
+    get show() {
+      return shared.uShow.value;
+    },
+    update(dt: number, t: number, camera: THREE.Camera, focus: THREE.Vector3, height: number, roof: boolean) {
+      shared.uShow.value += ((roof ? 0 : 1) - shared.uShow.value) * Math.min(1, dt * 5);
       if (!rain.visible && !snow.visible) return;
       shared.uTime.value = t % 600;
       shared.uCam.value.copy(camera.position);

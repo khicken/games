@@ -325,7 +325,7 @@ export function createRender(canvas: HTMLCanvasElement) {
     }
   };
 
-  const frame = (dt: number, f: THREE.Vector3, spd: number) => {
+  const frame = (dt: number, f: THREE.Vector3, spd: number, roof = false) => {
     pumpJobs(6);
     time += dt;
     if (dt > 0) {
@@ -344,7 +344,7 @@ export function createRender(canvas: HTMLCanvasElement) {
     FOG_C[1] += dt * 0.012;
     FOG_C[2] += dt * 0.005;
     LIGHT.time.value = time % 3600;
-    weather.update(dt, time, camera, focus, post ? post.height : 900);
+    weather.update(dt, time, camera, focus, post ? post.height : 900, roof);
     if (env.weather === "rain") {
       nextBolt -= dt;
       if (nextBolt < 0) {
@@ -400,7 +400,7 @@ export function createRender(canvas: HTMLCanvasElement) {
     const camDist = camera.position.distanceTo(focus);
     fi.focusDist = Math.max(1, camDist);
     fi.showroom = speed < 1;
-    fi.drops = env.weather === "rain" && camDist > 3 && camDist < 14 ? 1 : 0;
+    fi.drops = env.weather === "rain" && camDist > 3 && camDist < 14 ? weather.show : 0;
     fi.maxE = maxE;
     fi.bloom = QUALITY[quality].bloom && !lite.post ? bloomK : 0;
     fi.lite = lite.post;
