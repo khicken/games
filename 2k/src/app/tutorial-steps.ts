@@ -191,8 +191,9 @@ export const STEPS: Step[] = [
     wait: (c) => (c.defense ? null : ["Next time they have it: hold ", { a: "intense" }]),
     tick(c, dt) {
       if (!c.defense || c.h?.phase !== "live") return 0;
+      if (!c.probe.moving && !c.probe.intense) return 0; // the AI shadows an idle player: that is not him doing it
       if (c.coach && c.coach.markDist >= 0) return c.coach.markDist < 2.4 ? dt : 0;
-      return c.probe.moving ? dt : dt * 0.5;
+      return dt;
     },
     done: "Good position stops most drives before they start.",
   },
@@ -236,8 +237,10 @@ export const STEPS: Step[] = [
       // a contest in the window is the lesson, whatever the shot does after
       if (e.type === "shot" && e.team !== c.userTeam && e.contest > 0.3 && performance.now() - blockPressAt < 1300)
         return { add: 1, say: "Good contest! Hand in his face.", tone: "good" };
-      if (e.type === "miss" && e.team !== c.userTeam) return { add: 1, say: "Stop! Your contest forced a miss.", tone: "good" };
-      if (e.type === "turnover" && e.team !== c.userTeam) return { add: 1, say: "Stop! They turned it over.", tone: "good" };
+      // a stop counts only when the player pressed block during this play
+      const tried = performance.now() - blockPressAt < 3000;
+      if (e.type === "miss" && e.team !== c.userTeam && tried) return { add: 1, say: "Stop! Your contest forced a miss.", tone: "good" };
+      if (e.type === "turnover" && e.team !== c.userTeam && tried) return { add: 1, say: "Stop! They turned it over.", tone: "good" };
       if (e.type === "make" && e.team !== c.userTeam) return { say: "He scored. Jump earlier, right as he rises.", tone: "bad" };
       return null;
     },

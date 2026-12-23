@@ -24,6 +24,7 @@ const PAD_BTN: [number, ProbeBtn][] = [[2, "shoot"], [0, "pass"], [1, "bounce"],
 export type Probe = {
   readonly moving: boolean; // move keys / left stick active now
   readonly sprinting: boolean; // sprint held while moving
+  readonly intense: boolean; // intense D (lock-on) held
   readonly rstick: boolean; // right stick / arrows active
   readonly tabHeld: boolean;
   on(fn: Listener): () => void;
@@ -37,6 +38,7 @@ const listeners = new Set<Listener>();
 const prevPad: boolean[] = [];
 let padMove = false;
 let padSprint = false;
+let padIntense = false;
 let padR = false;
 let lastRFlick = 0;
 
@@ -73,7 +75,7 @@ function poll() {
   }
   const g = pads.find((p) => p && p.connected) ?? null;
   if (!g) {
-    padMove = padSprint = padR = false;
+    padMove = padSprint = padIntense = padR = false;
     return;
   }
   const lx = g.axes[0] ?? 0;
@@ -83,6 +85,7 @@ function poll() {
   padMove = Math.hypot(lx, ly) > 0.3;
   const rt = g.buttons[7];
   padSprint = !!rt && (rt.pressed || rt.value > 0.3);
+  padIntense = !!g.buttons[6]?.pressed;
   const r = Math.hypot(rx, ry) > 0.75;
   if (r && !padR && performance.now() - lastRFlick > 250) {
     lastRFlick = performance.now();
@@ -105,6 +108,9 @@ const probe: Probe = {
   },
   get sprinting() {
     return this.moving && (padSprint || keys.has("ShiftLeft") || keys.has("ShiftRight"));
+  },
+  get intense() {
+    return padIntense || keys.has("KeyQ");
   },
   get rstick() {
     return padR || ARROWS.some((k) => keys.has(k));
