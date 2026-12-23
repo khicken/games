@@ -525,7 +525,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
   const events: GameEvent[] = [];
   const busy = () => race.state !== "idle" || combat.bossActive() || hideouts.some((h) => h.state === "active") || taskBoard.activity;
 
-  let quietUntil = 0; // holds the crime banner, so it does not replace RACE FAILED
+  let quietUntil = 0; // holds the crime and getaway banners, so they do not replace RACE FAILED
   const updateRace = (p: Player, dt: number) => {
     if (race.latch >= 0 && Math.hypot(p.pos.x - races[race.latch].start.x, p.pos.z - races[race.latch].start.z) > 8) race.latch = -1;
     if (race.state === "idle") {
@@ -711,7 +711,7 @@ export function createMissions(scene: THREE.Scene, city: City, combat: Combat) {
 
   const updateChase = (p: Player, dt: number) => {
     if (chase.state === "none") {
-      if (now >= chase.nextAt && !busy()) spawnChase(p.pos, events);
+      if (now >= chase.nextAt && now >= quietUntil && !busy()) spawnChase(p.pos, events);
       return;
     }
     if (chase.state === "webbed") {

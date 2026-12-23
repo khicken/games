@@ -71,14 +71,19 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
   const dir = new THREE.Vector3();
   const tmp = new THREE.Vector3();
 
-  // Like raycast, and also stops at drawn solids the player passes through.
-  const cast = (o: THREE.Vector3, d: THREE.Vector3, maxT: number) => {
-    let best = raycast(city, o, d, maxT);
+  // Drawn solids the player passes through (roof huts). The camera stops at them too.
+  const castDrawn = (o: THREE.Vector3, d: THREE.Vector3, maxT: number) => {
+    let best = -1;
     for (const b of city.camBoxes) {
       const t = rayBox(o, d, b);
       if (t >= 0 && t <= maxT && (best < 0 || t < best)) best = t;
     }
     return best;
+  };
+  const cast = (o: THREE.Vector3, d: THREE.Vector3, maxT: number) => {
+    const wall = raycast(city, o, d, maxT);
+    const hut = castDrawn(o, d, maxT);
+    return hut >= 0 && (wall < 0 || hut < wall) ? hut : wall;
   };
 
   const rig = {
@@ -196,19 +201,23 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: City, sta
       let len = dir.length();
       if (len > 1e-3) {
         dir.divideScalar(len);
-        let hit = cast(focus, dir, len + 0.4);
-        if (hit >= 0 && hit < COL_MIN + 0.4) {
-          want.addScaledVector(UP, COL_MIN + 0.4 - hit);
+        let wall = raycast(city, focus, dir, len + 0.4);
+        if (wall >= 0 && wall < COL_MIN + 0.4) {
+          want.addScaledVector(UP, COL_MIN + 0.4 - wall);
           dir.copy(want).sub(focus);
           len = dir.length();
           dir.divideScalar(len);
-          hit = cast(focus, dir, len + 0.4);
+          wall = raycast(city, focus, dir, len + 0.4);
         }
+        // A wall pulls the camera in at once. The hero walks through roof huts, so those only ease it in.
+        const hut = castDrawn(focus, dir, len + 0.4);
+        const atHut = hut >= 0 && (wall < 0 || hut < wall);
+        const hit = atHut ? hut : wall;
         const goal = hit >= 0 ? Math.max(COL_MIN, hit - 0.4) : len;
-        const hard = hit >= 0 ? Math.max(0.3, hit - 0.2) : len;
+        const hard = wall >= 0 ? Math.max(0.3, wall - 0.2) : len;
         if (!colReady) colDist = goal;
         colReady = true;
-        colDist += (goal - colDist) * (1 - Math.exp(-(goal < colDist ? 18 : 4) * dt));
+        colDist += (goal - colDist) * (1 - Math.exp(-(goal < colDist ? (atHut ? 6 : 18) : 4) * dt));
         if (hit < 0 && near) colDist = Math.max(colDist, len - (1 - wallBlend) * 4);
         colDist = Math.min(colDist, hard, len);
         want.copy(focus).addScaledVector(dir, colDist);
