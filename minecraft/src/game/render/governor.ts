@@ -1,11 +1,13 @@
 // Automatic quality for slow computers. Pure: game.ts feeds it one call per drawn frame and applies the level.
 // Level 0 is the player's own settings; each higher level is cheaper.
 
-// A smaller loaded radius halves the work of walking into new land on a slow CPU; pixel ratio only helps a slow GPU.
+// A smaller loaded radius halves the work of walking into new land on a slow CPU. A lower pixel ratio only
+// helps a slow GPU, so those steps are not taken while the main thread fills most of the frame.
 export const LEVELS = [
   { renderDistance: 32, pixelScale: 1 },
   { renderDistance: 8, pixelScale: 1 },
-  { renderDistance: 8, pixelScale: 0.75 },
+  { renderDistance: 6, pixelScale: 1 },
+  { renderDistance: 6, pixelScale: 0.75 },
   { renderDistance: 6, pixelScale: 0.5 },
 ];
 
@@ -20,11 +22,12 @@ const SETTLE_MS = 3000;
 const GAP_MS = 2000;
 // Going back up needs the frame cap held with this much main thread time per frame to spare, for a while.
 const SPARE_WORK_MS = 8;
+const CPU_BOUND = 0.5; // share of the frame spent in main thread work
 const RAISE_MS = 10000;
 // A drop this soon after a raise means the raise was too much, so the next one waits longer.
 const UNDONE_MS = 30000;
 
-export function createGovernor(maxLevel: number) {
+export function createGovernor() {
   let level = 0;
   let hold = START_MS;
   let sum = 0, work = 0, worst = 0, n = 0;
@@ -75,6 +78,9 @@ export function createGovernor(maxLevel: number) {
       // The longest frame is left out, so one stall does not make a window slow.
       const fps = ((n - 1) * 1000) / (sum - worst);
       const spare = work / n <= SPARE_WORK_MS;
+      const cpuBound = work / sum > CPU_BOUND;
+      const next = LEVELS[level + 1];
+      const helps = !!next && !(cpuBound && next.pixelScale < LEVELS[level].pixelScale);
       const span = sum;
       clear();
       // The cap skips whole screen refreshes, so a low cap can give as little as half of itself.
@@ -82,7 +88,7 @@ export function createGovernor(maxLevel: number) {
       const good = cap >= 60 ? SLOW_FPS + 3 : floor;
       slow = fps < floor ? slow + 1 : 0;
       fast = fps >= good && spare ? fast + span : 0;
-      if (slow >= SLOW_WINDOWS && level < maxLevel) {
+      if (slow >= SLOW_WINDOWS && helps) {
         if (sinceRaise < UNDONE_MS) raiseAfter *= 4;
         sinceRaise = Infinity;
         change(level + 1);

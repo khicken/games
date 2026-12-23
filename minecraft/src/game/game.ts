@@ -83,7 +83,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   uiBridge.credits = () => ui.credits?.();
   let settings = opts.settings;
   // Automatic quality for slow computers. It only limits what is loaded and drawn; the settings are not changed.
-  const governor = createGovernor(LEVELS.length - 1);
+  const governor = createGovernor();
   const viewDistance = () => Math.min(settings.renderDistance, LEVELS[governor.level].renderDistance);
   function applyLevel() {
     renderer.setPixelScale(LEVELS[governor.level].pixelScale);
@@ -698,10 +698,12 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       // Only play counts: not menus, chat, other screens, death or pause.
       if (!settings.autoQuality || paused || !input.enabled || document.hidden) governor.pause();
       else {
-        const before = governor.level;
+        const before = governor.level, view = viewDistance();
         if (governor.frame(frameMs, performance.now() - p0, cap) !== before) {
           applyLevel();
-          if (governor.level > before && !toldLowered) {
+          // Some levels change nothing for a player already below them, so say it only when something did.
+          const lowered = viewDistance() < view || LEVELS[governor.level].pixelScale < LEVELS[before].pixelScale;
+          if (lowered && !toldLowered) {
             toldLowered = true;
             ui.actionBar?.("Lowered graphics to keep the game smooth");
           }
