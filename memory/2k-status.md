@@ -11,7 +11,10 @@
   turned the movement keys; switch, stay-in-front and block drills passed hands-off; pause-menu difficulty and
   quarter length lost; wrong out-of-bounds reason; skip screens ignored several keys and pad buttons; Tab dropped
   held keys; three tutorial texts; sound in a hidden tab (checked with a simulated `visibilitychange`).
-- Possible, not reproduced: the steal drill also counts a passive deflection by an idle player (`sim-pass.ts`).
+- The steal drill passed with no input (2 of 400 idle drills: a ball hit the idle player). It now counts only
+  within 1.5 s of a steal press (0 of 400).
+- `InputFrame.any` skips replays and free-throw waits; `skipKey` (Enter, Space, WASD, Shift) skips only the
+  pregame, period break and timeout. Do not merge them: players press WASD during replays.
 
 ## Works
 - 100 simulated games (3 min quarters): all ended, 8 in overtime.
