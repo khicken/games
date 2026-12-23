@@ -30,3 +30,40 @@ Dev build, headless Chrome on one PC (RTX 3060, shared with other test browsers,
 
 ## Not tested
 Two real computers, real internet or LAN, NAT, the MQTT relay fallback, a phone, a weak GPU, a production build.
+
+# Slow computers: automatic quality drop (2026-12-23)
+
+This replaces the first "Left" item above (no automatic drop; render distance did not help walking).
+
+## What it does
+- `render/governor.ts`: under 55 fps for about 4 s of play, one step down. Steps: view distance 8, then 6, then resolution 75%, then 50%. View distance limits both loaded and drawn chunks. Saved settings are not changed.
+- Resolution steps are skipped while main thread work fills over half the frame (they gain nothing there).
+- Up again after 10 s at the frame cap with main thread time to spare. A drop within 30 s of a raise makes the next raise wait 4 times longer.
+- Off once the player picks Graphics, Render Distance, Clouds or Particles (`autoQuality` in settings). Settings saved earlier with a changed value of these count as picked.
+- Says "Lowered graphics to keep the game smooth" once per page load.
+
+## What costs time when walking into new land
+No single hot function. The cost grows with the loaded radius: section culling, chunk lighting and meshing, draws. Same build, CPU 4x, walking: radius 12 is 35.7/64.9 ms (median/p95), radius 8 is 16.1/35.3, radius 6 is 16.9/30.6. Half resolution did not help there.
+
+## Numbers (production build, frame ms median/p95, last 10 s; "before" = autoQuality off)
+| Case | Before | After | Settled |
+|---|---|---|---|
+| Host, CPU 4x, standing | 22.7/46 | 15.8/28.7 | level 1 |
+| Host, CPU 4x, walking | 34/63.4 | 17.1/35.4 | level 2, 1280x720 |
+| Guest, CPU 4x, standing | 16.7/24 | 16.6/20.3 | level 1 |
+| Guest, CPU 4x, walking | 17.2/31.2 | 17.4/34.7 | level 1, no gain |
+| Host, software graphics, standing | 363/447 | 129/187 | level 4, 640x360 |
+| Host, RTX 3060, standing and walking | 16.3/20-22 | 16.2-17/21-23 | level 0, same picture and draw calls |
+
+A guest already loads only 8 chunks, so level 1 only brings its fog nearer. Software graphics is still not playable.
+
+In the running game: message shown, steps down while slow, back to level 0 in about 60 s at full speed, and picking Graphics turns it off (still level 0 after 25 s slow). On the RTX 3060, joining a new world never lowered it. One run, flying at 11 blocks/s while other test jobs used 70% of the CPU, held 45-54 fps for 4 s, dropped one level and came back 10 s after full speed.
+
+## Not tested
+A real slow computer, a phone, two computers, Firefox or Safari. CPU throttle does not slow the workers or the GPU.
+
+## Known risk
+A screen or battery saver that holds the browser at 30 or 50 fps reads as slow, and a good computer would then be lowered. Picking any graphics setting turns this off.
+
+## Ideas
+- Upload the section draw-order textures only when they change (about 1 ms a frame at CPU 4x).
