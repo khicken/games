@@ -199,7 +199,11 @@ export function createWoodMachine(plan: WoodPlan, opts: WoodOpts = {}): WoodMach
       const out: WoodOut[] = [];
       const dx = input.px - plan.cx, dz = input.pz - plan.cz;
       if (dx * dx + dz * dz > plan.ringR * plan.ringR) {
-        if (phase === "teach") quitTeach(out); else failTest(out);
+        if (phase === "teach") {
+          quitTeach(out);
+          out.push({ type: "trialFail", beacon: BEACON });
+        } else failTest(out);
+        out.push({ type: "toast", text: "You left the arena." });
         return out;
       }
       hintT += dt;
@@ -251,6 +255,13 @@ export function createWoodMachine(plan: WoodPlan, opts: WoodOpts = {}): WoodMach
         if (inTest()) { flawless = false; if (phase === "bonus") phase = "test"; }
       } else if (e.type === "died" || e.type === "respawned") {
         if (phase === "teach") quitTeach(out); else failTest(out);
+      } else if (e.type === "trialFail" && e.beacon === BEACON) { // ended from outside: fast travel
+        if (phase === "teach") quitTeach(out);
+        else {
+          clearGroups(out);
+          phase = "idle";
+          wipe();
+        }
       }
       return out;
     },

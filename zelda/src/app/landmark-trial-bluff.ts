@@ -194,7 +194,7 @@ export function createBluffMachine(plan: BluffPlan, opts: BluffOpts = {}) {
       const out: GameEvent[] = [];
       if (Math.hypot(p.x - plan.center.x, p.z - plan.center.z) > plan.leaveR) {
         reset();
-        return [{ type: "trialFail", beacon: BEACON }];
+        return [{ type: "trialFail", beacon: BEACON }, toast("You left the arena.")];
       }
       hintT += dt;
       if (!hintShown && hintT >= HINT_SECS) {

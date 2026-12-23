@@ -332,7 +332,7 @@ export function createLakeMachine(plan: LakePlan, opts: LakeOpts = {}): LakeMach
       return [];
     }
     hardIdle();
-    return [{ type: "trialFail", beacon: 2 }];
+    return [{ type: "trialFail", beacon: 2 }, { type: "toast", text: "You left the arena." }];
   };
 
   return {

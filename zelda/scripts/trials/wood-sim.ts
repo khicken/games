@@ -98,7 +98,7 @@ check("a: hints", plan.teach.hint === "Raise your shield just as it glints." && 
   check("c: retry then still test", r.m.snapshot().phase === "test");
   const r2 = new Rig();
   r2.start(); r2.step(0.1, OUT);
-  check("c: leaving ring in teach quiet abort", r2.m.snapshot().phase === "idle" && !r2.m.snapshot().flags.teachDone && !r2.types().includes("trialFail") && r2.clean());
+  check("c: leaving ring in teach fails the trial", r2.m.snapshot().phase === "idle" && !r2.m.snapshot().flags.teachDone && r2.types().includes("trialFail") && r2.clean());
   const r3 = new Rig();
   r3.start(); r3.ev({ type: "died", pos: P });
   check("c: death in teach resets whole trial", r3.m.snapshot().phase === "idle" && !r3.m.snapshot().flags.teachDone && r3.clean());

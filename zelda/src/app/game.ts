@@ -788,6 +788,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
     },
     travel(id) {
       if (!quest.waystones.includes(id) || !landmarks.waystonePos(id, spawnPos)) return;
+      if (quest.trial >= 0) emitNow({ type: "trialFail", beacon: quest.trial }); // travel leaves the trial
       player.place(spawnPos, player.state.yaw);
       combat.clear();
       rig.snapBehind();
