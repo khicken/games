@@ -6,6 +6,7 @@ import type { Quality, Track, TrackMesh } from "./contracts";
 import { CURB_W, F_CURBL, F_CURBR, F_ELEV, F_TUNNEL, F_GRAVL, F_GRAVR, VERGE, curbLift, trackTables, type TrackTables } from "./track";
 import { TEX, groundMaterial, gravelMaterial, roadMaterial, type GroundUniforms, type RoadUniforms } from "./track-mat";
 import { TUBE_OUT, TUBE_TOP, buildProps, propRows, tunnelRows } from "./track-props";
+import { createRoadIndex, type RoadIndex } from "./scenery-kit";
 import { Rib, lat, rowList, shoulderY } from "./track-rib";
 import { buildTerrain } from "./track-terrain";
 import { concreteTex } from "./track-tex";
@@ -163,7 +164,7 @@ function gravelGeo(tb: TrackTables, rows: number[]) {
   return r.geo();
 }
 
-function sidewalkGeo(tb: TrackTables, rows: number[]) {
+function sidewalkGeo(tb: TrackTables, rows: number[], roads: RoadIndex) {
   const r = new Rib(4, true);
   for (const side of [1, -1]) {
     r.brk();
@@ -172,8 +173,14 @@ function sidewalkGeo(tb: TrackTables, rows: number[]) {
       if (tb.flag[i] & F_ELEV) { r.brk(); continue; }
       const d0 = tb.run[i] + 0.45;
       const inner = tb.curv[i] * side > 0 ? 0.9 / Math.abs(tb.curv[i]) - tb.hw[i] : Infinity;
-      const d1 = Math.min(d0 + 3.2, inner);
-      if (d1 < d0 + 0.5) { r.brk(); continue; }
+      let d1 = Math.min(d0 + 3.2, inner);
+      // At a hairpin the other leg runs beside this one: stop the pavement before its road.
+      const onRoad = (d: number) => {
+        const l = lat(tb, i, side * (tb.hw[i] + d));
+        return roads.edge(tb.px[i] + tb.lx[i] * l, tb.pz[i] + tb.lz[i] * l) < -0.3;
+      };
+      while (d1 >= d0 + 0.5 && onRoad(d1)) d1 -= 0.5;
+      if (d1 < d0 + 0.5 || onRoad(d0)) { r.brk(); continue; }
       const p = (d: number, dy: number) => {
         const l = lat(tb, i, side * (tb.hw[i] + d));
         const x = tb.px[i] + tb.lx[i] * l, z = tb.pz[i] + tb.lz[i] * l;
@@ -248,7 +255,7 @@ export function createTrackMesh(track: Track, quality: Quality): TrackMesh {
       t.repeat.set(1 / 3, 1 / 3);
       const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, color: 0xc8c4bc });
       own.push(t, m);
-      add(sidewalkGeo(tb, rows), m, "sidewalk");
+      add(sidewalkGeo(tb, rows, createRoadIndex(track.map)), m, "sidewalk");
     }
     yield;
     for (const g of cutTunnels(tb, propRows(tb, track.closed, q), buildTerrain(track, q))) add(g, ground.mat, "terrain");
