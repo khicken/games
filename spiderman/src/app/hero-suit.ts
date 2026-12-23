@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { PARTS, TAU, clamp01, hex, sstep, type PartKey, type RGB, type Vec } from "./hero-body";
+import { SKY } from "./sky-state";
 
 export type SuitName = "miles" | "classic" | "symbiote" | "advanced" | "noir" | "stealth" | "punk" | "verse" | "iron";
 
@@ -806,9 +807,9 @@ export function suitMaterial() {
   const u: Uniforms = { uRim: { value: new THREE.Color() }, uDesat: { value: 0 }, uCool: { value: new THREE.Color(1, 1, 1) } };
   const m = new THREE.MeshPhysicalMaterial({ emissive: "#ffffff", emissiveIntensity: 1, sheenRoughness: 0.45, roughness: 1, clearcoat: 1, metalness: 1 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u);
+    Object.assign(s.uniforms, u, { uNight: SKY.night });
     s.fragmentShader = s.fragmentShader
-      .replace("void main() {", "uniform vec3 uRim;\nuniform float uDesat;\nuniform vec3 uCool;\nvoid main() {")
+      .replace("void main() {", "uniform float uNight;\nuniform vec3 uRim;\nuniform float uDesat;\nuniform vec3 uCool;\nvoid main() {")
       .replace(
         "#include <opaque_fragment>",
         `{
@@ -820,6 +821,8 @@ export function suitMaterial() {
   outgoingLight = mix(outgoingLight, lum * uCool, uDesat * neutral);
   float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
   outgoingLight += uRim * pow(1.0 - ndv, 3.0);
+  // A soft moonlit edge at night, so the hero does not sink into dark roofs.
+  outgoingLight += vec3(0.16, 0.22, 0.38) * uNight * pow(1.0 - ndv, 2.0);
 }
 #include <opaque_fragment>`,
       );

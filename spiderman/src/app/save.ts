@@ -19,6 +19,13 @@ export function createSave(parts: Record<string, Saveable>) {
     }
   };
   return {
+    exists() {
+      try {
+        return localStorage.getItem(KEY) !== null;
+      } catch {
+        return true; // no storage: keep the real clock
+      }
+    },
     load() {
       const data = read();
       const stale = data.version !== VERSION;

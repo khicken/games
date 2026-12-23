@@ -18,6 +18,9 @@ export const setSeason = (d: Date) => {
   DARK = 24 - SET + RISE;
 };
 
+// The hour the sun stands 15 degrees high on its way down, for the date last given to setSeason.
+export const lateAfternoon = () => SET - (Math.asin(15 / PEAK) / Math.PI) * (SET - RISE);
+
 export const NIGHT_START = -4;
 export const NIGHT_FULL = -12;
 

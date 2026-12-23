@@ -14,7 +14,7 @@ import { createInput } from "./input";
 import { createPlayer, raycast, R, type PlayerHooks } from "./player";
 import { createCameraRig } from "./camera";
 import { createRender, QUALITIES, type Quality } from "./render";
-import { setSeason } from "./render-clock";
+import { lateAfternoon, setSeason } from "./render-clock";
 import { createFrameWatch } from "./auto-quality";
 import { createWater, riverFloor } from "./water";
 import { createInteriors } from "./interiors";
@@ -66,10 +66,11 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   let inCombat = false;
   let bossPhase = -1;
   const unlocks = createUnlocks();
+  let ahead = 0; // hours added to the local clock, in the very first game only
   const localHours = () => {
     const d = new Date();
     setSeason(d);
-    return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+    return (d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600 + ahead + 24) % 24;
   };
   let clock = localHours();
   let clockT = 0;
@@ -107,6 +108,11 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   const activities = createActivities(view.scene, city);
   const save = createSave({ missions, activities, unlocks });
   save.load();
+  // No save: the very first game starts in late-afternoon light and runs on from there.
+  if (!save.exists()) {
+    ahead = lateAfternoon() - clock;
+    clock = localHours();
+  }
   const hooks: PlayerHooks = {
     strikeTarget: (pos, range) => missions.strikeTarget(pos, range),
     strikeHit: (pos, power) => missions.strike(pos, power),
@@ -219,7 +225,8 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
   const onLock = () => {
     if (document.pointerLockElement !== canvas && playing && !photo.active) pause();
   };
-  const onUnload = () => save.write();
+  // A visit that never pressed Play leaves no save, so the next one still counts as the first game.
+  const onUnload = () => everPlayed && save.write();
   window.addEventListener("resize", onResize);
   window.addEventListener("beforeunload", onUnload);
   document.addEventListener("pointerlockchange", onLock);
@@ -397,7 +404,7 @@ export function startGame(canvas: HTMLCanvasElement, onHud: (h: HudState) => voi
       window.removeEventListener("resize", onResize);
       document.removeEventListener("pointerlockchange", onLock);
       window.removeEventListener("beforeunload", onUnload);
-      save.write();
+      onUnload();
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       input.dispose();
       photo.dispose();
