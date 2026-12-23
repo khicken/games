@@ -56,6 +56,7 @@ interface Remote {
   name: string;
   skin: 0 | 1;
   look: Look | null;
+  wantsBlock?: boolean; // the client says its shield is up
   dim: Dim;
   pos: THREE.Vector3;
   speed: number; // blocks per second, decaying peak of recent moves
@@ -381,6 +382,11 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
     if (gm !== "survival" && gm !== "creative" && gm !== "adventure" && gm !== "spectator") return;
     if (opts.cheats) r.proxy.gameMode = gm;
     else if (gm !== r.proxy.gameMode) send(r, { t: "gm", mode: r.proxy.gameMode });
+  }
+
+  // A raised shield counts only while a hand holds one the host has seen in the inventory.
+  function shield(r: Remote) {
+    r.hp.blocking = !!r.wantsBlock && (exempt(r) || ((r.eq.held === "shield" || r.eq.off === "shield") && r.guard.owns("shield")));
   }
 
   // Checks a client inventory against the ledger. Returns the save to use, or null when it predates a host change.
@@ -802,6 +808,7 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
       }
       case "equip":
         if (m.eq && Array.isArray(m.eq.armor)) r.eq = { held: itemName(m.eq.held), off: itemName(m.eq.off), armor: [0, 1, 2, 3].map((i) => itemName(m.eq.armor[i])), x: cleanGear(m.eq.x) };
+        shield(r); // the client may send this just after it raises the shield
         return;
       case "center": {
         const cx = int(m.cx, -2e6, 2e6), cz = int(m.cz, -2e6, 2e6);
@@ -1119,8 +1126,9 @@ export async function createHost(g: GameInternals, opts: LanOptions): Promise<Ne
         const h = r.hp;
         const eff = Array.isArray(m.eff) ? m.eff.slice(0, 64).filter((e) => Array.isArray(e) && typeof e[0] === "string").map((e) => [e[0], e[1] | 0] as [string, number]) : [];
         claimEffects(h, eff, num(m.abs, 0, 100) ?? 0, num(m.max, 1, 1024) ?? 20);
-        h.blocking = !!m.block;
+        r.wantsBlock = !!m.block;
         clientMode(r, m.gm);
+        shield(r);
         return;
       }
       case "respawn": {

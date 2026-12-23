@@ -1,11 +1,13 @@
 // Run: npx tsx --test tests/lan-guest-claims.test.ts
-// Explosions and respawns a guest claims.
+// Explosions, respawns and shields a guest claims.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { Entity } from "../src/game/contracts";
 import { stateOf } from "../src/game/contracts";
 import { blockId } from "../src/game/blocks/registry";
+import { makeBody } from "../src/game/player/physics";
 import { F } from "../src/game/net/protocol";
-import { hostRig } from "./host-rig";
+import { hostRig, invOf } from "./host-rig";
 
 type Rig = Awaited<ReturnType<typeof hostRig>>;
 async function rig(o: Parameters<typeof hostRig>[0], run: (r: Rig) => void) {
@@ -88,3 +90,44 @@ test("a guest who left dead respawns after rejoining", () =>
     r.send({ t: "respawn", ask: false });
     assert.equal(r.health(), 20);
   }));
+
+const arrowFromFront = (r: Rig) => {
+  const body = makeBody(0.5, 0.5);
+  body.pos.set(0.5, 65, -2);
+  r.guest.damage(5, "arrow", { id: 99, type: "arrow", body, data: {} } as unknown as Entity);
+};
+const block = (r: Rig) => r.send({ t: "pst", eff: [], abs: 0, max: 20, block: true, gm: "survival" });
+const equip = (r: Rig, held: string | null, off: string | null = null) => r.send({ t: "equip", eq: { held, off, armor: [null, null, null, null] } });
+
+test("a guest with no shield cannot block", async () => {
+  await rig({}, (r) => {
+    block(r);
+    arrowFromFront(r);
+    assert.ok(r.health() < 20);
+  });
+  // Claims to hold one the host has never seen.
+  await rig({}, (r) => {
+    block(r);
+    equip(r, "shield");
+    arrowFromFront(r);
+    assert.ok(r.health() < 20);
+  });
+});
+
+test("a shield blocks in either hand, enchanted or not, in the order the client sends", async () => {
+  const shields: [Parameters<typeof invOf>[0], "held" | "off"][] = [
+    [["shield", 1], "held"],
+    [{ item: "shield", count: 1, ench: { unbreaking: 3 } }, "off"],
+  ];
+  for (const [stack, hand] of shields)
+    await rig({ inventory: invOf(stack) }, (r) => {
+      // pst goes out before equip on the same tick.
+      block(r);
+      equip(r, hand === "held" ? "shield" : null, hand === "off" ? "shield" : null);
+      arrowFromFront(r);
+      assert.equal(r.health(), 20);
+      equip(r, "stick");
+      arrowFromFront(r);
+      assert.ok(r.health() < 20, "putting the shield away ends the block");
+    });
+});
