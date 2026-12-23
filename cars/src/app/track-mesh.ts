@@ -82,6 +82,71 @@ function cutTunnels(tb: TrackTables, rows: number[], geos: THREE.BufferGeometry[
   return geos;
 }
 
+// The heightfield is coarser than the road: between two legs at different heights a triangle can stick up through the
+// lower one. Pull down the corners of any triangle that does.
+function lowerUnderRoad(tb: TrackTables, rows: number[], geos: THREE.BufferGeometry[]) {
+  const C = 4, cells = new Map<number, number[]>(); // x, z, highest terrain allowed there
+  const key = (i: number, j: number) => i * 65536 + j;
+  for (const k of rows) {
+    const i = k % tb.M;
+    if (tb.flag[i] & (F_ELEV | F_TUNNEL)) continue;
+    const w = tb.hw[i] + tb.run[i] - 0.5, n = Math.ceil((2 * w) / 1.5);
+    for (let c = 0; c <= n; c++) {
+      const u = -w + (2 * w * c) / n, l = lat(tb, i, u);
+      const x = tb.px[i] + tb.lx[i] * l, z = tb.pz[i] + tb.lz[i] * l;
+      // The runoff may fall away from the road edge at 4%.
+      const y = tb.py[i] + tb.ly[i] * Math.sign(l) * Math.min(Math.abs(l), tb.hw[i]) - 0.04 * Math.max(0, Math.abs(u) - tb.hw[i] - VERGE) - 0.1;
+      const at = key(Math.floor(x / C), Math.floor(z / C));
+      let list = cells.get(at);
+      if (!list) cells.set(at, (list = []));
+      list.push(x, z, y);
+    }
+  }
+  const low = new Map<number, Map<number, number>>(); // x, z, y: tiles repeat their edge vertices, so lower by position
+  for (const g of geos) {
+    const p = g.getAttribute("position").array as Float32Array, idx = g.index!.array;
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+      const x0 = Math.min(p[a], p[b], p[c]), x1 = Math.max(p[a], p[b], p[c]);
+      const z0 = Math.min(p[a + 2], p[b + 2], p[c + 2]), z1 = Math.max(p[a + 2], p[b + 2], p[c + 2]);
+      if (x1 - x0 > 9 || z1 - z0 > 9) continue; // coarse tiles are never at the road
+      const det = (p[b + 2] - p[c + 2]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 2] - p[c + 2]);
+      if (Math.abs(det) < 1e-6) continue;
+      for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++)
+        for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) {
+          const list = cells.get(key(i, j));
+          if (!list) continue;
+          for (let s = 0; s < list.length; s += 3) {
+            const x = list[s], z = list[s + 1], y = list[s + 2];
+            if (p[a + 1] <= y && p[b + 1] <= y && p[c + 1] <= y) continue;
+            const wa = ((p[b + 2] - p[c + 2]) * (x - p[c]) + (p[c] - p[b]) * (z - p[c + 2])) / det;
+            const wb = ((p[c + 2] - p[a + 2]) * (x - p[c]) + (p[a] - p[c]) * (z - p[c + 2])) / det;
+            const wc = 1 - wa - wb;
+            if (wa < 0 || wb < 0 || wc < 0) continue;
+            const over = wa * p[a + 1] + wb * p[b + 1] + wc * p[c + 1] - y;
+            if (over <= 0) continue;
+            const high = (p[a + 1] > y ? wa : 0) + (p[b + 1] > y ? wb : 0) + (p[c + 1] > y ? wc : 0);
+            for (const v of [a, b, c]) if (p[v + 1] > y) {
+              p[v + 1] = Math.max(y, p[v + 1] - over / high);
+              let at = low.get(p[v]);
+              if (!at) low.set(p[v], (at = new Map()));
+              at.set(p[v + 2], Math.min(p[v + 1], at.get(p[v + 2]) ?? Infinity));
+            }
+          }
+        }
+    }
+  }
+  if (low.size)
+    for (const g of geos) {
+      const p = g.getAttribute("position").array as Float32Array;
+      for (let v = 0; v < p.length; v += 3) {
+        const y = low.get(p[v])?.get(p[v + 2]);
+        if (y !== undefined && y < p[v + 1]) p[v + 1] = y;
+      }
+    }
+  return geos;
+}
+
 // Verge and shoulder down to the terrain on each side, with a skirt under the outer edge.
 function shoulderGeo(tb: TrackTables, rows: number[], blend: number) {
   const out: THREE.BufferGeometry[] = [];
@@ -258,7 +323,7 @@ export function createTrackMesh(track: Track, quality: Quality): TrackMesh {
       add(sidewalkGeo(tb, rows, createRoadIndex(track.map)), m, "sidewalk");
     }
     yield;
-    for (const g of cutTunnels(tb, propRows(tb, track.closed, q), buildTerrain(track, q))) add(g, ground.mat, "terrain");
+    for (const g of lowerUnderRoad(tb, rows, cutTunnels(tb, propRows(tb, track.closed, q), buildTerrain(track, q)))) add(g, ground.mat, "terrain");
     yield;
     const props = buildProps(track, q, wet);
     out.add(props.group);
