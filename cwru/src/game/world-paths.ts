@@ -102,6 +102,34 @@ function carryOn(paths: CampusData["paths"]): Ends[] {
   return out;
 }
 
+/**
+ * A crossing's points, run on to the walk beyond where it ends out on the asphalt: the walks keep their place when the
+ * build widens or moves a street, so the zebra can stop short of the kerb.
+ */
+function toKerb(paths: CampusData["paths"], flags: Uint8Array, own: number): XZ[] {
+  const walk = (i: number) => i !== own && (paths[i].kind === "footway" || paths[i].kind === "cycleway");
+  const onStreet = ([x, z]: XZ) => paths.some((p) => (p.kind === "major" || p.kind === "road") && p.pts.some((b, k) => {
+    if (!k) return false;
+    const a = p.pts[k - 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < p.width / 2 - 0.6;
+  }));
+  let out = paths[own].pts;
+  for (const last of [false, true]) {
+    const e = out[last ? out.length - 1 : 0], b = out[last ? out.length - 2 : 1], l = Math.hypot(e[0] - b[0], e[1] - b[1]) || 1;
+    if (paths.some((p, i) => walk(i) && p.pts.some((q) => Math.hypot(q[0] - e[0], q[1] - e[1]) < 0.6))) continue;
+    let next: XZ | undefined;
+    paths.forEach((p, i) => {
+      if (next || !walk(i) || flags[i] & 2) return;
+      next = [p.pts[0], p.pts[p.pts.length - 1]].find((q) => {
+        const d = Math.hypot(q[0] - e[0], q[1] - e[1]);
+        return d < 3 && (q[0] - e[0]) * (e[0] - b[0]) + (q[1] - e[1]) * (e[1] - b[1]) > 0.9 * d * l;
+      });
+    });
+    if (next && onStreet(e)) out = last ? [...out, next] : [next, ...out];
+  }
+  return out;
+}
+
 /** Kerb top over the street surface (m): a kerb face about 13 cm tall. */
 const KERB = 0.13;
 
@@ -511,8 +539,9 @@ export function* createPaths(data: CampusData, terrain: Terrain, flags: Uint8Arr
       case "footway": {
         if (f & 2) {
           // crossing: asphalt underlay + zebra bars across the walking direction
-          asphaltRB.add(p.pts, hw, 0.035, 0, ground === terrain);
-          const pts = resample(p.pts);
+          const line = toKerb(data.paths, flags, i);
+          asphaltRB.add(line, hw, 0.035, 0, ground === terrain);
+          const pts = resample(line);
           let acc = 0.3;
           for (let k = 1; k < pts.length; k++) {
             const [ax, az] = pts[k - 1], [bx, bz] = pts[k], L = Math.hypot(bx - ax, bz - az);

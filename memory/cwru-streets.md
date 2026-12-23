@@ -104,6 +104,8 @@
 ## Still open (Dec 2026)
 - placement-test: 1 thing on pavement that is not a street (ashlar wall of w1045544470 at -487,-757 on a footway;
   the other 3 earlier finds are gone) and the 2 terrain steps above: place's.
+- Fixed 2026-12-22: zebra bars that stopped short of the kerb now run to the walk (`toKerb` in `world-paths.ts`).
+  Checked in the game at -324,19. The general fault is still open.
 - E 123rd: the kerb looks ~1 m out from the aerial (guess, not measured).
 - Walks no longer follow moved street nodes once a street is bent in over 8 m.
 - Signal heads not compared with Street View this round; sign and lamp placement checked only by rule and count.
