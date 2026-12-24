@@ -631,7 +631,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
       if (dh < 0) dh += 24;
       if (dh < 1) render.env.timeOfDay = (tod + dh * cs) % 24;
     }
-    route();
+    run("route", route);
     run("prompt", () => input.setPrompt(landmarks.prompt));
     run("terrain", () => terrain.update(ctx));
     run("nature", () => nature.update(ctx));
