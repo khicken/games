@@ -975,12 +975,11 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
   const onResize = () => renderer.resize(window.innerWidth, window.innerHeight);
   window.addEventListener("resize", onResize);
   // Closing or reloading the tab would otherwise drop everything since the last 30 s autosave.
-  function saveNow() {
+  const onLeave = () => {
     if (disposed || contextLost || phase !== "playing") return;
     saveAt = performance.now() + AUTOSAVE_MS;
     void save();
-  }
-  const onLeave = saveNow;
+  };
   const onVisibility = () => {
     if (document.visibilityState === "hidden") onLeave();
   };
@@ -1015,7 +1014,6 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
       debugOn = on;
     },
     setPaused(p: boolean) {
-      if (p && !paused) saveNow();
       paused = p;
       audio.setPaused(p);
       if (p) input.enabled = false;
