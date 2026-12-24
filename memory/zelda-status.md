@@ -32,6 +32,13 @@ Items 1-17 of the FIX NOW table in `zelda-review.md`, the "rings" counter, and a
 - New headless checks: `scripts/check/ending-check.ts`, `cliff-ride-check.ts`, `spire-gate-check.ts`, and `windward-range-check.ts` (needs `--experimental-transform-types`).
 - Watch in the game: whether a player can catch the Cliffwatch line easily and climb on from the top of the ride.
 
+## Cliffwatch fixes after the check (23 Dec, seen in headless Chrome, real keys)
+- A swim in the glide lesson returns to the ledge; walking off then gliding now passes it. 11 of 11 sea tries came back.
+- Knot line: 16 of 16 ways caught (was 0 of 12). It reaches 12 m in the air, once per fall. Hint: walk off.
+- Camera swings out to sea on a cliff ride. Sky ending: blue sea, dark lamp.
+- Full trial lit the beacon twice, health untouched.
+- Left: the ride is short (about 4 m). Glide pressed right at the lip is ignored (under 2.5 m). The 90 s hint timer restarts at each fall.
+
 ## Not tested
 - No trial was played to the end by hand. No beacon was lit by hand.
 - The Warden was finished with injected hits, not fought through phases 2 and 3.
