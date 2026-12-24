@@ -71,6 +71,7 @@ export const createCamera = (camera: THREE.PerspectiveCamera, world: World): Cam
   let frameT = -1; // >= 0: waiting to swing to a framing yaw (fight start), seconds waited
   let tightT = 0, swingCd = 0; // collision pulled in hard: how long, and cooldown between automatic swings
   let dip = 0; // landing dip (m), decays
+  let wasCliffRide = false;
   let shot: Shot | null = null;
   const lead = new THREE.Vector3();
   let shoulder = 0, aimK = 0;
@@ -291,6 +292,15 @@ export const createCamera = (camera: THREE.PerspectiveCamera, world: World): Cam
           }
         }
       }
+      // a cliff ride hangs against the rock, and a lens left behind her or on the aim ends up inside it: swing out
+      // to sea as the ride starts, looking at the rock (any look input cancels, like every swing)
+      const ride = ctx.threads?.ride;
+      const cliffRide = !!(ride?.on && ride.steep);
+      if (cliffRide && !wasCliffRide) {
+        swingTo(Math.atan2(ride!.vel.x, ride!.vel.z));
+        recDur = 0.3; // the ride itself lasts under a second
+      }
+      wasCliffRide = cliffRide;
       if (hasLook) lookPad = inp.device !== "keys";
       sinceLook = hasLook ? 0 : sinceLook + dt;
       if (hasLook || lockId >= 0 || cine !== "none") recT = -1;
