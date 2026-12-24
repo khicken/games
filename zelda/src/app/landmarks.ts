@@ -197,7 +197,7 @@ class LandmarksImpl implements LandmarksDev {
         if (this.lit[i]) { this.emitFn({ type: "rest", pos: { x: p.x, y: p.y, z: p.z } }); return; }
         if (trial.active || this.activeIndex() >= 0) return;
         const why = trial.canStart(this.ctxRef!);
-        if (why) { this.emitFn({ type: "toast", text: why }); return; }
+        if (why) { this.emitFn({ type: "toast", text: why, refused: true }); return; }
         trial.start(this.ctxRef!, this.emitFn);
       },
     });
