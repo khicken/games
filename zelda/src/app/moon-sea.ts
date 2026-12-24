@@ -147,6 +147,14 @@ void main() {
   float sparkN = texture2D(uNoise, xz * 0.21 + vec2(uTime * 0.04, -uTime * 0.03)).b * texture2D(uNoise, xz * 0.17 - vec2(uTime * 0.03, uTime * 0.035)).b;
   float spark = smoothstep(0.36, 0.55, sparkN) * smoothstep(0.86, 0.985, s);
   col += SILVER * (road * road * 0.30 + spark * 1.7 * (1.0 - far * 0.4));
+  // out past the village: long swells catching the light, and the odd spark, so the open sea is not one flat slab
+  float open = smoothstep(30.0, 90.0, dist) * deepK;
+#ifndef MOON_LOW
+  float band = texture2D(uNoise, vec2(xz.x * 0.0045, xz.y * 0.021 - uTime * 0.012) + w1 * 0.05).g;
+  col += vec3(0.020, 0.040, 0.072) * smoothstep(0.52, 0.72, band) * open;
+  col *= 1.0 - 0.30 * smoothstep(0.50, 0.30, band) * open;
+#endif
+  col += SILVER * smoothstep(0.50, 0.66, sparkN) * open * (0.25 + 0.35 * s * s);
 
   // village lamps on the water
   for (int i = 0; i < ${LAMP_N}; i++) {
