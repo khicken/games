@@ -37,7 +37,7 @@ ok("a rules <= 9 words", [plan.teach.rule, plan.test.rule, plan.bonus.rule].ever
 // (b)
 {
   const m = mk();
-  ok("b no bow exact", m.canStart(false) === "You need a bow. Find it in the Mirebrook mill.");
+  ok("b no bow exact", m.canStart(false) === "You need a bow. Look in Mirebrook mill.");
   ok("b bow null", m.canStart(true) === null);
 }
 // (c)

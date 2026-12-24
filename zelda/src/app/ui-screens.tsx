@@ -49,7 +49,7 @@ export function TitleScreen({ hasSave, endings, onAction, busy }: { hasSave: boo
         <nav className="flex flex-col gap-[0.55rem]" style={{ marginTop: "clamp(1rem, 4.5vh, 2.6rem)", maxWidth: "24rem" }} aria-label="Title menu">
           {confirm ? (
             <div className="hm-fade flex flex-col gap-[0.55rem]">
-              <p className="font-display italic" style={{ fontSize: "1.25rem", color: "var(--color-parchment)" }}>Begin anew? The journey you have will be written over.</p>
+              <p className="font-display italic" style={{ fontSize: "1.25rem", color: "var(--color-parchment)" }}>Start over? Your journey will be erased.</p>
               <button className="hm-btn dark primary" data-nav="item" autoFocus onClick={() => onAction("new")} data-testid="confirm-new"><Lozenge />Begin anew</button>
               <button className="hm-btn dark" data-nav="item" onClick={() => setConfirm(false)}><Lozenge />Keep my journey</button>
             </div>
