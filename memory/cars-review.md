@@ -40,8 +40,27 @@ No net tests; car updates use an ordered channel; a reload loses your seat; one 
 a few missing `dispose` calls; skid marks take no shadow.
 
 ## Can't tell without playing
-Sound with a gamepad only; sound after a phone call on iOS; online below 30 fps (physics runs slow);
-contact between two players' cars; guest before it connects; tilt with no sensor; tunnel light seams.
+Sound after a phone call on iOS; online below 30 fps (physics runs slow);
+contact between two players' cars; guest before it connects; tilt with no sensor.
+
+## Blind playtest (2026-12-23)
+Settled: a gamepad alone gets no sound (browser rule); Tokyo tunnels show no light seams.
+
+| Found | Result |
+|---|---|
+| Grey slab across the Monaco hairpin | FIXED: side streets 8d80724, hairpin pavement d8d7887, terrain 220a5b0 and 7f29181 |
+| Rewind seems dead against a wall | Not changed: a tap does nothing, holding R rewinds |
+| Phone speedometer covers the car | FIXED 99da98b |
+| Phone turned upright: clock runs, car fills the view | FIXED d086869, 04ec85f (online clock left alone) |
+| First load shows a floating track | FIXED 7dfdfd0 |
+| Gamepad only: no sound, no reason given | FIXED 68250d5 (a hint; the sound still needs a key or click) |
+
+Left:
+- After 10 s stopped, rewind plays its sound and moves nothing (the history holds only stillness).
+- Road overlap: a Spa pit-straight structure in the grass runoff (1.8 m high, s 6807 to 39);
+  slivers of Stelvio terrain (s 2735, 13358); low quality also has a dark sliver at the Tokyo mouth at s 1400.
+- At the Monaco hairpin the chase camera can go behind the upper leg's fence.
+- A phone held upright with tilt steering: the dial still covers a little of the car.
 
 ## Designer's five (waiting for Kaleb)
 1. Name corners while you drive, with section time.
