@@ -15,6 +15,8 @@ export type { TouchContext } from "./input-touch";
 export interface InputPlus extends InputV2 {
   setContext(c: TouchContext | null): void;
   syncPlayer(p: PlayerState): void;
+  /** Keys and mouse, the mouse is free and a click on the game would capture it. */
+  wantsClick(): boolean;
   /** Ignore movement until the move keys or stick are let go (after the game moves Wren mid-run). */
   restMove(): void;
 }
@@ -77,6 +79,7 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
   let dragging = false, lastX = 0, lastY = 0;
   let lockFailed = false;
   let moveRest = false;
+  let everLocked = false; // a lock that worked once can work again: a later refusal (too soon after Esc) is temporary
   let softReq = false; // a lock request outside a user gesture: its failure is not permanent
   let selfExit = false;
   let lastTouchAt = -1e9;
@@ -137,7 +140,7 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
     if ((lockFailed && !soft) || document.pointerLockElement === canvas || state.device === "touch") return;
     softReq = soft;
     const fail = () => {
-      if (!softReq) lockFailed = true;
+      if (!softReq && !everLocked) lockFailed = true;
       softReq = false;
     };
     try {
@@ -200,9 +203,10 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
     }
     selfExit = false;
     state.pointerLocked = locked;
+    everLocked ||= locked;
   };
   const onLockError = () => {
-    if (!softReq) lockFailed = true;
+    if (!softReq && !everLocked) lockFailed = true;
     softReq = false;
   };
   const onPointerDown = (ev: PointerEvent) => {
@@ -351,6 +355,9 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
     },
     setContext(c) {
       touch.setContext(c);
+    },
+    wantsClick() {
+      return state.device === "keys" && !lockFailed && document.pointerLockElement !== canvas;
     },
     restMove() {
       moveRest = true;

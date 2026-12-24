@@ -49,6 +49,7 @@ function markerKind(i: number, kind?: string) {
   return kind ?? (i < 4 ? "beacon" : i === 4 ? "spire" : i === 5 ? "glade" : "waystone");
 }
 
+const CLICK_CHIP: ChipData = { id: "click", text: "Click to look around" };
 const CHIPS_SEEN_KEY = "hollowmere.chipsSeen";
 function chipSeen(id: string): boolean {
   try { return (JSON.parse(localStorage.getItem(CHIPS_SEEN_KEY) ?? "[]") as string[]).includes(id); } catch { return false; }
@@ -670,8 +671,8 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
         </div>
       )}
 
-      {chip && !snap?.prompt && <Chip chip={chip} touch={touch} />}
-      {chip && snap?.prompt && <Chip chip={chip} touch={touch} />}
+      {/* a free mouse matters more than the move / look nudge; other chips come first */}
+      {snap?.clickToLook && (!chip || chip.id === "move" || chip.id === "look") ? <Chip chip={CLICK_CHIP} touch={touch} /> : chip && <Chip chip={chip} touch={touch} />}
 
       {boss && (
         <div className="hm-boss-in absolute left-1/2 -translate-x-1/2" style={touch ? { width: "34%", bottom: "max(0.8em, env(safe-area-inset-bottom))" } : { width: "54%", bottom: "max(2.2em, env(safe-area-inset-bottom))" }} data-testid="boss">

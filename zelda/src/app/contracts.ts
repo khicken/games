@@ -1354,6 +1354,7 @@ export interface HudSnapshot {
   boss: { name: string; hp: number; maxHp: number; phase: number } | null;
   trial: { beacon: BeaconId; value: number; total: number; timeLeft?: number | null } | null;
   device: Device;
+  clickToLook: boolean; // keys and mouse, pointer not captured
   fps: number;
   scale: number;
   quality: Quality;

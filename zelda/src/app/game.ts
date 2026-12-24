@@ -512,7 +512,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
     const tl = trial ? landmarks.trialTimeLeft : null;
     const obj = guard("objective", () => guide.objective(quest, p.hasBow), { text: "", sub: null });
     const th = thread.state;
-    const key = `${p.hp}|${p.maxHp}|${p.shards}|${p.glimmers}|${p.arrows}|${p.hasBow}|${quest.beacons.join()}|${quest.stage}|${area?.name}|${landmarks.prompt}|${boss ? `${boss.hp}/${boss.maxHp}/${boss.phase}` : ""}|${trial ? `${trial.value}/${trial.total}/${tl == null ? "" : Math.ceil(tl)}` : ""}|${input.state.device}|${render.quality}|${render.env.weather}|${obj.text}|${obj.sub}|${quest.gladeLit}|${th.wick}|${th.used}|${progress.seeds}|${trialRule}`;
+    const key = `${p.hp}|${p.maxHp}|${p.shards}|${p.glimmers}|${p.arrows}|${p.hasBow}|${quest.beacons.join()}|${quest.stage}|${area?.name}|${landmarks.prompt}|${boss ? `${boss.hp}/${boss.maxHp}/${boss.phase}` : ""}|${trial ? `${trial.value}/${trial.total}/${tl == null ? "" : Math.ceil(tl)}` : ""}|${input.state.device}|${input.wantsClick()}|${render.quality}|${render.env.weather}|${obj.text}|${obj.sub}|${quest.gladeLit}|${th.wick}|${th.used}|${progress.seeds}|${trialRule}`;
     snapAge += 1 / HUD_HZ;
     if (!force && key === snapKey && snapAge < 1) return;
     snapKey = key;
@@ -522,7 +522,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
       hp: p.hp, maxHp: p.maxHp, shards: p.shards, glimmers: p.glimmers, arrows: p.arrows, hasBow: p.hasBow,
       beacons: [...quest.beacons] as HudSnapshot["beacons"], objective: obj.text, objectiveSub: obj.sub,
       area: area ? area.place ?? area.name : null, timeOfDay: render.env.timeOfDay, weather: render.env.weather, prompt: landmarks.prompt,
-      boss, trial: trial ? { ...trial, timeLeft: tl } : null, device: input.state.device, fps: st.fps, scale: st.scale, quality: render.quality,
+      boss, trial: trial ? { ...trial, timeLeft: tl } : null, device: input.state.device, clickToLook: input.wantsClick(), fps: st.fps, scale: st.scale, quality: render.quality,
       gladeLit: quest.gladeLit, wick: th.wick, wickUsed: th.used, seeds: progress.seeds, trialRule,
       checkpointName: guard("checkpointName", () => landmarks.checkpointName(), ""),
     });
