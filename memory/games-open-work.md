@@ -74,7 +74,7 @@ Left:
 
 ## Minecraft
 Live (23 Dec): slow computers get lower graphics automatically, the host sees guests walk evenly, and a room code keeps its word breaks (`minecraft-status.md`).
-On `main`, waiting for a deploy (Vercel hit its daily deploy limit): the host checks what guests claim, failed saves retry, the browser asks before the tab closes in a world, phones keep their own graphics settings, a touch close button, level and dry new-world spawns, and other playtest fixes. After the limit resets, check that the minecraft deploy succeeds.
+Also live: the host checks what guests claim, failed saves retry, the browser asks before the tab closes in a world, phones keep their own graphics settings, a touch close button, level and dry new-world spawns, and other playtest fixes. One push on 23 Dec failed to deploy (Vercel daily limit); the next one deployed.
 Left (`minecraft-review.md`):
 1. A reload during play can lose up to 30 s. Save chunks and player in one write; do not only add more save calls.
 2. The other open rows, and the open lists in `minecraft-sounds.md`, `minecraft-lan-audit.md`, `minecraft-lan-movement.md` and `minecraft-memory-leaks.md`.
