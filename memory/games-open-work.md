@@ -68,14 +68,13 @@ Left:
 ## Zelda (HOLLOWMERE)
 Pushed on 2026-12-23, **not live**: the Vercel project is not connected to GitHub. Only Kaleb can connect it (Root Directory `zelda`, branch `main`). After that, check that kalebkim.com/zelda serves the new code.
 Done: the game pauses behind the turn-your-phone screen, and hints name the key, pad button or touch button in use. A playthrough with real inputs finished every beacon, the Warden and both endings. Two batches of fixes followed, each checked in the game: the first 17 items of `zelda-review.md`, the two missing heart shards, the big-hit lock, credits that closed early, two endings that now differ, the Cliffwatch trial and a Spire checkpoint (`zelda-status.md`).
+A third batch fixed items 18 to 31 and two Cliffwatch snags, also checked.
 Left:
-1. Fix items 18 to 31 of `zelda-review.md`.
-2. Cliffwatch roughness: holding W through the splash walks off again; the 90 s hint timer restarts at each fall.
-3. Ask Kaleb the owner questions in `zelda-review.md`.
-4. A touchscreen laptop: the cursor is captured on tap, but the broken stick did not reproduce without real hardware.
-5. Build the moon prototype (first moment only) on `factory/zelda-wow`. Do not merge it until Kaleb says yes.
-6. Not tested: a real phone, a real gamepad, sound by ear.
-7. `zelda/v2` contains only documents. Do not delete it. Old saves must continue to load.
+1. Small roughness: after a Cliffwatch fall, all move keys must be let go; a tablet with a mouse needs a key press before a click captures it again.
+2. Ask Kaleb the owner questions in `zelda-review.md`, and two more: hide "Click to look around" when Control hints are off? Shorten the 13-word Windward line in the Journal?
+3. Build the moon prototype (first moment only) on `factory/zelda-wow`. Do not merge it until Kaleb says yes.
+4. Not tested: a real phone, a real gamepad, a real touchscreen laptop, sound by ear.
+5. `zelda/v2` contains only documents. Do not delete it. Old saves must continue to load.
 
 ## Minecraft
 Live (23 Dec): slow computers get lower graphics automatically, the host sees guests walk evenly, and a room code keeps its word breaks (`minecraft-status.md`).
