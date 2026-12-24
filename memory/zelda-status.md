@@ -37,7 +37,11 @@ Items 1-17 of the FIX NOW table in `zelda-review.md`, the "rings" counter, and a
 - Knot line: 16 of 16 ways caught (was 0 of 12). It reaches 12 m in the air, once per fall. Hint: walk off.
 - Camera swings out to sea on a cliff ride. Sky ending: blue sea, dark lamp.
 - Full trial lit the beacon twice, health untouched.
-- Left: the ride is short (about 4 m). Glide pressed right at the lip is ignored (under 2.5 m). The 90 s hint timer restarts at each fall.
+- Left: the ride is short (about 4 m). Glide pressed right at the lip is ignored (under 2.5 m). The 90 s hint restart at each fall is fixed (batch 3).
+
+## Fix batch 3 (branch factory/zelda, seen in headless Chrome)
+- A held move key waits for release after a fall respawn; falls keep the Cliffwatch hint clock.
+- zelda-review.md FIX NOW 18 to 31 are fixed. Pointer lock was faked in the page (headless has none).
 
 ## Not tested
 - No trial was played to the end by hand. No beacon was lit by hand.
