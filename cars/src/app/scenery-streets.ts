@@ -71,7 +71,8 @@ export function buildStreets(map: MapData, track: Track, roads: RoadIndex, style
   const asphalt = [1, 1, 1], paint = [3.2, 3.2, 3.0];
   let longest: [number, number, number][] = [];
   // A street's centerline can miss the track while its width or sidewalk lies on it, so test every corner.
-  const clear = (...v: number[][]) => v.every((q) => roads.edge(q[0], q[2]) >= 0);
+  // Only a road at the street's own height counts: a street passes under an elevated deck and over a tunnel.
+  const clear = (...v: number[][]) => v.every((q) => roads.edge(q[0], q[2]) >= 0 || Math.abs(q[1] - map.center[roads.nearest * 3 + 1]) > 3);
   eachRecord(map.roads, 1, (o, n, head) => {
     const w = map.roads[head + 1];
     let total = 0;
