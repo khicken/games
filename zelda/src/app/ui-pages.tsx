@@ -343,6 +343,7 @@ function SettingsSight({ c }: { c: PageCtx }) {
           ))}
         </div>
         {c.snap && <div style={{ fontSize: "0.75rem", color: "var(--color-ink-soft)", marginTop: "0.35rem" }}>Now drawing at {c.snap.quality}, {Math.round(c.snap.scale * 100)}% resolution</div>}
+        <div style={{ fontSize: "0.75rem", color: "var(--color-ink-soft)" }}>Ultra needs a strong desktop graphics card.</div>
       </div>
       <Row label="Dynamic resolution" hint="Lowers the resolution to keep the frame rate steady">
         <Toggle on={s.dynamicRes} set={(v) => set({ dynamicRes: v })} label="Dynamic resolution" />
