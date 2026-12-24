@@ -37,6 +37,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, track: Track): 
   let lastSpeed = 0;
 
   const setFov = (f: number) => {
+    // Held upright, the screen shows a narrow slice that the car fills: widen the view. Landscape is unchanged.
+    if (camera.aspect < 1) f = (360 / Math.PI) * Math.atan(Math.tan((f * Math.PI) / 360) / camera.aspect ** 0.75);
     if (Math.abs(camera.fov - f) > 0.02) {
       camera.fov = f;
       camera.updateProjectionMatrix();
