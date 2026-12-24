@@ -114,7 +114,7 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
     const dev = () => snapRef.current?.device ?? "keys";
     const press = () => {
       const d = dev();
-      return d === "touch" ? "Tap the Hand button" : `Press ${btnLabel(d, "E", "Y", "")}`;
+      return d === "touch" ? "Tap the Use button" : `Press ${btnLabel(d, "E", "Y", "")}`;
     };
     const pushToast = (t: Omit<Toast, "id" | "at">) => {
       const now = performance.now();
@@ -693,7 +693,7 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
 
       <div ref={ripBox} className="absolute left-0 top-0" style={{ opacity: 0, willChange: "transform", transition: "opacity .15s" }} data-testid="riposte">
         <div className="-translate-x-1/2 -translate-y-1/2">
-          {snap && snap.device === "touch" ? <span className="hm-shadow font-display" style={{ fontWeight: 700 }}>Sword</span> : <Glyph device={snap?.device ?? "keys"} keys="LMB" pad="X" />}
+          {snap && snap.device === "touch" ? <span className="hm-shadow font-display" style={{ fontWeight: 700 }}>Attack</span> : <Glyph device={snap?.device ?? "keys"} keys="LMB" pad="X" />}
         </div>
       </div>
       <div ref={threadBox} className="hm-thread-aim absolute left-0 top-0" style={{ opacity: 0, willChange: "transform" }} data-testid="thread-aim">

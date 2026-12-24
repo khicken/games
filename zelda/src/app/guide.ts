@@ -14,7 +14,7 @@ import type { PrologueFacts } from "./landmark-prologue";
 export const CHIPS: Record<HintId, { btn: BtnName | "move" | "look"; keys: string; pad: string; touch: string }> = {
   move: { btn: "move", keys: "WASD Move", pad: "Left stick Move", touch: "Drag Move" },
   look: { btn: "look", keys: "Mouse Look", pad: "Right stick Look", touch: "Drag Look" },
-  use: { btn: "use", keys: "E Light", pad: "Y Light", touch: "Hand Light" },
+  use: { btn: "use", keys: "E Light", pad: "Y Light", touch: "Use Light" },
   jump: { btn: "jump", keys: "Space Jump", pad: "A Jump", touch: "Jump" },
   climb: { btn: "move", keys: "Walk into wall", pad: "Push into wall", touch: "Push into wall" },
   thread: { btn: "thread", keys: "R Thread", pad: "LB Thread", touch: "Thread" },
