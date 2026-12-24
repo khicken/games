@@ -175,6 +175,58 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
   };
   const step = (label: string, fn: () => readonly GameEvent[]) => push(guard(label, fn, []));
   const run = (label: string, fn: () => void) => guard(label, fn, undefined);
+  // the frame loop's jobs, made once: a fresh closure per call was steady garbage
+  const onPlayer = () => player.handle(frameEvents);
+  const onThread = () => thread.handle(frameEvents);
+  const onEnemies = () => enemies.handle(frameEvents);
+  const onCombat = () => combat.handle(frameEvents);
+  const onLandmarks = () => landmarks.handle(frameEvents);
+  const onGuide = () => guide.handle(frameEvents);
+  const onCompanion = () => companion.handle(frameEvents);
+  const onNature = () => nature.handle(frameEvents);
+  const onCamera = () => rig.handle(frameEvents);
+  const onRender = () => render.handle(frameEvents);
+  const onAudio = () => audio!.handle(frameEvents);
+  const onHud = () => {
+    const h = cb.hudRef();
+    if (h) for (const e of frameEvents) h.event(e);
+  };
+  const readInput = () => {
+    input.update(ctx.realDt);
+    input.syncPlayer(player.state);
+  };
+  const tickPlayer = () => player.update(ctx);
+  const tickThread = () => thread.update(ctx);
+  const tickEnemies = () => enemies.update(ctx);
+  const setProps = () => combat.setProps(landmarks.props);
+  const tickCombat = () => combat.update(ctx);
+  const tickLandmarks = () => landmarks.update(ctx);
+  const tickGuide = () => guide.update(ctx);
+  const tickCompanion = () => companion.update(ctx);
+  const worldEdge = () => {
+    const p = player.state;
+    edgeAt(world, p.pos.x, p.pos.z, edge);
+    if (!edgeShown && edge.k > EDGE_ON) {
+      edgeShown = true;
+      frameEvents.push({ type: "hint", id: "edge", btn: "move", text: "Turn back" });
+    } else if (edgeShown && edge.k <= 0) {
+      edgeShown = false;
+      frameEvents.push({ type: "hintDone", id: "edge" });
+    }
+  };
+  const tickCamera = () => rig.update(ctx);
+  const heroFade = () => {
+    const p = player.state;
+    tmp.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
+    player.model.setCameraDistance(render.camera.position.distanceTo(tmp));
+  };
+  const updateRender = () => render.update(ctx);
+  const setPrompt = () => input.setPrompt(landmarks.prompt);
+  const tickTerrain = () => terrain.update(ctx);
+  const tickNature = () => nature.update(ctx);
+  const tickAudio = () => audio!.update(ctx);
+  const drawFlyover = () => flyover(ctx.realDt);
+  const drawFrame = () => render.render(ctx);
 
   function copyQuest(q: QuestState): Required<QuestState> {
     return {
@@ -386,19 +438,19 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
     // reducer first; it may append system events, which are routed in the same pass
     for (let i = 0; i < frameEvents.length; i++) reduce(frameEvents[i]);
     if (frameEvents.length === 0) return;
-    run("player.handle", () => player.handle(frameEvents));
-    run("thread.handle", () => thread.handle(frameEvents));
-    run("enemies.handle", () => enemies.handle(frameEvents));
-    run("combat.handle", () => combat.handle(frameEvents));
-    run("landmarks.handle", () => landmarks.handle(frameEvents));
-    run("guide.handle", () => guide.handle(frameEvents));
-    run("companion.handle", () => companion.handle(frameEvents));
-    run("nature.handle", () => nature.handle(frameEvents));
-    run("camera.handle", () => rig.handle(frameEvents));
-    run("render.handle", () => render.handle(frameEvents));
-    if (audio) run("audio.handle", () => audio!.handle(frameEvents));
+    run("player.handle", onPlayer);
+    run("thread.handle", onThread);
+    run("enemies.handle", onEnemies);
+    run("combat.handle", onCombat);
+    run("landmarks.handle", onLandmarks);
+    run("guide.handle", onGuide);
+    run("companion.handle", onCompanion);
+    run("nature.handle", onNature);
+    run("camera.handle", onCamera);
+    run("render.handle", onRender);
+    if (audio) run("audio.handle", onAudio);
     const h = cb.hudRef();
-    if (h) run("hud.event", () => { for (const e of frameEvents) h.event(e); });
+    if (h) run("hud.event", onHud);
     if (devLog) for (const e of frameEvents) if (e.type !== "footstep") { devLog.push(e); if (devLog.length > 80) devLog.shift(); }
     // saved after every module handled the events, so the save holds barrierDown, healed HP and new shards
     if (saveNow) {
@@ -552,10 +604,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
     const realDt = Math.min(MAX_FRAME_DT, Math.max(0, (now - last) / 1000));
     last = now;
     ctx.realDt = realDt;
-    run("input", () => {
-      input.update(realDt);
-      input.syncPlayer(player.state);
-    });
+    run("input", readInput);
     if (anyInput()) lastInput = now;
     const btn = input.state.btn;
     if (!paused && running) {
@@ -565,10 +614,10 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
     if (paused || !running || covered.matches) {
       ctx.dt = 0;
       if (menuCam && !running) {
-        run("flyover", () => flyover(realDt));
+        run("flyover", drawFlyover);
         return;
       }
-      run("render", () => render.render(ctx));
+      run("render", drawFrame);
       return;
     }
 
@@ -596,34 +645,22 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
 
     frameEvents.length = 0;
     ctx.dt = realDt * wren * aim;
-    step("player", () => player.update(ctx));
+    step("player", tickPlayer);
     ctx.dt = worldDt;
-    step("thread", () => thread.update(ctx));
+    step("thread", tickThread);
     ctx.threads = thread.state;
-    step("enemies", () => enemies.update(ctx));
-    run("combat.props", () => combat.setProps(landmarks.props));
-    step("combat", () => combat.update(ctx));
-    step("landmarks", () => landmarks.update(ctx));
-    step("guide", () => guide.update(ctx));
-    step("companion", () => companion.update(ctx));
+    step("enemies", tickEnemies);
+    run("combat.props", setProps);
+    step("combat", tickCombat);
+    step("landmarks", tickLandmarks);
+    step("guide", tickGuide);
+    step("companion", tickCompanion);
     // soft world edge: the player module pushes Wren back; this says why
-    run("edge", () => {
-      edgeAt(world, p.pos.x, p.pos.z, edge);
-      if (!edgeShown && edge.k > EDGE_ON) {
-        edgeShown = true;
-        frameEvents.push({ type: "hint", id: "edge", btn: "move", text: "Turn back" });
-      } else if (edgeShown && edge.k <= 0) {
-        edgeShown = false;
-        frameEvents.push({ type: "hintDone", id: "edge" });
-      }
-    });
-    step("camera", () => rig.update(ctx));
-    run("hero.fade", () => {
-      tmp.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
-      player.model.setCameraDistance(render.camera.position.distanceTo(tmp));
-    });
+    run("edge", worldEdge);
+    step("camera", tickCamera);
+    run("hero.fade", heroFade);
     const tod = render.env.timeOfDay;
-    step("render.update", () => render.update(ctx));
+    step("render.update", updateRender);
     // first day runs at half speed (DESIGN-V2 section 3): give back part of the clock step render just took
     const cs = clockScale(quest, playTime);
     if (cs < 1) {
@@ -632,20 +669,20 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
       if (dh < 1) render.env.timeOfDay = (tod + dh * cs) % 24;
     }
     run("route", route);
-    run("prompt", () => input.setPrompt(landmarks.prompt));
-    run("terrain", () => terrain.update(ctx));
-    run("nature", () => nature.update(ctx));
-    if (audio) run("audio", () => audio!.update(ctx));
-    run("render", () => render.render(ctx));
+    run("prompt", setPrompt);
+    run("terrain", tickTerrain);
+    run("nature", tickNature);
+    if (audio) run("audio", tickAudio);
+    run("render", drawFrame);
 
     run("hud.frame", hudFrame);
     hudAcc += realDt;
     if (hudAcc >= 1 / HUD_HZ) {
       hudAcc = 0;
-      run("hud.snapshot", () => hudSnapshot());
+      run("hud.snapshot", hudSnapshot);
     }
     saveAcc += realDt;
-    if (saveAcc >= AUTOSAVE_S && p.hp > 0 && quest.trial < 0) run("autosave", () => void doSave());
+    if (saveAcc >= AUTOSAVE_S && p.hp > 0 && quest.trial < 0) run("autosave", doSave);
     if (endingT > 0) {
       endingT -= realDt;
       if (endingT <= 0) {

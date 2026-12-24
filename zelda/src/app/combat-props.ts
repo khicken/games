@@ -123,7 +123,10 @@ export function createBreakables(scene: THREE.Scene, world: World, look: Look) {
   return {
     list,
     add(x: number, z: number, kind: BreakKind = "pot", y?: number): Breakable | null {
-      if (list.length >= BRK_CAP) return null;
+      if (list.length >= BRK_CAP) {
+        if (process.env.NODE_ENV !== "production") console.warn(`[hollowmere] breakable cap ${BRK_CAP}: ${kind} at ${x.toFixed(0)},${z.toFixed(0)} dropped`);
+        return null;
+      }
       const b: Breakable = {
         id: `${kind}-${serial++}`, kind, x, z, y: y ?? world.heightAt(x, z), r: kind === "pot" ? 0.42 : 0.55,
         h: kind === "pot" ? 0.75 : 0.8, alive: true, seed: rnd(),

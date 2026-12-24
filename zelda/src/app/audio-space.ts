@@ -91,6 +91,7 @@ export interface Space {
 const MAX_EMITTERS = 40;
 
 export function createSpace(ac: BaseAudioContext, mix: Mix): Space {
+  let warned = false;
   const nodes: AudioNode[] = [];
   const g = (v: number) => {
     const n = ac.createGain();
@@ -219,7 +220,10 @@ export function createSpace(ac: BaseAudioContext, mix: Mix): Space {
     },
     dist,
     emit(p, bus, o = {}) {
-      if (live.size >= MAX_EMITTERS) return null;
+      if (live.size >= MAX_EMITTERS) {
+        if (process.env.NODE_ENV !== "production" && !warned) console.warn(`[hollowmere] emitter cap ${MAX_EMITTERS}: sounds dropped`), (warned = true);
+        return null;
+      }
       const d = dist(p);
       if (d > 140) return null;
       const lp = ac.createBiquadFilter();
