@@ -323,7 +323,7 @@ export function createTrackMesh(track: Track, quality: Quality): TrackMesh {
       add(sidewalkGeo(tb, rows, createRoadIndex(track.map)), m, "sidewalk");
     }
     yield;
-    for (const g of lowerUnderRoad(tb, rows, cutTunnels(tb, propRows(tb, track.closed, q), buildTerrain(track, q)))) add(g, ground.mat, "terrain");
+    for (const g of cutTunnels(tb, propRows(tb, track.closed, q), lowerUnderRoad(tb, rows, buildTerrain(track, q)))) add(g, ground.mat, "terrain");
     yield;
     const props = buildProps(track, q, wet);
     out.add(props.group);
