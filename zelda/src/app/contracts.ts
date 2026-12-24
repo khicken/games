@@ -949,7 +949,7 @@ export type GameEvent =
   | { type: "secret"; id: string; kind: "trail" | "knots" | "critter" | "chime" | "blight" | "lore"; pos: V3 }
   // system (from game.ts)
   | { type: "saved" }
-  | { type: "toast"; text: string };
+  | { type: "toast"; text: string; refused?: boolean }; // refused: the press did nothing, so it sounds like it
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Per-frame context. game.ts owns ONE FrameCtx object and rewrites its fields every frame. Modules read it only.

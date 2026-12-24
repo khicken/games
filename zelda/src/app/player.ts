@@ -822,6 +822,8 @@ export function createPlayer(scene: THREE.Scene, world: World, look: Look, quali
           state.shieldUp = false;
           combatT = 0;
           events.push({ type: "bowDraw" });
+        } else if (btn.bow.pressed && state.hasBow && state.arrows <= 0 && (free || state.action === "block" || state.mode === "glide")) {
+          events.push({ type: "toast", text: "No arrows", refused: true });
         }
 
         // sword combo clock (combat-events.ts): press on attack, strike every active frame with the blade's arc slice

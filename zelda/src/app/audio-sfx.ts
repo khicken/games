@@ -469,7 +469,8 @@ export function createSfx(r: Rig): Sfx {
           chime(t, [penta(7), penta(9), penta(12)], LEVEL.magic * 0.9, 0.09, 1.5);
           break;
         case "toast":
-          ui(() => chimeUi(t, [penta(7)], 0.5));
+          if (e.refused) ui(() => errorUi(t));
+          else ui(() => chimeUi(t, [penta(7)], 0.5));
           break;
         default:
           break;
@@ -483,6 +484,12 @@ export function createSfx(r: Rig): Sfx {
       tone(r, { t: t + i * 0.07, f, dur: 0.22, tc: 0.07, vol: LEVEL.ui * k, out: r.mix.ui, a: 0.006 });
       tone(r, { t: t + i * 0.07, f: f * 2, dur: 0.12, tc: 0.035, vol: LEVEL.ui * k * 0.25, out: r.mix.ui, a: 0.006 });
     });
+  };
+
+  // two soft low notes, no buzz
+  const errorUi = (t: number) => {
+    tone(r, { t, f: hz(penta(0) - 12), dur: 0.14, tc: 0.05, vol: LEVEL.ui * 0.9, out: r.mix.ui, lp: 900 });
+    tone(r, { t: t + 0.11, f: hz(penta(-1) - 12), dur: 0.18, tc: 0.06, vol: LEVEL.ui * 0.9, out: r.mix.ui, lp: 900 });
   };
 
   let chargeSrc: AudioBufferSourceNode | null = null;
@@ -501,11 +508,7 @@ export function createSfx(r: Rig): Sfx {
             case "back": chimeUi(t, [penta(8), penta(5)], 0.8); break;
             case "open": chimeUi(t, [penta(2), penta(5), penta(7)], 0.8); break;
             case "close": chimeUi(t, [penta(7), penta(5), penta(2)], 0.7); break;
-            case "error":
-              // two soft low notes, no buzz
-              tone(r, { t, f: hz(penta(0) - 12), dur: 0.14, tc: 0.05, vol: LEVEL.ui * 0.9, out: r.mix.ui, lp: 900 });
-              tone(r, { t: t + 0.11, f: hz(penta(-1) - 12), dur: 0.18, tc: 0.06, vol: LEVEL.ui * 0.9, out: r.mix.ui, lp: 900 });
-              break;
+            case "error": errorUi(t); break;
           }
         });
       } catch { /* swallow */ }
