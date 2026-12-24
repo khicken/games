@@ -169,7 +169,7 @@ export default function Page() {
       if (roomParam) joinRoom(roomParam);
       for (const m of MAPS)
         void m.load().then((d) => !dead && setMaps((l) => l.map((c) => (c.id === m.id ? mapCard(m, d) : c))));
-    }).finally(() => !dead && setBooting(false));
+    }).catch(() => !dead && setLoadFailed(true)).finally(() => !dead && setBooting(false));
     const gesture = () => {
       g.audioOn();
       // Escape is a key but not a gesture, so it starts no sound.
@@ -180,10 +180,12 @@ export default function Page() {
       gesture();
     };
     window.addEventListener("pointerdown", gesture);
+    window.addEventListener("pointerup", gesture); // a touch counts as a gesture only when it lifts
     window.addEventListener("keydown", keyGesture);
     return () => {
       dead = true;
       window.removeEventListener("pointerdown", gesture);
+      window.removeEventListener("pointerup", gesture);
       window.removeEventListener("keydown", keyGesture);
       netRef.current?.leave();
       g.dispose();
