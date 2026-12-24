@@ -72,7 +72,7 @@ A third batch fixed items 18 to 31 and two Cliffwatch snags, also checked.
 Left:
 1. Small roughness: after a Cliffwatch fall, all move keys must be let go; a tablet with a mouse needs a key press before a click captures it again.
 2. Ask Kaleb the owner questions in `zelda-review.md`, and two more: hide "Click to look around" when Control hints are off? Shorten the 13-word Windward line in the Journal?
-3. Build the moon prototype (first moment only) on `factory/zelda-wow`. Do not merge it until Kaleb says yes.
+3. The moon prototype (drag the moon on a rope, the sea leaves a drowned village) is on branch `factory/zelda-wow`, first moment only. Kaleb has not played it. It stays off `main` until they have and said yes. To play it: check out that branch, `npm run build`, `npm start -- -p 4320` in `zelda/`, open `http://localhost:4320/zelda?moon=1`. Not tested: real players, sound by ear, a real phone or gamepad. Still flat: simple houses and people, a ghost ship with no purpose.
 4. Not tested: a real phone, a real gamepad, a real touchscreen laptop, sound by ear.
 5. `zelda/v2` contains only documents. Do not delete it. Old saves must continue to load.
 

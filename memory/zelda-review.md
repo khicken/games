@@ -1,5 +1,7 @@
 # HOLLOWMERE review: open breaks and fix list (23 Dec 2026)
 
+**Status, same day:** all FIX NOW items (1 to 31) are fixed and pushed, checked in the game (`zelda-status.md`). The owner questions are still open.
+
 From reviews A, B, C and a first play. Paths are under `zelda/src/app/`. Notice: H / M / L.
 Proof: **Run** = seen or measured. **Code** = read in the code only: a hypothesis until reproduced in the game.
 FIX NOW lines were checked against commit 9906d99. OWNER lines were not re-checked: line numbers are the reviews'.
