@@ -446,7 +446,7 @@ function crag(m: Mesher, x: number, z: number, top: number, r: number, R: () => 
   for (let i = 0; i < SEG; i++) tri(rings[RINGS][i], crown, rings[RINGS][(i + 1) % SEG]);
 }
 
-function ground(out: Build, win: Build, world: World) {
+function ground(out: Build, win: Build, world: World, low: boolean) {
   const R = rng(5);
   const m = new Mesher(5), glass = new Mesher(6);
   const h = (x: number, z: number) => world.heightAt(x, z);
@@ -584,14 +584,23 @@ function ground(out: Build, win: Build, world: World) {
       m.ball(p.x + 1.5, gy + 1.05, p.z - 0.7 + s * 0.95, 0.36, "#22201c", 1, 0);
     }
   }
+  // and up the beach: pebbles, shells, wrack along the old tide line
+  for (let i = 0; i < (low ? 260 : 700); i++) {
+    const x = -80 + R() * 80, z = 548 + R() * R() * 22;
+    if (Math.hypot(x + 40, z - 566) < 1.6) continue;
+    const gy = h(x, z), k = R();
+    if (k < 0.5) m.ball(x, gy, z, 0.05 + R() * R() * 0.3, R() < 0.5 ? "#4d524e" : "#6a6558", 0.55, 0, R() * 6, { jit: 0.14 });
+    else if (k < 0.72) m.ball(x, gy + 0.01, z, 0.04 + R() * 0.06, "#d8cbb4", 0.45, 0);
+    else m.boxc(x, gy + 0.03, z, 0.05 + R() * 0.04, 0.04, 0.25 + R() * 0.6, R() < 0.6 ? "#2c3f24" : "#5a4530", R() * 3, { ao: 0 });
+  }
   // what the sea left lying about: stones, weed, shells, stars
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < (low ? 700 : 1500); i++) {
     const x = -150 + R() * 222, z = 569 + R() * 72;
     if (Math.abs(x - ROAD_X(z)) < 2.4) continue;
     const gy = h(x, z), k = R();
     if (k < 0.34) m.ball(x, gy, z, 0.12 + R() * R() * 0.8, R() < 0.5 ? "#4d524e" : "#5f5c52", 0.5 + R() * 0.3, 0, R() * 6, { jit: 0.12 });
     else if (k < 0.86) {
-      for (let j = 0; j < 5; j++) {
+      for (let j = 0; j < (low ? 3 : 5); j++) {
         const lx = x + (R() - 0.5) * 0.7, lz = z + (R() - 0.5) * 0.7, len = 0.25 + R() * 0.75;
         m.boxc(lx, gy + len * 0.28, lz, 0.07, len, 0.03, R() < 0.5 ? "#2c4f2b" : "#4a5a26", R() * 3, { rx: (R() - 0.5) * 2.2, rz: (R() - 0.5) * 2.2, ao: 0 });
       }
@@ -637,7 +646,7 @@ export interface Village {
   dispose(): void;
 }
 
-export function createVillage(world: World, look: Look, moon: MoonUniforms): Village {
+export function createVillage(world: World, look: Look, moon: MoonUniforms, low: boolean): Village {
   const out = new Build(), win = new Build();
   const eaves: number[] = [];
   const gy = HOUSES.map((h) => {
@@ -648,7 +657,7 @@ export function createVillage(world: World, look: Look, moon: MoonUniforms): Vil
   HOUSES.forEach((h, i) => house(out, win, h, i, gy[i], eaves));
   const towerY = world.heightAt(TOWER.x, TOWER.z);
   tower(out, win, towerY, eaves);
-  ground(out, win, world);
+  ground(out, win, world, low);
   ship(out, win, -73, world.heightAt(-73, 612) - 0.4, 612, -1.1, 0.62, 911, eaves);
   ship(out, win, -9, world.heightAt(-9, 624) - 0.5, 624, -2.15, -0.72, 312, eaves);
   {

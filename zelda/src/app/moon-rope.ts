@@ -19,6 +19,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform vec3 uLanternPos;
 uniform float uTension;
+uniform float uCall;
 uniform float uTime;
 varying vec2 vUv;
 varying vec3 vWorld;
@@ -27,13 +28,15 @@ void main() {
   // two strands twisted together
   float tw = sin(vUv.x * 11.0 + vUv.y * 2.4);
   float braid = 0.62 + 0.38 * smoothstep(-0.25, 0.35, tw);
-  vec3 col = vec3(0.34, 0.33, 0.31) * braid * (0.35 + 0.65 * round);
+  vec3 col = vec3(0.56, 0.52, 0.45) * braid * (0.35 + 0.65 * round);
   col += vec3(0.30, 0.40, 0.62) * smoothstep(0.35, 0.95, vUv.y) * 0.55;
   float warm = 1.0 - smoothstep(0.5, 6.0, length(uLanternPos - vWorld));
   col = mix(col, col * vec3(2.1, 1.25, 0.6), warm);
   // under strain the moon's light runs down it
   float pulse = pow(0.5 + 0.5 * sin(vUv.x * 0.11 + uTime * 5.0), 8.0);
   col += vec3(0.40, 0.55, 0.95) * uTension * (0.10 + pulse * 0.45);
+  float call = pow(0.5 + 0.5 * sin(vUv.x * 0.22 - uTime * 3.4), 14.0);
+  col += vec3(0.95, 0.80, 0.50) * call * uCall * 1.1;
   float a = 1.0 - smoothstep(0.72, 1.0, abs(vUv.y));
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
@@ -46,7 +49,7 @@ export interface Rope {
   pointAt(s: number, out: THREE.Vector3): THREE.Vector3;
   /** A jerk at s (0..1), strength in m/s. */
   pluck(s: number, side: number, up: number): void;
-  update(dt: number, cam: THREE.PerspectiveCamera, hand: THREE.Vector3, moonEnd: THREE.Vector3, sag: number, tension: number, time: number, floor: (x: number, z: number) => number): void;
+  update(dt: number, cam: THREE.PerspectiveCamera, hand: THREE.Vector3, moonEnd: THREE.Vector3, sag: number, tension: number, time: number, floor: (x: number, z: number) => number, call: number): void;
   dispose(): void;
 }
 
@@ -65,7 +68,7 @@ export function createRope(moon: MoonUniforms, lantern: { value: THREE.Vector3 }
   geo.setAttribute("aUv", uvAttr);
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uLanternPos: lantern, uTension: { value: 0 }, uTime: { value: 0 }, uMoonPos: moon.uMoonPos },
+    uniforms: { uLanternPos: lantern, uTension: { value: 0 }, uTime: { value: 0 }, uCall: { value: 0 }, uMoonPos: moon.uMoonPos },
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
@@ -76,8 +79,7 @@ export function createRope(moon: MoonUniforms, lantern: { value: THREE.Vector3 }
   const pts = Array.from({ length: N }, () => new THREE.Vector3());
   const side = new THREE.Vector3(), tan = new THREE.Vector3(), view = new THREE.Vector3(), w = new THREE.Vector3(), chord = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0);
-  let sagNow = sag0(), sagV = 0, acc = 0;
-  function sag0() { return 16; }
+  let sagNow = 8, sagV = 0, acc = 0;
 
   return {
     mesh,
@@ -94,7 +96,7 @@ export function createRope(moon: MoonUniforms, lantern: { value: THREE.Vector3 }
         vel[i * 2 + 1] += upV * k;
       }
     },
-    update(dt, cam, hand, moonEnd, sag, tension, time, floor) {
+    update(dt, cam, hand, moonEnd, sag, tension, time, floor, call) {
       // the sag itself is a heavy spring: it snaps tight with a bounce and droops slowly
       const stiff = sag < sagNow ? 90 : 7;
       acc = Math.min(acc + dt, 0.1);
@@ -132,7 +134,7 @@ export function createRope(moon: MoonUniforms, lantern: { value: THREE.Vector3 }
         tan.subVectors(pts[Math.min(N - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
         view.subVectors(cam.position, p);
         const d = view.length();
-        w.crossVectors(tan, view).normalize().multiplyScalar(Math.max(0.045, d * 0.00165) * (1 + tension * 0.25));
+        w.crossVectors(tan, view).normalize().multiplyScalar(Math.max(0.06, d * 0.0023) * (1 + tension * 0.25));
         if (i > 0) run += p.distanceTo(pts[i - 1]);
         for (let k = 0; k < 2; k++) {
           const v = i * 2 + k, s = k === 0 ? 1 : -1;
@@ -146,6 +148,7 @@ export function createRope(moon: MoonUniforms, lantern: { value: THREE.Vector3 }
       posAttr.needsUpdate = true;
       uvAttr.needsUpdate = true;
       mat.uniforms.uTension.value = tension;
+      mat.uniforms.uCall.value = call;
       mat.uniforms.uTime.value = time;
     },
     dispose() {

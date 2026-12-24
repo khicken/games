@@ -118,7 +118,11 @@ void main() {
 
   // ripples: two crossing sets, and one that runs toward the moon
   vec2 w1 = texture2D(uNoise, xz * 0.034 + vec2(uTime * 0.016, uTime * 0.011)).ga - 0.5;
+#ifdef MOON_LOW
+  vec2 w2 = w1.yx;
+#else
   vec2 w2 = texture2D(uNoise, xz * 0.089 + vec2(-uTime * 0.021, uTime * 0.027)).ag - 0.5;
+#endif
   vec2 w3 = texture2D(uNoise, (xz + dir * uFlow) * 0.055).ga - 0.5;
   vec2 sl = (w1 * 0.55 + w2 * 0.45 + w3 * (0.15 + run * 0.7)) * mix(0.55, 0.16, far);
   vec3 n = normalize(vNormal + vec3(sl.x, 0.0, sl.y));
@@ -164,7 +168,11 @@ void main() {
   // streaks: the water running after the moon
   float ang = atan(dir.y, dir.x) / 6.2831853;
   float streak = texture2D(uNoise, vec2(ang * 26.0, (r + uFlow * 1.4) * 0.0105)).g;
+#ifdef MOON_LOW
+  float streak2 = streak;
+#else
   float streak2 = texture2D(uNoise, vec2(ang * 57.0, (r + uFlow * 1.9) * 0.021)).a;
+#endif
   float run2 = run * (1.0 - smoothstep(130.0, 250.0, r)) * smoothstep(8.0, 34.0, r);
   float st = smoothstep(0.56, 0.78, streak * 0.55 + streak2 * 0.45) * run2;
   foam = max(foam, st * smoothstep(0.1, 0.7, lace + lace2 * 0.6) * (0.55 + 0.45 * (1.0 - deepK)));
@@ -212,6 +220,7 @@ export function createSea(look: Look, moon: MoonUniforms, heightTex: { value: TH
     vertexShader: VERT,
     fragmentShader: frag(look.glsl),
     transparent: true,
+    defines: low ? { MOON_LOW: 1 } : {},
     uniforms: { ...look.uniforms, ...moon, uTHeight: heightTex, uFar },
   });
   let geo = seaGrid(low ? 96 : 144, far);

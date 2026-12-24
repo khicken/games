@@ -43,6 +43,8 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
   const render = createRender(canvas, quality);
   render.setDynamicRes(settings.dynamicRes, platform.targetFps);
   render.setFpsCap(settings.fpsCap);
+  // the night's sea and wet ground cost more per pixel than the day does: fewer pixels on low keeps the frame as cheap
+  render.setRenderScale(settings.renderScale * (low ? 0.82 : 1));
   render.resize();
   render.holdTime(0);
   render.setWeather("clear");
@@ -51,7 +53,7 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
   const nature = createNature(scene, world, look, quality);
 
   const moonU = createMoonUniforms();
-  patchGround(scene, moonU);
+  patchGround(scene, moonU, low);
   const gameSea = scene.getObjectByName("sea");
   const gameSky = scene.children.find((o) => o.renderOrder === -1000);
   if (gameSky) gameSky.visible = false;
@@ -61,7 +63,7 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
   const heightTex = (terrainMesh.material as THREE.ShaderMaterial).uniforms.uTHeight as { value: THREE.Texture };
   const sea = createSea(look, moonU, heightTex, low, camera.far);
   const sky = createMoonSky(moonU, low);
-  const village = createVillage(world, look, moonU);
+  const village = createVillage(world, look, moonU, low);
   const life = createLife(world, moonU, village.eaves, low);
   const rope = createRope(moonU, look.uniforms.uLanternPos as { value: THREE.Vector3 });
   scene.add(sea.mesh, sky.sky, sky.group, village.group, life.group, rope.mesh);
@@ -129,7 +131,7 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
   };
 
   const hand = new THREE.Vector3(), ropeFrom = new THREE.Vector3(), centre = new THREE.Vector3(), tmp = new THREE.Vector3(), look_ = new THREE.Vector3();
-  const floor = (x: number, z: number) => Math.max(world.heightAt(x, z), seaLevel(x, z, moon.wx, moon.wz));
+  const floor = (x: number, z: number) => Math.max(world.heightAt(x, z), seaLevel(x, z, moon.wx, moon.wz) + 0.4);
   const panOf = (p: THREE.Vector3) => clamp(tmp.copy(p).project(camera).x, -1, 1);
 
   let raf = 0, last = 0, time = 0, acc = 0, wetAcc = 0;
@@ -154,7 +156,7 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
       uploadWet();
     }
     const speed = Math.hypot(moon.vx, moon.vz);
-    moonU.uMoonW.value.set(moon.wx, moon.wz, clamp(moon.wv / 30, 0, 1), 0);
+    moonU.uMoonW.value.set(moon.wx, moon.wz, moon.wv, 0);
     moonU.uMoonPos.value.set(moon.x, moon.y, moon.z);
     moonU.uFlow.value += moon.wv * dt;
 
@@ -188,8 +190,8 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
     out += (dry - out) * ease(dt, 0.8);
     pull += ((input.held ? 1 : 0) - pull) * ease(dt, input.held ? 1.2 : 0.4);
     const tall = camera.aspect < 1;
-    const dist = 7.6 + pull * 3.4 + out * 4 + (tall ? 5 : 0);
-    const high = 3.0 + pull * 1.8 + out * 5.6 + (tall ? 2 : 0);
+    const dist = 8.4 + pull * 3.8 + out * 6 + (tall ? 5 : 0);
+    const high = 3.1 + pull * 1.7 + out * 4.8 + (tall ? 2 : 0);
     const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
     const side = tall ? 0.5 : 1.8;
     camera.position.set(SPAWN.x - sy * dist - cy * side, Math.max(py, 0) + high, SPAWN.z - cy * dist + sy * side);
@@ -198,10 +200,11 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
     const amp = shaky * shaky * 0.07 + (settings.reduceMotion ? 0 : shake * 0.12);
     camera.position.x += Math.sin(time * 31) * amp;
     camera.position.y += Math.sin(time * 37 + 1) * amp;
-    const pitch = 0.085 - out * 0.17;
+    // pulled close, it looms: lift the eyes to keep it
+    const pitch = 0.085 - out * 0.17 + clamp((665 - moon.z) / 45, 0, 1) * 0.11 * (1 - out);
     look_.set(camera.position.x + sy * Math.cos(pitch), camera.position.y + Math.sin(pitch), camera.position.z + cy * Math.cos(pitch));
     camera.lookAt(look_);
-    const fov = tall ? 82 : 64 + pull * 2 + out * 2;
+    const fov = tall ? 82 : 64 + pull * 2 - out * 6;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -227,9 +230,10 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
     const grabbed = input.held && !wasHeld;
     const letGo = !input.held && wasHeld;
     wasHeld = input.held;
-    const sag = input.held ? 7 - moon.tension * 6.4 : moon.freeT < 2.5 ? 9 : 25;
+    const sag = input.held ? 4.5 - moon.tension * 4 : moon.freeT < 2.5 ? 8 : 2.2;
     ropeFrom.copy(hand);
-    rope.update(dt, camera, ropeFrom, sky.anchor, sag, input.held ? moon.tension : 0, time, floor);
+    // nobody pulling: light creeps up the line from the hands, asking
+    rope.update(dt, camera, ropeFrom, sky.anchor, sag, input.held ? moon.tension : 0, time, floor, input.held ? 0 : clamp(idle - 0.5, 0, 1));
     // the moon's jerks run down the rope
     const ax = (moon.vx - pvx) / Math.max(dt, 1e-3), az_ = (moon.vz - pvz) / Math.max(dt, 1e-3);
     pvx = moon.vx;
@@ -322,6 +326,7 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
     (window as unknown as { __moon: unknown }).__moon = {
       moon,
       scene,
+      render,
       state: () => ({ ...moon, lamps: village.lampsOn, frames, work, time, held: input.held, device: input.device, camYaw, stats: render.stats() }),
     };
   }

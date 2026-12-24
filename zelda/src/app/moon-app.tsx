@@ -51,7 +51,7 @@ export function MoonApp() {
       <div
         aria-live="polite"
         style={{
-          position: "absolute", left: "50%", bottom: "max(2.5vh, env(safe-area-inset-bottom))", transform: "translateX(-50%)", pointerEvents: "none",
+          position: "absolute", left: "63%", bottom: "max(2.5vh, env(safe-area-inset-bottom))", transform: "translateX(-50%)", pointerEvents: "none",
           padding: "10px 22px", borderRadius: 999, background: "rgba(8,14,36,0.55)", border: "1px solid rgba(190,210,255,0.28)", color: "#e6edff",
           font: "400 15px/1.2 Georgia, serif", letterSpacing: "0.12em", whiteSpace: "nowrap", opacity: hint.show ? 1 : 0, transition: "opacity 0.6s ease",
         }}

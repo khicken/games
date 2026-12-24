@@ -43,10 +43,15 @@ void main() {
   float fade = smoothstep(0.0, 0.14, e) * (1.0 - smoothstep(0.90, 0.995, m));
   col += vec3(0.80, 0.86, 1.0) * stars(d, 170.0, 0.962) * fade;
   col += vec3(1.0, 0.88, 0.74) * stars(d, 95.0, 0.985) * fade * 1.3;
+#ifndef MOON_LOW
   col += vec3(0.55, 0.62, 0.9) * stars(d, 330.0, 0.93) * milky * fade * 0.7;
+#endif
   // high torn cloud, silver where it crosses the moon
   vec2 cuv = d.xz / (e + 0.22);
-  float n = texture2D(uNoise, cuv * vec2(0.055, 0.16) + vec2(uTime * 0.0021, 0.0)).g * 0.7 + texture2D(uNoise, cuv * vec2(0.16, 0.45) + vec2(uTime * 0.004, 0.3)).a * 0.3;
+  float n = texture2D(uNoise, cuv * vec2(0.055, 0.16) + vec2(uTime * 0.0021, 0.0)).g;
+#ifndef MOON_LOW
+  n = n * 0.7 + texture2D(uNoise, cuv * vec2(0.16, 0.45) + vec2(uTime * 0.004, 0.3)).a * 0.3;
+#endif
   float cl = smoothstep(0.52, 0.80, n) * smoothstep(0.015, 0.10, e) * (1.0 - smoothstep(0.45, 0.8, e));
   vec3 cloudCol = vec3(0.020, 0.036, 0.078) + SILVER * (pow(m, 5.0) * 0.16 + pow(m, 40.0) * 0.35) * (1.0 - smoothstep(0.6, 0.85, n) * 0.6);
   col = mix(col, cloudCol, cl * 0.82);
@@ -226,12 +231,14 @@ export interface MoonSky {
 export function createMoonSky(moon: MoonUniforms, low: boolean): MoonSky {
   const skyGeo = new THREE.SphereGeometry(1, 32, 20);
   const skyMat = new THREE.ShaderMaterial({
-    vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, depthTest: false,
+    vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, depthTest: true,
+    defines: low ? { MOON_LOW: 1 } : {},
     uniforms: { uNoise: moon.uNoise, uMoonPos: moon.uMoonPos, uSwell: moon.uSwell, uTime: { value: 0 } },
   });
   const sky = new THREE.Mesh(skyGeo, skyMat);
   sky.frustumCulled = false;
-  sky.renderOrder = -900;
+  // after the solid world, so it only shades the pixels nothing else covered
+  sky.renderOrder = 0.5;
 
   const group = new THREE.Group();
   const map = bakeMoon(low ? 512 : 1024, low ? 256 : 512);
