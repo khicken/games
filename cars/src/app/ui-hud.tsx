@@ -168,12 +168,20 @@ export function Hud({ h, units = "kmh", outline, closed = true, touch, manual, s
       <div className={cx("absolute left-[max(1.5rem,env(safe-area-inset-left))]", touch ? "top-[calc(max(1.25rem,env(safe-area-inset-top))+clamp(4.5rem,14vh,7rem))] [&>*]:w-[clamp(6rem,24vh,9rem)]" : "bottom-[max(1.25rem,env(safe-area-inset-bottom))]")}>
         <Minimap ref={mini} outline={outline} closed={closed} />
       </div>
-      <div className={cx("absolute bottom-[max(1rem,env(safe-area-inset-bottom))]", touch ? "left-1/2 -translate-x-1/2 [&>*]:w-[clamp(8rem,30vh,12rem)]" : "right-[max(1.25rem,env(safe-area-inset-right))]")}>
+      {/* Touch: the chase camera puts the car at the bottom center, so the dial sits above the gas pedal (left of the shift buttons). */}
+      <div
+        className={cx(
+          "absolute",
+          touch
+            ? cx("bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+clamp(10rem,44vh,17rem)+0.5rem)] [&>.tach]:w-[clamp(6rem,28vmin,12rem)]", manual ? "right-[calc(max(1.5rem,env(safe-area-inset-right))+2*clamp(3.5rem,15vh,4.75rem)+1.25rem)]" : "right-[max(1.5rem,env(safe-area-inset-right))]")
+            : "bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))]",
+        )}
+      >
         <span ref={driftEl} data-on="0" title="Drift" className="glass absolute -left-3 top-[8%] grid h-11 w-11 -translate-x-full place-items-center rounded-full text-2xl text-volt opacity-0 transition-opacity duration-200 data-[on=1]:opacity-100">
           <Drift />
         </span>
         {manual && shiftHint && (
-          <div className="glass absolute bottom-full right-0 mb-2 flex items-center gap-2 whitespace-nowrap rounded-[3px] px-2.5 py-1.5 [animation:pop_9.5s_var(--ease-out)_both]">
+          <div className={cx("glass absolute flex items-center gap-2 whitespace-nowrap rounded-[3px] px-2.5 py-1.5 [animation:pop_9.5s_var(--ease-out)_both]", touch ? "right-full top-[40%] mr-2" : "bottom-full right-0 mb-2")}>
             <Gears className="text-xl text-hot" />
             <ShiftKeys device={shiftHint} />
           </div>
