@@ -375,6 +375,7 @@ export class Warden {
   die(e: EnemyState, host: Host): void {
     this.start(A.Death, e);
     this.deathT = 0;
+    for (const w of this.waves) w.on = false;
     host.out.push({ type: "bossDefeated", pos: v3(e.pos.x, e.pos.y, e.pos.z) });
   }
 

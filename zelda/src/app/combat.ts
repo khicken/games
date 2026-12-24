@@ -469,6 +469,7 @@ export function createCombat(scene: THREE.Scene, world: World, look: Look): Comb
         if (e.type === "enemyDied") {
           if (enemyDrops) brk.dropGlimmers(e.pos.x, e.pos.y + 0.6, e.pos.z, ENEMY[e.kind].glimmers);
         } else if (e.type === "rest") brk.respawnAll();
+        else if (e.type === "bossDefeated") for (const b of proj.bolts) if (b.team === "enemy") b.on = false;
       }
     },
     clear() {
