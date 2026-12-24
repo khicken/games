@@ -63,14 +63,15 @@ Left:
 
 ## Zelda (HOLLOWMERE)
 Pushed on 2026-12-23, **not live**: the Vercel project is not connected to GitHub. Only Kaleb can connect it (Root Directory `zelda`, branch `main`). After that, check that kalebkim.com/zelda serves the new code.
-Done: the game pauses behind the turn-your-phone screen, and hints name the key, pad button or touch button in use (`zelda-status.md`).
+Done: the game pauses behind the turn-your-phone screen, and hints name the key, pad button or touch button in use. A playthrough with real inputs finished every beacon, the Warden and both endings. Two batches of fixes followed, each checked in the game: the first 17 items of `zelda-review.md`, the two missing heart shards, the big-hit lock, credits that closed early, two endings that now differ, the Cliffwatch trial and a Spire checkpoint (`zelda-status.md`).
 Left:
-1. Finish each beacon, the Warden and both endings with real inputs. Nobody has shown this yet.
-2. Find out if pointer lock breaks the stick on a touchscreen laptop.
-3. Fix the clear breaks that the design review found, and add the two missing heart shards. After a big hit, let the player move at 0.9 s.
-4. Build the moon prototype (first moment only) on `factory/zelda-wow`. Do not merge it until Kaleb says yes.
-5. Not tested: a real phone, a real gamepad, sound.
-6. `zelda/v2` contains only documents. Do not delete it. Old saves must continue to load.
+1. Fix items 18 to 31 of `zelda-review.md`.
+2. Cliffwatch roughness: holding W through the splash walks off again; the 90 s hint timer restarts at each fall.
+3. Ask Kaleb the owner questions in `zelda-review.md`.
+4. A touchscreen laptop: the cursor is captured on tap, but the broken stick did not reproduce without real hardware.
+5. Build the moon prototype (first moment only) on `factory/zelda-wow`. Do not merge it until Kaleb says yes.
+6. Not tested: a real phone, a real gamepad, sound by ear.
+7. `zelda/v2` contains only documents. Do not delete it. Old saves must continue to load.
 
 ## Minecraft
 Live (23 Dec): slow computers get lower graphics automatically, the host sees guests walk evenly, and a room code keeps its word breaks (`minecraft-status.md`).

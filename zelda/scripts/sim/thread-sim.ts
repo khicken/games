@@ -509,10 +509,14 @@ for (const [w, heavy, speed] of [[1, false, 3], [2, false, 2], [3, true, 1.2]] a
     H.log.length = 0;
     for (let i = 0; i < 600; i++) H.th.update(H.ctx as never);
     g();
-    const before = process.memoryUsage().heapUsed;
-    for (let i = 0; i < 240; i++) H.th.update(H.ctx as never);
-    g();
-    const grow = process.memoryUsage().heapUsed - before;
+    // smallest of three windows: a per-frame leak grows in every one, one-off JIT allocations do not
+    let grow = Infinity;
+    for (let w = 0; w < 3; w++) {
+      const before = process.memoryUsage().heapUsed;
+      for (let i = 0; i < 240; i++) H.th.update(H.ctx as never);
+      g();
+      grow = Math.min(grow, process.memoryUsage().heapUsed - before);
+    }
     H.ctx.fx.burst = realBurst;
     ok(grow < 8 * 1024, `240 steady frames with 5 burning lines, aim and a pending end: heap +${(grow / 1024).toFixed(1)} KB`);
   } else console.log("SKIP  allocation check (run with --expose-gc)");
