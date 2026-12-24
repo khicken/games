@@ -1,5 +1,5 @@
 import type { ContainerView, Dim, EntityApi, GameCtx, GameEvent, HudState, Quality, RendererApi } from "./contracts";
-import { AIR, DAY_TICKS, MIN_Y, idOf, stateOf } from "./contracts";
+import { AIR, DAY_TICKS, MIN_Y, SEA_LEVEL, idOf, stateOf } from "./contracts";
 import { BLOCKS, blockDef, blockId } from "./blocks/registry";
 import { itemDef } from "./items/registry";
 import { mobDef } from "./entities/registry";
@@ -399,6 +399,9 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
     return true;
   }
 
+  // A level spot under water is still a bad start.
+  const dry = (x: number, y: number, z: number) => y > SEA_LEVEL && [y, y + 1].every((h) => !["water", "lava"].includes(blockDef(world.getBlock(x, h, z)).name));
+
   function safeSpot(x: number, z: number): [number, number, number] {
     // Only a world choosing its first spawn asks for level ground, so a saved spawn never moves.
     for (const flat of !hasSave && worldSpawn.y === 80 ? [true, false] : [false]) {
@@ -407,7 +410,7 @@ export function startGame(canvas: HTMLCanvasElement, opts: GameOptions) {
           for (let dz = -r; dz <= r; dz++) {
             if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
             const y = standable(x + dx, z + dz);
-            if (Number.isFinite(y) && world.ready(x + dx, z + dz) && (!flat || level(x + dx, y, z + dz))) return [x + dx, y, z + dz];
+            if (Number.isFinite(y) && world.ready(x + dx, z + dz) && (!flat || (dry(x + dx, y, z + dz) && level(x + dx, y, z + dz)))) return [x + dx, y, z + dz];
           }
         }
       }
