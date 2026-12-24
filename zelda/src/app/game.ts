@@ -692,6 +692,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
   window.addEventListener("orientationchange", onResize);
   document.addEventListener("visibilitychange", onHidden);
   window.addEventListener("pagehide", onPageHide);
+  canvas.addEventListener("webglcontextlost", onPageHide); // the tab may need a reload
   raf = requestAnimationFrame(frame);
 
   /** Clears one-shot state and routes a single system event (travel, respawn, ending choice). */
@@ -881,6 +882,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
       window.removeEventListener("orientationchange", onResize);
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", onPageHide);
+      canvas.removeEventListener("webglcontextlost", onPageHide);
       audio?.dispose();
       ac?.close().catch(() => {});
       guide.dispose();
