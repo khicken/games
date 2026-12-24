@@ -83,6 +83,7 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
   let softReq = false; // a lock request outside a user gesture: its failure is not permanent
   let selfExit = false;
   let lastTouchAt = -1e9;
+  let touchLast = false; // the last press was a finger: a touch screen never captures the mouse
   let disposed = false;
 
   const setDevice = (d: InputPlus["state"]["device"]) => {
@@ -137,7 +138,7 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
   };
 
   const requestLock = (soft = false) => {
-    if ((lockFailed && !soft) || document.pointerLockElement === canvas || state.device === "touch") return;
+    if ((lockFailed && !soft) || document.pointerLockElement === canvas || state.device === "touch" || touchLast) return;
     softReq = soft;
     const fail = () => {
       if (!softReq && !everLocked) lockFailed = true;
@@ -209,8 +210,16 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
     if (!softReq && !everLocked) lockFailed = true;
     softReq = false;
   };
+  const exitLock = () => {
+    if (document.pointerLockElement === canvas) {
+      selfExit = true;
+      try { document.exitPointerLock(); } catch { /* already gone */ }
+    }
+  };
   const onPointerDown = (ev: PointerEvent) => {
-    if (ev.pointerType === "touch") {
+    touchLast = ev.pointerType === "touch";
+    if (touchLast) {
+      exitLock();
       lastTouchAt = performance.now();
       if (touchVisible) setDevice("touch");
     }
@@ -229,13 +238,6 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
   canvas.addEventListener("mousedown", onMouseDown);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", onContext);
-
-  const exitLock = () => {
-    if (document.pointerLockElement === canvas) {
-      selfExit = true;
-      try { document.exitPointerLock(); } catch { /* already gone */ }
-    }
-  };
 
   const keyAny = (codes: readonly string[]) => codes.some((c) => keyHeld.has(c));
 
@@ -357,7 +359,7 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
       touch.setContext(c);
     },
     wantsClick() {
-      return state.device === "keys" && !lockFailed && document.pointerLockElement !== canvas;
+      return state.device === "keys" && !touchLast && !lockFailed && document.pointerLockElement !== canvas;
     },
     restMove() {
       moveRest = true;
