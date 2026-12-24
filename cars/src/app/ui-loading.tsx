@@ -16,8 +16,9 @@ const TIPS: { icon: ReactNode; text: string; online?: boolean }[] = [
 
 export function Loading({ map, progress, mph, online }: { map: MapCard; progress: number; mph?: boolean; online?: boolean }) {
   const tips = online ? TIPS : TIPS.filter((t) => !t.online);
-  const [tip, setTip] = useState(() => Math.floor(Math.random() * tips.length));
+  const [tip, setTip] = useState(0); // random only after mount: the server renders this screen too
   useEffect(() => {
+    setTip(Math.floor(Math.random() * tips.length));
     const t = setInterval(() => setTip((i) => (i + 1) % tips.length), 3500);
     return () => clearInterval(t);
   }, [tips.length]);

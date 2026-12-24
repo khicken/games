@@ -96,6 +96,7 @@ export default function Page() {
   const [maps, setMaps] = useState<MapCard[]>(() => MAPS.map((m) => mapCard(m)));
   const [hud, setHud] = useState<HudState | null>(null);
   const [progress, setProgress] = useState(0);
+  const [booting, setBooting] = useState(true); // the first map is still being built behind the menu
   const [results, setResults] = useState<{ standings: readonly Standing[]; entrants: readonly Entrant[] } | null>(null);
   const [outline, setOutline] = useState<ArrayLike<number> | undefined>();
   const [room, setRoom] = useState<string | null>(null);
@@ -164,7 +165,7 @@ export default function Page() {
       if (roomParam) joinRoom(roomParam);
       for (const m of MAPS)
         void m.load().then((d) => !dead && setMaps((l) => l.map((c) => (c.id === m.id ? mapCard(m, d) : c))));
-    });
+    }).finally(() => !dead && setBooting(false));
     const gesture = () => g.audioOn();
     const keyGesture = () => {
       padUsed.current = false;
@@ -392,7 +393,7 @@ export default function Page() {
     <main className="fixed inset-0 select-none overflow-hidden bg-night">
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
 
-      {screen === "menu" && !overlay && (
+      {screen === "menu" && !overlay && !booting && (
         <Menu
           cars={CARS}
           maps={maps}
@@ -411,7 +412,7 @@ export default function Page() {
         />
       )}
 
-      {screen === "loading" && <Loading map={current} progress={progress} mph={settings.units === "mph"} online={!!netRef.current} />}
+      {(screen === "loading" || (screen === "menu" && booting)) && <Loading map={current} progress={progress} mph={settings.units === "mph"} online={!!netRef.current} />}
 
       {screen === "lobby" && room && !overlay && (
         <Lobby
