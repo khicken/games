@@ -192,6 +192,20 @@ check("a 3 knots, 6 rings", plan.test.geometry.knots.length === 3 && plan.bonus.
   check("g miss resets bonus, no fail event", m2.snapshot().bonusProgress === 0);
 }
 
+// (c2) falls do not restart the hint clock; a ride that does not count does not either
+{
+  const m = createCliffMachine(plan, { claimed: new Set() });
+  m.start(); doTeach(m);
+  const k = plan.test.geometry.knots;
+  const evs: GameEvent[] = [];
+  for (let i = 0; i < 8; i++) { // a fall every 20 s; only the first two rides count
+    for (let j = 0; j < 200; j++) evs.push(...m.step(inp(k[0].x, k[0].y, k[0].z, { grounded: true, mode: "ground" }), 0.1));
+    evs.push(...m.step(inp(k[0].x, 0, k[0].z + 5, { mode: "swim" }), 0.1));
+    if (i < 2) m.onRide(); else if (i === 3) { m.onRide(); m.onRide(); }
+  }
+  check("c2 the hint still shows after repeated falls", evs.some((e) => e.type === "toast" && e.text === plan.hints.test));
+}
+
 // (h) hint at 90 s
 {
   const m = createCliffMachine(plan, { claimed: new Set() });

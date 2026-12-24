@@ -292,6 +292,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
       case "trialRespawn":
         player.place(e.pos, e.yaw, player.state.hp);
         rig.snapBehind();
+        input.restMove(); // a still-held W would walk her straight off the ledge again
         break;
       case "trialFail":
         quest.trial = -1;

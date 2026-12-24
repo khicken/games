@@ -376,7 +376,6 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
           return out;
         }
         if (lost) {
-          resetIdle();
           climbed = false;
           checkY = S.baseY - 8;
           // rides already made still count
@@ -414,9 +413,9 @@ export function createCliffMachine(plan: CliffPlan, opts: CliffOpts = {}): Cliff
     onRide() {
       if (phase !== "test") return [];
       rides++;
-      idleT = 0; hinted = false;
       checkY = Math.max(checkY, lastY);
       if (rides > 2) return [];
+      idleT = 0; hinted = false; // only a ride that counts restarts the hint clock
       return [{ type: "trialProgress", beacon: 0, value: rides + 1, total: TEST_STEPS }];
     },
     onDied() {

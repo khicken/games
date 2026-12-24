@@ -15,6 +15,8 @@ export type { TouchContext } from "./input-touch";
 export interface InputPlus extends InputV2 {
   setContext(c: TouchContext | null): void;
   syncPlayer(p: PlayerState): void;
+  /** Ignore movement until the move keys or stick are let go (after the game moves Wren mid-run). */
+  restMove(): void;
 }
 
 // v2: the focus-cycling key and the browser-shortcut modifier are never bound (they fight the browser on every OS).
@@ -74,6 +76,7 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
   let lookX = 0, lookY = 0, wheel = 0;
   let dragging = false, lastX = 0, lastY = 0;
   let lockFailed = false;
+  let moveRest = false;
   let softReq = false; // a lock request outside a user gesture: its failure is not permanent
   let selfExit = false;
   let lastTouchAt = -1e9;
@@ -259,6 +262,10 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
           my /= m;
         }
       }
+      if (moveRest) {
+        if (Math.hypot(mx, my) < 0.2) moveRest = false;
+        else mx = my = 0;
+      }
       state.move.x = mx;
       state.move.y = my;
 
@@ -344,6 +351,9 @@ export const createInput = ((canvas: HTMLCanvasElement, container: HTMLElement):
     },
     setContext(c) {
       touch.setContext(c);
+    },
+    restMove() {
+      moveRest = true;
     },
     syncPlayer(p) {
       const prev = ctxScratch;
