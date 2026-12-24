@@ -584,6 +584,20 @@ function ground(out: Build, win: Build, world: World, low: boolean) {
       m.ball(p.x + 1.5, gy + 1.05, p.z - 0.7 + s * 0.95, 0.36, "#22201c", 1, 0);
     }
   }
+  // boulders and a hauled-up skiff on the beach, to stand in front of everything else
+  for (const [x, z, r] of [[-27, 559, 1.5], [-25.4, 560.6, 0.8], [-31, 553, 0.7], [-55, 557, 1.2], [-20, 566, 1.9], [-17.6, 564, 1.0], [-61, 563, 1.6]] as const) {
+    // a few lumps to a boulder, so it breaks up like rock and not like an egg
+    for (let k = 0; k < 4; k++) {
+      const o = k ? r * 0.75 : 0, a = k * 2.3 + x;
+      m.ball(x + Math.cos(a) * o, h(x, z) + r * (k ? 0.05 : 0.18), z + Math.sin(a) * o, r * (k ? 0.35 + R() * 0.3 : 0.8), k % 2 ? "#2c2a26" : "#38342e", 0.6 + R() * 0.3, 0, R() * 6, { jit: 0.14 });
+    }
+  }
+  {
+    const skiff = new Mesher(52);
+    hull(skiff, 4.4, 1.0, 0.8, 52);
+    for (const x of [-1, 0.6]) skiff.box(x, 0.48, 0, 0.3, 0.07, 1.6, "#8a6a45");
+    out.add(skiff, new THREE.Matrix4().makeRotationY(-0.9).multiply(new THREE.Matrix4().makeRotationX(-0.42)).setPosition(-30.5, h(-30.5, 561) - 0.1, 561));
+  }
   // and up the beach: pebbles, shells, wrack along the old tide line
   for (let i = 0; i < (low ? 260 : 700); i++) {
     const x = -80 + R() * 80, z = 548 + R() * R() * 22;

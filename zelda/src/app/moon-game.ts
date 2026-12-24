@@ -327,6 +327,7 @@ export function startMoon(canvas: HTMLCanvasElement, ui: MoonUi): () => void {
       moon,
       scene,
       render,
+      hear: () => audio?.level(),
       state: () => ({ ...moon, lamps: village.lampsOn, frames, work, time, held: input.held, device: input.device, camYaw, stats: render.stats() }),
     };
   }

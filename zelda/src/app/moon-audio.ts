@@ -28,6 +28,7 @@ export interface MoonAudio {
   shout(pan: number): void;
   cheer(pan: number): void;
   finale(): void;
+  level(): { rms: number; peak: number; state: string; clips: number };
   resume(): void;
   suspend(): void;
   dispose(): void;
@@ -48,8 +49,11 @@ export function createMoonAudio(volume: number): MoonAudio | null {
   comp.release.value = 0.25;
   const master = ac.createGain();
   master.gain.value = 0;
-  master.gain.setTargetAtTime(0.85 * volume, ac.currentTime, 0.4);
+  master.gain.setTargetAtTime(0.72 * volume, ac.currentTime, 0.4);
   master.connect(comp).connect(ac.destination);
+  // dev only: lets the test script hear how loud it is
+  const meter = process.env.NODE_ENV !== "production" ? ac.createAnalyser() : null;
+  if (meter) comp.connect(meter);
 
   // a long stone room of a sky
   const verb = ac.createConvolver();
@@ -226,6 +230,17 @@ export function createMoonAudio(volume: number): MoonAudio | null {
   const set = (p: AudioParam, v: number, tau = 0.12) => p.setTargetAtTime(v, ac.currentTime, tau);
 
   return {
+    level() {
+      if (!meter) return { rms: 0, peak: 0, state: ac.state, clips: clips.size };
+      const d = new Float32Array(meter.fftSize);
+      meter.getFloatTimeDomainData(d);
+      let sum = 0, peak = 0;
+      for (const v of d) {
+        sum += v * v;
+        peak = Math.max(peak, Math.abs(v));
+      }
+      return { rms: Math.sqrt(sum / d.length), peak, state: ac.state, clips: clips.size };
+    },
     update(dt, s) {
       const t = ac.currentTime;
       const w = Math.min(1, s.wv / 34), m = Math.min(1, s.mv / 45);
