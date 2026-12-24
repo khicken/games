@@ -1,7 +1,8 @@
 import * as THREE from "three";
+import { createPour, type PourLine } from "./moon-pour";
 import type { Look, World } from "./contracts";
 import { LAMP_GLSL, LAMP_N, SKY_GLSL, WET_GLSL, type MoonUniforms } from "./moon-glsl";
-import { VILLAGE, seaLevel, type MoonState, type WetField } from "./moon-sim";
+import { VILLAGE, seaLevel, tide, type MoonState, type WetField } from "./moon-sim";
 import { Mesher, glowTexture, haloSprite, rng } from "./landmark-kit";
 
 // Moon prototype: the drowned village. Built once from small solids into one mesh that knows how wet it is, plus the
@@ -17,7 +18,7 @@ export type VillageEvent =
   | { type: "finale" };
 
 const TOWER = { x: -34, z: 625 } as const;
-const ROAD_X = (z: number) => -40 + 2.2 * Math.sin((z - 571) * 0.085);
+export const ROAD_X = (z: number) => -40 + 2.2 * Math.sin((z - 571) * 0.085);
 
 interface House {
   x: number; z: number; yaw: number; w: number; d: number; wall: number; roof: number; paint: string;
@@ -99,30 +100,48 @@ void main() {
   float dist = length(toCam);
   vec3 V = toCam / dist;
   float level = moonLevel(vWorld.xz);
-  float peak = wetPeak(vWorld.xz);
   float y = vWorld.y;
+  if (y < level - 4.5) discard; // the sea hides it
+  float peak = wetPeak(vWorld.xz);
   float wet = (1.0 - smoothstep(peak - 0.15, peak + 0.25, y)) * smoothstep(level - 0.35, level, y);
   float under = 1.0 - smoothstep(level - 0.25, level + 0.05, y);
   // long drowned: weed green and silt below the old waterline, in ragged patches
+#ifdef MOON_LOW
+  float grime = 0.5 + 0.22 * sin(vWorld.x * 1.3 + vWorld.z * 0.9 + vWorld.y * 2.1);
+#else
   float grime = texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 1.6) * 0.047).a;
+#endif
   float old = smoothstep(0.6, -2.6, y + (grime - 0.5) * 3.2);
   vec3 alb = mix(vColor, vColor * vec3(0.42, 0.66, 0.50) + vec3(0.004, 0.014, 0.008), old * (0.45 + 0.4 * smoothstep(0.45, 0.7, grime)));
   alb *= 1.0 - 0.42 * wet;
+#ifdef MOON_LOW
+  // the same moonlit two-tone, without the toon shader's rim, lantern and tints
+  float band = 0.30 + 0.70 * smoothstep(-0.05, 0.35, dot(n, uSunDir));
+  vec3 col = alb * (mix(uHmAmbGnd, uHmAmbSky, n.y * 0.5 + 0.5) + uSunColor) * band;
+#else
   vec3 col = hmShadeS(alb, n, vWorld, V, 1.0);
+#endif
   col += alb * lampLight(vWorld, n) * 3.0;
   vec3 md = normalize(uMoonPos - vWorld);
   if (wet > 0.01) {
     vec3 R = reflect(-V, n);
     float s = max(dot(R, md), 0.0);
-    col += wet * (SILVER * (pow(s, 40.0) * 0.55 + pow(s, 6.0) * 0.05) + nightSky(R, md) * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0) * 0.8);
+#ifdef MOON_LOW
+    float s4 = s * s; s4 *= s4;
+    col += wet * SILVER * (s4 * s4 * s4 * 0.22);
+#else
+    col += wet * (SILVER * (pow(s, 40.0) * 0.24 + pow(s, 6.0) * 0.03) + nightSky(R, md) * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0) * 0.8);
+#endif
     // water still running off it: threads on the walls, sheeting on the slopes
     float fresh = smoothstep(0.05, 1.3, peak - max(y, level));
     float wall = 1.0 - smoothstep(0.55, 0.92, n.y);
     float across = vWorld.x * 1.9 + vWorld.z * 2.3;
+#ifndef MOON_LOW
     float run = texture2D(uNoise, vec2(across * 0.19, y * 0.055 + uTime * 0.62)).b;
     float thread = smoothstep(0.60, 0.80, run) * smoothstep(0.42, 0.62, texture2D(uNoise, vec2(across * 0.07, uTime * 0.05)).g);
-    col += vec3(0.22, 0.34, 0.52) * thread * wet * wall * fresh * 1.5;
+    col += vec3(0.22, 0.34, 0.52) * thread * wet * wall * fresh * 0.9;
     col += lampLight(vWorld, n) * thread * wet * fresh * 0.5;
+#endif
   }
   // the line of the sea round it
   col = mix(col, vec3(0.16, 0.24, 0.36), (1.0 - smoothstep(0.02, 0.16, abs(y - level - 0.05 - (grime - 0.5) * 0.14))) * 0.75);
@@ -295,7 +314,7 @@ function tower(out: Build, win: Build, ground: number, eaves: number[]) {
 }
 
 /** A hull lofted along x, with deck and gunwale; L long, B half wide, D deep. */
-function hull(m: Mesher, L: number, B: number, D: number, seed: number) {
+export function hull(m: Mesher, L: number, B: number, D: number, seed: number) {
   const R = rng(seed);
   const S = 22, T = 8;
   const pt = (s: number, t: number, side: number, out: THREE.Vector3) => {
@@ -528,7 +547,7 @@ function ground(out: Build, win: Build, world: World, low: boolean) {
     for (const s of [-1, 1]) m.box(x + s * 0.95, gy + 0.8, z, 0.14, 1.5, 0.14, "#4a3826");
     m.box(x, gy + 2.2, z, 2.2, 0.12, 0.14, "#4a3826");
     m.prism(x, gy + 2.3, z, 2.6, 0.7, 1.6, "#3d4a5c");
-    const ax = -44.6, az = 578.5, ay = h(ax, az);
+    const ax = -46.5, az = 596.5, ay = h(ax, az);
     m.beam(ax, ay, az, ax + 0.6, ay + 2.0, az + 0.5, 0.2, "#33302c");
     m.torus(ax + 0.66, ay + 2.2, az + 0.55, 0.24, 0.06, "#33302c", 0, 0.7);
     m.beam(ax + 0.45 - 0.7, ay + 1.5, az + 0.4 + 0.35, ax + 0.45 + 0.7, ay + 1.5, az + 0.4 - 0.35, 0.13, "#33302c");
@@ -536,7 +555,7 @@ function ground(out: Build, win: Build, world: World, low: boolean) {
     m.beam(ax, ay + 0.05, az, ax + 0.9, ay + 0.6, az - 0.5, 0.16, "#33302c");
   }
   // street lamps
-  for (const z of [578, 594.5, 611]) {
+  for (const z of [590.5, 594.5, 611]) {
     const x = ROAD_X(z) + (z === 594.5 ? -2.3 : 2.3), gy = h(x, z);
     m.cyl(x, gy - 0.3, z, 0.17, 0.11, 2.9, "#2c2a28", 7);
     m.box(x, gy + 2.55, z, 0.6, 0.08, 0.6, "#2c2a28");
@@ -599,7 +618,7 @@ function ground(out: Build, win: Build, world: World, low: boolean) {
     out.add(skiff, new THREE.Matrix4().makeRotationY(-0.9).multiply(new THREE.Matrix4().makeRotationX(-0.42)).setPosition(-30.5, h(-30.5, 561) - 0.1, 561));
   }
   // and up the beach: pebbles, shells, wrack along the old tide line
-  for (let i = 0; i < (low ? 260 : 700); i++) {
+  for (let i = 0; i < (low ? 140 : 700); i++) {
     const x = -80 + R() * 80, z = 548 + R() * R() * 22;
     if (Math.hypot(x + 40, z - 566) < 1.6) continue;
     const gy = h(x, z), k = R();
@@ -608,7 +627,7 @@ function ground(out: Build, win: Build, world: World, low: boolean) {
     else m.boxc(x, gy + 0.03, z, 0.05 + R() * 0.04, 0.04, 0.25 + R() * 0.6, R() < 0.6 ? "#2c3f24" : "#5a4530", R() * 3, { ao: 0 });
   }
   // what the sea left lying about: stones, weed, shells, stars
-  for (let i = 0; i < (low ? 700 : 1500); i++) {
+  for (let i = 0; i < (low ? 280 : 1500); i++) {
     const x = -150 + R() * 222, z = 569 + R() * 72;
     if (Math.abs(x - ROAD_X(z)) < 2.4) continue;
     const gy = h(x, z), k = R();
@@ -688,6 +707,7 @@ export function createVillage(world: World, look: Look, moon: MoonUniforms, low:
   const material = new THREE.ShaderMaterial({
     name: "hm-moonvillage", vertexShader: VERT, fragmentShader: frag(look.glsl), side: THREE.DoubleSide,
     uniforms: { ...look.uniforms, ...moon, uOn },
+    defines: low ? { MOON_LOW: 1 } : {},
   });
   const group = new THREE.Group();
   group.name = "landmarks";
@@ -730,6 +750,33 @@ export function createVillage(world: World, look: Look, moon: MoonUniforms, low:
   bellPivot.add(bell);
   group.add(bellPivot);
 
+  // water off the eaves: a curtain under each side of each roof, the tower's skirt, the wrecks' rails
+  const lines: PourLine[] = [];
+  const line = (at: number, n: number, g: number, cx: number, cz: number, straight: boolean, loop = false) => {
+    const points: THREE.Vector3[] = [];
+    for (let k = 0; k < n + (loop ? 1 : 0); k++) points.push(new THREE.Vector3().fromArray(eaves, (at + (k % n)) * 3));
+    const mid = points[points.length >> 1];
+    const away = points.map((p) => {
+      const q = straight ? mid : p;
+      return new THREE.Vector3(q.x - cx, 0, q.z - cz).normalize();
+    });
+    lines.push({ points, out: away, group: g });
+  };
+  HOUSES.forEach((h, i) => {
+    line(i * 18, 9, i, h.x, h.z, true);
+    line(i * 18 + 9, 9, i, h.x, h.z, true);
+  });
+  line(108, 24, 6, TOWER.x, TOWER.z, false, true);
+  line(132, 20, 7, -73, 612, false);
+  line(152, 20, 8, -9, 624, false);
+  const pourTime = { value: 0 };
+  const pour = createPour(lines, (x, z) => world.heightAt(x, z), moon, pourTime);
+  group.add(pour.mesh);
+  /** Height of each group's eave: under it, nothing pours. */
+  const eaveY = [...HOUSES.map((h, i) => gy[i] + h.wall - 0.2), towerY + 11.2 + LIFT, world.heightAt(-73, 612) + 2, world.heightAt(-9, 624) + 2];
+  const sunk = eaveY.map(() => true);
+  let gave = false;
+
   // lamp light: one point per group, and a soft halo on each
   const lampAt = [
     ...HOUSES.map((h, i) => new THREE.Vector3(h.x + Math.sin(h.yaw) * (h.d / 2 + 0.7), gy[i] + 1.7, h.z + Math.cos(h.yaw) * (h.d / 2 + 0.7))),
@@ -749,7 +796,7 @@ export function createVillage(world: World, look: Look, moon: MoonUniforms, low:
     halos.push(s);
   };
   lampAt.forEach((p, i) => addHalo(p, i === G_TOWER ? 5 : 3.2, i));
-  for (const z of [578, 611]) addHalo(new THREE.Vector3(ROAD_X(z) + 2.3, world.heightAt(ROAD_X(z) + 2.3, z) + 2.9, z), 2.4, G_STREET);
+  for (const z of [590.5, 611]) addHalo(new THREE.Vector3(ROAD_X(z) + 2.3, world.heightAt(ROAD_X(z) + 2.3, z) + 2.9, z), 2.4, G_STREET);
 
   // people: the old woman on her balcony, two neighbours at their doors
   const look2 = look.toon({ color: "#ffffff", vertexColors: true, rim: 0.7 });
@@ -854,6 +901,18 @@ export function createVillage(world: World, look: Look, moon: MoonUniforms, low:
         if (lit[i]) count++;
         if (!dry[i]) drowned++;
       }
+      // ---- the pouring: full as each roof comes up (or the sea lets go), thinning to threads after
+      pourTime.value = time;
+      const torn = tide.broke && !gave;
+      gave = tide.broke;
+      for (let i = 0; i < eaveY.length; i++) {
+        const x = lines.find((l) => l.group === i)!.points[0];
+        const under = seaLevel(x.x, x.z, m.wx, m.wz) > eaveY[i] - 0.1;
+        if (under) pour.strength[i] = 0;
+        else if (sunk[i] || torn) pour.strength[i] = i === G_TOWER ? 0.55 : 1;
+        else if (pour.strength[i] > 0) pour.strength[i] = 0.16 + (pour.strength[i] - 0.16) * Math.exp(-dt / (i === G_TOWER ? 3 : 6));
+        sunk[i] = under;
+      }
       lit[G_STREET] = dry[0] && dry[2] && dryT[2] > 0.3;
       lit[G_SHIP] = seaLevel(-73, 612, m.wx, m.wz) < world.heightAt(-73, 612) + 1 && count >= 4;
       for (let i = 0; i < LAMP_N; i++) {
@@ -935,6 +994,7 @@ export function createVillage(world: World, look: Look, moon: MoonUniforms, low:
       void wet;
     },
     dispose() {
+      pour.dispose();
       geo.dispose();
       bellGeo.dispose();
       material.dispose();

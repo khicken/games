@@ -35,15 +35,17 @@ void main() {
   float e = max(d.y, 0.0);
   float m = max(dot(d, md), 0.0);
   // the river of stars
+#ifndef MOON_LOW
   float band = dot(d, normalize(vec3(0.62, 0.55, -0.56)));
   vec2 buv = vec2(atan(d.x, d.z) * 0.9, d.y * 2.6);
   float dust = texture2D(uNoise, buv * 0.55).g * texture2D(uNoise, buv * 1.3 + 0.37).a;
   float milky = exp(-band * band * 26.0) * smoothstep(0.02, 0.3, e);
   col += vec3(0.055, 0.060, 0.105) * milky * smoothstep(0.14, 0.45, dust);
+#endif
   float fade = smoothstep(0.0, 0.14, e) * (1.0 - smoothstep(0.90, 0.995, m));
   col += vec3(0.80, 0.86, 1.0) * stars(d, 170.0, 0.962) * fade;
-  col += vec3(1.0, 0.88, 0.74) * stars(d, 95.0, 0.985) * fade * 1.3;
 #ifndef MOON_LOW
+  col += vec3(1.0, 0.88, 0.74) * stars(d, 95.0, 0.985) * fade * 1.3;
   col += vec3(0.55, 0.62, 0.9) * stars(d, 330.0, 0.93) * milky * fade * 0.7;
 #endif
   // high torn cloud, silver where it crosses the moon
@@ -90,8 +92,8 @@ function bakeMoon(w: number, h: number): THREE.DataTexture {
       const grain = n3(px * 9, py * 9, pz * 9) * 0.6 + n3(px * 23, py * 23, pz * 23) * 0.4;
       const maria = Math.min(1, Math.max(0, (sea + 0.03) * 5.0));
       const k = y * w + x;
-      alb[k] = 0.84 - maria * 0.50 + grain * 0.19 + warp * 0.10;
-      hgt[k] = 0.5 - maria * 0.07 + grain * 0.05;
+      alb[k] = 0.86 - maria * 0.60 + grain * 0.26 + warp * 0.12;
+      hgt[k] = 0.5 - maria * 0.08 + grain * 0.10;
     }
   }
   const crater = (cx: number, cy: number, cz: number, r: number, depth: number, rays: number) => {
@@ -124,10 +126,10 @@ function bakeMoon(w: number, h: number): THREE.DataTexture {
     const z = rnd() * 2 - 1, a = rnd() * Math.PI * 2, s = Math.sqrt(1 - z * z);
     return [s * Math.cos(a), z, s * Math.sin(a)] as const;
   };
-  for (let i = 0; i < 330; i++) {
+  for (let i = 0; i < 620; i++) {
     const [x, y, z] = randomDir();
-    const r = 0.012 + Math.pow(rnd(), 4) * 0.12;
-    crater(x, y, z, r, 0.05 + rnd() * 0.10, 0);
+    const r = 0.014 + Math.pow(rnd(), 4) * 0.13;
+    crater(x, y, z, r, 0.07 + rnd() * 0.13, 0);
   }
   // the three everybody knows, on the face that looks at the island (-z)
   crater(-0.24, -0.45, -0.86, 0.07, 0.17, 0.9);
@@ -148,13 +150,17 @@ function bakeMoon(w: number, h: number): THREE.DataTexture {
 }
 
 const MOON_VERT = /* glsl */ `
+uniform sampler2D uMap;
 varying vec3 vObj;
-varying vec3 vN;
+varying mat3 vM;
 varying vec3 vWorld;
 void main() {
   vObj = position;
-  vN = mat3(modelMatrix) * normal;
-  vec4 w = modelMatrix * vec4(position, 1.0);
+  vM = mat3(modelMatrix);
+  vec3 p = normalize(position);
+  vec2 uv0 = vec2(atan(p.z, p.x) / 6.2831853 + 0.5, asin(clamp(p.y, -1.0, 1.0)) / 3.14159265 + 0.5);
+  // the rim of it is broken country, not a smooth bag
+  vec4 w = modelMatrix * vec4(position * (1.0 + (texture2D(uMap, uv0).g - 0.5) * 0.075), 1.0);
   vWorld = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
@@ -163,28 +169,33 @@ const MOON_FRAG = /* glsl */ `
 uniform sampler2D uMap;
 uniform float uSwell;
 varying vec3 vObj;
-varying vec3 vN;
+varying mat3 vM;
 varying vec3 vWorld;
 void main() {
   vec3 p = normalize(vObj);
   vec2 uv = vec2(atan(p.z, p.x) / 6.2831853 + 0.5, asin(clamp(p.y, -1.0, 1.0)) / 3.14159265 + 0.5);
-  vec3 n = normalize(vN);
   vec3 V = normalize(cameraPosition - vWorld);
   vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), V));
   vec3 upv = cross(V, side);
-  // the sun is somewhere behind the player's right shoulder: a soft edge of shadow down one side
-  vec3 L = normalize(V * 0.80 - side * 0.52 + upv * 0.30);
+  // the sun is far round to the right: a hard, ragged edge of night with every crater standing in it
+  vec3 L = normalize(V * 0.36 - side * 0.88 + upv * 0.30);
   vec4 m = texture2D(uMap, uv);
-  float ndv = max(dot(n, V), 0.0);
-  float lit = smoothstep(-0.12, 0.75, dot(n, L));
-  // craters stand up where the light grazes them
-  vec2 lo = vec2(-0.0026, 0.0026);
-  float emb = (m.g - texture2D(uMap, uv + lo).g) * 4.2;
-  float alb = m.r * m.r * 0.55 + m.r * 0.45;
-  vec3 col = vec3(0.90, 0.93, 1.0) * alb * (0.14 + 0.92 * lit) * (0.66 + 0.34 * sqrt(ndv));
-  col *= 1.0 + clamp(emb, -0.5, 0.6) * (0.30 + 1.0 * (1.0 - lit));
-  col += vec3(0.30, 0.44, 0.80) * pow(1.0 - ndv, 2.6) * 0.62;
-  col *= 1.02 + uSwell * 0.22;
+  // relief from the height map, along the lines of longitude and latitude
+  float cl = max(length(p.xz), 0.08);
+  vec3 east = vec3(-p.z, 0.0, p.x) / cl;
+  vec3 north = cross(east, p);
+  vec2 t = vec2(1.0 / 512.0, 1.0 / 256.0);
+  float dE = (texture2D(uMap, uv + vec2(t.x, 0.0)).g - texture2D(uMap, uv - vec2(t.x, 0.0)).g) / (2.0 * t.x * 6.2831853 * cl);
+  float dN = (texture2D(uMap, uv + vec2(0.0, t.y)).g - texture2D(uMap, uv - vec2(0.0, t.y)).g) / (2.0 * t.y * 3.14159265);
+  vec3 n = normalize(vM * normalize(p - (east * dE + north * dN) * 0.13));
+  vec3 flat_ = normalize(vM * p);
+  float mu0 = max(dot(n, L), 0.0), mu = max(dot(flat_, V), 0.08);
+  // moon dust throws light straight back: bright to the very edge, no soft ball shading
+  float ls = mu0 / (mu0 + mu) * smoothstep(-0.10, 0.16, dot(flat_, L));
+  float alb = m.r * m.r * 0.70 + m.r * 0.30;
+  vec3 col = vec3(0.90, 0.93, 1.0) * alb * ls * 1.75;
+  col += vec3(0.034, 0.058, 0.118) * (0.35 + alb); // the island's own light on its dark side
+  col *= 1.0 + uSwell * 0.22;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -212,7 +223,8 @@ void main() {
   float ang = atan(vUv.y, vUv.x);
   g *= 1.0 + 0.10 * sin(ang * 9.0 + uTime * 0.21) * sin(ang * 4.0 - uTime * 0.13);
   g += exp(-pow((r - 0.70) * 26.0, 2.0)) * 0.020;
-  g *= smoothstep(uInner * 0.93, uInner * 1.02, r) * (1.0 - smoothstep(0.75, 1.0, r));
+  // thinner round the night side, or it reads as a glass shell
+  g *= smoothstep(uInner * 0.93, uInner * 1.02, r) * (1.0 - smoothstep(0.75, 1.0, r)) * mix(1.0, 0.28, smoothstep(-0.3, 0.8, vUv.x / max(r, 1e-3)));
   gl_FragColor = vec4(vec3(0.55, 0.70, 1.0) * g * uStrength, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

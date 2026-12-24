@@ -167,7 +167,7 @@ void main() {
   vec3 n = normalize(vN);
   vec3 V = normalize(cameraPosition - vW);
   float s = max(dot(reflect(-V, n), normalize(uMoonPos - vW)), 0.0);
-  gl_FragColor = vec4(vec3(0.05, 0.09, 0.14) * (0.6 + n.y) + vec3(0.7, 0.85, 1.0) * (pow(s, 8.0) * 0.9 + 0.03), 1.0);
+  gl_FragColor = vec4(vec3(0.016, 0.040, 0.058) * (0.6 + n.y) + vec3(0.7, 0.85, 1.0) * (pow(s, 40.0) * 0.8 + 0.008), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -178,7 +178,7 @@ void main() {
   const spots = Array.from({ length: NF }, (_, i) => {
     const z = 572 + rnd() * 40;
     const x = -40 + (rnd() - 0.5) * (i < NF * 0.6 ? 9 : 40);
-    return { x, z, y: world.heightAt(x, z) + 0.08, yaw: rnd() * 6.28, hop: rnd() * 3, t: 0, s: 0.8 + rnd() * 0.8 };
+    return { x, z, y: world.heightAt(x, z) + 0.08, yaw: rnd() * 6.28, hop: rnd() * 3, t: 0, s: 0.45 + rnd() * 0.45 };
   });
 
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p3 = new THREE.Vector3(), tgt = new THREE.Vector3();

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { SEA_GLSL, WET } from "./moon-sim";
+import { SEA, SEA_GLSL, WET } from "./moon-sim";
 import { mulberry32 } from "./world-noise";
 
 // Moon prototype: what every shader in the night shares (uniforms, the sky as a function, the wet memory, lamp light)
@@ -71,8 +71,15 @@ export function createMoonUniforms() {
   wet.magFilter = wet.minFilter = THREE.LinearFilter;
   wet.generateMipmaps = false;
   wet.needsUpdate = true;
+  const lampMap = new THREE.DataTexture(new Uint8Array(LAMP_MAP.n * LAMP_MAP.n), LAMP_MAP.n, LAMP_MAP.n, THREE.RedFormat);
+  lampMap.magFilter = lampMap.minFilter = THREE.LinearFilter;
+  lampMap.needsUpdate = true;
   return {
     uMoonW: { value: new THREE.Vector4() },
+    uSeaR: { value: new THREE.Vector2(SEA.r0, SEA.r1) },
+    uLampMap: { value: lampMap },
+    uStrain: { value: 0 }, // 0..1 how near the sea is to tearing away from the village
+    uBreak: { value: 99 }, // seconds since it did
     uMoonPos: { value: new THREE.Vector3(0, 50, 680) },
     uFlow: { value: 0 }, // distance the water has run, m
     uWet: { value: wet },
@@ -91,6 +98,14 @@ uniform vec3 uMoonPos;
 const vec3 SKY_TOP = vec3(0.0030, 0.0070, 0.0240);
 const vec3 SKY_HOR = vec3(0.0300, 0.0640, 0.1350);
 const vec3 SILVER = vec3(0.62, 0.74, 1.0);
+#ifdef MOON_LOW
+vec3 nightSky(vec3 d, vec3 md) {
+  float m = max(dot(d, md), 0.0);
+  float m2 = m * m, m8 = m2 * m2 * m2 * m2;
+  float up = clamp(d.y, 0.0, 1.0);
+  return mix(SKY_HOR, SKY_TOP, up * (2.0 - up)) + SILVER * (m8 * 0.075 + m8 * m8 * m8 * m8 * 0.11);
+}
+#else
 vec3 nightSky(vec3 d, vec3 md) {
   float e = clamp(d.y, 0.0, 1.0);
   vec3 col = mix(SKY_HOR, SKY_TOP, pow(e, 0.5));
@@ -98,6 +113,7 @@ vec3 nightSky(vec3 d, vec3 md) {
   col += SILVER * (pow(m, 6.0) * 0.050 + pow(m, 30.0) * 0.085 + pow(m, 220.0) * 0.10);
   return col;
 }
+#endif
 `;
 
 export const WET_GLSL = /* glsl */ `
@@ -110,9 +126,19 @@ float wetPeak(vec2 xz) {
 }
 `;
 
+/** The low preset reads lamp light from a small map of the village instead of walking the lamps at every pixel. */
+export const LAMP_MAP = { x0: -84, z0: 564, size: 88, n: 64 } as const;
+
 export const LAMP_GLSL = /* glsl */ `
 uniform vec4 uLamps[${LAMP_N}];
 const vec3 LAMP_COL = vec3(1.0, 0.48, 0.14);
+#ifdef MOON_LOW
+uniform sampler2D uLampMap;
+vec3 lampLight(vec3 p, vec3 n) {
+  float a = texture2D(uLampMap, (p.xz - vec2(${LAMP_MAP.x0.toFixed(1)}, ${LAMP_MAP.z0.toFixed(1)})) / ${LAMP_MAP.size.toFixed(1)}).r;
+  return LAMP_COL * a * a * 2.2 * (0.6 + 0.4 * n.y);
+}
+#else
 vec3 lampLight(vec3 p, vec3 n) {
   float sum = 0.0;
   for (int i = 0; i < ${LAMP_N}; i++) {
@@ -123,4 +149,24 @@ vec3 lampLight(vec3 p, vec3 n) {
   }
   return LAMP_COL * sum;
 }
+#endif
 `;
+
+/** Refill the low preset's lamp map from the lamps as they burn now. */
+export function paintLamps(tex: THREE.DataTexture, lamps: readonly THREE.Vector4[], ground: Float32Array): void {
+  const data = tex.image.data as Uint8Array;
+  const { x0, z0, size, n } = LAMP_MAP;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i, x = x0 + ((i + 0.5) * size) / n, z = z0 + ((j + 0.5) * size) / n;
+      let sum = 0;
+      for (const l of lamps) {
+        if (l.w <= 0) continue;
+        const dx = l.x - x, dy = l.y - ground[k] - 0.6, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < 260) sum += l.w / (1 + d2 * 0.16);
+      }
+      data[k] = Math.round(Math.min(1, Math.sqrt(sum / 2.2)) * 255);
+    }
+  }
+  tex.needsUpdate = true;
+}

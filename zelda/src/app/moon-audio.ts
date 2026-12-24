@@ -14,11 +14,17 @@ export interface AudioState {
   pan: number;
   lamps: number;
   swell: number;
+  /** 0..1: the sea hanging on to the village, about to give. */
+  strain: number;
 }
 
 export interface MoonAudio {
   update(dt: number, s: AudioState): void;
   grab(): void;
+  /** A drowned ship breaks the surface. */
+  ship(pan: number): void;
+  /** The sea lets go of the village. */
+  letGo(): void;
   release(): void;
   bell(strength: number, pan: number): void;
   lamp(n: number, pan: number): void;
@@ -153,6 +159,19 @@ export function createMoonAudio(volume: number): MoonAudio | null {
     o.connect(filter("lowpass", 130)).connect(rumble);
     o.start();
   }
+  // the sea hanging on: a low groan that climbs as it is stretched
+  const groan = gain(0), groanSend = gain(0.6, verb);
+  groan.connect(groanSend);
+  const groanLp = filter("lowpass", 260, 7);
+  groanLp.connect(groan);
+  const groaners = [49, 49.9, 73.9].map((f) => {
+    const o = ac.createOscillator();
+    o.type = "sawtooth";
+    o.frequency.value = f;
+    o.connect(groanLp);
+    o.start();
+    return { o, f };
+  });
   // the chord: D major add 9, spread wide
   const padLp = filter("lowpass", 300, 0.5), pad = gain(0);
   padLp.connect(pad);
@@ -262,7 +281,10 @@ export function createMoonAudio(volume: number): MoonAudio | null {
         set(voice2.frequency, degree(note) * 2.003, 0.09);
       }
       set(glass.gain, s.held ? 0.018 + m * 0.085 : 0, s.held ? 0.3 : 0.9);
-      creakT -= dt;
+      set(groan.gain, s.strain * s.strain * 0.34, 0.1);
+      set(groanLp.frequency, 140 + s.strain * 520, 0.1);
+      for (const { o, f } of groaners) set(o.frequency, f * (1 + s.strain * 0.55), 0.2);
+      creakT -= dt * (1 + s.strain * 4);
       const jerk = Math.abs(s.tension - lastTension) / Math.max(dt, 1e-3);
       lastTension = s.tension;
       if (s.held && creakT <= 0 && (jerk > 0.6 || (s.tension > 0.45 && Math.random() < dt * 2))) {
@@ -276,6 +298,25 @@ export function createMoonAudio(volume: number): MoonAudio | null {
         const f = 900 + Math.random() * 2200;
         tone("sine", f, t, 0.008 + Math.random() * 0.02, 0.003, 0.07, room(Math.random() * 1.6 - 0.8, 1, 0.5), f * 1.7);
       }
+    },
+    ship(pan) {
+      const t = ac.currentTime;
+      // a fog horn from a long way down, then her own bell
+      const lp = filter("lowpass", 420, 2);
+      lp.connect(room(pan, 0.9, 1.1));
+      for (const [f, at] of [[55, 0], [55.6, 0], [82.4, 0], [73.4, 1.9], [74, 1.9], [110, 1.9]]) tone("sawtooth", f, t + at, 0.22, 0.35, 2.0, lp, f * 0.985);
+      burst(t, 2400, 140, 0.4, 2.2, room(pan, 0.9, 0.5));
+      for (let i = 0; i < 4; i++) tone("sine", 523 * (i % 2 ? 1.19 : 1), t + 1.2 + i * 0.42, 0.07, 0.004, 1.6, room(pan, 0.6, 0.9));
+      clip("creak-3", 0.6, 0.5, pan);
+    },
+    letGo() {
+      const t = ac.currentTime;
+      // the thud of it giving, then the whole bay pouring away
+      tone("sine", 130, t, 0.8, 0.008, 1.4, master, 28);
+      burst(t, 900, 90, 0.55, 1.6, master);
+      burst(t + 0.05, 400, 5200, 0.34, 1.1, room(0, 0.9, 0.7), "bandpass");
+      burst(t + 0.5, 4200, 300, 0.3, 2.4, room(0, 0.8, 0.6));
+      clip("creak-1", 0.7, 0.45, 0);
     },
     grab() {
       const t = ac.currentTime;

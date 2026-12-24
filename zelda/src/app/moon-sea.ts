@@ -62,6 +62,17 @@ varying vec3 vWorld;
 varying float vLevel;
 varying vec3 vNormal;
 
+uniform float uStrain;
+uniform float uBreak;
+// the fight over the village: it shivers while it hangs on, and a ring runs out when it lets go
+float fight(vec2 xz) {
+  vec2 v = xz - vec2(-40.0, 598.0);
+  float d = length(v);
+  float shiver = uStrain * sin(xz.x * 1.25 + uTime * 17.0) * sin(xz.y * 1.05 - uTime * 14.0) * 0.34 * exp(-d * d / 1100.0);
+  float ring = exp(-pow((d - uBreak * 24.0) / 3.2, 2.0)) * max(0.0, 1.0 - uBreak / 2.6) * 1.9;
+  return shiver + ring * step(0.0, 2.6 - uBreak);
+}
+
 float surface(vec2 xz, float amp) {
   float swell = sin(dot(xz, vec2(0.11, 0.21)) - uTime * 1.3) * 0.55 + sin(dot(xz, vec2(-0.29, 0.13)) - uTime * 1.9) * 0.3
     + sin(dot(xz, vec2(0.05, -0.08)) + uTime * 0.7) * 0.6;
@@ -69,7 +80,7 @@ float surface(vec2 xz, float amp) {
   float l = moonLevel(xz);
   float boil = smoothstep(0.8, ${SEA.heap.toFixed(1)}, l);
   float churn = (textureLod(uNoise, xz * 0.011 + vec2(uTime * 0.035, -uTime * 0.02), 0.0).g - 0.5) * boil * (2.2 + uMoonW.z * 0.07);
-  return l + swell * amp + churn;
+  return l + swell * amp + churn + fight(xz);
 }
 
 void main() {
@@ -90,6 +101,8 @@ uniform sampler2D uNoise;
 uniform float uFlow;
 uniform float uFar;
 uniform float uSwell;
+uniform float uStrain;
+uniform float uBreak;
 uniform vec4 uBoxes[${BOX_N}];
 uniform float uBoxTops[${BOX_N}];
 ${lookGlsl}
@@ -132,7 +145,11 @@ void main() {
   vec3 col = mix(vec3(0.016, 0.095, 0.105), vec3(0.0022, 0.0150, 0.0310), deepK);
   // moonlight through the hill of water
   float thin = pow(1.0 - clamp(dot(vNormal, V), 0.0, 1.0), 1.5);
+#ifdef MOON_LOW
+  col += vec3(0.012, 0.150, 0.160) * heapK * (0.35 + 0.8 * thin);
+#else
   col += vec3(0.012, 0.150, 0.160) * heapK * (0.35 + 0.8 * thin) * (0.7 + 0.6 * texture2D(uNoise, xz * 0.02 - dir * uFlow * 0.01).g);
+#endif
 
   vec3 md = normalize(uMoonPos - vWorld);
   vec3 R = reflect(-V, n);
@@ -144,7 +161,12 @@ void main() {
   // the moon's road: the disc broken up by the ripples, and sparks on top of it
   float s = dot(R, md);
   float road = smoothstep(0.962, 0.999, s);
+#ifdef MOON_LOW
+  float sparkN = texture2D(uNoise, xz * 0.21 + vec2(uTime * 0.04, -uTime * 0.03)).b;
+  sparkN *= sparkN;
+#else
   float sparkN = texture2D(uNoise, xz * 0.21 + vec2(uTime * 0.04, -uTime * 0.03)).b * texture2D(uNoise, xz * 0.17 - vec2(uTime * 0.03, uTime * 0.035)).b;
+#endif
   float spark = smoothstep(0.36, 0.55, sparkN) * smoothstep(0.86, 0.985, s);
   col += SILVER * (road * road * 0.30 + spark * 1.7 * (1.0 - far * 0.4));
   // out past the village: long swells catching the light, and the odd spark, so the open sea is not one flat slab
@@ -156,6 +178,7 @@ void main() {
 #endif
   col += SILVER * smoothstep(0.50, 0.66, sparkN) * open * (0.25 + 0.35 * s * s);
 
+#ifndef MOON_LOW
   // village lamps on the water
   for (int i = 0; i < ${LAMP_N}; i++) {
     if (uLamps[i].w < 0.01) continue;
@@ -164,15 +187,22 @@ void main() {
     col += LAMP_COL * uLamps[i].w * (pow(a, 260.0) * 1.3 + pow(a, 40.0) * 0.10) / (1.0 + length(l) * 0.04);
   }
 
+#endif
   // foam where the sea meets anything
   float lace = texture2D(uNoise, (xz + dir * uFlow * 0.8) * 0.085 + w1 * 0.05).r;
+#ifdef MOON_LOW
+  float lace2 = lace;
+  float ragged = clamp(w1.x * 1.6 + 0.5, 0.0, 1.0);
+#else
   float lace2 = texture2D(uNoise, (xz + dir * uFlow) * 0.031 - vec2(uTime * 0.008)).r;
   float ragged = texture2D(uNoise, xz * 0.06 + vec2(uTime * 0.03, 0.0)).a;
-  float edgeW = 0.34 + run * 1.3;
+#endif
+  // still shallows left behind lie dark; only moving water breaks white (else a drained flat looks like snow)
+  float edgeW = 0.16 + run * 1.45;
   float edge = 1.0 - smoothstep(0.0, edgeW * (0.45 + ragged * 1.1), depth);
   float foam = edge * smoothstep(0.55, 1.0, lace + edge * 0.55);
   float lap = smoothstep(0.86, 0.98, sin(depth * 7.0 - uTime * 2.2 + ragged * 7.0)) * (1.0 - smoothstep(0.15, 0.85, depth));
-  foam = max(foam, lap * 0.55);
+  foam = max(foam, lap * (0.28 + run * 0.4));
   // streaks: the water running after the moon
   float ang = atan(dir.y, dir.x) / 6.2831853;
   float streak = texture2D(uNoise, vec2(ang * 26.0, (r + uFlow * 1.4) * 0.0105)).g;
@@ -187,6 +217,7 @@ void main() {
   // the crown of the hill
   float crown = smoothstep(0.42, 1.0, heapK) * (0.25 + 0.75 * run);
   foam = max(foam, crown * smoothstep(0.55, 1.05, lace2 + lace * 0.5 + crown * 0.12));
+#ifndef MOON_LOW
   // round the walls that stand in it
   for (int i = 0; i < ${BOX_N}; i++) {
     vec4 b = uBoxes[i];
@@ -198,12 +229,22 @@ void main() {
     float ring = (1.0 - smoothstep(0.0, 0.55 + ragged * 1.2 + run, d)) * shows;
     foam = max(foam, ring * smoothstep(0.35, 0.95, lace + ring * 0.5));
   }
+#endif
+  // boiling where it hangs on; the white ring when it gives
+  if (uStrain > 0.0 || uBreak < 2.6) {
+    float dv = length(xz - vec2(-40.0, 598.0));
+    float boil = texture2D(uNoise, xz * 0.13 + vec2(uTime * 0.23, -uTime * 0.17)).b * texture2D(uNoise, xz * 0.09 - vec2(uTime * 0.19, uTime * 0.21)).a;
+    foam = max(foam, uStrain * smoothstep(0.34 - uStrain * 0.12, 0.46, boil) * exp(-dv * dv / 1300.0) * 1.2);
+    float ring = exp(-pow((dv - uBreak * 24.0) / 4.5, 2.0)) * max(0.0, 1.0 - uBreak / 2.6);
+    foam = max(foam, ring * smoothstep(0.2, 0.8, lace + ring * 0.6));
+  }
   foam = clamp(foam, 0.0, 1.0);
   vec3 foamCol = vec3(0.23, 0.31, 0.44) * (0.75 + 0.5 * max(dot(n, md), 0.0)) + lampLight(vWorld, n) * 0.25 + SILVER * spark * 0.5;
   col = mix(col, foamCol, foam * 0.92);
 
   float a = mix(0.42, 0.965, smoothstep(0.0, 3.2, depth));
   a = max(a, max(foam, fr));
+  a = max(a, smoothstep(3.2, 3.9, depth)); // past this the bed is not drawn at all
   a *= smoothstep(0.012, 0.09, depth) * 0.25 + 0.75;
   float haze = smoothstep(uFar * 0.42, uFar * 0.9, dist);
   vec3 hz = nightSky(normalize(vec3(-V.x, 0.0, -V.z)), normalize(uMoonPos - cameraPosition));

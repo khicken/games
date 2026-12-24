@@ -916,8 +916,10 @@ export function createHeroModel(look: Look): WrenModel {
       p[SLX] = lerp(p[SLX], -2.25, haul); p[SRX] = lerp(p[SRX], -1.75, haul); p[SLY] = lerp(p[SLY], 0.2, haul); p[SRY] = lerp(p[SRY], -0.3, haul);
       p[SLZ] = lerp(p[SLZ], 0.05, haul); p[SRZ] = lerp(p[SRZ], 0.05, haul); p[ELL] = lerp(p[ELL], 0.4, haul); p[ELR] = lerp(p[ELR], 0.95, haul);
       p[BODYP] = lerp(p[BODYP], -0.24, haul); p[SPX] = lerp(p[SPX], -0.14, haul); p[HDX] = lerp(p[HDX], -0.28, haul);
-      p[HLX] = lerp(p[HLX], -0.55, haul); p[HRX] = lerp(p[HRX], 0.3, haul); p[KNL] = lerp(p[KNL], 0.3, haul); p[KNR] = lerp(p[KNR], 0.55, haul);
-      p[ROOTY] = lerp(p[ROOTY], -0.1, haul);
+      // braced legs only when she stands: walking down after the water, the legs walk
+      const brace = haul * (1 - smooth(a.speed / 1.4));
+      p[HLX] = lerp(p[HLX], -0.55, brace); p[HRX] = lerp(p[HRX], 0.3, brace); p[KNL] = lerp(p[KNL], 0.3, brace); p[KNR] = lerp(p[KNR], 0.55, brace);
+      p[ROOTY] = lerp(p[ROOTY], -0.1, brace);
     }
   }
 

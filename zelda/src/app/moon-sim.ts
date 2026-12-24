@@ -7,10 +7,50 @@ export const SPAWN = { x: -40, z: 566 } as const;
 export const HOME = { x: -40, z: 670 } as const;
 export const MOON_ALT = 49;
 export const MOON_R = 29;
-export const BOUNDS = { x0: -230, x1: 150, z0: 620, z1: 765 } as const;
+export const BOUNDS = { x0: -230, x1: 150, z0: 620, z1: 765 };
 
-/** Sea shape: level = -drain * smoothstep(r0, r1, d) + heap * exp(-(d/heapR)^2), d = distance to the water point. */
-export const SEA = { drain: 10, r0: 105, r1: 195, heap: 11.5, heapR: 36 } as const;
+/** Sea shape: level = -drain * tide.g * smoothstep(r0, r1, d) + heap * exp(-(d/heapR)^2), d = distance to the water point. */
+export const SEA = { drain: 10, r0: 105, r1: 195, heap: 11.5, heapR: 36 };
+
+/**
+ * How much of that drain the sea has given up. It clings to the village: pulled, it gives a little, strains, then tears
+ * away all at once. `strain` is how near it is to letting go, `since` the seconds since it did (large = long ago).
+ */
+export const tide = { g: 0.16, strain: 0, broke: false, since: 99, times: 0, calm: 0 };
+
+/** Advance the sea's grip. True on the step it lets go. */
+export function stepTide(dt: number, wx: number, wz: number): boolean {
+  const pull = smoothstep(SEA.r0, SEA.r1, Math.hypot(VILLAGE.x - wx, VILLAGE.z - wz));
+  if (!tide.broke) {
+    tide.since = 99;
+    // the first time it holds hard; after that it knows the way
+    tide.strain = clamp(tide.strain + dt * (pull > 0.5 ? pull / (tide.times ? 1.5 : 3.2) : -0.8), 0, 1);
+    tide.g += (0.16 + 0.2 * tide.strain - tide.g) * Math.min(1, dt * 3);
+    if (tide.strain < 1) return false;
+    tide.broke = true;
+    tide.since = 0;
+    tide.times++;
+    tide.calm = 0;
+    return true;
+  }
+  tide.since += dt;
+  tide.strain = Math.max(0, tide.strain - dt * 1.6);
+  // letting go: fast, with a little overshoot that settles
+  const k = Math.min(1, tide.since / 1.5);
+  const want = k * k * (3 - 2 * k) + Math.sin(Math.min(1, tide.since / 2.6) * Math.PI) * 0.09;
+  tide.g = 0.36 + 0.64 * want;
+  // the sea has had the village back for a while: it takes hold again
+  tide.calm = pull < 0.08 ? tide.calm + dt : 0;
+  if (tide.calm > 2.5) {
+    tide.broke = false;
+    tide.strain = 0;
+  }
+  return false;
+}
+
+export function resetTide(): void {
+  Object.assign(tide, { g: 0.16, strain: 0, broke: false, since: 99, times: 0, calm: 0 });
+}
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -20,16 +60,17 @@ const smoothstep = (a: number, b: number, x: number) => {
 /** Sea surface height without swell at (x, z), with the water gathered at (wx, wz). Mirrors SEA_GLSL. */
 export function seaLevel(x: number, z: number, wx: number, wz: number): number {
   const d = Math.hypot(x - wx, z - wz);
-  return -SEA.drain * smoothstep(SEA.r0, SEA.r1, d) + SEA.heap * Math.exp(-(d * d) / (SEA.heapR * SEA.heapR));
+  return -SEA.drain * tide.g * smoothstep(SEA.r0, SEA.r1, d) + SEA.heap * Math.exp(-(d * d) / (SEA.heapR * SEA.heapR));
 }
 
 const f = (n: number) => n.toFixed(2);
-/** uMoonW.xy = the point the water has gathered at. */
+/** uMoonW.xy = the point the water has gathered at; uMoonW.w = tide.g; uSeaR = the two radii of the drain. */
 export const SEA_GLSL = /* glsl */ `
-uniform vec4 uMoonW; // x, z: water point; z: flow speed; w: unused
+uniform vec4 uMoonW; // x, y: water point (x, z); z: flow speed; w: how much the sea has let go
+uniform vec2 uSeaR;
 float moonLevel(vec2 xz) {
   float d = length(xz - uMoonW.xy);
-  return -${f(SEA.drain)} * smoothstep(${f(SEA.r0)}, ${f(SEA.r1)}, d) + ${f(SEA.heap)} * exp(-d * d / ${f(SEA.heapR * SEA.heapR)});
+  return -${f(SEA.drain)} * uMoonW.w * smoothstep(uSeaR.x, uSeaR.y, d) + ${f(SEA.heap)} * exp(-d * d / ${f(SEA.heapR * SEA.heapR)});
 }
 `;
 
