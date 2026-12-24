@@ -1721,6 +1721,7 @@ export function createPlayer(scene: THREE.Scene, world: World, look: Look, quali
     a2.vault = vaultT >= 0 ? clamp(vaultT, 0, 1) : -1;
     a2.rideT = state.mode === "ride" && ctx.threads ? ctx.threads.ride.t : -1;
     a2.pinAim = false;
+    a2.lampOut = ctx.quest?.endingChoice === "sky";
     a2.glideMode = state.mode === "glide" ? glideMode : 0;
     // reticle ray for thread / bow aiming
     const cam = ctx.camera;

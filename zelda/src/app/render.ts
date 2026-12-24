@@ -340,7 +340,9 @@ export function createRender(canvas: HTMLCanvasElement, quality: Quality): Rende
     u.uLanternPos.value.copy(ctx.player.lanternPos);
     const t = ctx.time;
     const flicker = 1 + 0.05 * Math.sin(t * 13.1) + 0.04 * Math.sin(t * 7.3 + 1.7) + 0.03 * Math.sin(t * 23.9);
-    u.uLanternColor.value.copy(EMBER).multiplyScalar((0.05 + pal.lantern * 1.05 + flare) * flicker);
+    // Tallow gone back to the sky: the lamp Wren carries is dark
+    const lamp = ctx.quest?.endingChoice === "sky" ? 0 : 1;
+    u.uLanternColor.value.copy(EMBER).multiplyScalar((0.05 + pal.lantern * 1.05 + flare) * flicker * lamp);
     HM_EXTRA_UNIFORMS.uHazeColor.value.copy(pal.glow);
     const lc = u.uLanternColor.value;
     const li = Math.max(lc.r, lc.g, lc.b);

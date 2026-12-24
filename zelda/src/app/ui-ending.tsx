@@ -4,7 +4,7 @@ import type { EndingChoice } from "./ui-store";
 
 const LOOK = {
   keeper: { sky: ["#0b1330", "#2c3866"], sea: "#0b1d3a", land: "#141a2e", tower: "#3b3758", warden: "#6b5a86" },
-  sky: { sky: ["#c9784f", "#f6e2b4"], sea: "#d3b265", land: "#3f5a46", tower: "#6b4a3a", warden: "#4a3450" },
+  sky: { sky: ["#c9784f", "#f6e2b4"], sea: "#3d7488", land: "#3f5a46", tower: "#6b4a3a", warden: "#4a3450" },
 } as const;
 
 export function EndingScene({ choice }: { choice: EndingChoice }) {
@@ -34,6 +34,13 @@ export function EndingScene({ choice }: { choice: EndingChoice }) {
         </g>
       )}
       <rect x="-200" y="98" width="800" height="32" fill={c.sea} />
+      {!kept && (
+        <g fill="none" strokeLinecap="round">
+          {/* swell, and the new light lying on it: flat water, not a beach */}
+          <path stroke="#9cc6cc" strokeWidth="1" opacity="0.7" d="M18 108q7-3 14 0t14 0 M92 119q7-3 14 0t14 0 M268 113q7-3 14 0t14 0 M352 122q7-3 14 0t14 0" />
+          <path stroke="#ffe08a" strokeWidth="1.6" d="M188 103h26 M194 109h14 M186 116h30 M195 123h12" />
+        </g>
+      )}
       {/* Mt. Cinder and the Spire */}
       <path d="M70 100 L150 74 L182 56 L220 56 L254 78 L330 100 Z" fill={c.land} />
       <path d="M194 56 L197 34 L201 39 L205 34 L208 56 Z" fill={c.tower} />

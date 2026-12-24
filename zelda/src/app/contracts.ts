@@ -1202,6 +1202,7 @@ export interface HeroAnimIn {
   pinAim: boolean; // lantern arm raised toward aimDir (thread aim)
   lanternLean: V2; // xz unit direction the lantern flame leans (tracked target), length 0 = none
   glideMode: 0 | 1 | 2; // 0 cruise, 1 flare, 2 dive
+  lampOut?: boolean; // the lantern has no flame or halo (Tallow returned to the sky)
 }
 
 /** v2 hero model API (hero-model track). Same sockets as v1 WrenModel, single skinned or merged mesh. */

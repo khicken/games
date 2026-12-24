@@ -50,6 +50,7 @@ export interface WrenAnimIn {
   pinAim?: boolean;
   lanternLean?: V2;
   glideMode?: 0 | 1 | 2;
+  lampOut?: boolean;
 }
 
 export function newAnimIn(): WrenAnimIn {
@@ -481,7 +482,7 @@ export function createHeroModel(look: Look): WrenModel {
     part(body, new THREE.CylinderGeometry(0.016, 0.016, 0.56, 6).rotateZ(Math.PI / 2), glider, { z: 0.02, c: C.brass, ow: 0 });
   }
 
-  part(glow, S(0.042, 10, 8), lantern, { y: -0.11, c: C.emberHi, a: 0.95, uv: [0.5, 0.5] });
+  part(glow, S(0.042, 10, 8), flameB, { y: -0.01, c: C.emberHi, a: 0.95, uv: [0.5, 0.5] });
   part(glow, S(0.055, 10, 8), flameB, { sy: 1.35, c: C.ember, a: 0.55, uv: [0.5, 0.5] });
   {
     const pl = new THREE.PlaneGeometry(1, 1);
@@ -1056,8 +1057,8 @@ export function createHeroModel(look: Look): WrenModel {
       }
       edgeB.scale.setScalar(1 + ch * 0.35);
       const fl = 0.85 + Math.sin(a.time * 23) * 0.05 + Math.sin(a.time * 37.7) * 0.05 + Math.sin(a.time * 7.3) * 0.05;
-      flameB.scale.set(fl, fl, fl);
-      haloB.scale.setScalar(0.5 * fl + 0.05);
+      flameB.scale.setScalar(a.lampOut ? 0 : fl);
+      haloB.scale.setScalar(a.lampOut ? 0 : 0.5 * fl + 0.05);
       const ll = a.lanternLean;
       let tx = 0, tz = 0;
       if (ll && (ll.x !== 0 || ll.y !== 0)) {
