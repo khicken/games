@@ -845,7 +845,8 @@ export function startGame(canvas: HTMLCanvasElement, cb: GameCallbacks, settings
     },
     // Browsers block audio until a gesture, so the page calls this on the first click.
     audioOn() {
-      if (audio) return;
+      // A first key that is no gesture (Escape, the start of a touch) leaves the context suspended.
+      if (audio) return audio.resume();
       try {
         audio = createAudio();
         audio.setVolume(cur.master, cur.music);

@@ -310,6 +310,9 @@ export function createAudio(): Audio {
         applyVol();
       }, undefined);
     },
+    resume() {
+      safe(() => void ctx.resume().catch(() => {}), undefined);
+    },
     setMuted(v) {
       safe(() => {
         muted = v;

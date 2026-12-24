@@ -300,6 +300,7 @@ export interface Audio {
   listener(pos: THREE.Vector3, fwd: THREE.Vector3, up: THREE.Vector3): void;
   ambience(map: MapId, weather: Weather, night: number): void;
   setVolume(master: number, music: number): void;
+  resume(): void;
   setMuted(m: boolean): void;
   dispose(): void;
 }
