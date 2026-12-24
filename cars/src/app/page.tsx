@@ -10,6 +10,7 @@ import { MAX_LAPS } from "./net-check";
 import { detectQuality } from "./render";
 import { ControlHint, ControlsScreen } from "./ui-controls";
 import { Hud, Results, type HudHandle } from "./ui-hud";
+import { Volume } from "./ui-icons";
 import { mapCard, type MapCard } from "./ui-kit";
 import { Loading } from "./ui-loading";
 import { Lobby, type LobbyPlayer } from "./ui-lobby";
@@ -112,6 +113,9 @@ export default function Page() {
   const readyRef = useRef(ready);
   readyRef.current = ready;
   const padUsed = useRef(false);
+  // A gamepad press does not let a browser start audio. Say so until a key or a click has.
+  const [padSeen, setPadSeen] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
   const busyId = useRef(0);
   const touch = useIsTouch();
   const screenRef = useRef(screen);
@@ -166,10 +170,14 @@ export default function Page() {
       for (const m of MAPS)
         void m.load().then((d) => !dead && setMaps((l) => l.map((c) => (c.id === m.id ? mapCard(m, d) : c))));
     }).finally(() => !dead && setBooting(false));
-    const gesture = () => g.audioOn();
+    const gesture = () => {
+      g.audioOn();
+      // Escape is a key but not a gesture, so it starts no sound.
+      if (navigator.userActivation?.hasBeenActive !== false) setSoundOn(true);
+    };
     const keyGesture = () => {
       padUsed.current = false;
-      g.audioOn();
+      gesture();
     };
     window.addEventListener("pointerdown", gesture);
     window.addEventListener("keydown", keyGesture);
@@ -184,7 +192,7 @@ export default function Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useGamepadNav(screen !== "race", padUsed);
+  useGamepadNav(screen !== "race", padUsed, setPadSeen);
 
   // The kit previews its weather and time on the showroom; the other menus show the map as it is.
   const kitOpen = screen === "menu" && step === "kit";
@@ -468,6 +476,12 @@ export default function Page() {
         </span>
       )}
 
+      {padSeen && !soundOn && (
+        <div role="status" className="glass pointer-events-none absolute left-1/2 top-4 z-10 flex w-max max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-[3px] px-4 py-1.5 text-lg font-semibold">
+          <Volume className="text-hot" /> Click or press a key for sound
+        </div>
+      )}
+
       {loadFailed && (
         <div role="alert" className="glass pointer-events-none absolute left-1/2 top-4 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-[3px] px-4 py-1.5 text-center text-lg font-semibold">
           Could not load the map. Reload the page to try again.
@@ -535,7 +549,7 @@ export default function Page() {
 }
 
 // D-pad and A/B drive the same focus navigation as the arrow keys, Enter and Esc.
-function useGamepadNav(on: boolean, used: { current: boolean }) {
+function useGamepadNav(on: boolean, used: { current: boolean }, seen: (yes: boolean) => void) {
   useEffect(() => {
     if (!on) return;
     let raf = 0;
@@ -563,6 +577,7 @@ function useGamepadNav(on: boolean, used: { current: boolean }) {
         const held = want[d];
         if (held && (!prev[d] || (d !== "ok" && d !== "back" && now > repeatAt))) {
           used.current = true;
+          seen(true);
           nav(d);
           repeatAt = now + (prev[d] ? 120 : 380);
         }
@@ -571,5 +586,5 @@ function useGamepadNav(on: boolean, used: { current: boolean }) {
     };
     loop();
     return () => cancelAnimationFrame(raf);
-  }, [on, used]);
+  }, [on, used, seen]);
 }
