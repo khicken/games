@@ -1640,9 +1640,9 @@ export function createPlayer(scene: THREE.Scene, world: World, look: Look, quali
       if (hp !== undefined) state.hp = hp;
       if (state.hp <= 0) state.hp = state.maxHp;
       state.lastSafe.copy(p);
-      mantleT = -1;
+      mantleT = vaultT = skidT = -1;
       climbEvent = false;
-      jumpBuf = 0;
+      jumpBuf = atkBuf = dodgeBuf = landPendQ = 0;
       maxFall = 0;
       stepOffset = 0;
       combo = 1;

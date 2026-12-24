@@ -345,6 +345,30 @@ for (const h of [0.6, 1.1, 1.3, 2.1]) {
   void minSpT;
 }
 
+// --------------------------------------------------------------------------------------------- respawn (place) resets
+{
+  // mid-vault: she must stay where she was put
+  const r = rig([{ minX: -3, minY: 0, minZ: 6, maxX: 3, maxY: 1.1, maxZ: 6.8, tag: "solid" }]);
+  r.player.place({ x: 0, y: 0, z: 0 }, 0);
+  r.input.move.y = 1;
+  for (let i = 0; i < 180 && r.ps.action !== "vault"; i++) r.step();
+  const was = r.ps.action;
+  r.input.move.y = 0;
+  r.player.place({ x: 20, y: 0, z: 0 }, 0);
+  r.step(30);
+  log("place() during a vault: m from spawn after", `${f2(Math.hypot(r.ps.pos.x - 20, r.ps.pos.z))} (was ${was}) [target 0]`);
+}
+{
+  // landed, fall damage still waiting for a roll press: it must not follow her to the spawn
+  const r = rig();
+  r.player.place({ x: 0, y: 7, z: 0 }, 0);
+  for (let i = 0; i < 240 && (i < 3 || r.ps.mode !== "ground"); i++) r.step();
+  const t0 = r.t;
+  r.player.place({ x: 20, y: 0, z: 0 }, 0);
+  r.step(60);
+  log("place() with fall damage pending: hits after", `${r.count("fallDamage", t0 - DT / 2)} [target 0]`);
+}
+
 // ----------------------------------------------------------------------------------------------------------- climb
 {
   const r = rig([{ minX: -5, minY: 0, minZ: 3, maxX: 5, maxY: 60, maxZ: 8, tag: "climbable" }]);
