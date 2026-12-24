@@ -21,6 +21,8 @@ export interface Sfx {
   handle(e: GameEvent): void;
   ui(cue: UiCue): void;
   update(now: number, f: SfxFrame): void;
+  /** Game paused: update() stops coming, so fade what it holds. The next update() brings it back. */
+  hush(): void;
   dispose(): void;
 }
 
@@ -569,6 +571,9 @@ export function createSfx(r: Rig): Sfx {
           hbNext = Math.max(now, hbNext) + 1.05 - 0.4 * k;
         }
       } catch { /* swallow */ }
+    },
+    hush() {
+      chargeG?.gain.setTargetAtTime(0, ac.currentTime, 0.05);
     },
     dispose() {
       for (const s of srcs) {

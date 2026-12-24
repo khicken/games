@@ -295,6 +295,7 @@ function build(ac: BaseAudioContext, opts: AudioOpts): AudioPlus {
       safe(() => {
         userSuspended = on;
         applyVolumes(false);
+        if (on) sfx.hush();
         // iOS resumes a context only inside a user gesture; Resume and unpause call this from their click / key handler
         if (!on) applyRun();
       });
