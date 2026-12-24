@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { GameEvent, HudFrame, HudHandle, HudSnapshot, ScreenPoint } from "./contracts";
-import { BEACON_COLOR, PLAYER, THREAD } from "./contracts";
+import { BEACON_COLOR, PLAYER, SWORD, THREAD } from "./contracts";
 import { Chip, Subtitle, type ChipData, type SubtitleData } from "./ui-chips";
 import { Arrow, Diamond, Flame, Glyph, HeartIcon, Quill } from "./ui-ink";
 import { beaconName, btnLabel, fillControls, POWER_INFO, readUiProgress, SHARD_TOTAL, TRIAL_VERB, writeUiProgress } from "./ui-store";
@@ -399,7 +399,7 @@ export function Hud({ snap, visible, touch, showFps, subtitles, hints, handleRef
             break;
           }
           case "parry":
-            ripUntil.current = now + 1500;
+            ripUntil.current = now + SWORD.parryStun * 1000;
             break;
           case "say":
             if (optsRef.current.subtitles || (s ? false : true)) {

@@ -335,7 +335,7 @@ export const startGame: StartGame = (canvas, overlay, cb, settings) => {
         break;
       case "parry":
         ripId = e.id;
-        ripT = 1.2;
+        ripT = SWORD.parryStun;
         rumble(SWORD.rumbleParry);
         break;
       case "hit":
