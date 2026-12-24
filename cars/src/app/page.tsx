@@ -210,6 +210,15 @@ export default function Page() {
     };
   }, [touch, screen, settings.steer]);
 
+  // A solo race does not run behind the rotate icon. The icon can be up before the race shows (turned while loading),
+  // with no later resize to react to. Online races keep their shared clock.
+  const [turned, setTurned] = useState(false);
+  useEffect(() => {
+    if (!turned || screen !== "race" || netRef.current) return;
+    game.current?.pause(true);
+    setScreen("pause");
+  }, [turned, screen]);
+
   // Cars still racing finish after the results open, so keep the table live.
   useEffect(() => {
     if (screen !== "results") return;
@@ -519,7 +528,7 @@ export default function Page() {
       {settingsOpen && <SettingsPanel value={settings} onChange={changeSettings} onClose={() => setSettingsOpen(false)} device={device} />}
       {controlsOpen && <ControlsScreen device={device} steer={settings.steer} manual={manual} onClose={() => setControlsOpen(false)} />}
 
-      {touch && <RotateHint />}
+      {touch && <RotateHint onShow={setTurned} />}
     </main>
   );
 }

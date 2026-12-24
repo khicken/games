@@ -350,8 +350,9 @@ function Small({ el, icon, big, label }: { el: (e: HTMLElement | null) => void; 
 
 // Shown only when portrait lasts, so a steering tilt that rotates the browser for a moment does not cover the race.
 // Tilt steering works in portrait too, so it stays off while tilt controls run.
-export function RotateHint() {
+export function RotateHint({ onShow }: { onShow: (up: boolean) => void }) {
   const [show, setShow] = useState(false);
+  useEffect(() => onShow(show), [show, onShow]);
   useEffect(() => {
     const m = window.matchMedia("(orientation: portrait)");
     let t = 0;
