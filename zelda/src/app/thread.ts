@@ -78,6 +78,9 @@ const RIDE_MIN_ENTRY = 4; // m/s
 const RIDE_SLOPE_FULL = 0.35; // downhill slope that reaches rideMax
 const STEEP_RISE = 6; // m of line that must be above the catch on a cliff line, so a ride there is always a climb
 const STEEP_OUT = 1.2; // m Wren hangs off a cliff line, away from the rock it lies on (she and the lens were inside it)
+// m: a cliff line reaches this far for Wren in the air. A walk-off passes 3 m out from it, a sprint jump 6 m,
+// and an early glide 11 m, so anything tighter is missed by ordinary play.
+const STEEP_CATCH_R = 12;
 
 export interface RideRun { s: number; dir: 1 | -1; v: number }
 
@@ -191,6 +194,7 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
   let grabCool = 0;
   let hangOff = 0; // m Wren's feet sat above the hang when she grabbed; eased out over HANG_EASE m of ride
   let hangS0 = 0;
+  let swingX = 0, swingZ = 0, swingLen = 1; // m Wren was off to the side of a cliff line; eased out over the whole ride
   let jumpBuf = 0; // s left in which a Jump press still grabs from GRAB_SNAP_R
 
   const state: ThreadState = {
@@ -388,6 +392,8 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
 
   const tryGrab = (ctx: FrameCtx) => {
     const pl = ctx.player;
+    // back on the footing above a cliff line: it can reach far for her again (once per fall, or a ride would repeat)
+    if (pl.mode === "ground") for (const l of lines) if (l.use === "ride" && pl.pos.y > Math.max(l.ea.pos.y, l.eb.pos.y)) l.done = false;
     if (grabCool > 0 || pl.mode === "dead" || pl.mode === "swim") return;
     const airborne = pl.mode === "air" || pl.mode === "glide";
     if (ctx.input.btn.jump.pressed) jumpBuf = GRAB_JUMP_BUF;
@@ -397,14 +403,15 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
     // catches closer in.
     const reach = jumped ? GRAB_SNAP_R : GRAB_AIR_R;
     let best: Live | null = null;
-    let bestD = reach;
+    let bestD = Infinity;
     let bestT = 0;
     for (const l of lines) {
       if (l.use !== "ride") continue;
       lineToBody(l.ea.pos, l.eb.pos, pl.pos.x, pl.pos.y + BODY_LO, pl.pos.y + BODY_HI, pl.pos.z, seg);
-      const ya = l.ea.pos.y, yb = l.eb.pos.y;
-      if (l.ea.steep && l.eb.steep && Math.max(ya, yb) - (ya + (yb - ya) * seg.t) < STEEP_RISE) continue;
-      if (seg.d <= bestD) { best = l; bestD = seg.d; bestT = seg.t; }
+      const ya = l.ea.pos.y, yb = l.eb.pos.y, cliff = !!(l.ea.steep && l.eb.steep);
+      if (cliff && Math.max(ya, yb) - (ya + (yb - ya) * seg.t) < STEEP_RISE) continue;
+      const max = cliff && airborne && !l.done ? STEEP_CATCH_R : reach;
+      if (seg.d <= max && seg.d <= bestD) { best = l; bestD = seg.d; bestT = seg.t; }
     }
     if (!best) return;
     const a = best.ea.pos, b = best.eb.pos;
@@ -434,8 +441,16 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
     // ease from where Wren is into the hang over the first meters, so a grab at chest height does not drop her
     hangS0 = run.s;
     hangOff = 0;
+    swingX = swingZ = 0;
+    if (steep) best.done = true;
     placeRider();
     hangOff = Math.min(2.5, Math.max(-1, pl.pos.y - ride.pos.y));
+    if (steep) {
+      // a far catch swings her in instead of jumping her onto the line
+      swingX = pl.pos.x - ride.pos.x; swingZ = pl.pos.z - ride.pos.z;
+      const left = (dir > 0 ? len - run.s : run.s) - RIDE_END;
+      swingLen = Math.max(1, Math.min(left, 0.5 * Math.hypot(swingX, swingZ))); // near catches settle at once
+    }
     placeRider();
     events.push({ type: "threadRide", on: true, id: best.id, pos: v3(ride.pos) });
   };
@@ -454,6 +469,8 @@ export function createThread(scene: THREE.Scene, world: World, look: Look): Thre
       const left = (run.dir > 0 ? len - run.s : run.s) - RIDE_END;
       const out = STEEP_OUT * Math.min(1, Math.max(0, left / 2.5));
       if (h > 0.01) { ride.pos.x -= (hx / h) * out; ride.pos.z -= (hz / h) * out; }
+      const w = Math.min(1, Math.abs(run.s - hangS0) / swingLen), keep = 1 - w * w * (3 - 2 * w);
+      ride.pos.x += swingX * keep; ride.pos.z += swingZ * keep;
     }
     if (world.heightAt) {
       const g = world.heightAt(ride.pos.x, ride.pos.z) + 0.05;

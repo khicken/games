@@ -109,6 +109,24 @@ function stepOff(speed: number) {
   }
 }
 
+// running and jumping off carry Wren meters out; one fall gives one ride, and the ledge arms the line again
+for (const speed of [6, 9, 12]) {
+  const { H } = stepOff(speed);
+  ok(H.th.state.ride.on, `caught when leaving the lip at ${speed} m/s`);
+  for (let i = 0; i < 900 && H.th.state.ride.on; i++) H.frame();
+  const fall = () => {
+    H.player.mode = "air";
+    H.player.pos.set(knots[2].pos.x + 6, knots[2].pos.y - 9, knots[2].pos.z);
+    for (let i = 0; i < 40; i++) H.frame(); // past the grab cooldown
+    return H.th.state.ride.on;
+  };
+  ok(!fall(), "falling again after the ride does not repeat it");
+  H.player.mode = "ground";
+  H.player.pos.set(ledge.x, ledge.y, ledge.z);
+  H.frame();
+  ok(fall(), "back on the ledge, the same line catches again");
+}
+
 // a catch at the top end would only lower Wren into the hang, so there is none
 {
   const H = harness();

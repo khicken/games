@@ -66,7 +66,7 @@ export const CLIFF_RULES = {
 } as const;
 export const CLIFF_HINTS = {
   teach: "Walk off the ledge. {glide} in midair.",
-  test: "{thread} on two knots. Catch the line low down.",
+  test: "{thread} on two knots, then walk off.",
   bonus: "Hold forward while gliding to fly through each ring.",
 } as const;
 
